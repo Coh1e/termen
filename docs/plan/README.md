@@ -111,6 +111,10 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## 性能、稳定性和发布
 
+Windows 迁移 v0.1.1 两项 T21 延迟测试，运行 `ctest --test-dir build/audit-win -R visual_t21_latency --repeat until-fail:4 -V`。两种窗口各 20 次交替 WM_CHAR，观察客户区 (80/160/240,80) 红绿切换，计时后保存 BMP 和工作集。独立窗口用空 TOML 隔离配置。初始蓝色帧另查矩形外 (80,300)，定位后仅首帧允许重试刷新，启动数据不作冷启动结论。
+
+改动前嵌入与独立中位数 47.28/46.57ms。读线程每窗口最多挂起一条输出通知，绘制前重新允许通知，保留 33ms 轮询。改动后各连续通过四轮共 160 帧，各轮中位数 15.45–15.71ms，详见 build/latency{,-wake,-final}.log。以 `windows_latency.exe <程序> <旧版 termole_visual_child.exe>` 同机对照独立窗口，旧 C 和当前版各 20 帧，中位数 15.81/15.52ms，P95 31.60/16.39ms。Zig 加 --single-window 读取顶层客户区，矩形内外均为蓝色背景，5 秒内未验证首帧，不能判断输入性能。见 build/audit-win/t21-{legacy,zig,current}.log。Windows 35/35、Linux 33/33。Linux 延迟和三版完整性能对照仍未验收。
+
 Windows t21_idle_paint 对照 v0.1.1，窗口失焦并稳定 1.5 秒后采样 5 秒。修复前 paint_count 从 32 到 139，修复后从 2 到 2，输出 T21-LATENCY 后再次绘制。窗口定时检查只查文档状态、尺寸和闪烁相位，仍保留 33ms 轮询。此项只证明空闲绘制次数和输出唤醒，CPU 与输入延迟需另测。Windows 33/33、Linux 33/33，见 build/theme-{win,linux}.xml。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。

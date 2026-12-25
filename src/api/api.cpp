@@ -62,6 +62,14 @@ struct termole_session {
 
 extern "C" {
 
+void termole_view_notify(termole_session *session, HWND window, view_notification action)
+{
+    if (!session || !session->implementation) return;
+    // Allocation failure when attaching leaves the timer fallback active.
+    try { session->implementation->view_notify(window, action); }
+    catch (const std::bad_alloc&) {}
+}
+
 uint32_t TERMOLE_CALL termole_abi_version(void)
 {
     return TERMOLE_ABI_VERSION;

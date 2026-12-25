@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/error.h"
+#include "session/view_notify.h"
 #include "common/limits.h"
 #include "common/win.h"
 #include "core/frame.h"
@@ -55,6 +56,7 @@ public:
     void focus(bool gained);
     [[nodiscard]] termole_modes modes() const;
     void set_width(termole_width_policy policy);
+    void view_notify(HWND window, view_notification action);
     [[nodiscard]] std::pair<uint16_t, uint16_t> size() const;
     [[nodiscard]] std::string screen_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
@@ -100,6 +102,8 @@ private:
     std::mutex event_mutex_;
     termole_vt* vt_ = nullptr;
     tui_program* tui_ = nullptr;
+    struct Observer { HWND window; bool pending; };
+    std::vector<Observer> observers_;
     uint64_t revision_ = 1;
 
     std::unique_ptr<platform::WindowsPty> pty_;

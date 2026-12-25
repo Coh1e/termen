@@ -2,6 +2,7 @@
 #include "core/utf8_encode.h"
 
 #include "gui/gdi_render.h"
+#include "session/view_notify.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
 #include "gui/cursor.h"
@@ -707,6 +708,16 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) view->window = window;
         return TRUE;
     }
+    case WM_NCDESTROY:
+        if (view) {
+            termole_view_notify(view->session,window,VIEW_DETACH);
+            view->window=NULL;
+            SetWindowLongPtrW(window,GWLP_USERDATA,0);
+        }
+        return DefWindowProcW(window,message,wparam,lparam);
+    case TERMOLE_VIEW_OUTPUT:
+        if (view) InvalidateRect(window,NULL,FALSE);
+        return 0;
     case WM_DPICHANGED_AFTERPARENT:
         if (view && apply_style(view, &view->logical, GetDpiForWindow(window)))
             InvalidateRect(window, NULL, FALSE);
@@ -728,7 +739,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_PAINT: {
         PAINTSTRUCT state;
         HDC hdc = BeginPaint(window, &state);
-        if (view) paint(view, hdc);
+        if (view) {
+            termole_view_notify(view->session,window,VIEW_PAINT);
+            paint(view, hdc);
+        }
         EndPaint(window, &state);
         return 0;
     }
@@ -978,6 +992,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     if (GetClientRect(parent, &parent_client)) {
         MoveWindow(view->window, 0, 0, parent_client.right, parent_client.bottom, TRUE);
     }
+    termole_view_notify(view->session,view->window,VIEW_ATTACH);
     SetTimer(view->window, TERMOLE_CVIEW_TIMER, 33, NULL);
     *out_view = view;
     return TERMOLE_STATUS_OK;

@@ -27,8 +27,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:176 | t18_helix_shell | 未测 | 待映射 | 未测 |
 | tests/CMakeLists.txt:185 | t17_wsl | 跳过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:195 | t06_fzf | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | visual_t21_latency | Windows 嵌入 20 帧、截图和工作集通过 |
+| tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
 | tests/CMakeLists.txt:238 | visual_preview_redraw | 失败 | 待映射 | 未测 |
 | tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | 待映射 | 未测 |
