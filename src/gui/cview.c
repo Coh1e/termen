@@ -39,6 +39,9 @@ struct termole_cview {
     wheel_state wheel;
     float scroll_multiplier;
     int scroll_offset;
+    termole_selection_target selection_target;
+    char *primary_text;
+    size_t primary_size;
     int selection_active;
     int selection_drag;
     int edge_active;
@@ -105,6 +108,11 @@ static unsigned key_modifiers(void)
 
 static int special_code(WPARAM key, LPARAM flags, int kitty);
 static void paste_key(termole_cview *view, WPARAM key);
+static void paste_primary(termole_cview *view)
+{
+    termole_cview_paste_text(view,view->primary_text,view->primary_size);
+}
+
 static void paste_clipboard(termole_cview *view);
 static void copy_selection(termole_cview *view);
 
@@ -154,7 +162,10 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     }
     if (!up && ((key == VK_INSERT && mods == KM_SHIFT) || (key == 'V' && mods == (KM_CTRL | KM_SHIFT)))) {
         view->local_keys[key] = 1;
-        if (!(msg->lParam & (1L << 30))) paste_clipboard(view);
+        if (!(msg->lParam & (1L << 30))) {
+            if (key==VK_INSERT) paste_primary(view);
+            else paste_clipboard(view);
+        }
         return 1;
     }
     termole_modes modes = {0};
@@ -512,19 +523,14 @@ static void sync_document(termole_cview* view)
     }
 }
 
-static void copy_selection(termole_cview* view)
+static bool write_clipboard(termole_cview* view,const char* text,size_t size)
 {
-    sync_document(view);
-    if (!view->selection_active) return;
-    char* text = NULL;
-    size_t size = 0;
-    if (termole_cview_get_selection_text(view, &text, &size) != TERMOLE_STATUS_OK)
-        return;
     const int length = size && size <= INT_MAX ?
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size, NULL, 0) : 0;
     if (length > 0) {
         HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, ((size_t)length + 1) * sizeof(wchar_t));
-        wchar_t *target = memory ? GlobalLock(memory) : NULL;
+        if (!memory) return false;
+        wchar_t *target = GlobalLock(memory);
         if (target) {
             int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size,
                                                  target, length);
@@ -536,9 +542,32 @@ static void copy_selection(termole_cview* view)
                 win_clipboard.close();
             }
         }
-        if (memory) GlobalFree(memory);
+        if (!memory) return true;
+        GlobalFree(memory);
     }
-    termole_free(text);
+    return false;
+}
+
+static void publish_selection(termole_cview* view,termole_selection_target target)
+{
+    if (!target || !view->selection_active) return;
+    char *text=NULL;
+    size_t size=0;
+    if (termole_cview_get_selection_text(view,&text,&size)!=TERMOLE_STATUS_OK) return;
+    if ((target & TERMOLE_SELECTION_CLIPBOARD) && !write_clipboard(view,text,size)) {
+        termole_free(text);
+        return;
+    }
+    if (target & TERMOLE_SELECTION_PRIMARY) {
+        termole_free(view->primary_text);
+        view->primary_text=text;
+        view->primary_size=size;
+    } else termole_free(text);
+}
+
+static void copy_selection(termole_cview* view)
+{
+    publish_selection(view,TERMOLE_SELECTION_CLIPBOARD);
 }
 static void resize_grid(termole_cview* view, int width, int height)
 {
@@ -829,7 +858,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                     mouse_hold(&view->held,b);
                     /* Recapturing our own window can synchronously clear held buttons. */
                     if (GetCapture()!=window) SetCapture(window);
-                } else if (b == 1) paste_clipboard(view);
+                } else if (b == 1) paste_primary(view);
                 else if (b == 2 && !view->held.count) {
                     sync_document(view);
                     if (!view->selection_active || !view->columns ||
@@ -857,8 +886,11 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 if (!view->held.count && !view->selection_drag) ReleaseCapture();
             } else if (b==2 && view->selection_drag==MK_RBUTTON) {
                 sync_document(view);
-                if (view->selection_drag) extend_drag(view,lparam);
-                view->selection_drag=0;
+                if (view->selection_drag) {
+                    extend_drag(view,lparam);
+                    view->selection_drag=0;
+                    publish_selection(view,view->selection_target);
+                }
                 if (!view->held.count) ReleaseCapture();
                 InvalidateRect(window,NULL,FALSE);
             }
@@ -932,6 +964,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             } else if (view->selection_drag == MK_LBUTTON) {
                 extend_drag(view, lparam);
                 view->selection_drag = 0;
+                publish_selection(view,view->selection_target);
                 InvalidateRect(window, NULL, FALSE);
             }
             if (!view->held.count && !view->selection_drag) ReleaseCapture();
@@ -994,7 +1027,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
             if (wparam == VK_INSERT && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
-                paste_clipboard(view);
+                if (!(lparam & (1L << 30))) paste_primary(view);
                 return 0;
             }
 
@@ -1083,6 +1116,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     termole_cview* view = calloc(1, sizeof(*view));
     if (!view) return TERMOLE_STATUS_OUT_OF_MEMORY;
     view->session = session;
+    view->selection_target=TERMOLE_SELECTION_PRIMARY;
     view->scroll_multiplier = 3;
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
@@ -1132,6 +1166,7 @@ void termole_cview_destroy(termole_cview* view)
     }
     termole_gdi_destroy(view->renderer);
     paste_clear(&view->paste);
+    termole_free(view->primary_text);
     free(view->cells);
     free(view);
 }
@@ -1139,6 +1174,11 @@ void termole_cview_destroy(termole_cview* view)
 HWND termole_cview_hwnd(const termole_cview* view)
 {
     return view ? view->window : NULL;
+}
+
+void termole_cview_set_selection_target(termole_cview* view,termole_selection_target target)
+{
+    if (view && (unsigned)target<=TERMOLE_SELECTION_BOTH) view->selection_target=target;
 }
 
 void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier)

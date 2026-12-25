@@ -5,6 +5,11 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]",&cfg) && cfg.selection_target==TERMOLE_SELECTION_PRIMARY);
+    CHECK(config_read_text("[main]\nselection-target='both'",&cfg) && cfg.selection_target==TERMOLE_SELECTION_BOTH);
+    CHECK(!config_read_text("[main]\nselection-target='invalid'",&cfg));
+    CHECK(!config_read_text("[main]\nselection-target=false",&cfg));
+    CHECK(cfg.selection_target==TERMOLE_SELECTION_BOTH);
     CHECK(config_read_text("[main]\nword-delimiters='。🦀'",&cfg));
     CHECK(!strcmp(config_word_delimiters(&cfg),"。🦀"));
     CHECK(!config_read_text("[main]\nword-delimiters=false",&cfg));

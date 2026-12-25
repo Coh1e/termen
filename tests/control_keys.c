@@ -53,7 +53,13 @@ static int seed_clipboard(const wchar_t *value)
     return 1;
 }
 
-static int clipboard_probe(termole_cview *view)
+static void drag_text(HWND hwnd,int x,int y,int w,int from,int to)
+{
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x+w*from,y));
+    SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x+w*to,y));
+}
+
+static int clipboard_probe(termole_cview *view,int w)
 {
     HWND hwnd = termole_cview_hwnd(view);
     BYTE original[256], keys[256] = {0};
@@ -64,6 +70,10 @@ static int clipboard_probe(termole_cview *view)
     if (SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste) || reads) ok = 0;
     SetFocus(hwnd);
     SetKeyboardState(keys);
+    int x=MulDiv(7,GetDpiForWindow(hwnd),96)+1;
+    int y=MulDiv(5,GetDpiForWindow(hwnd),96)+1;
+    drag_text(hwnd,x,y,w,6,12);
+    SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(x+w*12,y));
     if (!SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste)) ok = 0;
     if (SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste | MK_SHIFT)) ok = 0;
     denied = 1;
@@ -95,13 +105,13 @@ static int clipboard_probe(termole_cview *view)
     SetKeyboardState(keys);
     SendMessageW(hwnd, WM_MBUTTONDOWN, MK_MBUTTON, 0);
     SendMessageW(hwnd, WM_MBUTTONUP, 0, 0);
-    if (reads != 5) fprintf(stderr,"unexpected reads %d\n",reads);
-    if (reads != 5 || !seed_clipboard(L"cancel\r\n")) ok = 0;
+    if (reads != 3) fprintf(stderr,"unexpected reads %d\n",reads);
+    if (reads != 3 || !seed_clipboard(L"cancel\r\n")) ok = 0;
     SendMessageW(hwnd, WM_CHAR, 0x16, 1);
     if (!termole_cview_paste_pending(view)) ok = 0;
     SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste);
     SendMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 1);
-    if (reads != 6 || termole_cview_paste_pending(view)) ok = 0;
+    if (reads != 4 || termole_cview_paste_pending(view)) ok = 0;
     termole_cview_set_selection(view, 2, 3, 2, 3);
     SendMessageW(hwnd, WM_CHAR, 3, 1);
     const wchar_t *copied = block ? GlobalLock(block) : NULL;
@@ -117,6 +127,32 @@ static int clipboard_probe(termole_cview *view)
     if (!termole_cview_filter_key(view, &copy) || writes != 3) ok = 0;
     copy.message = WM_KEYUP;
     if (!termole_cview_filter_key(view, &copy)) ok = 0;
+    memset(keys,0,sizeof keys);
+    SetKeyboardState(keys);
+    for (int target=0;target<=3;++target) for (int reverse=0;reverse<=1;++reverse) {
+        termole_cview_set_selection_target(view,TERMOLE_SELECTION_PRIMARY);
+        drag_text(hwnd,x,y,w,6,12);
+        SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(x+w*12,y));
+        if (!seed_clipboard(L"clipboard")) return 0;
+        int before=writes;
+        termole_cview_set_selection_target(view,(termole_selection_target)target);
+        drag_text(hwnd,x,y,w,reverse ? 4 : 0,reverse ? 0 : 4);
+        if (GetCapture()!=hwnd || writes!=before) ok=0;
+        SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(x+w*(reverse ? 0 : 4),y));
+        const wchar_t *after=block ? GlobalLock(block) : NULL;
+        if (GetCapture()==hwnd || !after || wcscmp(after,target & TERMOLE_SELECTION_CLIPBOARD ?
+            L"hello" : L"clipboard")) ok=0;
+        if (after) GlobalUnlock(block);
+        termole_cview_clear_selection(view);
+        SendMessageW(hwnd,WM_MBUTTONDOWN,MK_MBUTTON,0);
+        SendMessageW(hwnd,WM_MBUTTONUP,0,0);
+    }
+    denied=1;
+    drag_text(hwnd,x,y,w,6,12);
+    SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(x+w*12,y));
+    denied=0;
+    SendMessageW(hwnd,WM_MBUTTONDOWN,MK_MBUTTON,0);
+    SendMessageW(hwnd,WM_MBUTTONUP,0,0);
     termole_cview_clear_selection(view);
     if (block) GlobalFree(block);
     block = NULL;
@@ -133,7 +169,7 @@ static int child(void)
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written;
-    const char pos[] = "\033[?66h\033[?1035l\033[3;4HX\033[?25l";
+    const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r"
@@ -180,8 +216,9 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 1000 + ch;
     }
-    for (int i = 0; i < 5; ++i) {
-        const wchar_t *expected_clip = L"\033[200~中文🙂\033[201~";
+    for (int i = 0; i < 14; ++i) {
+        const wchar_t *expected_clip = i<3 ? L"\033[200~中文🙂\033[201~" :
+            (i==7 || i==8 || i>=11) ? L"\033[200~hello\033[201~" : L"\033[200~primary\033[201~";
         for (const wchar_t *p = expected_clip; *p; ++p) {
             wchar_t ch = 0;
             DWORD n;
@@ -409,7 +446,7 @@ int main(int argc, char **argv)
         Sleep(10);
         termole_session_get_modes(s, &modes);
     }
-    if (!clipboard_probe(view)) valid = 0;
+    if (!clipboard_probe(view,w)) valid = 0;
     termole_cview_paste_text(view, "cancel\n", 7);
     if (!termole_cview_paste_pending(view)) valid = 0;
     SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);

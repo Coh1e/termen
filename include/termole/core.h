@@ -29,6 +29,13 @@ typedef enum termole_core_status {
     TERMOLE_CORE_OUT_OF_SPACE = 5
 } termole_core_status;
 
+typedef enum termole_selection_target {
+    TERMOLE_SELECTION_NONE = 0,
+    TERMOLE_SELECTION_PRIMARY = 1,
+    TERMOLE_SELECTION_CLIPBOARD = 2,
+    TERMOLE_SELECTION_BOTH = 3
+} termole_selection_target;
+
 typedef enum termole_cell_attribute {
     TERMOLE_CELL_BOLD = 1u << 0,
     TERMOLE_CELL_UNDERLINE = 1u << 1,

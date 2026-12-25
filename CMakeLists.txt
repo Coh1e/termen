@@ -206,6 +206,14 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection>)
     set_tests_properties(x11_selection PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    foreach(target IN ITEMS none primary clipboard both)
+      set(selection_config "${CMAKE_CURRENT_BINARY_DIR}/selection-${target}.toml")
+      file(GENERATE OUTPUT "${selection_config}" CONTENT
+        "[main]\ninitial-window-size-chars='93x27'\nselection-target='${target}'\n")
+      add_test(NAME x11_target_${target} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+        -c "${selection_config}" -e $<TARGET_FILE:x11_selection> ${target})
+      set_tests_properties(x11_target_${target} PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    endforeach()
     add_executable(x11_latency tests/x11_latency.c)
     target_link_libraries(x11_latency PRIVATE X11::X11)
     add_test(NAME x11_latency COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_latency>

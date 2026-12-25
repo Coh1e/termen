@@ -20,6 +20,7 @@ enum config_action { ACTION_NONE, ACTION_THEME_TOGGLE, ACTION_THEME_DARK, ACTION
                      ACTION_NOOP, ACTION_QUIT };
 
 typedef struct {
+    termole_selection_target selection_target;
     bool has_word_delimiters;
     char word_delimiters[4096];
     char title[1024], family[256], shell[4096];

@@ -181,7 +181,41 @@ static int large_selection(Display *d,Window win,int abort_early)
     return ok && XGetSelectionOwner(d,XA_PRIMARY)==win;
 }
 
-int main(void)
+static int target_probe(Display *d,Window win,int cw,const char *target)
+{
+    Atom clipboard=XInternAtom(d,"CLIPBOARD",False);
+    int primary=!strcmp(target,"primary") || !strcmp(target,"both");
+    int copy=!strcmp(target,"clipboard") || !strcmp(target,"both");
+    printf("\033[?25l\033[H\033[48;2;17;34;51mhello\033[0m");
+    fflush(stdout);
+    if (!selected(d,win,1,0x112233)) return 60;
+    for (int reverse=0;reverse<2;++reverse) {
+        Window sentinel=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,1,1,0,0,0);
+        XSetSelectionOwner(d,XA_PRIMARY,sentinel,CurrentTime);
+        XSetSelectionOwner(d,clipboard,sentinel,CurrentTime);
+        XSync(d,False);
+        pointer(d,win,10*cw,ButtonPress,0);
+        pointer(d,win,10*cw,ButtonRelease,0);
+        if (!selected(d,win,1,0x112233)) return 61;
+        int from=reverse ? 4*cw+1 : 1,to=reverse ? 1 : 4*cw+1;
+        pointer(d,win,from,ButtonPress,0);
+        pointer(d,win,to,MotionNotify,0);
+        if (!selected(d,win,1,0x265b98) || XGetSelectionOwner(d,XA_PRIMARY)!=sentinel ||
+            XGetSelectionOwner(d,clipboard)!=sentinel) return 62;
+        pointer(d,win,to,ButtonRelease,0);
+        if (primary && !clipboard_text(d,win,XA_PRIMARY,"hello")) return 63;
+        if (copy && !clipboard_text(d,win,clipboard,"hello")) return 64;
+        pointer(d,win,10*cw,ButtonPress,0);
+        pointer(d,win,10*cw,ButtonRelease,0);
+        if (!selected(d,win,1,0x112233) ||
+            XGetSelectionOwner(d,XA_PRIMARY)!=(primary ? win : sentinel) ||
+            XGetSelectionOwner(d,clipboard)!=(copy ? win : sentinel)) return 65;
+        XDestroyWindow(d,sentinel);
+    }
+    return 0;
+}
+
+int main(int argc,char **argv)
 {
     if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
     struct termios mode;
@@ -200,6 +234,7 @@ int main(void)
     XWindowAttributes a;
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
+    if (argc==2) return target_probe(d,win,cw,argv[1]);
     printf("\033[?25l\033[H\033[48;2;17;34;51mA中BC\033[0m");
     fflush(stdout);
     if (!selected(d,win,1,0x112233)) return 8;

@@ -72,19 +72,33 @@ typedef struct {
     size_t length;
 } selection_owner;
 
-static void publish_selection(Display *d,Window win,posix_view *v,selection_owner *owner,Time time)
+static bool own_selection(Display *d,Window win,selection_owner *owner,Time time,char *bytes,size_t length)
 {
-    size_t length=0;
-    char *bytes=posix_selected_text(v,&length);
-    if (!bytes) return;
     XSetSelectionOwner(d,owner->atom,win,time);
     if (XGetSelectionOwner(d,owner->atom)!=win) {
         free(bytes);
-        return;
+        return false;
     }
     free(owner->data);
     owner->data=bytes;
     owner->length=length;
+    return true;
+}
+
+static void publish_selection(Display *d,Window win,posix_view *v,selection_owner *primary,
+                              selection_owner *clipboard,termole_selection_target target,Time time)
+{
+    if (target==TERMOLE_SELECTION_NONE) return;
+    size_t length=0;
+    char *bytes=posix_selected_text(v,&length);
+    if (!bytes) return;
+    if (target==TERMOLE_SELECTION_BOTH) {
+        char *copy=malloc(length+1);
+        if (!copy) { free(bytes); return; }
+        memcpy(copy,bytes,length+1);
+        if (!own_selection(d,win,clipboard,time,copy,length)) { free(bytes); return; }
+    }
+    own_selection(d,win,target==TERMOLE_SELECTION_CLIPBOARD ? clipboard : primary,time,bytes,length);
 }
 
 enum { selection_chunk=4096, transfer_count=4 };
@@ -566,7 +580,7 @@ int main(int argc, char **argv)
                 }
                 if (!options.tui.path && e.type==KeyPress && mask==(ControlMask|ShiftMask) && sym==XK_c) {
                     consumed[k]=1;
-                    publish_selection(d,win,v,&copied,e.xkey.time);
+                    publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
                     continue;
                 }
                 if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
@@ -618,7 +632,7 @@ int main(int argc, char **argv)
                     } else edge_due=0;
                     if (valid && release) {
                         posix_drag(v,0,0,TERMOLE_DRAG_END);
-                        publish_selection(d,win,v,&primary,e.xbutton.time);
+                        publish_selection(d,win,v,&primary,&copied,options.config.selection_target,e.xbutton.time);
                     }
                     continue;
                 }

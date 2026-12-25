@@ -15,6 +15,7 @@ static const startup_config defaults = {
     .style = {.dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
+    .selection_target = TERMOLE_SELECTION_PRIMARY,
     .title = "Termole", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
 };
@@ -289,6 +290,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(key, "pad"))
         return dimension(&s, &style->pad_x) && *s++ == 'x' &&
                dimension(&s, &style->pad_y) && !*s;
+    if (!strcmp(key, "selection-target")) {
+        if (!strcmp(s,"none")) c->selection_target=TERMOLE_SELECTION_NONE;
+        else if (!strcmp(s,"primary")) c->selection_target=TERMOLE_SELECTION_PRIMARY;
+        else if (!strcmp(s,"clipboard")) c->selection_target=TERMOLE_SELECTION_CLIPBOARD;
+        else if (!strcmp(s,"both")) c->selection_target=TERMOLE_SELECTION_BOTH;
+        else return false;
+        return true;
+    }
     if (!strcmp(key, "word-delimiters")) {
         if (strlen(s) >= sizeof(c->word_delimiters)) return false;
         strcpy(c->word_delimiters,s);
