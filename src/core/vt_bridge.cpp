@@ -1,6 +1,7 @@
 #include <termole/core.h>
 #include "common/limits.h"
 #include "core/terminal.h"
+#include "core/decoration.h"
 #include "core/utf8.h"
 #include "gui/mouse.h"
 #include <algorithm>
@@ -156,17 +157,19 @@ termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out) {
     return TERMOLE_CORE_OK;
 }
 
-static termole_cell convert(const termole::Cell& c) {
+static termole_cell convert(const termole::Cell& c, const termole::Terminal& screen) {
     termole_cell cell{};
     cell.width = c.width;
     cell.continuation = c.continuation;
     cell.attributes = c.attributes;
+    const auto fg=screen.resolve_palette(c.foreground), bg=screen.resolve_palette(c.background);
+    termole::encode_underline(cell,screen.resolve_palette(c.underline_color));
     cell.foreground_is_default = c.foreground == termole::kColorDefault;
     cell.background_is_default = c.background == termole::kColorDefault;
-    cell.foreground = cell.foreground_is_default ? termole::kDefaultForeground : termole::color_rgb(c.foreground);
-    cell.foreground_slot = termole::color_slot(c.foreground);
-    cell.background = cell.background_is_default ? termole::kDefaultBackground : termole::color_rgb(c.background);
-    cell.background_slot = termole::color_slot(c.background);
+    cell.foreground = cell.foreground_is_default ? termole::kDefaultForeground : termole::color_rgb(fg);
+    cell.foreground_slot = termole::color_slot(fg);
+    cell.background = cell.background_is_default ? termole::kDefaultBackground : termole::color_rgb(bg);
+    cell.background_slot = termole::color_slot(bg);
     if (!c.continuation && c.character) {
         cell.codepoints[cell.codepoint_count++] = c.character;
         for (auto cp : c.combining) {
@@ -185,7 +188,7 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
         const int64_t base = int64_t(vt->viewport_row()) * s.columns;
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
-            vt->cells[i] = convert(s.cells[i]);
+            vt->cells[i] = convert(s.cells[i],vt->screen);
             vt->cells[i].selected = base + i >= vt->first && base + i <= vt->last;
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
@@ -240,7 +243,7 @@ termole_core_status termole_vt_cell(termole_vt* vt, int32_t row, int32_t col, te
         return TERMOLE_CORE_INVALID_ARGUMENT;
     int history = static_cast<int>(vt->screen.scrollback_line_count());
     if (row >= history + vt->screen.rows()) return TERMOLE_CORE_INVALID_ARGUMENT;
-    *out = convert(vt->screen.document_cell(row, col));
+    *out = convert(vt->screen.document_cell(row, col),vt->screen);
     return TERMOLE_CORE_OK;
 }
 

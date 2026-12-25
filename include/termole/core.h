@@ -37,7 +37,11 @@ typedef enum termole_cell_attribute {
     TERMOLE_CELL_ITALIC = 1u << 4,
     TERMOLE_CELL_INVISIBLE = 1u << 5,
     TERMOLE_CELL_STRIKETHROUGH = 1u << 6,
-    TERMOLE_CELL_BLINK = 1u << 7
+    TERMOLE_CELL_BLINK = 1u << 7,
+    TERMOLE_CELL_OVERLINE = 1u << 8,
+    TERMOLE_CELL_UNDERLINE_KIND = 7u << 9, /* 0 single, 1 double, 2 curly, 3 dotted, 4 dashed */
+    TERMOLE_CELL_UNDERLINE_RGB = 1u << 12,
+    TERMOLE_CELL_UNDERLINE_INDEX = 1u << 13
 } termole_cell_attribute;
 
 #define TERMOLE_CELL_MAX_CODEPOINTS 8u
@@ -74,8 +78,11 @@ typedef struct termole_cell {
     uint8_t selected;
     uint8_t foreground_is_default;
     uint8_t background_is_default;
+    /* Reuse alignment gaps to preserve cell size. INDEX stores slot 0..255 in red. */
+    uint8_t underline_red;
     /* 1..256 identifies an ANSI slot. Zero preserves literal RGB values. */
     uint16_t foreground_slot, background_slot;
+    uint8_t underline_green, underline_blue;
     uint32_t foreground; /* 0x00RRGGBB */
     uint32_t background; /* 0x00RRGGBB */
 } termole_cell;

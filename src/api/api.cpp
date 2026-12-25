@@ -2,6 +2,7 @@
 
 #include "common/win.h"
 #include "session/session.h"
+#include "core/decoration.h"
 
 
 #include <cstdlib>
@@ -379,6 +380,7 @@ termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, i
             out.width = cell.width == 0 ? 1 : cell.width;
             out.continuation = cell.continuation ? 1 : 0;
             out.attributes = cell.attributes;
+            termole::encode_underline(out,cell.underline_color);
             if (!cell.continuation) {
                 out.codepoints[0] = static_cast<uint32_t>(
                     cell.character == 0 ? U' ' : cell.character);

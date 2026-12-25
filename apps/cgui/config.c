@@ -586,7 +586,7 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
     config_loader *loader = calloc(1, sizeof(*loader));
     if (!loader) return false;
     loader->theme = "colors-dark";
-    bool ok = file ? load_file(loader, file, path, 0) : collect(loader, text, strlen(text), 0);
+    bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
     return finish_load(loader, ok, defaults, out);
 }
 

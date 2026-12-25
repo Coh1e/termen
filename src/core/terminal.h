@@ -32,6 +32,8 @@ enum CellAttribute : uint16_t {
     kAttrHidden = 1u << 5,
     kAttrStrike = 1u << 6,
     kAttrBlink = 1u << 7,
+    kAttrOverline = 1u << 8,
+    kUnderlineKind = 7u << 9, // style minus one, if underlined
 };
 
 struct Hyperlink {
@@ -83,6 +85,7 @@ public:
         join_next_ = false;
     }
 
+    uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
     [[nodiscard]] std::string scrollback_text() const;
@@ -154,10 +157,12 @@ private:
     void handle_csi(char32_t codepoint);
     void edit_rectangle(char32_t op);
     void dispatch_csi(char32_t final);
-    void dispatch_osc();
+    void dispatch_osc(bool bell);
     void append_osc(char32_t cp);
     void reset_osc();
     void selective_erase(bool line, int mode);
+    std::map<unsigned,uint32_t> palette_overrides_;
+    void palette_command(std::u32string_view payload, bool reset, bool bell);
     bool osc_overflow_ = false;
     void enter_alternate_screen();
     void leave_alternate_screen();
@@ -248,6 +253,7 @@ private:
     bool protection_param_ = false;
     bool mode_query_ = false;
     bool colon_params_ = false;
+    uint32_t colon_after_ = 0;
     uint16_t cursor_column_ = 0;
     uint16_t cursor_row_ = 0;
     bool cursor_visible_ = true;

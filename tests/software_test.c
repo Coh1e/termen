@@ -30,6 +30,34 @@ static const uint32_t *record(void *ctx, const termole_cell *cell)
     return NULL;
 }
 
+static int decorations(void)
+{
+    termole_cell c={.width=1,.foreground=0xabcdef,.underline_red=17,.underline_green=34,.underline_blue=51};
+    termole_font font={8,12,0xffffff,0,NULL,mask};
+    termole_frame f={.columns=1,.rows=1,.cells=&c};
+    uint32_t pixels[96];
+    const unsigned expected[]={8,16,8,3,5};
+    for (unsigned kind=0;kind<5;++kind) {
+        c.attributes=TERMOLE_CELL_UNDERLINE | TERMOLE_CELL_OVERLINE | TERMOLE_CELL_UNDERLINE_RGB | (kind<<9);
+        CHECK(termole_render(pixels,8,12,&font,&f,false));
+        unsigned count=0;
+        for (int i=0;i<96;++i) count+=pixels[i]==0x112233;
+        CHECK(count==expected[kind] && pixels[0]==0xabcdef && pixels[7]==0xabcdef);
+        if (kind==1) CHECK(pixels[8*8]==0x112233 && pixels[10*8]==0x112233);
+        if (kind==2) CHECK(pixels[9*8+4]==0x112233 && pixels[11*8+1]==0x112233);
+        c.attributes|=TERMOLE_CELL_INVISIBLE;
+        CHECK(termole_render(pixels,8,12,&font,&f,false));
+        for (int i=0;i<96;++i) CHECK(!pixels[i]);
+    }
+    c.attributes=TERMOLE_CELL_UNDERLINE | TERMOLE_CELL_UNDERLINE_INDEX;
+    c.underline_red=255;
+    CHECK(termole_render(pixels,8,12,&font,&f,false) && pixels[80]==0xeeeeee);
+    font.style.palette_mask[7]=1u<<31;
+    font.style.palette[255]=0xabcdef;
+    CHECK(termole_render(pixels,8,12,&font,&f,false) && pixels[80]==0xabcdef);
+    return 0;
+}
+
 static int scroll_indicator(void)
 {
     static uint32_t image[480*240];
@@ -77,6 +105,7 @@ static int scroll_indicator(void)
 
 int main(void)
 {
+    CHECK(decorations()==0);
     CHECK(scroll_indicator()==0);
     cursor_timer timer={0};
     termole_frame sample={.cursor_visible=1,.cursor_code=5};

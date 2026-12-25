@@ -28,6 +28,36 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);
+    {
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(24,3,&vt)!=TERMOLE_CORE_OK) return 1;
+        auto send=[&](std::string_view bytes) {
+            for (char c:bytes) check(termole_vt_feed(vt,&c,1)==TERMOLE_CORE_OK,"decoration byte");
+        };
+        send("\033[4;53;58:2::17:34:51mA\033[4:2;55mB\033[4:3;58:5:2mC\033[4:4mD\033[4:5;59mE\033[24mF\033[8;4;53mG\033[0mH");
+        const termole_frame *frame=nullptr;
+        if (termole_vt_frame(vt,&frame)!=TERMOLE_CORE_OK) return 1;
+        auto cells=frame->cells;
+        for (unsigned i=0;i<5;++i) {
+            auto a=cells[i].attributes;
+            check((a&TERMOLE_CELL_UNDERLINE) && ((a&TERMOLE_CELL_UNDERLINE_KIND)>>9)==i,"five line styles");
+            check(bool(a&TERMOLE_CELL_OVERLINE)==(i==0) && !(a&TERMOLE_CELL_FAINT),"overline and colon isolation");
+        }
+        check(cells[1].underline_red==17 && cells[1].underline_green==34 && cells[1].underline_blue==51,"truecolor underline");
+        check((cells[2].attributes&TERMOLE_CELL_UNDERLINE_INDEX) && cells[2].underline_red==2,"palette underline");
+        check(cells[4].attributes==(TERMOLE_CELL_UNDERLINE|(4<<9)) && !cells[5].attributes &&
+              (cells[6].attributes&TERMOLE_CELL_INVISIBLE) && !cells[7].attributes,"decoration resets and concealment");
+        send("\033]4;2;rgb:ff/cc/11\a");
+        termole_cell c{};
+        termole_vt_cell(vt,0,2,&c);
+        check((c.attributes&TERMOLE_CELL_UNDERLINE_RGB) && c.underline_red==255 &&
+              c.underline_green==204 && c.underline_blue==17,"OSC recolors existing underline");
+        send("\033]104;2\033\\");
+        termole_vt_cell(vt,0,2,&c);
+        check(c.attributes&TERMOLE_CELL_UNDERLINE_INDEX,"reset restores palette link");
+        termole_vt_free(vt);
+    }
     {
         Terminal t(20,2);
         feed(t,"\033[5;38;2;120;160;200mA\033[25mB");

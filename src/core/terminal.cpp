@@ -16,26 +16,6 @@ uint32_t palette_color(int index)
     return kIndexedColor | static_cast<uint32_t>(std::clamp(index, 0, 255));
 }
 
-uint32_t palette_rgb(int index)
-{
-    if (index < 16) return kSystemPalette[static_cast<size_t>(index)];
-    if (index < 232) {
-        const int value = index - 16;
-        const int red = value / 36;
-        const int green = (value / 6) % 6;
-        const int blue = value % 6;
-        const auto component = [](int level) { return level == 0 ? 0 : 55 + level * 40; };
-        return (static_cast<uint32_t>(component(red)) << 16) |
-            (static_cast<uint32_t>(component(green)) << 8) | static_cast<uint32_t>(component(blue));
-    }
-    if (index < 256) {
-        const int level = 8 + (index - 232) * 10;
-        return (static_cast<uint32_t>(level) << 16) | (static_cast<uint32_t>(level) << 8) |
-            static_cast<uint32_t>(level);
-    }
-    return 0x00FFFFFF;
-}
-
 uint32_t rgb_color(int red, int green, int blue)
 {
     return (static_cast<uint32_t>(std::clamp(red, 0, 255)) << 16) |
@@ -133,6 +113,7 @@ void Terminal::reset()
     underline_color_ = kColorDefault;
     background_ = kColorDefault;
     attributes_ = 0;
+    palette_overrides_.clear();
     link_.reset();
     primary_link_.reset();
     protected_ = primary_protected_ = false;
@@ -146,6 +127,7 @@ void Terminal::reset()
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
+    colon_after_ = 0;
     params_overflow_ = false;
     reset_osc();
     title_stack_.clear();
@@ -330,7 +312,7 @@ void Terminal::input(char32_t codepoint)
 
     case State::OscString:
         if (codepoint == 0x07 || codepoint == 0x9C) {
-            dispatch_osc();
+            dispatch_osc(codepoint == 7);
             state_ = State::Ground;
         } else if (codepoint == 0x1B) {
             state_ = State::OscEscape;
@@ -341,7 +323,7 @@ void Terminal::input(char32_t codepoint)
 
     case State::OscEscape:
         if (codepoint == U'\\' || codepoint == 0x9C) {
-            dispatch_osc();
+            dispatch_osc(codepoint == 7);
             state_ = State::Ground;
         } else {
             state_ = State::OscString;
@@ -378,7 +360,10 @@ void Terminal::finish_string()
         if (attributes_ & kAttrBold) setting += ";1";
         if (attributes_ & kAttrDim) setting += ";2";
         if (attributes_ & kAttrItalic) setting += ";3";
-        if (attributes_ & kAttrUnderline) setting += ";4";
+        if (attributes_ & kAttrUnderline) {
+            setting += ";4";
+            if (attributes_ & kUnderlineKind) setting += ":" + std::to_string(1+((attributes_ & kUnderlineKind)>>9));
+        }
         if (attributes_ & kAttrBlink) setting += ";5";
         if (attributes_ & kAttrInverse) setting += ";7";
         if (attributes_ & kAttrHidden) setting += ";8";
@@ -386,7 +371,7 @@ void Terminal::finish_string()
         auto color = [&](uint32_t value, int base) {
             if (value == kColorDefault) return;
             int index = color_slot(value)-1;
-            if (index >= 0 && index < 16)
+            if (base!=50 && index >= 0 && index < 16)
                 setting += ";" + std::to_string(base + index%8 + (index >= 8 ? 60 : 0));
             else if (index >= 0)
                 setting += ";" + std::to_string(base+8) + ";5;" + std::to_string(index);
@@ -396,6 +381,8 @@ void Terminal::finish_string()
         };
         color(foreground_,30);
         color(background_,40);
+        if (attributes_ & kAttrOverline) setting += ";53";
+        color(underline_color_,50);
         setting += "m";
     }
     respond(setting.empty() ? "\033P0$r\033\\" : "\033P1$r" + setting + "\033\\");
@@ -412,6 +399,7 @@ void Terminal::start_csi()
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
+    colon_after_ = 0;
     params_overflow_ = false;
 }
 
@@ -539,7 +527,10 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (codepoint == U';' || codepoint == U':') {
-        if (codepoint == U':') colon_params_ = true;
+        if (codepoint == U':') {
+            colon_params_ = true;
+            if (params_.size()<32) colon_after_ |= 1u << params_.size();
+        }
         push_param();
         return;
     }
@@ -552,7 +543,7 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (codepoint >= 0x40 && codepoint <= 0x7E) {
-        if (have_current_param_) push_param();
+        if (have_current_param_ || (codepoint==U'm' && !params_.empty())) push_param();
         if (!params_overflow_) dispatch_csi(codepoint);
         state_ = State::Ground;
         return;
@@ -931,9 +922,78 @@ void Terminal::append_osc(char32_t cp)
     else osc_overflow_ = true;
 }
 
-void Terminal::dispatch_osc()
+uint32_t Terminal::resolve_palette(uint32_t color) const
 {
-    if (osc_payload_.starts_with(U"8;")) {
+    if (palette_overrides_.empty() || !color_slot(color)) return color;
+    auto it=palette_overrides_.find(color_slot(color)-1);
+    return it==palette_overrides_.end() ? color : it->second;
+}
+
+static bool parse_rgb(std::u32string_view text,uint32_t& result)
+{
+    bool hash=text.starts_with(U"#");
+    if (!hash && !text.starts_with(U"rgb:")) return false;
+    text.remove_prefix(hash ? 1 : 4);
+    if (hash && text.size()%3) return false;
+    size_t width=text.size()/3;
+    result=0;
+    for (int i=0;i<3;++i) {
+        size_t n=hash ? width : i==2 ? text.size() : text.find(U'/');
+        if (!n || n>4 || n>text.size()) return false;
+        unsigned value=0;
+        for (char32_t c:text.substr(0,n)) {
+            if (c>=U'0' && c<=U'9') value=value*16+c-U'0';
+            else if (c>=U'a' && c<=U'f') value=value*16+c-U'a'+10;
+            else if (c>=U'A' && c<=U'F') value=value*16+c-U'A'+10;
+            else return false;
+        }
+        unsigned max=(1u<<(4*n))-1;
+        result=(result<<8) | ((value*255+max/2)/max);
+        text.remove_prefix(n+(!hash && i!=2));
+    }
+    return true;
+}
+
+void Terminal::palette_command(std::u32string_view payload,bool reset,bool bell)
+{
+    if (reset) {
+        if (payload.empty() || payload==U";") { palette_overrides_.clear(); return; }
+        payload.remove_prefix(1);
+    }
+    auto take=[&] {
+        auto field=payload.substr(0,payload.find(U';'));
+        payload.remove_prefix(field.size()+(field.size()<payload.size()));
+        return field;
+    };
+    while (!payload.empty()) {
+        auto index=take();
+        auto spec=reset ? std::u32string_view{} : take();
+        if (index.empty() || index.size()>3) continue;
+        unsigned slot=0;
+        for (auto c:index) {
+            if (c<U'0' || c>U'9') { slot=256; break; }
+            slot=10*slot+c-U'0';
+        }
+        if (slot>255) continue;
+        uint32_t rgb;
+        if (reset) palette_overrides_.erase(slot);
+        else if (spec==U"?") {
+            rgb=color_rgb(resolve_palette(palette_color(slot)));
+            char buf[64];
+            std::snprintf(buf,sizeof buf,"\033]4;%u;rgb:%04x/%04x/%04x%s",slot,
+                          (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257,bell ? "\a" : "\033\\");
+            respond(buf);
+        } else if (parse_rgb(spec,rgb)) palette_overrides_[slot]=rgb;
+    }
+}
+
+void Terminal::dispatch_osc(bool bell)
+{
+    if (!osc_overflow_ && osc_payload_.starts_with(U"4;")) {
+        palette_command(std::u32string_view(osc_payload_).substr(2),false,bell);
+    } else if (!osc_overflow_ && (osc_payload_ == U"104" || osc_payload_.starts_with(U"104;"))) {
+        palette_command(std::u32string_view(osc_payload_).substr(3),true,bell);
+    } else if (osc_payload_.starts_with(U"8;")) {
         auto split = osc_payload_.find(U';', 2);
         if (!osc_overflow_ && split != std::u32string::npos) {
             auto next = std::make_shared<Hyperlink>();
@@ -1093,6 +1153,7 @@ void Terminal::edit_rectangle(char32_t op)
                 if ((!j && cell.continuation) || (j == width - 1 && cell.width == 2)) continue;
                 const auto old = cell.attributes;
                 cell.attributes = op == U't' ? old ^ set : (old & ~clear) | set;
+                if (!(cell.attributes & kAttrUnderline)) cell.attributes &= ~kUnderlineKind;
                 if (!cell.character && !cell.continuation && old != cell.attributes)
                     cell.character = U' ';
             }
@@ -1451,6 +1512,28 @@ void Terminal::apply_sgr()
 
     for (size_t index = 0; index < params_.size(); ++index) {
         const int value = params_[index] < 0 ? 0 : params_[index];
+        size_t end=index;
+        while (end+1<params_.size() && (colon_after_ & (1u<<end))) ++end;
+        if (end!=index) {
+            const size_t first=index;
+            index=end;
+            if (value==4 && end==first+1) {
+                int kind=params_[end];
+                if (kind>=0 && kind<=5) {
+                    attributes_ &= ~(kAttrUnderline | kUnderlineKind);
+                    if (kind) attributes_ |= kAttrUnderline | ((kind-1)<<9);
+                }
+            } else if (value==38 || value==48 || value==58) {
+                auto& color=value==38 ? foreground_ : value==48 ? background_ : underline_color_;
+                auto byte=[](int n) { return n>=0 && n<=255; };
+                if (params_[first+1]==5 && end==first+2 && byte(params_[end]))
+                    color=palette_color(params_[end]);
+                if (params_[first+1]==2 && (end==first+4 || (end==first+5 && params_[first+2]<=0)) &&
+                    byte(params_[end-2]) && byte(params_[end-1]) && byte(params_[end]))
+                    color=rgb_color(params_[end-2],params_[end-1],params_[end]);
+            }
+            continue;
+        }
         if (value == 0) {
             foreground_ = kColorDefault;
             underline_color_ = kColorDefault;
@@ -1463,7 +1546,11 @@ void Terminal::apply_sgr()
         } else if (value == 3) {
             attributes_ |= kAttrItalic;
         } else if (value == 4 || value == 21) {
-            attributes_ |= kAttrUnderline;
+            attributes_ = (attributes_ & ~kUnderlineKind) | kAttrUnderline | (value==21 ? 1u<<9 : 0);
+        } else if (value==53) {
+            attributes_ |= kAttrOverline;
+        } else if (value==55) {
+            attributes_ &= ~kAttrOverline;
         } else if (value == 5 || value == 6) {
             attributes_ |= kAttrBlink;
         } else if (value == 25) {
@@ -1481,7 +1568,7 @@ void Terminal::apply_sgr()
         } else if (value == 23) {
             attributes_ &= static_cast<uint16_t>(~kAttrItalic);
         } else if (value == 24) {
-            attributes_ &= static_cast<uint16_t>(~kAttrUnderline);
+            attributes_ &= static_cast<uint16_t>(~(kAttrUnderline | kUnderlineKind));
         } else if (value == 27) {
             attributes_ &= static_cast<uint16_t>(~kAttrInverse);
         } else if (value == 28) {

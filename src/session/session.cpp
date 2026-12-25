@@ -23,7 +23,10 @@ Cell cell_from_c(const termole_cell& in)
         in.foreground_slot ? kIndexedColor + in.foreground_slot - 1 : in.foreground;
     out.background = in.background_is_default ? kColorDefault :
         in.background_slot ? kIndexedColor + in.background_slot - 1 : in.background;
-    out.attributes = in.attributes;
+    out.attributes = in.attributes & ~(TERMOLE_CELL_UNDERLINE_RGB | TERMOLE_CELL_UNDERLINE_INDEX);
+    if (in.attributes & TERMOLE_CELL_UNDERLINE_INDEX) out.underline_color=kIndexedColor | in.underline_red;
+    else if (in.attributes & TERMOLE_CELL_UNDERLINE_RGB)
+        out.underline_color=(in.underline_red<<16) | (in.underline_green<<8) | in.underline_blue;
     return out;
 }
 

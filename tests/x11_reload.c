@@ -175,6 +175,15 @@ static int wheel_probe(Display *d, Window win)
     fflush(stdout);
     if (!wait_text(d,win,0x78a0c9,90) || !wait_text(d,win,0x506a86,90) ||
         !wait_text(d,win,0x78a0c9,90)) return 48;
+    printf("\033[H\033[4:2;58:5:2m \033[0m");
+    fflush(stdout);
+    if (!wait_text(d,win,0x13a10e,90)) return 71;
+    printf("\033]4;2;rgb:ff/cc/11\a");
+    fflush(stdout);
+    if (!wait_text(d,win,0xffcc11,90)) return 72;
+    printf("\033]104;2\033\\");
+    fflush(stdout);
+    if (!wait_text(d,win,0x13a10e,90)) return 73;
     printf("\033[H\033[2K");
     fflush(stdout);
     XEvent toggle={0};

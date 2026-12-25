@@ -6,6 +6,21 @@
 #include "core/unicode.h"
 #include "core/palette.h"
 
+static bool underline_pixel(unsigned kind,int x,int y,int height)
+{
+    int base=height*84/100;
+    switch (kind) {
+    case 1: return y==base || y==base-2;
+    case 2: {
+        static const int wave[]={0,1,1,0,-1,-1};
+        return y==(base+1<height ? base : base-1)+wave[x%6];
+    }
+    case 3: return y==base && x%3==0;
+    case 4: return y==base && x%8<5;
+    default: return y==base;
+    }
+}
+
 static uint32_t intensity(uint32_t rgb, bool white, float amount)
 {
     if (!(amount > 1)) return rgb & 0xffffff;
@@ -175,11 +190,20 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 fg = style->has_cursor ? style->cursor_text : bg;
                 bg = cursor_color;
             }
+            uint32_t line_color=fg;
+            if (attrs & TERMOLE_CELL_UNDERLINE_INDEX) {
+                unsigned slot=cell->underline_red;
+                line_color=(style->palette_mask[slot/32] & (1u<<(slot%32))) ?
+                           style->palette[slot] : palette_rgb(slot);
+            } else if (attrs & TERMOLE_CELL_UNDERLINE_RGB)
+                line_color=(cell->underline_red<<16) | (cell->underline_green<<8) | cell->underline_blue;
+            if (dim && (attrs & (TERMOLE_CELL_UNDERLINE_RGB | TERMOLE_CELL_UNDERLINE_INDEX)))
+                line_color=intensity(line_color,false,style->dim_amount);
             int span = cell->width == 2 && col + 1 < frame->columns ? cw * 2 : cw;
             if (!cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
-                bool line = visible && (((attrs & TERMOLE_CELL_UNDERLINE) && y == ch * 84 / 100)
+                bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y == 0)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y == ch / 2));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
                     unsigned alpha = mask ? mask[(size_t)y * cw * 2 + x] & 255 : 0;
@@ -189,6 +213,9 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
                     if (cursor && edge) dst[x] = cursor_color;
                     else if (line) dst[x] = fg;
+                    else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
+                             underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch))
+                        dst[x] = line_color;
                     else if (color) {
                         uint32_t src = color[(size_t)y * cw * 2 + x];
                         dst[x] = (dim ? intensity(src,false,style->dim_amount) : (src & 0xffffff)) + blend(bg, 0, src >> 24);

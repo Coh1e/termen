@@ -295,5 +295,24 @@ int main()
     for (unsigned char ch : std::string_view("\033[2;6r\033[1;31m\033[5 q\033P$qr\033\\\033P$qm\033\\\033P$q q\033\\\033P$qz\033\\"))
         query.input(ch);
     reply("\033P1$r2;6r\033\\\033P1$r0;1;31m\033\\\033P1$r5 q\033\\\033P0$r\033\\");
+    std::string requests,palette_replies;
+    for (unsigned slot=0;slot<256;++slot) {
+        requests+="\033]4;"+std::to_string(slot)+";?\033\\";
+        unsigned rgb=termole::color_rgb(termole::kIndexedColor|slot);
+        char bytes[64];
+        std::snprintf(bytes,sizeof bytes,"\033]4;%u;rgb:%04x/%04x/%04x\033\\",slot,
+                      (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257);
+        palette_replies+=bytes;
+    }
+    feed(requests);
+    reply(palette_replies);
+    feed("\033]4;0;?;1;?\033\\");
+    reply(palette_replies.substr(0,52));
+    feed("\033]4;0;#123456;1;rgb:f/0/8\a\033]4;0;?;1;?\a");
+    reply("\033]4;0;rgb:1212/3434/5656\a\033]4;1;rgb:ffff/0000/8888\a");
+    feed("\033]104\a\033]4;0;?;1;?\033\\");
+    reply(palette_replies.substr(0,52));
+    feed("\033[0;4:3;53;58:2::17:34:51m\033P$qm\033\\");
+    reply("\033P1$r0;4:3;53;58;2;17;34;51m\033\\");
     return failures != 0;
 }
