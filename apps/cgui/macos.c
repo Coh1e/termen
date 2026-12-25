@@ -315,15 +315,17 @@ int main(int argc, char **argv)
             }
             if (SEND(unsigned long)(event, SEL_OF("type")) == 10 && !(flags & (1UL << 20))) {
                 static const unsigned short function_codes[] = {122,120,99,118,96,97,98,100,101,109,103,111};
-                unsigned action = ACTION_NONE;
+                unsigned identity=0;
                 unsigned mods=((flags & (1UL<<17)) ? 1 : 0) | ((flags & (1UL<<18)) ? 4 : 0) |
                               ((flags & (1UL<<19)) ? 2 : 0);
                 for (int i=0;i<12;++i)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
-                        action=termole_shortcut(&options.config.shortcuts,112+i,mods);
+                        identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
                 if (code==116 || code==121)
-                    action=termole_shortcut(&options.config.shortcuts,code==116 ? 33 : 34,mods);
+                    identity=code==116 ? 33 : 34;
+                unsigned action=script_shortcut(options.host,identity,mods) ? ACTION_NOOP :
+                    termole_shortcut(&options.config.shortcuts,identity,mods);
                 if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                 int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
                 if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)

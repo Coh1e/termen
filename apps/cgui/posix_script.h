@@ -27,6 +27,6 @@ static void posix_tick(script_host *host,posix_view *v)
 
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)
 {
-    const script_io io={v,script_snapshot,free,script_input,script_select};
-    script_emit(host,&io,name,cols,rows);
+    (void)v;
+    if (!script_queue(host,name,cols,rows)) fputs("termole: cannot queue script event\n",stderr);
 }

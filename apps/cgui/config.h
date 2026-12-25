@@ -63,6 +63,7 @@ void config_set_theme(startup_config *cfg, bool light);
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);
 bool config_load(const config_char *path, startup_config *out);
+bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods);
 unsigned config_key(const char *name,unsigned *mods);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);

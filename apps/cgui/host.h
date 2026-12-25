@@ -16,4 +16,5 @@ int script_wait(script_host *host,int maximum);
 void script_tick(script_host *host,const script_io *io);
 void script_clear_shared(script_host *host);
 void script_close(script_host *host);
-void script_emit(script_host *host, const script_io *io, const char *event, int cols, int rows);
+bool script_queue(script_host *host,const char *event,int cols,int rows);
+int script_shortcut(void *host,unsigned key,unsigned mods);

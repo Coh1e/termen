@@ -123,6 +123,21 @@ const id = termole.on("blur", () => { snapshot = termole.text(); });
 termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
 ~~~
 
+### 脚本命令和快捷键
+
+在配置脚本中注册命令，然后绑定按键。例如按 Ctrl+Shift+J 将窗口标题改为“工作区”。
+
+```js
+const command = termole.registerCommand("workspace.title", title =>
+    termole.set("main.title", title));
+const shortcut = termole.bind("Control+Shift+j", () =>
+    termole.executeCommand("workspace.title", "工作区"));
+```
+
+命令只在当前脚本上下文有效。名称不能为空或包含 ASCII 空格及控制字符。重复注册会抛出异常。`executeCommand` 把其余参数传给回调并返回其结果，包括 Promise。快捷键精确匹配修饰键。用 `termole.off(shortcut)` 取消绑定和已排队的重复按键，用 `termole.off(command)` 注销命令。
+
+窗口事件和快捷键共用 1024 个待执行回调的位置。一次事件的监听器整组入队。连续调整窗口大小时，待处理的 `resize` 回调读取最新的 `e.cols` 和 `e.rows`。定时器单独计数。
+
 ### 脚本共享数据
 
 在回调里用 `termole.sharedSet(key, value)` 保存 JSON 快照，用 `termole.sharedGet(key)` 读取。键必须是字符串。不存在的键返回 `undefined`。读取对象时得到独立副本，修改副本不会修改已保存的数据。写入循环引用等无法序列化的值会抛出异常并保留旧值。

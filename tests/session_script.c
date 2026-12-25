@@ -47,11 +47,16 @@ int main(void)
     const script_io io={vt,read_snapshot,free,capture,select_cells};
     const char text[]="history\r\nhello 世界\r\nlast";
     CHECK(termole_vt_feed(vt,text,sizeof text-1)==TERMOLE_CORE_OK);
-    script_emit(host,&io,"ready",20,2);
-    script_emit(host,&io,"ready",20,2);
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&io);
+    script_tick(host,&io);
+    CHECK(script_wait(host,1000)==1000);
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&io);
     const char result[]="\r\n\033]133;C\aresult\033]133;D\a";
     CHECK(termole_vt_feed(vt,result,sizeof result-1)==TERMOLE_CORE_OK);
-    script_emit(host,&io,"reload",20,2);
+    CHECK(script_queue(host,"reload",20,2));
+    script_tick(host,&io);
     script_close(host);
     termole_vt_free(vt);
     const char expected[]="hello\0世界\r\0\xff\x80\033[A\x34\x12\x11\x22\x33\x44\x11\x22"

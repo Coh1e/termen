@@ -37,8 +37,7 @@ static bool script_select(void *view,const int *coords,bool block)
 
 static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
 {
-    const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
-    script_emit(host,&io,event,cols,rows);
+    if (!script_queue(host,event,cols,rows)) fputs("termole: cannot queue script event\n",stderr);
 }
 
 static void env_text(const wchar_t* name, wchar_t* out, size_t capacity)
@@ -204,6 +203,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
     script_bind(host,&current);
+    termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
@@ -306,6 +306,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;
             if (update==SCRIPT_SETTINGS) continue;
+            termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
             script_close(host);
             host=replacement;
             script_clear_shared(host);

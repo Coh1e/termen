@@ -243,6 +243,33 @@ static void remove_text(termole_shortcuts *keys,const char *bytes,unsigned lengt
     }
 }
 
+bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods)
+{
+    if (!len || memchr(s,0,len)) return false;
+    char chord[80];
+    if (len>=sizeof chord) return false;
+    for (size_t i=0;i<len;++i)
+        chord[i]=(s[i]>='a' && s[i]<='z') ? s[i]-32 : s[i];
+    chord[len]=0;
+    char *part=chord,*plus;
+    unsigned mods=0,key=0;
+    while ((plus=strchr(part,'+'))) {
+        *plus=0;
+        unsigned bit=!strcmp(part,"SHIFT") ? 1 :
+            (!strcmp(part,"ALT") || !strcmp(part,"MOD1")) ? 2 :
+            !strcmp(part,"CONTROL") ? 4 :
+            (!strcmp(part,"SUPER") || !strcmp(part,"MOD4")) ? 8 : 0;
+        if (!bit || (mods & bit)) return false;
+        mods|=bit;
+        part=plus+1;
+    }
+    key=config_key(part,&mods);
+    if (!key || ((mods&2) && (key==115 || key==9 || key==27))) return false;
+    *out_key=key;
+    *out_mods=mods;
+    return true;
+}
+
 static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s,const char *encoded)
 {
     termole_shortcuts next=*keys;
@@ -266,26 +293,9 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
         s+=strspn(s," \t");
         if (!*s) break;
         size_t len=strcspn(s," \t");
-        char chord[80];
-        if (len>=sizeof chord) return false;
-        for (size_t i=0;i<len;++i)
-            chord[i]=(s[i]>='a' && s[i]<='z') ? s[i]-32 : s[i];
-        chord[len]=0;
+        unsigned key,mods;
+        if (!config_chord(s,len,&key,&mods)) return false;
         s+=len;
-        char *part=chord,*plus;
-        unsigned mods=0,key=0;
-        while ((plus=strchr(part,'+'))) {
-            *plus=0;
-            unsigned bit=!strcmp(part,"SHIFT") ? 1 :
-                (!strcmp(part,"ALT") || !strcmp(part,"MOD1")) ? 2 :
-                !strcmp(part,"CONTROL") ? 4 :
-                (!strcmp(part,"SUPER") || !strcmp(part,"MOD4")) ? 8 : 0;
-            if (!bit || (mods & bit)) return false;
-            mods|=bit;
-            part=plus+1;
-        }
-        key=config_key(part,&mods);
-        if (!key || ((mods&2) && (key==115 || key==9 || key==27))) return false;
         if (encoded) {
             if (next.count>=TERMOLE_TEXT_CHORDS) return false;
             next.text[next.count++]=(termole_text_binding){key,mods,next.used-length,length};

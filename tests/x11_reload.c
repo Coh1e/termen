@@ -244,6 +244,13 @@ static int wheel_probe(Display *d, Window win)
     }
     XFlush(d);
     if (!expect_reply("\032\030")) return 82;
+    page.xkey.keycode=XKeysymToKeycode(d,XK_j);
+    page.xkey.type=KeyPress;
+    XSendEvent(d,win,False,KeyPressMask,&page);
+    page.xkey.type=KeyRelease;
+    XSendEvent(d,win,False,KeyReleaseMask,&page);
+    XFlush(d);
+    if (!expect_reply("J")) return 83;
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
@@ -360,7 +367,9 @@ int main(int argc, char **argv)
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
     if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
-    if (wheel && !save("app.js","termole.set('cursor.blink',false);termole.on('reload',async e=>{await 0;"
+    if (wheel && !save("app.js","termole.registerCommand('test.input',()=>termole.send('J'));"
+        "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
+        "termole.set('cursor.blink',false);termole.on('reload',async e=>{await 0;"
         "termole.selectBlock(2,3,0,3);const selected=termole.text('selected');termole.select();"
         "if(e.cols>0 && e.rows>0 && selected==='dir' && termole.text().includes('dir/file:abc') && "
         "termole.text('selected')===null)termole.send(termole.text('command-output'));else termole.send('!');});")) return 42;

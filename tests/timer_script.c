@@ -29,7 +29,8 @@ int main(void)
     startup_config peer_cfg={0};
     CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
     script_bind(peer,&peer_cfg);
-    script_emit(peer,&io,"ready",80,24);
+    CHECK(script_queue(peer,"ready",80,24));
+    script_tick(peer,&io);
     CHECK(sends==2);
     sends=0;
     const int changes[]={7,0,0,17,0,0,13,8};
@@ -45,17 +46,22 @@ int main(void)
         } else CHECK(update==SCRIPT_NONE);
     }
     CHECK(script_wait(host,5000)==5000);
-    script_emit(host,&io,"reload",80,24);
+    CHECK(script_queue(host,"reload",80,24));
+    script_tick(host,&io);
     CHECK(script_take(host,&next)==SCRIPT_NONE);
-    script_emit(host,&io,"focus",80,24);
+    CHECK(script_queue(host,"focus",80,24));
+    script_tick(host,&io);
     CHECK(sends==1 && script_take(host,&next)==SCRIPT_NONE);
-    script_emit(host,&io,"blur",80,24);
+    CHECK(script_queue(host,"blur",80,24));
+    script_tick(host,&io);
     CHECK(script_take(host,&next)==SCRIPT_RELOAD);
     CHECK(script_take(host,&next)==SCRIPT_NONE && cfg.scroll_multiplier==8);
-    script_emit(host,&io,"resize",90,25);
+    CHECK(script_queue(host,"resize",90,25));
+    script_tick(host,&io);
     CHECK(script_take(host,&next)==SCRIPT_RELOAD);
     script_close(host);
-    script_emit(peer,&io,"blur",80,24);
+    CHECK(script_queue(peer,"blur",80,24));
+    script_tick(peer,&io);
     CHECK(script_take(peer,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==7);
     script_close(peer);
     return 0;

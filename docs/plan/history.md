@@ -207,20 +207,20 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2419 | external stdin snapshots typed views and drains stderr before the child reads | 通过 | 待映射 | 未测 |
 | src/script.zig:2480 | discarding a script context terminates its unfinished external process | 通过 | 待映射 | 未测 |
 | src/script.zig:2507 | invalid cancellation IDs cannot alias live listeners or timers | 通过 | timer_script | 双端非法编号不误取消监听器和定时器，使用 focus 触发监听器 |
-| src/script.zig:2530 | reload listeners fit as a group and see commit-time grid dimensions | 通过 | windows_reload、x11_wheel_reload | 双端单监听器收到重载后尺寸，整组容量待测 |
-| src/script.zig:2558 | event bursts preserve whole listener groups and refresh pending resize at capacity | 通过 | 待映射 | 未测 |
-| src/script.zig:2589 | named commands survive failed replacement and are local to each script context | 通过 | 待映射 | 未测 |
-| src/script.zig:2637 | script shortcuts match exact modifiers and can unregister queued repeats | 通过 | 待映射 | 未测 |
-| src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | 待映射 | 未测 |
-| src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | 待映射 | 未测 |
-| src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | 待映射 | 未测 |
+| src/script.zig:2530 | reload listeners fit as a group and see commit-time grid dimensions | 通过 | command_script、windows_reload、x11_wheel_reload | 双端通过，1024 个监听器整组入队并读取重载尺寸，窗口另测单监听器 |
+| src/script.zig:2558 | event bursts preserve whole listener groups and refresh pending resize at capacity | 通过 | command_script | 双端通过，事件整组入队、队满更新尺寸及按键限流 |
+| src/script.zig:2589 | named commands survive failed replacement and are local to each script context | 通过 | command_script | 双端通过，命令替换失败、注销后重建、异步结果和上下文隔离 |
+| src/script.zig:2637 | script shortcuts match exact modifiers and can unregister queued repeats | 通过 | command_script | 双端通过，精确修饰键及注销后清除重复按键 |
+| src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | command_script | 双端通过，重复按键、系统保留键及配置冲突 |
+| src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | command_script | 双端通过，孤立代理项拒绝、显式字节和有效代理对保留 |
+| src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | command_script | 双端通过，回调失败保留 F7 文本并拒绝复用 |
 | src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | timer_script、windows_script_timer、x11_script_timer | 双端通过 |
-| src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | session_script | 双端监听器异常隔离、派发中注销和新增通过，尺寸事件合并待补 |
+| src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | 待映射 | 未测 |
 | src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | 待映射 | 未测 |
 | src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |
-| src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | 待映射 | 未测 |
+| src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | command_script | 双端通过，候选失败保留原队列，关闭后新上下文独立收取事件 |
 | src/script.zig:3069 | timer cancellation, nested callbacks and atomic changes survive arena replacement | 通过 | timer_script | 双端取消、嵌套异步回调、配置提交通过，其他配置字段待补 |
 | src/script.zig:3134 | a queued rejection from another realm cannot invalidate a healthy window | 通过 | shared_script | 双端同一运行时另一上下文任务保留至所属上下文释放 |
 | src/script.zig:3160 | a synchronous timeout discards queued jobs before they can change a peer's shared state | 通过 | timer_script | 双端超时前写入 7，排队的 99 未执行，另一上下文读到 7 |

@@ -78,7 +78,7 @@ static int child(void)
             if (ch=='?' && p[1]=='\033') {
                 const char update[]="\033[2;1H\033]133;C\aX\033]133;D\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
-                const wchar_t bound[]=L"中文\0\033[A";
+                const wchar_t bound[]=L"中文\0\033[AJ";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
                     if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=bound[j]) return (int)((j+1)*65536+ch);
                 }
@@ -434,6 +434,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         switched=1;
         PostMessageW(view,WM_KEYDOWN,VK_F7,1);
         PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
+        PostMessageW(view,WM_KEYDOWN,'J',1);
+        PostMessageW(view,WM_KEYUP,'J',1L<<30);
         PostMessageW(view,WM_KEYDOWN,'T',1);
         PostMessageW(view,WM_KEYDOWN,'T',(1L << 30)|1);
         PostMessageW(view,WM_KEYUP,'T',1L << 30);
@@ -478,7 +480,9 @@ int main(int argc, char **argv)
     if (!GetTempFileNameW(dir,L"tjs",0,script_path)) return 4;
     FILE *script=_wfopen(script_path,L"wb");
     if (!script) return 5;
-    fputs("termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
+    fputs("termole.registerCommand('test.input',()=>termole.send('J'));"
+          "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
+          "termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
           "const selected=termole.text('selected');termole.select();"
           "if(e.type==='reload' && e.cols>0 && e.rows>0 && selected==='dir' && "
           "termole.text().includes('dir/file:abc') && termole.text('selected')===null)"

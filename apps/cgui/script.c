@@ -32,6 +32,9 @@ typedef struct listener {
     int id;
     const char *event;
     JSValue callback;
+    char *command;
+    unsigned key,mods;
+    struct script_timer *resize;
 } listener;
 
 typedef struct script_timer {
@@ -39,6 +42,8 @@ typedef struct script_timer {
     uint64_t due;
     int id, period;
     JSValue callback;
+    listener *owner;
+    int cols,rows;
 } script_timer;
 
 typedef struct rejection {
@@ -64,7 +69,7 @@ struct script_host {
     listener *listeners;
     script_timer *timers;
     rejection *failures;
-    int last_id;
+    int last_id,queued;
 };
 
 int termole_context_job(JSContext *ctx,int discard);
@@ -227,7 +232,7 @@ static JSValue cancel_timer(JSContext *ctx,JSValueConst self,int argc,JSValueCon
         !(id>=1 && id<=INT32_MAX) || (int)id!=id) return JS_UNDEFINED;
     for (script_timer **slot=&host->timers;*slot;slot=&(*slot)->next) {
         script_timer *timer=*slot;
-        if (timer->id!=id) continue;
+        if (timer->owner || timer->id!=id) continue;
         *slot=timer->next;
         JS_FreeValue(ctx,timer->callback);
         js_free(ctx,timer);
@@ -276,27 +281,111 @@ enum script_update script_take(script_host *host,startup_config *next)
     return SCRIPT_SETTINGS;
 }
 
-static JSValue listen_event(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+enum { LISTEN_EVENT, LISTEN_COMMAND, LISTEN_CHORD, QUEUE_LIMIT=1024 };
+
+static bool valid_string(const char *bytes,size_t length)
+{
+    // QuickJS encodes lone UTF-16 surrogates as WTF-8.
+    for (size_t i=0;i+2<length;++i)
+        if ((unsigned char)bytes[i]==0xed && (unsigned char)bytes[i+1]>=0xa0) return false;
+    return true;
+}
+
+static bool taken(const startup_config *cfg,unsigned key,unsigned mods)
+{
+    if (!cfg) return false;
+    const termole_shortcuts *keys=&cfg->shortcuts;
+    if (termole_bound_action(keys,key,mods)) return true;
+    for (unsigned i=0;i<keys->count;++i)
+        if (keys->text[i].key==key && keys->text[i].mods==mods) return true;
+    return false;
+}
+
+static bool validate_script_keys(script_host *host,const startup_config *cfg)
+{
+    for (listener *p=host->listeners;p;p=p->next) {
+        if (p->key && taken(cfg,p->key,p->mods)) {
+            fputs("termole: conflicting script shortcut\n",stderr);
+            return false;
+        }
+    }
+    return true;
+}
+
+static listener *find_command(script_host *host,const char *name,size_t length)
+{
+    for (listener *p=host->listeners;p;p=p->next)
+        if (p->command && strlen(p->command)==length && !memcmp(p->command,name,length)) return p;
+    return NULL;
+}
+
+static JSValue execute_command(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    if (!argc || !JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"expected command name");
+    size_t length;
+    const char *name=JS_ToCStringLen(ctx,&length,argv[0]);
+    if (!name) return JS_EXCEPTION;
+    listener *entry=find_command(JS_GetContextOpaque(ctx),name,length);
+    JS_FreeCString(ctx,name);
+    if (!entry) return JS_ThrowTypeError(ctx,"unknown command");
+    JSValue callback=JS_DupValue(ctx,entry->callback);
+    JSValue result=JS_Call(ctx,callback,JS_UNDEFINED,argc-1,argv+1);
+    JS_FreeValue(ctx,callback);
+    return result;
+}
+
+static JSValue register_listener(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int kind)
 {
     (void)self;
     script_host *host=JS_GetContextOpaque(ctx);
     if (argc!=2 || !JS_IsString(argv[0]) || !JS_IsFunction(ctx,argv[1]))
-        return JS_ThrowTypeError(ctx,"expected event name and callback");
+        return JS_ThrowTypeError(ctx,"expected name and callback");
+    if (host->last_id==INT32_MAX) return JS_ThrowRangeError(ctx,"listener IDs exhausted");
     size_t length;
     const char *name=JS_ToCStringLen(ctx,&length,argv[0]);
     if (!name) return JS_EXCEPTION;
-    const char *event=NULL;
-    static const char *events[]={"ready","reload","focus","blur","resize"};
-    for (size_t i=0;i<sizeof events/sizeof *events;++i)
-        if (strlen(events[i])==length && !memcmp(events[i],name,length)) event=events[i];
-    JS_FreeCString(ctx,name);
-    if (!event) return JS_ThrowTypeError(ctx,"unknown event");
-    if (host->last_id==INT32_MAX) return JS_ThrowRangeError(ctx,"listener IDs exhausted");
-    listener *entry=js_malloc(ctx,sizeof *entry);
-    if (!entry) return JS_EXCEPTION;
-    *entry=(listener){NULL,++host->last_id,event,JS_DupValue(ctx,argv[1])};
+    const char *error=NULL,*event=NULL;
+    unsigned key=0,mods=0;
+    int matches=0;
+    if (kind==LISTEN_CHORD) {
+        if (!config_chord(name,length,&key,&mods)) error="invalid shortcut";
+        else if (host->io && (taken(host->current,key,mods) || taken(host->pending,key,mods) ||
+                             taken(host->config,key,mods))) error="shortcut already assigned";
+    } else if (kind==LISTEN_COMMAND) {
+        if (!length || !valid_string(name,length)) error="invalid command name";
+        for (size_t i=0;i<length;++i)
+            if ((unsigned char)name[i]<=32 || name[i]==127) error="invalid command name";
+        if (find_command(host,name,length)) error="duplicate command";
+    } else {
+        static const char *events[]={"ready","reload","focus","blur","resize"};
+        for (size_t i=0;i<sizeof events/sizeof *events;++i)
+            if (strlen(events[i])==length && !memcmp(events[i],name,length)) event=events[i];
+        if (!event) error="unknown event";
+    }
     listener **tail=&host->listeners;
-    while (*tail) tail=&(*tail)->next;
+    while (*tail) {
+        if (key && (*tail)->key==key && (*tail)->mods==mods) error="duplicate shortcut";
+        if (event && (*tail)->event==event) ++matches;
+        tail=&(*tail)->next;
+    }
+    if (error || matches>=QUEUE_LIMIT) {
+        JS_FreeCString(ctx,name);
+        if (error) return JS_ThrowTypeError(ctx,"%s",error);
+        return JS_ThrowRangeError(ctx,"too many listeners for one event");
+    }
+    listener *entry=js_mallocz(ctx,sizeof *entry);
+    if (entry && kind==LISTEN_COMMAND) {
+        entry->command=js_strndup(ctx,name,length);
+        if (!entry->command) { js_free(ctx,entry); entry=NULL; }
+    }
+    JS_FreeCString(ctx,name);
+    if (!entry) return JS_EXCEPTION;
+    entry->id=++host->last_id;
+    entry->event=event;
+    entry->key=key;
+    entry->mods=mods;
+    entry->callback=JS_DupValue(ctx,argv[1]);
     *tail=entry;
     return JS_NewInt32(ctx,entry->id);
 }
@@ -313,7 +402,17 @@ static JSValue unlisten(JSContext *ctx,JSValueConst self,int argc,JSValueConst *
         listener *entry=*p;
         if (entry->id!=id) continue;
         *p=entry->next;
+        script_timer **slot=&host->timers;
+        while (*slot) {
+            script_timer *task=*slot;
+            if (task->owner!=entry) { slot=&task->next; continue; }
+            *slot=task->next;
+            --host->queued;
+            JS_FreeValue(ctx,task->callback);
+            js_free(ctx,task);
+        }
         JS_FreeValue(ctx,entry->callback);
+        js_free(ctx,entry->command);
         js_free(ctx,entry);
         break;
     }
@@ -461,7 +560,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;
-    bool ok = section && strlen(key) == n && strlen(value) == m &&
+    bool ok = section && strlen(key) == n && strlen(value) == m && valid_string(key,n) && valid_string(value,m) &&
               config_assign(&next, section, key + strlen(section) + 1, value);
     JS_FreeCString(ctx, key);
     JS_FreeCString(ctx, value);
@@ -485,7 +584,10 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     JSValue api = JS_NewObject(ctx);
     bool ok = !JS_IsException(api) && JS_SetPropertyStr(ctx, api, "set",
         JS_NewCFunction(ctx, set_option, "set", 2)) >= 0;
-    if (ok) ok=JS_SetPropertyStr(ctx,api,"on",JS_NewCFunction(ctx,listen_event,"on",2))>=0 &&
+    if (ok) ok=JS_SetPropertyStr(ctx,api,"on",JS_NewCFunctionMagic(ctx,register_listener,"on",2,JS_CFUNC_generic_magic,LISTEN_EVENT))>=0 &&
+        JS_SetPropertyStr(ctx,api,"bind",JS_NewCFunctionMagic(ctx,register_listener,"bind",2,JS_CFUNC_generic_magic,LISTEN_CHORD))>=0 &&
+        JS_SetPropertyStr(ctx,api,"registerCommand",JS_NewCFunctionMagic(ctx,register_listener,"registerCommand",2,JS_CFUNC_generic_magic,LISTEN_COMMAND))>=0 &&
+        JS_SetPropertyStr(ctx,api,"executeCommand",JS_NewCFunction(ctx,execute_command,"executeCommand",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"sharedGet",JS_NewCFunctionMagic(ctx,shared_value,"sharedGet",1,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"sharedSet",JS_NewCFunctionMagic(ctx,shared_value,"sharedSet",2,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"reload",JS_NewCFunction(ctx,request_reload,"reload",0))>=0 &&
@@ -543,6 +645,7 @@ void script_close(script_host *host)
         listener *entry=host->listeners;
         host->listeners=entry->next;
         JS_FreeValue(ctx,entry->callback);
+        js_free(ctx,entry->command);
         js_free(ctx,entry);
     }
     if (--runtime->hosts==0) {
@@ -599,7 +702,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         free(host->pending);
         host->pending=NULL;
         host->reload=true;
-    } else if (ok && host->dirty && !host->reload && config_valid_shortcuts(host->config)) {
+    } else if (ok && host->dirty && !host->reload && config_valid_shortcuts(host->config) &&
+               validate_script_keys(host,host->config)) {
         free(host->pending);
         host->pending=host->config;
         host->config=NULL;
@@ -616,29 +720,89 @@ void script_tick(script_host *host,const script_io *io)
     if (timer->due>now) return;
     host->timers=timer->next;
     JSValue callback=timer->callback;
+    const char *event=NULL;
+    int cols=timer->cols,rows=timer->rows;
+    if (timer->owner) {
+        --host->queued;
+        event=timer->owner->event;
+        if (timer->owner->resize==timer) timer->owner->resize=NULL;
+    }
     if (timer->period) {
         callback=JS_DupValue(host->ctx,callback);
         timer->due=now+timer->period;
         insert_timer(host,timer);
     } else js_free(host->ctx,timer);
-    invoke(host,io,callback,NULL,0,0);
+    invoke(host,io,callback,event,cols,rows);
     JS_FreeValue(host->ctx,callback);
 }
 
-void script_emit(script_host *host,const script_io *io,const char *event,int cols,int rows)
+static script_timer *queued_callback(script_host *host,listener *entry,uint64_t now,int cols,int rows)
 {
-    if (!host || !host->listeners) return;
-    // Listeners can remove themselves and append new ones during dispatch.
-    int last=0,limit=host->last_id;
-    while (last<limit) {
-        listener *entry=host->listeners;
-        while (entry && (entry->id<=last || strcmp(entry->event,event))) entry=entry->next;
-        if (!entry || entry->id>limit) break;
-        last=entry->id;
-        JSValue callback=JS_DupValue(host->ctx,entry->callback);
-        invoke(host,io,callback,event,cols,rows);
-        JS_FreeValue(host->ctx,callback);
+    script_timer *task=js_malloc_rt(host->runtime->rt,sizeof *task);
+    if (!task) return NULL;
+    *task=(script_timer){.due=now,.id=entry->id,.callback=JS_DupValue(host->ctx,entry->callback),
+                         .owner=entry,.cols=cols,.rows=rows};
+    return task;
+}
+
+int script_shortcut(void *opaque,unsigned key,unsigned mods)
+{
+    script_host *host=opaque;
+    if (!host || !key) return 0;
+    for (listener *p=host->listeners;p;p=p->next) {
+        if (p->key!=key || p->mods!=mods) continue;
+        // Never leak a bound key to the child even if callbacks are saturated.
+        if (host->queued<QUEUE_LIMIT) {
+            script_timer *task=queued_callback(host,p,now_ms(),0,0);
+            if (task) {
+                insert_timer(host,task);
+                ++host->queued;
+            }
+        }
+        return 1;
     }
+    return 0;
+}
+
+bool script_queue(script_host *host,const char *event,int cols,int rows)
+{
+    if (!host) return true;
+    bool resize=!strcmp(event,"resize");
+    int count=0;
+    for (listener *p=host->listeners;p;p=p->next) {
+        if (!p->event || strcmp(p->event,event)) continue;
+        if (resize && p->resize) {
+            p->resize->cols=cols;
+            p->resize->rows=rows;
+        } else ++count;
+    }
+    if (!count) return true;
+    if (count>QUEUE_LIMIT-host->queued) return strcmp(event,"reload") && strcmp(event,"ready");
+    // Reserve the entire listener group before publishing any member.
+    uint64_t now=now_ms();
+    script_timer *group=NULL,**tail=&group;
+    for (listener *p=host->listeners;p;p=p->next) {
+        if (!p->event || strcmp(p->event,event) || (resize && p->resize)) continue;
+        script_timer *task=queued_callback(host,p,now,cols,rows);
+        if (!task) {
+            while (group) {
+                task=group;
+                group=group->next;
+                JS_FreeValue(host->ctx,task->callback);
+                js_free(host->ctx,task);
+            }
+            return false;
+        }
+        *tail=task;
+        tail=&task->next;
+    }
+    script_timer **slot=&host->timers;
+    while (*slot && (*slot)->due<=now) slot=&(*slot)->next;
+    if (resize) for (script_timer *t=group;t;t=t->next) t->owner->resize=t;
+    *tail=*slot;
+    *slot=group;
+    host->queued+=count;
+    return true;
 }
 
 bool config_script(const config_char *path, startup_config *out)
@@ -685,7 +849,7 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
         host->runtime=runtime;
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
-        ok=evaluate(ctx,source,length,name);
+        ok=evaluate(ctx,source,length,name) && validate_script_keys(host,&next);
         if (!check_rejections(host)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;

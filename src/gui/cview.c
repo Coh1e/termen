@@ -40,6 +40,8 @@ struct termole_cview {
     float scroll_multiplier;
     int scroll_offset;
     termole_shortcuts shortcuts;
+    termole_key_handler key_handler;
+    void *key_data;
     termole_selection_target selection_target;
     char *primary_text;
     size_t primary_size;
@@ -192,6 +194,11 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    if (!up && view->key_handler && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000)) &&
+        view->key_handler(view->key_data,identity,mods)) {
+        view->local_keys[identity]=1;
+        return 1;
+    }
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
     unsigned shortcut=termole_shortcut(&view->shortcuts,identity,mods);
@@ -773,6 +780,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             unsigned flags=GET_KEYSTATE_LPARAM(lparam);
             unsigned mods=(key_modifiers() & (KM_ALT|KM_SUPER)) |
                 ((flags & MK_CONTROL) ? KM_CTRL : 0) | ((flags & MK_SHIFT) ? KM_SHIFT : 0);
+            if (view->key_handler && view->key_handler(view->key_data,identity,mods)) return TRUE;
             unsigned action=termole_shortcut(&view->shortcuts,identity,mods);
             if (!action) return FALSE;
             perform_shortcut(view,action);
@@ -1218,6 +1226,13 @@ void termole_cview_destroy(termole_cview* view)
 HWND termole_cview_hwnd(const termole_cview* view)
 {
     return view ? view->window : NULL;
+}
+
+void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handler,void *data)
+{
+    if (!view) return;
+    view->key_handler=handler;
+    view->key_data=data;
 }
 
 void termole_cview_set_shortcuts(termole_cview* view,const termole_shortcuts* shortcuts)

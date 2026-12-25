@@ -581,6 +581,10 @@ int main(int argc, char **argv)
                     unsigned mods=(mask & ControlMask ? KM_CTRL : 0) | (mask & ShiftMask ? KM_SHIFT : 0) |
                         (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
                     unsigned key=config_key(XKeysymToString(binding),&mods);
+                    if (script_shortcut(options.host,key,mods)) {
+                        consumed[k]=1;
+                        continue;
+                    }
                     unsigned action=termole_shortcut(&options.config.shortcuts,key,mods);
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
