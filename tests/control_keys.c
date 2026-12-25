@@ -206,11 +206,15 @@ static int child(void)
     const char tracking[] = "\033[?1002h\033[?1006h";
     if (!WriteFile(out,tracking,sizeof tracking-1,&written,NULL)) return 210;
     /* The left click restores focus while DEC 1004 is still enabled. */
-    const wchar_t *reports = L"\033[I\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m\033[<64;1;1M#";
+    const wchar_t *reports = L"\033[I\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m"
+        L"\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<0;1;1m\033[<34;1;1M\033[<2;1;1m"
+        L"\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<2;1;1m\033[<32;1;1M\033[<0;1;1m"
+        L"\033[<1;1;1M\033[<128;1;1M\033[<64;1;1M#";
+    const wchar_t *start_reports=reports;
     for (; *reports; ++reports) {
         wchar_t ch = 0;
         DWORD n;
-        if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *reports) return 300 + ch;
+        if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *reports) return 1000*(int)(reports-start_reports)+ch;
     }
     return 0;
 }
@@ -463,10 +467,25 @@ int main(int argc, char **argv)
         fprintf(stderr,"tracking unavailable %d/%d\n",modes.mouse_tracking,modes.mouse_sgr);
         valid = 0;
     }
-    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL,0);
     SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);
     SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);
     SendMessageW(hwnd,WM_LBUTTONUP,0,0);
+    for (int i=0;i<2;++i) {
+        SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
+        SendMessageW(hwnd,WM_RBUTTONDOWN,MK_LBUTTON|MK_RBUTTON,0);
+        SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON|MK_RBUTTON,0);
+        if (GetCapture()!=hwnd) valid=0;
+        SendMessageW(hwnd,i ? WM_RBUTTONUP : WM_LBUTTONUP,0,0);
+        if (GetCapture()!=hwnd) valid=0;
+        SendMessageW(hwnd,WM_MOUSEMOVE,i ? MK_LBUTTON : MK_RBUTTON,0);
+        SendMessageW(hwnd,i ? WM_LBUTTONUP : WM_RBUTTONUP,0,0);
+        if (GetCapture()==hwnd) valid=0;
+    }
+    SendMessageW(hwnd,WM_MBUTTONDOWN,0,0);
+    SendMessageW(hwnd,WM_XBUTTONDOWN,MAKEWPARAM(0,XBUTTON1),0);
+    if (GetCapture()!=hwnd || !ReleaseCapture()) valid=0;
+    SendMessageW(hwnd,WM_MOUSEMOVE,0,0);
     POINT origin = {0};
     ClientToScreen(hwnd,&origin);
     for (int i=0;i<3;++i)

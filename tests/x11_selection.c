@@ -9,13 +9,14 @@
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+#include "selection_gestures.h"
 
 static void delay(void)
 {
     nanosleep(&(struct timespec){0,10000000},NULL);
 }
 
-static void pointer(Display *d,Window win,int x,int type,unsigned state)
+static void button_event(Display *d,Window win,int x,int type,unsigned state,unsigned button)
 {
     XEvent e={0};
     if (type==MotionNotify) {
@@ -29,12 +30,36 @@ static void pointer(Display *d,Window win,int x,int type,unsigned state)
         e.xbutton.window=win;
         e.xbutton.x=x;
         e.xbutton.y=1;
-        e.xbutton.button=Button1;
+        e.xbutton.button=button;
         e.xbutton.state=state;
     }
     XSendEvent(d,win,False,type==MotionNotify ? PointerMotionMask :
                type==ButtonPress ? ButtonPressMask : ButtonReleaseMask,&e);
     XFlush(d);
+}
+
+static void pointer(Display *d,Window win,int x,int type,unsigned state)
+{
+    button_event(d,win,x,type,state,Button1);
+}
+
+static int tracking_probe(Display *d,Window win)
+{
+    for (int i=0;i<2;++i) {
+        pointer(d,win,1,ButtonPress,0);
+        button_event(d,win,1,ButtonPress,Button1Mask,Button3);
+        pointer(d,win,1,MotionNotify,Button3Mask);
+        button_event(d,win,1,ButtonRelease,0,i ? Button3 : Button1);
+        pointer(d,win,1,MotionNotify,i ? 0 : Button3Mask);
+        button_event(d,win,1,ButtonRelease,0,i ? Button1 : Button3);
+    }
+    const char *expected="\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<0;1;1m\033[<34;1;1M\033[<2;1;1m"
+                         "\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<2;1;1m\033[<32;1;1M\033[<0;1;1m";
+    for (;*expected;++expected) {
+        char byte;
+        if (read(0,&byte,1)!=1 || byte!=*expected) return 0;
+    }
+    return 1;
 }
 
 static void shortcut(Display *d,Window win,KeySym key)
@@ -88,6 +113,34 @@ static int clipboard_text(Display *d,Window win,Atom selection,const char *expec
     }
     XDestroyWindow(d,target);
     return ok;
+}
+
+static int gesture_probe(Display *d,Window win,int cw,int ch)
+{
+    for (size_t i=0;i<sizeof gestures/sizeof gestures[0];++i) {
+        const struct selection_gesture *g=&gestures[i];
+        for (int j=0;j<g->count;++j) {
+            XEvent e={0};
+            e.xbutton.window=win;
+            e.xbutton.button=g->right ? Button3 : Button1;
+            e.xbutton.state=g->ctrl ? ControlMask : 0;
+            e.xbutton.type=ButtonPress;
+            e.xbutton.time=1000*(i+1)+j;
+            e.xbutton.x=g->x*cw+1;
+            e.xbutton.y=g->y*ch+1;
+            XSendEvent(d,win,False,ButtonPressMask,&e);
+            if (j==g->count-1) {
+                e.xbutton.x=g->end_x*cw+1;
+                e.xbutton.y=g->end_y*ch+1;
+            }
+            e.xbutton.type=ButtonRelease;
+            e.xbutton.time=CurrentTime;
+            XSendEvent(d,win,False,ButtonReleaseMask,&e);
+        }
+        XFlush(d);
+        if (!clipboard_text(d,win,XA_PRIMARY,g->expected)) return 40+(int)i;
+    }
+    return 0;
 }
 
 static int large_selection(Display *d,Window win,int abort_early)
@@ -165,6 +218,7 @@ int main(void)
     printf("\033[?1002h\033[?1006h\033]17;#aabbcc\a");
     fflush(stdout);
     if (!selected(d,win,cw+1,0xaabbcc)) return 12;
+    if (!tracking_probe(d,win)) return 37;
     pointer(d,win,1,ButtonPress,ShiftMask);
     pointer(d,win,cw+1,MotionNotify,0);
     pointer(d,win,cw+1,ButtonRelease,0);
@@ -235,6 +289,13 @@ int main(void)
         pointer(d,win,7*cw+1,ButtonRelease,0);
     }
     if (!selected(d,win,10*cw,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"foo:bar")) return 30;
+    pointer(d,win,21*cw,ButtonPress,0);
+    pointer(d,win,21*cw,ButtonRelease,0);
+    printf("\033[H\033[2J\033[48;2;41;61;81m" GESTURE_FIRST "\r\n" GESTURE_SECOND);
+    fflush(stdout);
+    if (!selected(d,win,1,0x293d51)) return 36;
+    int gesture_error=gesture_probe(d,win,cw,a.height/27);
+    if (gesture_error) return gesture_error;
     pointer(d,win,21*cw,ButtonPress,0);
     pointer(d,win,21*cw,ButtonRelease,0);
     printf("\033[H\033[2J\033[48;2;21;31;41m");

@@ -642,6 +642,7 @@ int main(int argc, char **argv)
             if (e.type == ButtonPress && !options.tui.path &&
                 (e.xbutton.button == Button4 || e.xbutton.button == Button5) &&
                 (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
+                clicks.count=0;
                 termole_modes modes = posix_modes(v);
                 int lines = wheel_accumulate(&wheel, modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,
                     e.xbutton.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask),
@@ -717,6 +718,7 @@ int main(int argc, char **argv)
                 focused = e.type == FocusIn;
                 if (!focused) {
                     dragging=0;
+                    clicks.count=0;
                     edge_due=0;
                     memset(held, 0, sizeof held);
                     memset(consumed, 0, sizeof consumed);

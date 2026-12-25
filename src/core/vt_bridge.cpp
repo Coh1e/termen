@@ -300,7 +300,7 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
         }
         return p+(dir>0 && at(p).width==2);
     };
-    if (unit==TERMOLE_DRAG_ROW || unit==TERMOLE_DRAG_QUOTE) {
+    if (unit==TERMOLE_DRAG_ROW || unit==TERMOLE_DRAG_QUOTE || unit==TERMOLE_RANGE_INNER) {
         auto row_start=[&](int64_t p) {
             int r=int(p/cols);
             while (r && s.document_wrap(r-1)) --r;
@@ -313,7 +313,7 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
         };
         *first=row_start(anchor);
         *last=row_end(anchor);
-        if (unit==TERMOLE_DRAG_QUOTE) {
+        if (unit!=TERMOLE_DRAG_ROW) {
             int64_t opening[2]={-1,-1},left=-1,right=-1;
             for (int64_t i=*first;i<=*last;++i) {
                 if (i>anchor && opening[0]<0 && opening[1]<0) break;
@@ -340,6 +340,7 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
                 return TERMOLE_CORE_OK;
             }
         }
+        if (unit==TERMOLE_RANGE_INNER) return TERMOLE_CORE_INVALID_STATE;
         if (tip<*first) *first=row_start(tip);
         if (tip>*last) *last=row_end(tip);
         return TERMOLE_CORE_OK;
@@ -393,6 +394,7 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
         if (vt->first<0 || (vt->block && begin==TERMOLE_DRAG_EXTEND_CELL))
             return TERMOLE_CORE_INVALID_STATE;
         if (begin==TERMOLE_DRAG_EXTEND_CELL) vt->unit=0;
+        else if (vt->unit==TERMOLE_DRAG_QUOTE) vt->unit=TERMOLE_DRAG_WORD;
         vt->anchor=selection_pivot(vt->first,vt->last,point,cols,vt->block);
         select_range(vt,vt->anchor,point);
     } else if (begin) {
@@ -402,7 +404,10 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
         vt->block=begin==TERMOLE_DRAG_BLOCK;
         vt->anchor=point;
         vt->first=vt->last=-1;
-        if (vt->unit) select_range(vt,point,point);
+        if (vt->unit==TERMOLE_DRAG_QUOTE) {
+            if (termole_vt_unit_range(vt,point,point,TERMOLE_RANGE_INNER,&vt->first,&vt->last)
+                !=TERMOLE_CORE_OK) vt->unit=TERMOLE_DRAG_ROW;
+        } else if (vt->unit) select_range(vt,point,point);
     } else {
         if (vt->anchor<0) return TERMOLE_CORE_INVALID_STATE;
         if (point!=vt->anchor || vt->first>=0) select_range(vt,vt->anchor,point);

@@ -827,7 +827,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (down) {
                 if (!(wparam & MK_SHIFT) && send_mouse(view,b,TERMOLE_MOUSE_PRESS,wparam,lparam)) {
                     mouse_hold(&view->held,b);
-                    SetCapture(window);
+                    /* Recapturing our own window can synchronously clear held buttons. */
+                    if (GetCapture()!=window) SetCapture(window);
                 } else if (b == 1) paste_clipboard(view);
                 else if (b == 2 && !view->held.count) {
                     sync_document(view);
@@ -841,13 +842,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                         (int64_t)view->selection_focus_row*cols+view->selection_focus_column,
                         (int64_t)row*cols+col,cols,view->selection_block);
                     if (wparam & MK_CONTROL) view->selection_unit=0;
+                    else if (view->selection_unit==TERMOLE_DRAG_QUOTE) view->selection_unit=TERMOLE_DRAG_WORD;
                     view->unit_pivot=pivot;
                     view->selection_anchor_row=(int)(pivot/cols);
                     view->selection_anchor_column=(int)(pivot%cols);
                     stop_edge_scroll(view);
                     view->selection_drag=MK_RBUTTON;
                     extend_drag(view,lparam);
-                    SetCapture(window);
+                    if (GetCapture()!=window) SetCapture(window);
                     InvalidateRect(window,NULL,FALSE);
                 }
             } else if (mouse_release(&view->held,b)) {
@@ -862,13 +864,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             }
         }
         return message == WM_XBUTTONDOWN || message == WM_XBUTTONUP;
-    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDOWN: {
+        const bool was_focused=GetFocus()==window;
         SetFocus(window);
         if (view) {
             const bool shift = view->shift_down || (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            if (!shift && !(wparam & MK_SHIFT) && send_mouse(view,0,TERMOLE_MOUSE_PRESS,wparam,lparam)) {
+            if (!shift && !(wparam & MK_SHIFT) && send_mouse(view,0,TERMOLE_MOUSE_PRESS,was_focused ? wparam : 0,lparam)) {
                 mouse_hold(&view->held,0);
-                SetCapture(window);
+                if (GetCapture()!=window) SetCapture(window);
                 return 0;
             }
             sync_document(view);
@@ -886,14 +889,23 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             view->selection_block = !view->selection_unit && !!(wparam & MK_CONTROL);
             if (view->selection_unit) {
                 view->unit_pivot=(int64_t)view->selection_anchor_row*view->columns+view->selection_anchor_column;
-                extend_drag(view,lparam);
+                if (view->selection_unit==TERMOLE_DRAG_QUOTE) {
+                    view->selection_unit=TERMOLE_RANGE_INNER;
+                    extend_drag(view,lparam);
+                    if (view->selection_active) view->selection_unit=TERMOLE_DRAG_QUOTE;
+                    else {
+                        view->selection_unit=TERMOLE_DRAG_ROW;
+                        extend_drag(view,lparam);
+                    }
+                } else extend_drag(view,lparam);
             }
             stop_edge_scroll(view);
             view->selection_drag = MK_LBUTTON;
-            SetCapture(window);
+            if (GetCapture()!=window) SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
         }
         return 0;
+    }
     case WM_MOUSEMOVE:
         if (view) {
             if (view->selection_drag) sync_document(view);
@@ -927,6 +939,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_MOUSEWHEEL:
         if (view) {
+            view->clicks.count=0;
             sync_document(view);
             termole_modes modes = {0};
             if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return 0;
@@ -956,6 +969,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_KILLFOCUS:
         if (view) {
+            view->clicks.count=0;
             termole_session_focus(view->session, 0);
             InvalidateRect(window, NULL, FALSE);
             view->composing = 0;

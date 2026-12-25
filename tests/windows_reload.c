@@ -1,4 +1,6 @@
 #include "main.h"
+#include <termole/cview.h>
+#include "selection_gestures.h"
 #include "core/palette.h"
 #include <windows.h>
 #include <stdio.h>
@@ -15,7 +17,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters='/'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -62,7 +64,8 @@ static int child(void)
     for (int i=1;i<=28;++i)
         len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
                       i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
-    len+=snprintf(history+len,sizeof history-len,"\033]2;HistoryReady\a");
+    len+=snprintf(history+len,sizeof history-len,"\033[6;1H\033[2K" GESTURE_FIRST
+                  "\033[7;1H\033[2K" GESTURE_SECOND "\033]2;HistoryReady\a");
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
@@ -122,6 +125,38 @@ static int wait_edge(HWND view,HDC copy,COLORREF expected)
     return 0;
 }
 
+static int gesture_probe(HWND hwnd,int cw,int ch)
+{
+    termole_cview *view=(termole_cview*)GetWindowLongPtrW(hwnd,GWLP_USERDATA);
+    for (size_t i=0;i<ARRAYSIZE(gestures);++i) {
+        const struct selection_gesture *g=&gestures[i];
+        LPARAM at=MAKELPARAM(g->x*cw+1,(5+g->y)*ch+1);
+        WPARAM mods=g->ctrl ? MK_CONTROL : 0;
+        WPARAM held=mods|(g->right ? MK_RBUTTON : MK_LBUTTON);
+        if (!g->right) {
+            SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(25*cw,1));
+            SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(25*cw,1));
+        }
+        for (int j=0;j<g->count;++j) {
+            SendMessageW(hwnd,g->right ? WM_RBUTTONDOWN : j%2 ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN,held,at);
+            if (j==g->count-1 && (g->end_x!=g->x || g->end_y!=g->y)) {
+                at=MAKELPARAM(g->end_x*cw+1,(5+g->end_y)*ch+1);
+                SendMessageW(hwnd,WM_MOUSEMOVE,held,at);
+            }
+            SendMessageW(hwnd,g->right ? WM_RBUTTONUP : WM_LBUTTONUP,mods,at);
+            if (GetCapture()==hwnd) return 0;
+        }
+        char *text=NULL;
+        size_t len=0;
+        int ok=termole_cview_get_selection_text(view,&text,&len)==TERMOLE_STATUS_OK &&
+            len==strlen(g->expected) && !memcmp(text,g->expected,len);
+        if (!ok) fprintf(stderr,"gesture %zu got [%.*s] expected [%s]\n",i,(int)len,text ? text : "",g->expected);
+        termole_free(text);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 static int history_probe(HWND view)
 {
     RECT r;
@@ -155,6 +190,7 @@ static int history_probe(HWND view)
         }
     }
     const int cw=r.right/80,ch=r.bottom/24;
+    if (!gesture_probe(view,cw,ch)) ok=0;
     SendMessageW(view,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(cw+1,1));
     SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));
     SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
