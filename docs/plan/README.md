@@ -36,12 +36,16 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入字体回退测试后 Windows 24/24 和 Linux 27/27 通过。Windows ConPTY 和 X11 均实测程序动态标题与 main.locked-title，X11 另测标题回退。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
 
+Windows 32/32、Linux 33/33。windows_reload 使用独立 TOML 和真实窗口消息循环，验证 Ctrl+Shift+F5 后标题、背景、已有索引色、字体网格、ConPTY 列数、滚轮和非法重载回滚。windows_cmd_quotes 复现 main.shell 拆分再拼接使 CMD 的 set "NO_COLOR=" 变成赋空格，子进程返回 41。保留原命令行后返回 37，显式 -e 仍按参数数组处理。实际配置复测 fastfetch 从纯白恢复黄色标签与绿色百分比，截图保存在本地 build/publish-030/toml-clink-{clear,fixed-clear}.png。
+
 ## 视觉与字体
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
 
-Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字和原蓝色残块仍待核对。
+Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字仍待核对。
+
+Windows 单击空白处曾留下默认选区色 #264f78，已按 Zig 的拖选行为改为跨格后才激活选区。windows_reload 以隐藏窗口检查单击、拖选、取消的像素。实际 TOML 启动 CMD、Clink 和 fastfetch，限定 80×24 并隔离 Clink 状态，点击前后 #282c34、拖选 #5a6374、取消后 #282c34。原截图的具体操作未知。
 
 ## VT 核心
 
@@ -59,7 +63,7 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 - [ ] 单双三击、拖选反向与跨行、自动滚动、软换行、宽字符、鼠标协议、Shift 本地选择、滚轮精度、多行确认及延迟剪贴板。保留真实交互和像素证据。
 - [ ] 正则、智能大小写、导航高亮、URL、提示符导航、历史容量和指示器。
 
-已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。后续 Windows 29/29、Linux 32/32。keyboard 复现 Zig 12 步滚轮余量测试，config 覆盖 scrollback.multiplier 的 0 至 1000、非有限数和错误类型。x11_wheel_reload 以独立 TOML 启动禁用备屏滚动，Ctrl+Shift+F5 启用并设为 1.5，非法重载保留倍率与余量，再验证倍率 0 和 2 的子进程字节。Windows control_keys 验证 1.5 倍和 Shift 切换。Windows 实际配置重载、完整鼠标跟踪和水平滚轮仍需验收。
+已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。后续 Windows 29/29、Linux 32/32。keyboard 复现 Zig 12 步滚轮余量测试，config 覆盖 scrollback.multiplier 的 0 至 1000、非有限数和错误类型。x11_wheel_reload 以独立 TOML 启动禁用备屏滚动，Ctrl+Shift+F5 启用并设为 1.5，非法重载保留倍率与余量，再验证倍率 0 和 2 的子进程字节。Windows control_keys 验证 1.5 倍和 Shift 切换。完整鼠标跟踪和水平滚轮仍需验收。
 
 mouse 在双端逐字节复核 Zig 的 6 项鼠标协议测试，覆盖 X10、UTF-8、SGR、1015、像素坐标、模式保存恢复、侧键和拖动去重。control_keys 与 x11_keys 经窗口发送按下、两次同位置移动、释放及滚轮，子进程只收到一次移动。Windows 子进程还核对了点击时先收到焦点报告、三次 40 单位滚动只收到一条跟踪报告。Windows 30/30、Linux 33/33。多键捕获取消、拖出窗口及应用交互仍待验证。
 

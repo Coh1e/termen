@@ -32,8 +32,10 @@ int main(int argc, char **argv)
     if (!GetModuleFileNameW(NULL, child, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[1], -1, exe, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[2], -1, config, MAX_PATH)) return 3;
+    int quoted = !strcmp(argv[3],"quotes");
     int locked = !strcmp(argv[3], "locked");
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
+    if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -55,5 +57,6 @@ int main(int argc, char **argv)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
+    if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);
 }

@@ -423,11 +423,13 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         }
     }
 
-    std::wstring command_line =
-        program.find_first_of(L" \t\"") == std::wstring::npos ? program : quote_argument(program);
-    for (const auto& argument : options.arguments) {
-        command_line.push_back(L' ');
-        command_line += needs_quoting(argument) ? quote_argument(argument) : argument;
+    std::wstring command_line = options.command_line;
+    if (command_line.empty()) {
+        command_line = program.find_first_of(L" \t\"") == std::wstring::npos ? program : quote_argument(program);
+        for (const auto& argument : options.arguments) {
+            command_line.push_back(L' ');
+            command_line += needs_quoting(argument) ? quote_argument(argument) : argument;
+        }
     }
 
     DWORD creation_flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED;

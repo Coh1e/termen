@@ -159,6 +159,9 @@ typedef struct termole_session_options {
     const tui_options *tui;
     termole_width_policy width_policy;
     uint64_t disable_alternate_scroll;
+    /* Optional original Windows command line including argv[0]. Program
+       still identifies the executable. Mutually exclusive with arguments. */
+    const wchar_t* command_line;
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \

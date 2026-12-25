@@ -365,11 +365,20 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING AND WIN32)
+  add_executable(windows_reload tests/windows_reload.c apps/cgui/main.c src/gui/cview.c)
+  target_compile_definitions(windows_reload PRIVATE wmain=termole_cli_entry TERMOLE_VERSION="${PROJECT_VERSION}")
+  target_include_directories(windows_reload PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(windows_reload PRIVATE termole_session termole_gdi termole_config termole_share imm32 shell32)
+  add_test(NAME windows_reload COMMAND windows_reload)
+  set_tests_properties(windows_reload PROPERTIES TIMEOUT 12 LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" dynamic)
   add_test(NAME windows_locked_title COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" locked)
+  add_test(NAME windows_cmd_quotes COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmd_quotes.toml" quotes)
+  set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   set_tests_properties(windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)

@@ -425,12 +425,21 @@ static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, in
     const int column = (int)((GET_X_LPARAM(point) - view->style.pad_x) / termole_gdi_cell_width(view->renderer));
     const int row = (int)((GET_Y_LPARAM(point) - view->style.pad_y) / termole_gdi_cell_height(view->renderer));
     const int viewport_rows = view->rows > 0 ? view->rows : 1;
-    int document_row = (int)history - view->scroll_offset + (row < 0 ? 0 : row);
+    int local_row = row < 0 ? 0 : row >= viewport_rows ? viewport_rows - 1 : row;
+    int document_row = (int)history - view->scroll_offset + local_row;
     if (document_row < 0) document_row = 0;
     const int total_rows = (int)history + viewport_rows;
     if (document_row >= total_rows) document_row = total_rows - 1;
     *out_row = document_row;
-    *out_column = column < 0 ? 0 : column;
+    *out_column = column < 0 || !view->columns ? 0 : column >= view->columns ? view->columns - 1 : column;
+}
+
+static void extend_drag(termole_cview* view, LPARAM point)
+{
+    document_cell_at(view, point, &view->selection_focus_row, &view->selection_focus_column);
+    if (view->selection_focus_row != view->selection_anchor_row ||
+        view->selection_focus_column != view->selection_anchor_column)
+        view->selection_active = 1;
 }
 
 static void sync_document(termole_cview* view)
@@ -450,7 +459,7 @@ static void sync_document(termole_cview* view)
         const int row = top <= 0 || removed >= (uint64_t)top ? 0 : top - (int)removed;
         view->scroll_offset = row < (int)next.history ? (int)next.history - row : 0;
     }
-    if (!view->selection_active) return;
+    if (!view->selection_active && !view->selection_drag) return;
     if (changed || removed > (uint64_t)view->selection_anchor_row ||
         removed > (uint64_t)view->selection_focus_row) {
         view->selection_active = 0;
@@ -726,7 +735,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                              &view->selection_anchor_column);
             view->selection_focus_row = view->selection_anchor_row;
             view->selection_focus_column = view->selection_anchor_column;
-            view->selection_active = 1;
+            /* A click clears the previous range. Only crossing a cell boundary
+               turns the captured anchor into an active selection. */
+            view->selection_active = 0;
             view->selection_drag = 1;
             SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
@@ -738,8 +749,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (!view->selection_drag && (view->held.count || !(wparam & MK_SHIFT))) {
                 send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
             } else if (view->selection_drag && (wparam & MK_LBUTTON) != 0) {
-                document_cell_at(view, lparam, &view->selection_focus_row,
-                                 &view->selection_focus_column);
+                extend_drag(view, lparam);
                 InvalidateRect(window, NULL, FALSE);
             }
         }
@@ -750,8 +760,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (mouse_release(&view->held,0)) {
                 send_mouse(view,0,TERMOLE_MOUSE_RELEASE,wparam,lparam);
             } else if (view->selection_drag) {
-                document_cell_at(view, lparam, &view->selection_focus_row,
-                                 &view->selection_focus_column);
+                extend_drag(view, lparam);
                 view->selection_drag = 0;
                 InvalidateRect(window, NULL, FALSE);
             }

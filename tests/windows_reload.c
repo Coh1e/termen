@@ -1,0 +1,173 @@
+#include "main.h"
+#include <windows.h>
+#include <stdio.h>
+#include <wchar.h>
+#include <string.h>
+
+/* Drive the real GUI loop on this thread only. Do not send system input. */
+static wchar_t path[MAX_PATH];
+static BYTE saved[256];
+static int stage, failed, ticks;
+static HWND window;
+static const struct {
+    const char *settings;
+    const wchar_t *title;
+    COLORREF background;
+} steps[] = {
+    {"[main]\ntitle='Start'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'",
+     L"WheelReady", RGB(40,44,52)},
+    {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors]\nbackground='123456'\nregular1='b02c49'\nselection-background='5a6374'",
+     L"After", RGB(18,52,86)},
+    {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
+     "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
+    {"[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors]\nbackground='345678'",
+     L"Zero", RGB(52,86,120)},
+    {"[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors]\nbackground='654321'",
+     L"Final", RGB(101,67,33)}
+};
+
+static int save(void)
+{
+    FILE *f = _wfopen(path,L"wb");
+    if (!f) return 0;
+    int ok = fputs(steps[stage].settings,f) >= 0;
+    return !fclose(f) && ok;
+}
+
+static int child(void)
+{
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD n;
+    const char start[] = "\033[?1049h\033[H\033[41m    \033[0m\033]2;WheelReady\a";
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+        !WriteFile(out,start,sizeof start-1,&n,NULL)) return 10;
+    const wchar_t *expect[] = {L".",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
+    SHORT width[5]={0};
+    for (int i=0;i<5;++i) {
+        for (const wchar_t *p=expect[i];*p;++p) {
+            wchar_t ch;
+            if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
+        }
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (!GetConsoleScreenBufferInfo(out,&info)) return 30;
+        width[i]=info.dwSize.X;
+    }
+    return width[0] > width[1] && width[1] == width[2] && width[3] == width[0] ? 0 : 31;
+}
+
+static BOOL CALLBACK locate(HWND h, LPARAM unused)
+{
+    (void)unused;
+    wchar_t name[64];
+    if (GetClassNameW(h,name,64) && !wcscmp(name,L"TermoleCGui")) {
+        window=h;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static COLORREF corner(HWND view)
+{
+    RECT r;
+    GetClientRect(view,&r);
+    HDC dc = GetDC(view), copy = CreateCompatibleDC(dc);
+    HBITMAP image = CreateCompatibleBitmap(dc,r.right,r.bottom);
+    HGDIOBJ old = SelectObject(copy,image);
+    SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+    COLORREF result = GetPixel(copy,r.right-1,r.bottom-1);
+    if (stage <= 2) {
+        static int original_width;
+        COLORREF expected = stage ? RGB(176,44,73) : RGB(224,108,117);
+        int width = 0;
+        while (width < r.right && GetPixel(copy,width,1) == expected) ++width;
+        if (!stage) original_width = width;
+        fprintf(stderr,"stage %d indexed color=%lx run=%d\n",stage,(unsigned long)GetPixel(copy,0,1),width);
+        if (width < 4 || (stage && width <= original_width)) failed = 1;
+    }
+    if (stage <= 2) {
+        int x = r.right / 2, y = r.bottom / 2;
+        LPARAM point = MAKELPARAM(x,y);
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,point);
+        SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,point);
+        SendMessageW(view,WM_LBUTTONUP,0,point);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF click = GetPixel(copy,x,y);
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,point);
+        SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x+80,y));
+        SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(x+80,y));
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF drag = GetPixel(copy,x,y);
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,point);
+        SendMessageW(view,WM_LBUTTONUP,0,point);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF cleared = GetPixel(copy,x,y);
+        fprintf(stderr,"click=%06lx drag=%06lx cleared=%06lx (COLORREF)\n",
+                (unsigned long)click,(unsigned long)drag,(unsigned long)cleared);
+        if (click != result || drag != (stage ? RGB(90,99,116) : RGB(38,79,120)) || cleared != result) failed=1;
+    }
+    SelectObject(copy,old);
+    DeleteObject(image);
+    DeleteDC(copy);
+    ReleaseDC(view,dc);
+    return result;
+}
+
+static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
+{
+    (void)h; (void)msg; (void)now;
+    if (!window) EnumThreadWindows(GetCurrentThreadId(),locate,0);
+    if (!window || !IsWindow(window)) return;
+    if (++ticks > 80) goto fail;
+    HWND view = GetWindow(window,GW_CHILD);
+    wchar_t title[256];
+    GetWindowTextW(window,title,256);
+    if (!view || (!stage && wcscmp(title,steps[0].title))) return;
+    SetKeyboardState(saved);
+    COLORREF pixel=corner(view);
+    if (wcscmp(title,steps[stage].title) || pixel != steps[stage].background) {
+        fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
+        goto fail;
+    }
+    SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);
+    SendMessageW(view,WM_CHAR,'.',1);
+    if (++stage == ARRAYSIZE(steps)) {
+        KillTimer(NULL,id);
+        return;
+    }
+    BYTE keys[256]={0};
+    keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
+    if (!save() || !SetKeyboardState(keys) || !PostMessageW(view,WM_KEYDOWN,VK_F5,1)) goto fail;
+    return;
+fail:
+    failed=1;
+    KillTimer(NULL,id);
+    PostMessageW(window,WM_CLOSE,0,0);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1],"child")) return child();
+    wchar_t dir[MAX_PATH], exe[MAX_PATH];
+    if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
+        !GetTempFileNameW(dir,L"trl",0,path)) return 2;
+    termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
+    const wchar_t *args[]={L"child"};
+    options.path=path;
+    options.session.program=exe;
+    options.session.arguments=args;
+    options.session.argument_count=1;
+    int result=3;
+    if (save() && config_prepare(path,NULL,NULL,&options.config) && GetKeyboardState(saved)) {
+        UINT_PTR timer=SetTimer(NULL,0,80,tick);
+        if (timer) {
+            result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);
+            KillTimer(NULL,timer);
+            SetKeyboardState(saved);
+        }
+    }
+    DeleteFileW(path);
+    fprintf(stderr,"Windows reload stage=%d exit=%d failed=%d\n",stage,result,failed);
+    return result || failed || stage != ARRAYSIZE(steps);
+}

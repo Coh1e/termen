@@ -18,6 +18,7 @@ struct WindowsPtyOptions {
     termole_width_policy width_policy{};
     bool disable_alternate_scroll = false;
     std::wstring program;
+    std::wstring command_line;
     std::vector<std::wstring> arguments;
     std::wstring working_directory;
     std::vector<std::wstring> environment;

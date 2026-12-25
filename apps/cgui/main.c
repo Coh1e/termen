@@ -262,16 +262,17 @@ int wmain(int argc, wchar_t** argv)
             if (!options.session.stderr_handle) return 1;
         }
     }
+    wchar_t shell[4096];
     wchar_t **shell_args = NULL;
     if (!cli.tui.path && cli.first == argc && cli.config.shell[0]) {
-        wchar_t shell[4096];
         int count = 0;
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.shell, -1, shell, 4096)) return 2;
         shell_args = CommandLineToArgvW(shell, &count);
         if (!shell_args || !count) return 2;
         options.session.program = shell_args[0];
-        options.session.arguments = (const wchar_t* const*)(shell_args + 1);
-        options.session.argument_count = (uint32_t)(count - 1);
+        /* Resolve only the executable. Reassembling the tokens strips quotes
+           that cmd.exe needs for SET, redirection and command chaining. */
+        options.session.command_line = shell;
     }
     if (!cli.tui.path && cli.first < argc) {
         options.session.program = argv[cli.first++];

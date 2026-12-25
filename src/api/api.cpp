@@ -93,8 +93,13 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
         internal.tui = options->tui;
         if (options->size >= offsetof(termole_session_options, width_policy) + sizeof(options->width_policy))
             internal.width_policy = options->width_policy;
-        if (options->size >= sizeof(termole_session_options))
+        if (options->size >= offsetof(termole_session_options, command_line))
             internal.disable_alternate_scroll = options->disable_alternate_scroll != 0;
+        if (options->size >= sizeof(termole_session_options) && options->command_line) {
+            if (options->argument_count || !options->program || !*options->program || !*options->command_line)
+                return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "command_line requires a program and no arguments");
+            internal.command_line = options->command_line;
+        }
         if (options->program) internal.program = options->program;
         if (options->argument_count != 0) {
             if (!options->arguments) {
