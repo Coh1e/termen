@@ -46,9 +46,16 @@ typedef struct rejection {
     JSValue promise;
 } rejection;
 
+typedef struct script_runtime {
+    JSRuntime *rt;
+    uint64_t deadline;
+    unsigned hosts;
+    JSValue shared;
+} script_runtime;
+
 struct script_host {
     JSContext *ctx;
-    uint64_t deadline;
+    script_runtime *runtime;
     startup_config *config;
     const startup_config *current;
     startup_config *pending;
@@ -60,13 +67,77 @@ struct script_host {
     int last_id;
 };
 
-void termole_discard_jobs(JSRuntime *rt);
+int termole_context_job(JSContext *ctx,int discard);
+
+JSContext *script_context(script_host *host)
+{
+    return host->ctx;
+}
+
+static void discard_jobs(JSContext *ctx)
+{
+    while (termole_context_job(ctx,1)>0) {}
+}
+
+void script_clear_shared(script_host *host)
+{
+    if (!host) return;
+    JS_FreeValue(host->ctx,host->runtime->shared);
+    host->runtime->shared=JS_UNDEFINED;
+}
+
+static JSValue shared_value(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int write)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (!host->io) return JS_ThrowTypeError(ctx,"shared state requires a callback");
+    if (argc!=(write ? 2 : 1) || !JS_IsString(argv[0]))
+        return JS_ThrowTypeError(ctx,"expected a string key");
+    script_runtime *runtime=host->runtime;
+    if (!write && JS_IsUndefined(runtime->shared)) return JS_UNDEFINED;
+    JSAtom key=JS_ValueToAtom(ctx,argv[0]);
+    if (!key) return JS_EXCEPTION;
+    JSValue result=JS_UNDEFINED;
+    if (write) {
+        // Convert before replacing the previous snapshot. A failed stringify
+        // must leave the old value available to the other contexts.
+        JSValue json=JS_JSONStringify(ctx,argv[1],JS_UNDEFINED,JS_UNDEFINED);
+        if (JS_IsException(json)) result=JS_EXCEPTION;
+        else if (!JS_IsString(json)) {
+            JS_FreeValue(ctx,json);
+            result=JS_ThrowTypeError(ctx,"expected a JSON value");
+        } else {
+            if (JS_IsUndefined(runtime->shared)) {
+                JSValue store=JS_NewObjectProto(ctx,JS_NULL);
+                if (!JS_IsException(store)) runtime->shared=store;
+            }
+            if (JS_IsUndefined(runtime->shared)) {
+                JS_FreeValue(ctx,json);
+                result=JS_EXCEPTION;
+            } else if (JS_SetProperty(ctx,runtime->shared,key,json)<0) result=JS_EXCEPTION;
+        }
+    } else {
+        JSValue json=JS_GetProperty(ctx,runtime->shared,key);
+        if (!JS_IsString(json)) result=json;
+        else {
+            size_t length;
+            const char *bytes=JS_ToCStringLen(ctx,&length,json);
+            result=bytes ? JS_ParseJSON(ctx,bytes,length,"<shared>") : JS_EXCEPTION;
+            if (bytes) JS_FreeCString(ctx,bytes);
+            JS_FreeValue(ctx,json);
+        }
+    }
+    JS_FreeAtom(ctx,key);
+    return result;
+}
 
 static void track_rejection(JSContext *ctx,JSValueConst promise,JSValueConst reason,
                             int handled,void *opaque)
 {
     (void)reason;
-    script_host *host=opaque;
+    (void)opaque;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (!host) return;
     if (!handled) {
         rejection *item=js_malloc_rt(JS_GetRuntime(ctx),sizeof *item);
         if (!item) { host->rejected=true; return; }
@@ -415,6 +486,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     bool ok = !JS_IsException(api) && JS_SetPropertyStr(ctx, api, "set",
         JS_NewCFunction(ctx, set_option, "set", 2)) >= 0;
     if (ok) ok=JS_SetPropertyStr(ctx,api,"on",JS_NewCFunction(ctx,listen_event,"on",2))>=0 &&
+        JS_SetPropertyStr(ctx,api,"sharedGet",JS_NewCFunctionMagic(ctx,shared_value,"sharedGet",1,JS_CFUNC_generic_magic,0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"sharedSet",JS_NewCFunctionMagic(ctx,shared_value,"sharedSet",2,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"reload",JS_NewCFunction(ctx,request_reload,"reload",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"off",JS_NewCFunction(ctx,unlisten,"off",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
@@ -426,10 +499,9 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     JS_FreeValue(ctx, global);
     if (!ok) return false;
     JSValue result = JS_Eval(ctx, source, length, name, JS_EVAL_TYPE_MODULE);
-    JSContext *job_ctx = ctx;
     int pending = 0;
     if (!JS_IsException(result)) {
-        while ((pending = JS_ExecutePendingJob(rt, &job_ctx)) > 0) {
+        while ((pending = termole_context_job(ctx,0)) > 0) {
             if (interrupt_eval(rt, JS_GetRuntimeOpaque(rt))) {
                 fputs("termole: startup script timed out\n", stderr);
                 JS_FreeValue(ctx, result);
@@ -439,7 +511,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     }
     if (JS_IsException(result) || pending < 0 ||
         JS_PromiseState(ctx, result) == JS_PROMISE_REJECTED) {
-        JSValue exception = pending < 0 ? JS_GetException(job_ctx ? job_ctx : ctx) :
+        JSValue exception = pending < 0 ? JS_GetException(ctx) :
             JS_IsException(result) ? JS_GetException(ctx) : JS_PromiseResult(ctx, result);
         report_error(ctx,exception,"startup script");
         ok = false;
@@ -456,7 +528,10 @@ void script_close(script_host *host)
     if (!host) return;
     JSContext *ctx=host->ctx;
     JSRuntime *rt=JS_GetRuntime(ctx);
-    JS_SetHostPromiseRejectionTracker(rt,NULL,NULL);
+    script_runtime *runtime=host->runtime;
+    discard_jobs(ctx);
+    check_rejections(host);
+    JS_SetContextOpaque(ctx,NULL);
     free(host->pending);
     while (host->timers) {
         script_timer *timer=host->timers;
@@ -470,8 +545,15 @@ void script_close(script_host *host)
         JS_FreeValue(ctx,entry->callback);
         js_free(ctx,entry);
     }
-    JS_FreeContext(ctx);
-    JS_FreeRuntime(rt);
+    if (--runtime->hosts==0) {
+        script_clear_shared(host);
+        JS_FreeContext(ctx);
+        JS_FreeRuntime(rt);
+        free(runtime);
+    } else {
+        JS_FreeContext(ctx);
+        JS_RunGC(rt);
+    }
     free(host);
 }
 
@@ -479,9 +561,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
                    const char *event,int cols,int rows)
 {
     JSContext *ctx=host->ctx;
-    JSRuntime *rt=JS_GetRuntime(ctx);
     host->io=io;
-    host->deadline=now_ms()+1000;
+    host->runtime->deadline=now_ms()+1000;
     host->dirty=host->requested=false;
     host->allow_reload=!event || strcmp(event,"reload");
     JSValue result=JS_EXCEPTION;
@@ -498,17 +579,16 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     bool ok=!JS_IsException(result);
     if (!ok) report_error(ctx,JS_GetException(ctx),"script callback");
     JS_FreeValue(ctx,result);
-    JSContext *job=ctx;
-    while (now_ms()<host->deadline) {
-        int pending=JS_ExecutePendingJob(rt,&job);
+    while (now_ms()<host->runtime->deadline) {
+        int pending=termole_context_job(ctx,0);
         if (!pending) break;
         if (pending<0) {
             ok=false;
-            if (job) report_error(job,JS_GetException(job),"script job");
+            report_error(ctx,JS_GetException(ctx),"script job");
         }
     }
-    if (now_ms()>=host->deadline) {
-        termole_discard_jobs(rt);
+    if (now_ms()>=host->runtime->deadline) {
+        discard_jobs(ctx);
         fputs("termole: script callback timed out\n",stderr);
         ok=false;
     }
@@ -568,6 +648,11 @@ bool config_script(const config_char *path, startup_config *out)
 
 bool script_load(const config_char *path, startup_config *out,script_host **keep)
 {
+    return script_load_peer(NULL,path,out,keep);
+}
+
+bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep)
+{
     char *name = script_path(path);
     size_t length;
     char *source = name ? script_source(name, &length) : NULL;
@@ -576,23 +661,30 @@ bool script_load(const config_char *path, startup_config *out,script_host **keep
         free(name);
         return false;
     }
-    JSRuntime *rt = JS_NewRuntime();
-    if (!rt) { free(source); free(name); return false; }
-    script_enable_imports(rt);
-    JS_SetMemoryLimit(rt, 16 * 1024 * 1024);
-    JS_SetMaxStackSize(rt, 256 * 1024);
-    JSContext *ctx = JS_NewContext(rt);
+    script_runtime *runtime=peer ? peer->runtime : calloc(1,sizeof *runtime);
+    if (!runtime) { free(source); free(name); return false; }
+    if (!peer) {
+        runtime->rt=JS_NewRuntime();
+        if (!runtime->rt) { free(runtime); free(source); free(name); return false; }
+        runtime->shared=JS_UNDEFINED;
+        script_enable_imports(runtime->rt);
+        JS_SetMemoryLimit(runtime->rt,16*1024*1024);
+        JS_SetMaxStackSize(runtime->rt,256*1024);
+        JS_SetRuntimeOpaque(runtime->rt,&runtime->deadline);
+        JS_SetInterruptHandler(runtime->rt,interrupt_eval,&runtime->deadline);
+        JS_SetHostPromiseRejectionTracker(runtime->rt,track_rejection,NULL);
+    }
+    runtime->deadline=now_ms()+1000;
+    JSContext *ctx=JS_NewContext(runtime->rt);
     startup_config next = *out;
     script_host *host=ctx ? calloc(1,sizeof *host) : NULL;
     bool ok=false;
     if (host) {
         host->ctx=ctx;
         host->config=&next;
-        host->deadline=now_ms()+1000;
+        host->runtime=runtime;
+        ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
-        JS_SetRuntimeOpaque(rt,&host->deadline);
-        JS_SetInterruptHandler(rt,interrupt_eval,&host->deadline);
-        JS_SetHostPromiseRejectionTracker(rt,track_rejection,host);
         ok=evaluate(ctx,source,length,name);
         if (!check_rejections(host)) ok=false;
         host->config=NULL;
@@ -600,7 +692,7 @@ bool script_load(const config_char *path, startup_config *out,script_host **keep
         else script_close(host);
     } else {
         if (ctx) JS_FreeContext(ctx);
-        JS_FreeRuntime(rt);
+        if (!peer) { JS_FreeRuntime(runtime->rt); free(runtime); }
     }
     free(name);
     free(source);

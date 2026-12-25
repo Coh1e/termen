@@ -123,6 +123,12 @@ const id = termole.on("blur", () => { snapshot = termole.text(); });
 termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
 ~~~
 
+### 脚本共享数据
+
+在回调里用 `termole.sharedSet(key, value)` 保存 JSON 快照，用 `termole.sharedGet(key)` 读取。键必须是字符串。不存在的键返回 `undefined`。读取对象时得到独立副本，修改副本不会修改已保存的数据。写入循环引用等无法序列化的值会抛出异常并保留旧值。
+
+共享范围是同一脚本运行时。独立进程之间不共享。成功重载脚本时，Termole 会在新脚本的 `reload` 回调前清空数据。加载失败时旧脚本和数据继续生效。回调里的共享写入立即生效，后续超时或异常不会撤回写入。
+
 ### 定时器和脚本重载
 
 `setTimeout`、`setInterval` 接收回调和毫秒数，返回可传给 `clearTimeout` 或 `clearInterval` 的编号。省略延迟时按 0 处理，重复定时器最短间隔为 1 毫秒。窗口每轮处理一个到期定时器，实际时间受系统调度和其他回调影响。

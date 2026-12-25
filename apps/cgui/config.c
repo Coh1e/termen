@@ -872,11 +872,11 @@ bool config_load(const config_char *path, startup_config *out)
 bool config_prepare(const config_char *path, const config_char *script,
                     const startup_config *previous, startup_config *next)
 {
-    return config_prepare_live(path,script,previous,next,NULL);
+    return config_prepare_live(path,script,previous,next,NULL,NULL);
 }
 
 bool config_prepare_live(const config_char *path, const config_char *script,
-                         const startup_config *previous, startup_config *next, script_host **host)
+                         const startup_config *previous, startup_config *next, script_host *active, script_host **host)
 {
     startup_config candidate;
     if (!config_load(path, &candidate)) return false;
@@ -885,7 +885,7 @@ bool config_prepare_live(const config_char *path, const config_char *script,
         return false;
     }
     script_host *loaded=NULL;
-    if (script && !script_load(script,&candidate,&loaded)) return false;
+    if (script && !script_load_peer(active,script,&candidate,&loaded)) return false;
     if (!config_valid_shortcuts(&candidate)) {
         script_close(loaded);
         return false;

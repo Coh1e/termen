@@ -51,11 +51,12 @@ setTimeout(()=>{
 });
 setTimeout(()=>{
     const p=Promise.reject("recovered");
-    Promise.resolve().then(()=>p.catch(()=>termole.set("scrollback.multiplier",17)));
+    Promise.resolve().then(()=>p.catch(()=>termole.set("scrollback.multiplier",termole.sharedGet("peer"))));
     return p;
 });
 setTimeout(()=>{
-    Promise.resolve().then(()=>termole.send("stale"));
+    termole.sharedSet("counter",7);
+    Promise.resolve().then(()=>{termole.sharedSet("counter",99);termole.send("stale");});
     for (;;) {}
 });
 setTimeout(function again(){Promise.resolve().then(again);});

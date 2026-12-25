@@ -10,7 +10,9 @@ static int sends;
 static bool capture(void *view,const char *data,size_t size)
 {
     (void)view;
-    sends+=size==5 && !memcmp(data,"focus",5) ? 1 : 100;
+    if (size==7 && !memcmp(data,"written",7)) sends+=2;
+    else if (size==5 && !memcmp(data,"focus",5)) ++sends;
+    else sends+=100;
     return true;
 }
 
@@ -22,7 +24,14 @@ int main(void)
     const script_io io={.send=capture};
     CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
     script_bind(host,&cfg);
-    CHECK(!script_load(PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
+    CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
+    script_host *peer=NULL;
+    startup_config peer_cfg={0};
+    CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
+    script_bind(peer,&peer_cfg);
+    script_emit(peer,&io,"ready",80,24);
+    CHECK(sends==2);
+    sends=0;
     const int changes[]={7,0,0,17,0,0,13,8};
     for (size_t i=0;i<sizeof changes/sizeof *changes;++i) {
         CHECK(script_wait(host,5000)==0);
@@ -46,5 +55,8 @@ int main(void)
     script_emit(host,&io,"resize",90,25);
     CHECK(script_take(host,&next)==SCRIPT_RELOAD);
     script_close(host);
+    script_emit(peer,&io,"blur",80,24);
+    CHECK(script_take(peer,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==7);
+    script_close(peer);
     return 0;
 }

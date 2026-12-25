@@ -99,7 +99,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->path = path;
     options->script = script;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
-    if (!config_prepare_live(path, script, NULL, &options->config, check_config ? NULL : &options->host)) return check_config ? 230 : 2;
+    if (!config_prepare_live(path, script, NULL, &options->config, NULL, check_config ? NULL : &options->host)) return check_config ? 230 : 2;
     if (grid) {
         char text[32];
         size_t n = 0;

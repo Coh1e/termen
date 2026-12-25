@@ -191,8 +191,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | 待映射 | 未测 |
 | src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | 待映射 | 未测 |
 | src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | 待映射 | 未测 |
-| src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | 待映射 | 未测 |
-| src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | 待映射 | 未测 |
+| src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | shared_script | 双端独立全局对象、语法错误、无效配置回滚通过 |
+| src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过 |
 | src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | 待映射 | 未测 |
 | src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | 待映射 | 未测 |
 | src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
@@ -222,10 +222,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |
 | src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | 待映射 | 未测 |
 | src/script.zig:3069 | timer cancellation, nested callbacks and atomic changes survive arena replacement | 通过 | timer_script | 双端取消、嵌套异步回调、配置提交通过，其他配置字段待补 |
-| src/script.zig:3134 | a queued rejection from another realm cannot invalidate a healthy window | 通过 | 待映射 | 未测 |
-| src/script.zig:3160 | a synchronous timeout discards queued jobs before they can change a peer's shared state | 通过 | timer_script | 双端超时后丢弃排队的发送操作，共享状态待测 |
+| src/script.zig:3134 | a queued rejection from another realm cannot invalidate a healthy window | 通过 | shared_script | 双端同一运行时另一上下文任务保留至所属上下文释放 |
+| src/script.zig:3160 | a synchronous timeout discards queued jobs before they can change a peer's shared state | 通过 | timer_script | 双端超时前写入 7，排队的 99 未执行，另一上下文读到 7 |
 | src/script.zig:3187 | a timed out Promise loop cannot resume on the next timer | 通过 | timer_script | 双端通过 |
-| src/script.zig:3208 | handled returned promises preserve peer state and allow settings and reload | 通过 | timer_script | 双端已处理拒绝后可更新配置、重载，共享状态待测 |
+| src/script.zig:3208 | handled returned promises preserve peer state and allow settings and reload | 通过 | timer_script | 双端已处理拒绝后跨上下文取值 17，设置和重载通过 |
 | src/script.zig:3248 | unhandled microtask failures reject a candidate and cancel only the failed turn | 通过 | timer_script | 双端候选拒绝、失败回调取消和后续定时器通过 |
 | src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | timer_script | 双端失败回调放弃标题与倍率，失败候选释放定时器，main.term 待测 |
 | src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | 待映射 | 未测 |

@@ -487,7 +487,7 @@ int main(int argc, char **argv)
     script_host *host=NULL;
     options.host=&host;
     options.script=script_path;
-    if (save() && config_prepare_live(path,script_path,NULL,&options.config,&host) && GetKeyboardState(saved)) {
+    if (save() && config_prepare_live(path,script_path,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
             result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);

@@ -354,7 +354,7 @@ int main(int argc, char **argv)
         if (update!=SCRIPT_NONE) {
             mac_font candidate = {0};
             script_host *replacement=NULL;
-            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) &&
+            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,&options.config,&next,options.host,&replacement)) &&
                 load_font(&candidate, rgb, &next)) {
                 release_font(&font);
                 font = candidate;
@@ -373,6 +373,7 @@ int main(int argc, char **argv)
                 if (update!=SCRIPT_SETTINGS) {
                     script_close(options.host);
                     options.host=replacement;
+                    script_clear_shared(options.host);
                     script_bind(options.host,&options.config);
                     posix_emit(options.host,v,"reload",grid_cols,grid_rows);
                 }

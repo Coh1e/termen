@@ -693,7 +693,7 @@ int main(int argc, char **argv)
             }
             if (reload_requested) {
                 script_host *replacement=NULL;
-                if (!settings && !config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) continue;
+                if (!settings && !config_prepare_live(options.path,options.script,&options.config,&next,options.host,&replacement)) continue;
                 typeface candidate = {0};
                 if (!load_font(&candidate, &next)) {
                     script_close(replacement);
@@ -726,6 +726,7 @@ int main(int argc, char **argv)
                 if (!settings) {
                     script_close(options.host);
                     options.host=replacement;
+                    script_clear_shared(options.host);
                     script_bind(options.host,&options.config);
                     posix_emit(options.host,v,"reload",cols,rows);
                 }

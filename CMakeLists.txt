@@ -293,6 +293,10 @@ if(BUILD_TESTING)
   add_executable(session_script_test tests/session_script.c)
   target_link_libraries(session_script_test PRIVATE termole_config termole_core)
   add_test(NAME session_script COMMAND session_script_test)
+  add_executable(shared_script_test tests/shared_script.c)
+  target_link_libraries(shared_script_test PRIVATE termole_config termole_core termole_quickjs)
+  add_test(NAME shared_script COMMAND shared_script_test)
+  set_tests_properties(shared_script PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
   add_executable(timer_script_test tests/timer_script.c)
   target_link_libraries(timer_script_test PRIVATE termole_config termole_core)
   add_test(NAME timer_script COMMAND timer_script_test)
@@ -348,18 +352,27 @@ string(REPLACE "*pbyte_length = ta->length;"
   "*pbyte_length = ta->track_rab
             ? (size_t)p->u.array.count << typed_array_size_log2(p->class_id)
             : ta->length;" engine "${engine}")
-# Each standalone host owns a runtime. Discard unfinished jobs on timeout
-# without invoking more JavaScript from the failed callback.
+# Only drain or discard jobs from the context whose callback is running.
+# Reuse QuickJS's own executor after moving that job to the head.
 string(APPEND engine [=[
-void termole_discard_jobs(JSRuntime *rt)
+int termole_context_job(JSContext *ctx, int discard)
 {
-    while (!list_empty(&rt->job_list)) {
-        JSJobEntry *entry=list_entry(rt->job_list.next,JSJobEntry,link);
-        list_del(&entry->link);
+    JSRuntime *rt=JS_GetRuntime(ctx);
+    struct list_head *link;
+    list_for_each(link,&rt->job_list) {
+        JSJobEntry *entry=list_entry(link,JSJobEntry,link);
+        if (entry->realm!=ctx) continue;
+        list_del(link);
+        if (!discard) {
+            list_add(link,&rt->job_list);
+            return JS_ExecutePendingJob(rt,NULL);
+        }
         for (int i=0;i<entry->argc;++i) JS_FreeValueRT(rt,entry->argv[i]);
         JS_FreeContext(entry->realm);
         js_free_rt(rt,entry);
+        return 1;
     }
+    return 0;
 }
 ]=])
 file(CONFIGURE OUTPUT "${quickjs_dir}/termole-quickjs.c" CONTENT "@engine@" @ONLY)

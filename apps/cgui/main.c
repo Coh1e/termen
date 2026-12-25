@@ -265,7 +265,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (action!=ACTION_RELOAD) {
                 next=current;
                 if (!config_theme_action(&next,action)) continue;
-            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,&current,&next,&replacement)) continue;
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,&current,&next,host,&replacement)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
                 !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256)) {
@@ -308,6 +308,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (update==SCRIPT_SETTINGS) continue;
             script_close(host);
             host=replacement;
+            script_clear_shared(host);
             script_bind(host,&current);
             if (options->host) *options->host=host;
             termole_session_get_size(g_session,&cols,&rows);
