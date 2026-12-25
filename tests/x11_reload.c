@@ -10,6 +10,7 @@
 #include <time.h>
 #include <termios.h>
 #include <unistd.h>
+#include "../src/core/palette.h"
 
 static int save(const char *path, const char *text)
 {
@@ -101,6 +102,33 @@ static int check_shape(Display *d,Window win,int stage,int focused)
     return 0;
 }
 
+static int expect_reply(const char *bytes)
+{
+    for (;*bytes;++bytes) {
+        char ch;
+        if (read(0,&ch,1)!=1 || ch!=*bytes) return 0;
+    }
+    return 1;
+}
+
+static int query_palette(void)
+{
+    for (unsigned i=0;i<256;++i) printf("\033]4;%u;?\033\\",i);
+    printf("\033]10;?\a\033]11;?\a\033]12;?\a");
+    fflush(stdout);
+    for (unsigned i=0;i<256;++i) {
+        unsigned rgb=i==2 ? 0x15a23b : palette_rgb(i);
+        char bytes[64];
+        snprintf(bytes,sizeof bytes,"\033]4;%u;rgb:%04x/%04x/%04x\033\\",i,
+                 (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257);
+        if (!expect_reply(bytes)) {
+            fprintf(stderr,"palette mismatch at %u\n",i);
+            return 0;
+        }
+    }
+    return expect_reply("\033]10;rgb:cccc/cccc/cccc\a\033]11;rgb:2828/2c2c/3434\a\033]12;rgb:ffff/ffff/ffff\a");
+}
+
 static int wheel_probe(Display *d, Window win)
 {
     struct termios mode;
@@ -109,6 +137,7 @@ static int wheel_probe(Display *d, Window win)
     mode.c_cc[VMIN] = 1;
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
+    if (!query_palette()) return 74;
     for (int i=1;i<=28;++i)
         printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
                i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
@@ -177,15 +206,22 @@ static int wheel_probe(Display *d, Window win)
         !wait_text(d,win,0x78a0c9,90)) return 48;
     printf("\033[H\033[4:2;58:5:2m \033[0m");
     fflush(stdout);
-    if (!wait_text(d,win,0x13a10e,90)) return 71;
+    if (!wait_text(d,win,0x15a23b,90)) return 71;
     printf("\033]4;2;rgb:ff/cc/11\a");
     fflush(stdout);
     if (!wait_text(d,win,0xffcc11,90)) return 72;
     printf("\033]104;2\033\\");
     fflush(stdout);
-    if (!wait_text(d,win,0x13a10e,90)) return 73;
-    printf("\033[H\033[2K");
+    if (!wait_text(d,win,0x15a23b,90)) return 73;
+    printf("\033[H\033[2K\033]11;#453287\a");
     fflush(stdout);
+    if (!wait_text(d,win,0x453287,90)) return 75;
+    printf("\033]111\a");
+    fflush(stdout);
+    if (!wait_text(d,win,0x282c34,90)) return 76;
+    printf("\033[2;1H\033[42m \033[0m\033[H\033]4;2;#11ff33\a\033]12;#cc33dd\a");
+    fflush(stdout);
+    if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 78;
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
@@ -213,6 +249,16 @@ static int wheel_probe(Display *d, Window win)
                 XDestroyImage(image);
             }
             if (!painted) return 32+i;
+            if (!i) {
+                if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 79;
+                printf("\033]104;2\a\033]112\a");
+                fflush(stdout);
+                if (!wait_text(d,win,0x13a10e,90)) return 80;
+            } else {
+                printf("\033]11;?\a");
+                fflush(stdout);
+                if (!expect_reply("\033]11;rgb:1212/3434/5656\a")) return 77;
+            }
         }
         if (i && (!check_shape(d,win,i,1) || !check_shape(d,win,i,0) ||
                   !check_shape(d,win,i,1))) return 60+i;
@@ -289,7 +335,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","termole.set('cursor.blink',false);")) return 42;
     pid_t child = fork();
     if (child == 0) {

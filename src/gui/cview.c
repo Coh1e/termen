@@ -617,6 +617,7 @@ static void paint(termole_cview* view, HDC hdc)
     bool focused = GetFocus() == view->window;
     frame.output_serial = view->document.output_serial;
     frame.cursor_code = view->document.cursor_code;
+    frame.colors = view->document.colors;
     cursor_update(&view->timer,&frame,&view->style,focused,GetTickCount64());
     view->painted_columns = frame.columns;
     view->painted_rows = frame.rows;

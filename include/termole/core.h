@@ -87,6 +87,22 @@ typedef struct termole_cell {
     uint32_t background; /* 0x00RRGGBB */
 } termole_cell;
 
+enum termole_color_role {
+    TERMOLE_FG, TERMOLE_BG, TERMOLE_CURSOR, TERMOLE_SELECTION_BG, TERMOLE_SELECTION_FG,
+    TERMOLE_COLOR_ROLES
+};
+typedef struct termole_dynamic_colors {
+    uint32_t rgb[TERMOLE_COLOR_ROLES];
+    uint32_t mask;
+    float background_alpha;
+    uint8_t has_alpha;
+} termole_dynamic_colors;
+/* Borrowed only during initialization or a theme change. */
+typedef struct termole_color_defaults {
+    const termole_style *style;
+    uint32_t foreground, background;
+} termole_color_defaults;
+
 typedef struct termole_frame {
     uint16_t columns;
     uint16_t rows;
@@ -100,6 +116,7 @@ typedef struct termole_frame {
     uint64_t output_serial;
     uint8_t cursor_code; /* DECSCUSR 1..6, hollow 7/8, 0 uses renderer style */
     uint8_t text_dim; /* renderer phase for SGR 5/6 */
+    termole_dynamic_colors colors;
 } termole_frame;
 
 typedef struct termole_vt termole_vt;
@@ -164,9 +181,11 @@ typedef struct termole_document_state {
     uint64_t output_serial;
     uint8_t cursor_code;
     uint16_t columns, rows;
+    termole_dynamic_colors colors;
 } termole_document_state;
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
 
+void termole_vt_set_colors(termole_vt* vt, termole_color_defaults colors);
 void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code);
 void termole_vt_set_light_theme(termole_vt* vt, int light);
 void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled);

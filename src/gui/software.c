@@ -137,6 +137,28 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         width <= 0 || height <= 0 || font->width <= 0 || font->height <= 0 ||
         font->width > INT_MAX / 65536 || font->height > INT_MAX / 65536 ||
         (size_t)width > SIZE_MAX / sizeof(*pixels) / height) return false;
+    termole_font adjusted;
+    if (frame->colors.mask) {
+        adjusted=*font;
+        const uint32_t *rgb=frame->colors.rgb;
+        unsigned mask=frame->colors.mask;
+        if (mask & (1u<<TERMOLE_FG)) adjusted.foreground=rgb[TERMOLE_FG];
+        if (mask & (1u<<TERMOLE_BG)) adjusted.background=rgb[TERMOLE_BG];
+        if (mask & (1u<<TERMOLE_CURSOR)) {
+            adjusted.style.has_cursor=1;
+            adjusted.style.cursor_color=rgb[TERMOLE_CURSOR];
+            if (!font->style.has_cursor) adjusted.style.cursor_text=adjusted.background;
+        }
+        if (mask & (1u<<TERMOLE_SELECTION_BG)) {
+            adjusted.style.has_selection_bg=1;
+            adjusted.style.selection_bg=rgb[TERMOLE_SELECTION_BG];
+        }
+        if (mask & (1u<<TERMOLE_SELECTION_FG)) {
+            adjusted.style.has_selection_fg=1;
+            adjusted.style.selection_fg=rgb[TERMOLE_SELECTION_FG];
+        }
+        font=&adjusted;
+    }
     const termole_style *style = &font->style;
     int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
     int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);

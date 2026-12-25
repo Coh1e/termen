@@ -166,6 +166,7 @@ typedef struct termole_session_options {
     /* Startup capacity, 0..UINT32_MAX. Zero retains only live rows. */
     uint64_t scrollback_lines;
     uint8_t cursor_default; /* DECSCUSR 1..6, hollow 7/8, zero uses steady block. */
+    const termole_color_defaults *colors; /* borrowed during create */
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
@@ -240,6 +241,8 @@ termole_session_send_key(termole_session* session, termole_key key);
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16_t* out_rows);
 
+TERMOLE_API void TERMOLE_CALL
+termole_session_set_colors(termole_session* session, termole_color_defaults colors);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_cursor_default(termole_session* session, uint8_t code);
 TERMOLE_API void TERMOLE_CALL

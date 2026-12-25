@@ -245,7 +245,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config));
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config));
     if (!v) return 1;
     wheel_state wheel = {0};
     cursor_timer timer = {0};
@@ -315,6 +315,7 @@ int main(int argc, char **argv)
                     if (action == ACTION_QUIT) break;
                     if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                         font.font.style = options.config.style;
+                        posix_set_colors(v,config_colors(&options.config));
                         posix_set_light_theme(v, options.config.light);
                         font.font.foreground = options.config.foreground;
                         font.font.background = options.config.background;
@@ -334,6 +335,7 @@ int main(int argc, char **argv)
                             posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                         if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
                         posix_set_cursor_default(v,config_cursor_code(&next));
+                        posix_set_colors(v,config_colors(&next));
                         posix_set_light_theme(v,next.light);
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));

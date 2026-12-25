@@ -316,14 +316,14 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | 待映射 | 未测 |
 | src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | 待映射 | 未测 |
 | src/vt.zig:6025 | SGR decoration styles, palette references, resets and concealment | 通过 | reflow、software、x11_wheel_reload | 双端核心和像素通过，X11 动态改色通过 |
-| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | 待映射 | 未测 |
-| src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | 待映射 | 未测 |
-| src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | 待映射 | 未测 |
-| src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | 待映射 | 未测 |
-| src/vt.zig:6155 | selection OSC overrides survive default changes and reset independently | 通过 | 待映射 | 未测 |
-| src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | terminal_modes | 双端核心应答通过，窗口队列待测 |
-| src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | 待映射 | 未测 |
-| src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，窗口合成待验 |
+| src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | terminal_modes | 双端通过 |
+| src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | terminal_modes | RGB 通过，默认透明度快照待验 |
+| src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | terminal_modes | 128 槽、补位、覆盖、会话隔离和复位通过，透明度待验 |
+| src/vt.zig:6155 | selection OSC overrides survive default changes and reset independently | 通过 | terminal_modes | 应用覆盖与单项复位通过，默认选区颜色存在差异 |
+| src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端真实 PTY 连续 256 项应答通过 |
+| src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 常用查询通过，原应答校验器未映射 |
+| src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | windows_reload、x11_wheel_reload | 双端重载，X11 应用改色跨主题保留与复位通过 |
 | src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | 待映射 | 未测 |
 | src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys | 通过 |

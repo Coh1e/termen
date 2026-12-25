@@ -127,6 +127,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     if (!session->vt_) return std::unexpected(make_error(TERMOLE_STATUS_OUT_OF_MEMORY, "VT creation failed"));
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
+    termole_vt_set_colors(session->vt_,options.colors);
     termole_vt_set_cursor_default(session->vt_, options.cursor_default);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
     if (options.tui) {
@@ -469,6 +470,13 @@ void NativeSession::set_width(termole_width_policy policy)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_width(vt_, policy);
+}
+
+void NativeSession::set_colors(termole_color_defaults colors)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_colors(vt_,colors);
+    ++revision_;
 }
 
 void NativeSession::set_cursor_default(uint8_t code)

@@ -49,6 +49,7 @@ Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
       cells_(static_cast<size_t>(columns_) * rows_, Cell{}), wraps_(rows_), scroll_bottom_(rows_ - 1)
 {
+    set_colors({nullptr,kDefaultForeground,kDefaultBackground});
     // Document rows use signed 32-bit coordinates, including the live grid.
     history_limit_ = std::min<uint32_t>(history_limit, INT32_MAX - kMaxRows);
 }
@@ -114,6 +115,9 @@ void Terminal::reset()
     background_ = kColorDefault;
     attributes_ = 0;
     palette_overrides_.clear();
+    dynamic_ = {};
+    palette_stack_.clear();
+    palette_position_ = 0;
     link_.reset();
     primary_link_.reset();
     protected_ = primary_protected_ = false;
@@ -124,6 +128,7 @@ void Terminal::reset()
     have_current_param_ = false;
     private_marker_ = 0;
     cursor_param_ = false;
+    palette_param_ = false;
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
@@ -396,6 +401,7 @@ void Terminal::start_csi()
     have_current_param_ = false;
     private_marker_ = 0;
     cursor_param_ = false;
+    palette_param_ = false;
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
@@ -475,6 +481,15 @@ void Terminal::handle_csi(char32_t codepoint)
 {
     if (codepoint == 0x1B) {
         state_ = State::Escape;
+        return;
+    }
+    if (palette_param_) {
+        if (params_.empty()) palette_stack(codepoint);
+        state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
+    if (codepoint == U'#' && !private_marker_ && !cursor_param_ && !protection_param_ && !mode_query_) {
+        palette_param_ = true;
         return;
     }
     if (cursor_param_) {
@@ -922,6 +937,62 @@ void Terminal::append_osc(char32_t cp)
     else osc_overflow_ = true;
 }
 
+void Terminal::set_colors(termole_color_defaults colors)
+{
+    const auto* s=colors.style;
+    for (unsigned i=0;i<theme_palette_.size();++i)
+        theme_palette_[i]=s && (s->palette_mask[i/32] & (1u<<(i%32))) ? s->palette[i] : palette_rgb(i);
+    auto& rgb=theme_colors_.rgb;
+    rgb[TERMOLE_FG]=colors.foreground;
+    rgb[TERMOLE_BG]=colors.background;
+    rgb[TERMOLE_CURSOR]=s && s->has_cursor ? s->cursor_color : kColorDefault;
+    rgb[TERMOLE_SELECTION_BG]=s && s->has_selection_bg ? s->selection_bg : 0x264f78;
+    rgb[TERMOLE_SELECTION_FG]=s && s->has_selection_fg ? s->selection_fg : colors.foreground;
+}
+
+uint32_t Terminal::active_color(unsigned role) const
+{
+    if (dynamic_.mask & (1u<<role)) return dynamic_.rgb[role];
+    auto rgb=theme_colors_.rgb[role];
+    return role==TERMOLE_CURSOR && rgb==kColorDefault ? active_color(TERMOLE_FG) : rgb;
+}
+
+uint32_t Terminal::palette_entry(unsigned slot) const
+{
+    auto it=palette_overrides_.find(slot);
+    return it==palette_overrides_.end() ? theme_palette_[slot] : it->second;
+}
+
+void Terminal::palette_stack(char32_t op)
+{
+    if (op==U'R') {
+        respond("\033[?"+std::to_string(palette_position_)+";"+std::to_string(palette_stack_.size())+"#Q");
+        return;
+    }
+    size_t slot=static_cast<size_t>(current_param_);
+    if (op==U'P') {
+        slot=std::min<size_t>(128,slot ? slot : palette_position_+1);
+        PaletteSnapshot snapshot{};
+        for (unsigned i=0;i<256;++i) snapshot.palette[i]=palette_entry(i);
+        for (unsigned i=0;i<TERMOLE_COLOR_ROLES;++i) snapshot.colors.rgb[i]=active_color(i);
+        snapshot.colors.mask=(1u<<TERMOLE_COLOR_ROLES)-1;
+        snapshot.colors.has_alpha=dynamic_.has_alpha;
+        snapshot.colors.background_alpha=dynamic_.background_alpha;
+        if (slot>palette_stack_.size()) palette_stack_.resize(slot,snapshot);
+        else palette_stack_[slot-1]=snapshot;
+        palette_position_=slot;
+    } else if (op==U'Q') {
+        if (!slot) slot=palette_position_;
+        if (!slot || slot>palette_stack_.size()) return;
+        const auto& snapshot=palette_stack_[slot-1];
+        std::map<unsigned,uint32_t> restored;
+        for (unsigned i=0;i<256;++i) restored.emplace(i,snapshot.palette[i]);
+        palette_overrides_.swap(restored);
+        dynamic_=snapshot.colors;
+        palette_position_=slot-1;
+    }
+}
+
 uint32_t Terminal::resolve_palette(uint32_t color) const
 {
     if (palette_overrides_.empty() || !color_slot(color)) return color;
@@ -929,16 +1000,29 @@ uint32_t Terminal::resolve_palette(uint32_t color) const
     return it==palette_overrides_.end() ? color : it->second;
 }
 
-static bool parse_rgb(std::u32string_view text,uint32_t& result)
+static bool parse_rgb(std::u32string_view text,uint32_t& result,float *alpha=nullptr)
 {
+    if (alpha && text.starts_with(U"[")) {
+        auto end=text.find(U']');
+        if (end==text.npos || end<2 || !text.substr(end+1).starts_with(U"#")) return false;
+        uint64_t percent=0;
+        for (auto c:text.substr(1,end-1)) {
+            if (c<U'0' || c>U'9' || percent>(UINT64_MAX-(c-U'0'))/10) return false;
+            percent=percent*10+(c-U'0');
+        }
+        *alpha=static_cast<float>(std::min<uint64_t>(percent,100))/100;
+        text.remove_prefix(end+1);
+    }
+    const bool rgba=alpha && text.starts_with(U"rgba:");
     bool hash=text.starts_with(U"#");
-    if (!hash && !text.starts_with(U"rgb:")) return false;
-    text.remove_prefix(hash ? 1 : 4);
+    if (!hash && !rgba && !text.starts_with(U"rgb:")) return false;
+    text.remove_prefix(hash ? 1 : rgba ? 5 : 4);
     if (hash && text.size()%3) return false;
     size_t width=text.size()/3;
     result=0;
-    for (int i=0;i<3;++i) {
-        size_t n=hash ? width : i==2 ? text.size() : text.find(U'/');
+    const int last=rgba ? 3 : 2;
+    for (int i=0;i<=last;++i) {
+        size_t n=hash ? width : i==last ? text.size() : text.find(U'/');
         if (!n || n>4 || n>text.size()) return false;
         unsigned value=0;
         for (char32_t c:text.substr(0,n)) {
@@ -947,9 +1031,63 @@ static bool parse_rgb(std::u32string_view text,uint32_t& result)
             else if (c>=U'A' && c<=U'F') value=value*16+c-U'A'+10;
             else return false;
         }
+        if (i==3) {
+            *alpha=static_cast<float>(value<<(4*(4-n)))/65535;
+            return true;
+        }
         unsigned max=(1u<<(4*n))-1;
-        result=(result<<8) | ((value*255+max/2)/max);
-        text.remove_prefix(n+(!hash && i!=2));
+        unsigned channel=(hash || alpha) ? (n==1 ? value<<4 : value>>(4*(n-2))) : (value*255+max/2)/max;
+        result=(result<<8) | channel;
+        text.remove_prefix(n+(!hash && i!=last));
+    }
+    return true;
+}
+
+bool Terminal::dynamic_command(std::u32string_view payload,bool bell)
+{
+    auto split=payload.find(U';');
+    auto id=payload.substr(0,split);
+    if (id.size()<2 || id.size()>3 || id.front()!=U'1') return false;
+    unsigned code=0;
+    for (auto c:id) {
+        if (c<U'0' || c>U'9') return false;
+        code=code*10+c-U'0';
+    }
+    bool reset=code>=100;
+    if (reset) code-=100;
+    unsigned role;
+    switch (code) {
+    case 10: role=TERMOLE_FG; break;
+    case 11: role=TERMOLE_BG; break;
+    case 12: role=TERMOLE_CURSOR; break;
+    case 17: role=TERMOLE_SELECTION_BG; break;
+    case 19: role=TERMOLE_SELECTION_FG; break;
+    default: return false;
+    }
+    if (reset) {
+        if (split==payload.npos || split+1==payload.size()) {
+            dynamic_.mask &= ~(1u<<role);
+            if (role==TERMOLE_BG) dynamic_.has_alpha=0;
+        }
+        return true;
+    }
+    if (split==payload.npos) return true;
+    auto spec=payload.substr(split+1);
+    float alpha=-1;
+    uint32_t rgb;
+    if (spec==U"?") {
+        rgb=active_color(role);
+        char buf[64];
+        std::snprintf(buf,sizeof buf,"\033]%u;rgb:%04x/%04x/%04x%s",code,
+                      (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257,bell ? "\a" : "\033\\");
+        respond(buf);
+    } else if (parse_rgb(spec,rgb,&alpha)) {
+        if (role==TERMOLE_BG) {
+            dynamic_.has_alpha=alpha>=0;
+            dynamic_.background_alpha=alpha;
+        }
+        dynamic_.mask |= 1u<<role;
+        dynamic_.rgb[role]=rgb;
     }
     return true;
 }
@@ -978,7 +1116,7 @@ void Terminal::palette_command(std::u32string_view payload,bool reset,bool bell)
         uint32_t rgb;
         if (reset) palette_overrides_.erase(slot);
         else if (spec==U"?") {
-            rgb=color_rgb(resolve_palette(palette_color(slot)));
+            rgb=palette_entry(slot);
             char buf[64];
             std::snprintf(buf,sizeof buf,"\033]4;%u;rgb:%04x/%04x/%04x%s",slot,
                           (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257,bell ? "\a" : "\033\\");
@@ -989,6 +1127,10 @@ void Terminal::palette_command(std::u32string_view payload,bool reset,bool bell)
 
 void Terminal::dispatch_osc(bool bell)
 {
+    if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
+        reset_osc();
+        return;
+    }
     if (!osc_overflow_ && osc_payload_.starts_with(U"4;")) {
         palette_command(std::u32string_view(osc_payload_).substr(2),false,bell);
     } else if (!osc_overflow_ && (osc_payload_ == U"104" || osc_payload_.starts_with(U"104;"))) {

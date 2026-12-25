@@ -37,6 +37,11 @@ typedef struct {
     bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
 
+static inline termole_color_defaults config_colors(const startup_config *cfg)
+{
+    return (termole_color_defaults){&cfg->style,cfg->foreground,cfg->background};
+}
+
 static inline uint8_t config_cursor_code(const startup_config *cfg)
 {
     uint8_t shape = cfg->style.cursor_shape;

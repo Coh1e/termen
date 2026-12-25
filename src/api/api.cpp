@@ -106,7 +106,8 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
             internal.disable_alternate_scroll = options->disable_alternate_scroll != 0;
         if (options->size >= offsetof(termole_session_options, scrollback_lines))
             internal.light_theme = options->light_theme != 0;
-        if (options->size >= sizeof(termole_session_options)) internal.cursor_default = options->cursor_default;
+        if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
+        if (options->size >= sizeof(termole_session_options) && options->colors) internal.colors = *options->colors;
         if (options->size >= offsetof(termole_session_options, cursor_default)) {
             if (options->scrollback_lines > UINT32_MAX)
                 return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid scrollback capacity");
@@ -256,6 +257,11 @@ termole_status TERMOLE_CALL termole_session_get_size(termole_session* session, u
 void TERMOLE_CALL termole_session_set_width(termole_session* session, termole_width_policy policy)
 {
     if (session && session->implementation) session->implementation->set_width(policy);
+}
+
+void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_color_defaults colors)
+{
+    if (session && session->implementation) session->implementation->set_colors(colors);
 }
 
 void TERMOLE_CALL termole_session_set_cursor_default(termole_session* session, uint8_t code)

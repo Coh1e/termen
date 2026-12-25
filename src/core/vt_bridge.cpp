@@ -124,6 +124,10 @@ int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event) {
     return 1;
 }
 
+void termole_vt_set_colors(termole_vt* vt,termole_color_defaults colors) {
+    if (vt) vt->screen.set_colors(colors);
+}
+
 void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code) {
     if (vt && code >= 1 && code <= 8) vt->screen.set_cursor_default(code);
 }
@@ -194,7 +198,7 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
                      s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1,
                      static_cast<uint32_t>(vt->screen.scrollback_line_count()), static_cast<uint32_t>(vt->offset),
-                     vt->output_serial, vt->screen.cursor_code(), 0};
+                     vt->output_serial, vt->screen.cursor_code(), 0, vt->screen.dynamic_colors()};
         *out = &vt->frame;
     });
 }
@@ -210,7 +214,7 @@ termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_s
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     const auto& s = vt->screen;
     *out = {s.screen_generation(), s.evicted_lines(), static_cast<uint32_t>(s.scrollback_line_count()),
-            vt->output_serial, s.cursor_code(), s.columns(), s.rows()};
+            vt->output_serial, s.cursor_code(), s.columns(), s.rows(), s.dynamic_colors()};
     return TERMOLE_CORE_OK;
 }
 

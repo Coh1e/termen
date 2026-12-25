@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
+#include <termole/core.h>
 #include <deque>
 #include <map>
 #include <memory>
@@ -85,6 +87,8 @@ public:
         join_next_ = false;
     }
 
+    void set_colors(termole_color_defaults colors);
+    termole_dynamic_colors dynamic_colors() const { return dynamic_; }
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
@@ -161,6 +165,17 @@ private:
     void append_osc(char32_t cp);
     void reset_osc();
     void selective_erase(bool line, int mode);
+    using Palette = std::array<uint32_t,256>;
+    Palette theme_palette_{};
+    termole_dynamic_colors theme_colors_{}, dynamic_{};
+    struct PaletteSnapshot { Palette palette; termole_dynamic_colors colors; };
+    std::vector<PaletteSnapshot> palette_stack_;
+    size_t palette_position_ = 0;
+    bool palette_param_ = false;
+    uint32_t active_color(unsigned role) const;
+    uint32_t palette_entry(unsigned slot) const;
+    void palette_stack(char32_t op);
+    bool dynamic_command(std::u32string_view payload, bool bell);
     std::map<unsigned,uint32_t> palette_overrides_;
     void palette_command(std::u32string_view payload, bool reset, bool bell);
     bool osc_overflow_ = false;

@@ -75,7 +75,9 @@ terminal_modes 逐字节复现了 10 项 Zig 测试，核对 47、1047、1049 �
 
 rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA、DECRARA、选择性擦除、宽字符、重叠复制、原点边距、待换行与保存光标。OSC 8 的链接和 ID 随单元格保存，已测至 65537 字节，单包暂限 1048576 个码点。Sixel 裁剪、链接窗口命中及资源压力仍待验收。
 
-Windows 35/35、Linux 34/34。reflow 按 Zig vt.zig:6025 逐字节核对 SGR 冒号分组、上划线、五种下划线、颜色与复位。software 验证像素及隐藏，Xvfb 实测已有双下划线经 OSC 4 和 104 从 #13a10e 变为 #ffcc11 再恢复。颜色信息复用单元格对齐空隙，sizeof 仍为 56，前景色偏移 48。terminal_modes 验证 256 个连续查询及多槽查询。当前查询使用内置调色板与应用覆盖，TOML 主题查询和调色板栈仍待对齐。
+Windows 35/35、Linux 34/34。reflow 按 Zig vt.zig:6025 逐字节核对 SGR 冒号分组、上划线、五种下划线、颜色与复位。software 验证像素及隐藏，Xvfb 实测已有双下划线经 OSC 4 和 104 从 #13a10e 变为 #ffcc11 再恢复。颜色信息复用单元格对齐空隙，sizeof 仍为 56，前景色偏移 48。terminal_modes 验证 256 个连续查询及多槽查询。查询和渲染共用 TOML 主题默认值与应用覆盖。
+
+windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核对应答，分别覆盖 regular1=#e06c75 和 regular2=#15a23b。X11 另验 OSC 11 动态背景和重载后的查询，F8 后已绘制的单元格和光标保留应用指定的 #11ff33、#cc33dd，OSC 104 恢复当前主题。terminal_modes 覆盖 CSI #P/#Q/#R、128 槽上限、跨主题快照和选择颜色独立复位。OSC 11 支持百分比与 RGBA 解析，窗口尚未合成透明度。默认选区保留现有 #264f78 与原前景，Zig 默认 #265b98 与白色，差异未核销。Windows 35/35、Linux 34/34，见 build/theme-{win,linux}.xml。
 
 本轮 Windows CTest 29/29、Linux CTest 31/31 通过，仅计当前测试。reflow 覆盖软换行与硬换行、缩放时历史与主屏重排、宽字符和链接、滚动后选区跟随原文、切换主备屏清除选区。C 接口在尺寸变化时清除选区，备屏不暴露主屏历史，备屏 ED3 不删除主屏记录。Windows control_keys 通过真实 ConPTY 进入和退出 1049，核对两次切屏后窗口选区均失效。持续输出时的滚动定位、历史淘汰及拖选仍需窗口实测。
 

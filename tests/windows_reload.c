@@ -1,4 +1,5 @@
 #include "main.h"
+#include "core/palette.h"
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -40,9 +41,22 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033[?1049h\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[?25h\033[0 q\033]2;WheelReady\a";
+    const char start[] = "\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
+    char queries[4096], expected[8192], actual[8192];
+    int q=0, length=0;
+    for (unsigned i=0;i<256;++i) {
+        unsigned rgb=i==1 ? 0xe06c75 : palette_rgb(i);
+        q+=snprintf(queries+q,sizeof queries-q,"\033]4;%u;?\033\\",i);
+        length+=snprintf(expected+length,sizeof expected-length,"\033]4;%u;rgb:%04x/%04x/%04x\033\\",i,
+                         (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257);
+    }
+    if (!WriteFile(out,queries,q,&n,NULL) || n!=(DWORD)q) return 33;
+    for (int used=0;used<length;used+=(int)n) {
+        if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 34;
+        if (memcmp(actual+used,expected+used,n)) return 35;
+    }
     char history[2048];
     int len=0;
     for (int i=1;i<=28;++i)
@@ -52,7 +66,7 @@ static int child(void)
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
-    const wchar_t *expect[] = {L"\033[?997;1n?\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
+    const wchar_t *expect[] = {L"\033]11;rgb:2828/2c2c/3434\a\033[?997;1n?\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
         for (const wchar_t *p=expect[i];*p;++p) {

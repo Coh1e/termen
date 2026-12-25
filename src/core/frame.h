@@ -21,6 +21,7 @@ struct SessionFrame {
     uint32_t history_rows = 0, scroll_offset = 0;
     uint64_t output_serial = 0;
     uint8_t cursor_code = 0;
+    termole_dynamic_colors colors{};
 };
 
 struct FrameSelection {
