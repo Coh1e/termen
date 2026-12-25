@@ -19,6 +19,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 add_library(termole_core STATIC
   src/gui/software.c
   src/gui/keyboard.c
+  src/gui/mouse.c
   src/gui/paste.c
   src/core/cell.c
   src/ipc/session_protocol.c
@@ -46,6 +47,10 @@ if(BUILD_TESTING)
   target_include_directories(paste_test PRIVATE src)
   target_link_libraries(paste_test PRIVATE termole_core)
   add_test(NAME paste COMMAND paste_test)
+  add_executable(mouse_test tests/mouse_test.c)
+  target_include_directories(mouse_test PRIVATE src)
+  target_link_libraries(mouse_test PRIVATE termole_core)
+  add_test(NAME mouse COMMAND mouse_test)
   add_executable(keyboard_test tests/keyboard_test.c)
   target_include_directories(keyboard_test PRIVATE src)
   target_link_libraries(keyboard_test PRIVATE termole_core)

@@ -283,10 +283,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | 待映射 | 未测 |
 | src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | 待映射 | 未测 |
 | src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | 待映射 | 未测 |
-| src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | 待映射 | 未测 |
-| src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | 待映射 | 未测 |
-| src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | 待映射 | 未测 |
-| src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | 待映射 | 未测 |
+| src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | mouse | 双端通过 |
+| src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | mouse | 双端通过 |
+| src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | mouse | 双端通过 |
+| src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | mouse | 双端通过 |
 | src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | keyboard | 双平台编码通过，含逗号和小数点，Windows 实际区域设置待测 |
 | src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | keyboard、control_keys、x11_keys | 双平台逐键编码通过，PTY 实测 NumLock 数字区 3 |
 | src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | keyboard | 编码通过，模式切换另测 |
@@ -349,7 +349,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | rectangle | 双端文本、边距、非法参数通过，Sixel 裁剪待补 |
 | src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
 | src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | terminal_modes | 通过 |
-| src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | mouse | 双端通过 |
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
@@ -485,7 +485,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
 | src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | 待映射 | 未测 |
 | src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | 待映射 | 未测 |
-| src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | 待映射 | 未测 |
+| src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | mouse | 双端通过 |
 | src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |
 | src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
@@ -576,7 +576,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | 待映射 | 未测 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | 待映射 | 未测 |
-| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 备屏倍率和余量通过，主屏窗口、水平滚轮及跟踪待补 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 备屏倍率、余量及跟踪滚轮通过，主屏窗口、水平滚轮待补 |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |

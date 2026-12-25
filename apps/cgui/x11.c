@@ -4,6 +4,7 @@
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "gui/mouse.h"
 #include "gui/paste.h"
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
@@ -313,6 +314,7 @@ int main(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll);
     wheel_state wheel = {0};
+    mouse_capture capture = {0};
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
@@ -379,6 +381,31 @@ int main(int argc, char **argv)
                     dirty = true;
                 }
                 continue;
+            }
+            if (!options.tui.path && (e.type == ButtonPress || e.type == ButtonRelease || e.type == MotionNotify)) {
+                bool motion = e.type == MotionNotify;
+                bool release = e.type == ButtonRelease;
+                unsigned state = motion ? e.xmotion.state : e.xbutton.state;
+                unsigned raw = motion ? 0 : e.xbutton.button;
+                unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
+                                  raw <= 7 ? raw + 60 : raw + 120;
+                bool owned = release && mouse_release(&capture,button);
+                if (raw <= 9 && (owned || (!release && (!(state & ShiftMask) || capture.count)))) {
+                    termole_mouse_event event = {0};
+                    event.x = (motion ? e.xmotion.x : e.xbutton.x) - (int)f.font.style.pad_x;
+                    event.y = (motion ? e.xmotion.y : e.xbutton.y) - (int)f.font.style.pad_y;
+                    event.cell_width = f.font.width;
+                    event.cell_height = f.font.height;
+                    event.button = button;
+                    event.action = motion ? TERMOLE_MOUSE_MOTION : release ? TERMOLE_MOUSE_RELEASE : TERMOLE_MOUSE_PRESS;
+                    if (focused) event.modifiers = (state & ShiftMask ? 4 : 0) |
+                        (state & Mod1Mask ? 8 : 0) | (state & ControlMask ? 16 : 0);
+                    if (posix_report_mouse(v,&event)) {
+                        if (!motion && !release) mouse_hold(&capture,button);
+                        if (raw >= 4 && raw <= 7) wheel = (wheel_state){0};
+                        continue;
+                    }
+                }
             }
             if (e.type == ButtonPress && !options.tui.path &&
                 (e.xbutton.button == Button4 || e.xbutton.button == Button5) &&

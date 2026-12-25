@@ -162,6 +162,12 @@ void PosixSession::scroll(int lines)
     if (termole_vt_scroll(vt_, lines) == TERMOLE_CORE_OK) ++revision_;
 }
 
+bool PosixSession::report_mouse(const termole_mouse_event* event)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_report_mouse(vt_, event) != 0;
+}
+
 void PosixSession::focus(bool gained)
 {
     std::lock_guard lock(mutex_);
@@ -269,6 +275,11 @@ void posix_set_alternate_scroll(posix_view *v, bool enabled)
     if (v->app) termole_vt_set_alternate_scroll(v->vt, enabled);
     else v->session->set_alternate_scroll(enabled);
 }
+
+bool posix_report_mouse(posix_view *v, const termole_mouse_event *event)
+try {
+    return !v->app && v->session->report_mouse(event);
+} catch (...) { return false; }
 
 void posix_scroll(posix_view *v, int lines)
 try {

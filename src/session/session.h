@@ -49,6 +49,7 @@ public:
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
     void set_alternate_scroll(bool enabled);
     bool alternate_scroll(int lines);
+    bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);
     [[nodiscard]] termole_modes modes() const;
     void set_width(termole_width_policy policy);

@@ -107,7 +107,7 @@ void Terminal::reset()
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
     origin_mode_ = false;
     mouse_mode_ = 0;
-    sgr_mouse_ = false;
+    mouse_format_ = 0;
     alternate_scroll_ = scroll_default_;
     report_focus_ = false;
     bell_enabled_ = true;
@@ -1454,7 +1454,8 @@ int Terminal::private_status(int mode) const
     case 1002: active = mouse_mode_ == 2; break;
     case 1003: active = mouse_mode_ == 3; break;
     case 1007: active = alternate_scroll_; break;
-    case 1006: active = sgr_mouse_; break;
+    case 9: active = mouse_mode_ == 4; break;
+    case 1005: case 1006: case 1015: case 1016: active = mouse_format_ == mode; break;
     case 1042: active = bell_enabled_; break;
     case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
@@ -1500,14 +1501,17 @@ void Terminal::set_private_mode(int mode, bool enabled)
         if (enabled) save_cursor();
         else restore_cursor();
         break;
-    case 1000: case 1002: case 1003: {
-        const uint8_t tracking = mode == 1000 ? 1 : mode == 1002 ? 2 : 3;
+    case 9: case 1000: case 1002: case 1003: {
+        const uint8_t tracking = mode == 9 ? 4 : mode == 1000 ? 1 : mode == 1002 ? 2 : 3;
         if (enabled) mouse_mode_ = tracking;
         else if (mouse_mode_ == tracking) mouse_mode_ = 0;
         break;
     }
     case 1007: alternate_scroll_ = enabled; break;
-    case 1006: sgr_mouse_ = enabled; break;
+    case 1005: case 1006: case 1015: case 1016:
+        if (enabled) mouse_format_ = mode;
+        else if (mouse_format_ == mode) mouse_format_ = 0;
+        break;
     case 1042: bell_enabled_ = enabled; break;
     case 1004:
         report_focus_ = enabled;

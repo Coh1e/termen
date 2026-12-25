@@ -61,6 +61,8 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 
 已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。后续 Windows 29/29、Linux 32/32。keyboard 复现 Zig 12 步滚轮余量测试，config 覆盖 scrollback.multiplier 的 0 至 1000、非有限数和错误类型。x11_wheel_reload 以独立 TOML 启动禁用备屏滚动，Ctrl+Shift+F5 启用并设为 1.5，非法重载保留倍率与余量，再验证倍率 0 和 2 的子进程字节。Windows control_keys 验证 1.5 倍和 Shift 切换。Windows 实际配置重载、完整鼠标跟踪和水平滚轮仍需验收。
 
+mouse 在双端逐字节复核 Zig 的 6 项鼠标协议测试，覆盖 X10、UTF-8、SGR、1015、像素坐标、模式保存恢复、侧键和拖动去重。control_keys 与 x11_keys 经窗口发送按下、两次同位置移动、释放及滚轮，子进程只收到一次移动。Windows 子进程还核对了点击时先收到焦点报告、三次 40 单位滚动只收到一条跟踪报告。Windows 30/30、Linux 33/33。多键捕获取消、拖出窗口及应用交互仍待验证。
+
 ## CLI、PTY、Session 与 Pipe
 
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。

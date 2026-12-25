@@ -203,6 +203,15 @@ static int child(void)
             if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *expected) return 205 + ch;
         }
     }
+    const char tracking[] = "\033[?1002h\033[?1006h";
+    if (!WriteFile(out,tracking,sizeof tracking-1,&written,NULL)) return 210;
+    /* The left click restores focus while DEC 1004 is still enabled. */
+    const wchar_t *reports = L"\033[I\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m\033[<64;1;1M#";
+    for (; *reports; ++reports) {
+        wchar_t ch = 0;
+        DWORD n;
+        if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *reports) return 300 + ch;
+    }
     return 0;
 }
 
@@ -445,6 +454,24 @@ int main(int argc, char **argv)
         }
         SendMessageW(hwnd, WM_CHAR, '#', 1);
     }
+    for (int i = 0; i < 100; ++i) {
+        Sleep(10);
+        termole_session_get_modes(s,&modes);
+        if (modes.mouse_tracking && modes.mouse_sgr) break;
+    }
+    if (!modes.mouse_tracking || !modes.mouse_sgr) {
+        fprintf(stderr,"tracking unavailable %d/%d\n",modes.mouse_tracking,modes.mouse_sgr);
+        valid = 0;
+    }
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);
+    SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);
+    SendMessageW(hwnd,WM_LBUTTONUP,0,0);
+    POINT origin = {0};
+    ClientToScreen(hwnd,&origin);
+    for (int i=0;i<3;++i)
+        SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,40),MAKELPARAM(origin.x,origin.y));
+    SendMessageW(hwnd,WM_CHAR,'#',1);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);

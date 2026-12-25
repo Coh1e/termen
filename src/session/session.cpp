@@ -460,6 +460,12 @@ bool NativeSession::alternate_scroll(int lines)
     return termole_vt_alternate_scroll(vt_, lines) != 0;
 }
 
+bool NativeSession::report_mouse(const termole_mouse_event* event)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_report_mouse(vt_, event) != 0;
+}
+
 void NativeSession::focus(bool gained)
 {
     std::lock_guard lock(mutex_);

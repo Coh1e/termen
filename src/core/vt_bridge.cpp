@@ -2,6 +2,7 @@
 #include "common/limits.h"
 #include "core/terminal.h"
 #include "core/utf8.h"
+#include "gui/mouse.h"
 #include <algorithm>
 #include <memory>
 
@@ -11,6 +12,7 @@ struct termole_vt {
     termole_vt_callbacks hooks{};
     termole_frame frame{};
     std::vector<termole_cell> cells;
+    mouse_position mouse{};
     int offset = 0;
     int first = -1, last = -1;
 
@@ -66,6 +68,7 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
         vt->decoder.feed(static_cast<const char*>(data), size,
                          [&](char32_t cp) { vt->screen.input(cp); });
         if (generation != vt->screen.screen_generation()) {
+            vt->mouse = {};
             vt->offset = 0;
             vt->first = vt->last = -1;
             return;
@@ -100,6 +103,18 @@ termole_core_status termole_vt_set_callbacks(termole_vt* vt, const termole_vt_ca
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     vt->hooks = cb ? *cb : termole_vt_callbacks{};
     return TERMOLE_CORE_OK;
+}
+
+int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event) {
+    if (!vt || !event || !vt->screen.mouse_mode()) return 0;
+    char bytes[64];
+    auto e = *event;
+    e.columns = vt->screen.columns();
+    e.rows = vt->screen.rows();
+    size_t n = mouse_encode(&vt->mouse, vt->screen.mouse_mode(), vt->screen.mouse_format(), &e, bytes);
+    if (n && vt->hooks.write_pty)
+        checked([&] { vt->hooks.write_pty(vt->hooks.userdata, bytes, n); });
+    return 1;
 }
 
 void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled) {

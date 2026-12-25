@@ -90,6 +90,17 @@ void termole_vt_free(termole_vt* vt);
 termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t size);
 termole_core_status termole_vt_resize(termole_vt* vt, uint16_t columns, uint16_t rows);
 
+enum termole_mouse_action { TERMOLE_MOUSE_PRESS, TERMOLE_MOUSE_RELEASE, TERMOLE_MOUSE_MOTION };
+typedef struct termole_mouse_event {
+    int32_t x, y; /* Pixel position relative to the text grid. */
+    uint16_t cell_width, cell_height, columns, rows;
+    uint8_t action;
+    uint8_t button; /* Left/middle/right/none 0..3, wheels 64..67, side buttons 128..129. */
+    uint8_t modifiers; /* Shift 4, Alt 8, Ctrl 16. */
+} termole_mouse_event;
+/* Returns nonzero if tracking owns the event, even when no report is sent. */
+int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event);
+
 typedef struct termole_modes {
     uint8_t mouse_tracking;
     uint8_t mouse_sgr;

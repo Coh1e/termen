@@ -4,6 +4,7 @@
 #include "gui/gdi_render.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "gui/mouse.h"
 #include "gui/paste.h"
 #include "gui/win_clipboard.h"
 #include <limits.h>
@@ -37,7 +38,7 @@ struct termole_cview {
     int scroll_offset;
     int selection_active;
     int selection_drag;
-    int mouse_reporting;
+    mouse_capture held;
     int tui;
     int shift_down;
     uint16_t high_surrogate;
@@ -398,45 +399,25 @@ static void paste_key(termole_cview *view, WPARAM key)
     InvalidateRect(view->window, NULL, FALSE);
 }
 
-static int send_mouse(termole_cview* view, int button, int release)
+static int send_mouse(termole_cview* view, int button, int action, WPARAM flags, LPARAM point)
 {
-    termole_modes modes;
-    if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return 0;
-    if (modes.mouse_tracking == 0) return 0;
-
-    POINT point;
-    if (!GetCursorPos(&point) || !ScreenToClient(view->window, &point)) return 0;
-    int column = (int)((point.x - view->style.pad_x) / termole_gdi_cell_width(view->renderer)) + 1;
-    int row = (int)((point.y - view->style.pad_y) / termole_gdi_cell_height(view->renderer)) + 1;
-    if (column < 1) column = 1;
-    if (row < 1) row = 1;
-    if (column > view->columns) column = view->columns;
-    if (row > view->rows) row = view->rows;
-
-    int code = button;
-    if (GetKeyState(VK_SHIFT) & 0x8000) code |= 4;
-    if (GetKeyState(VK_MENU) & 0x8000) code |= 8;
-    if (GetKeyState(VK_CONTROL) & 0x8000) code |= 16;
-
-    char bytes[64];
-    int length = 0;
-    if (modes.mouse_sgr) {
-        length = snprintf(bytes, sizeof(bytes), "\x1b[<%d;%d;%d%c", code, column, row,
-                          release ? 'm' : 'M');
-    } else {
-        if (code > 223 || column > 223 || row > 223) return 0;
-        bytes[0] = 0x1b;
-        bytes[1] = '[';
-        bytes[2] = 'M';
-        bytes[3] = (char)(32 + code);
-        bytes[4] = (char)(32 + column);
-        bytes[5] = (char)(32 + row);
-        length = 6;
+    POINT pt = {GET_X_LPARAM(point), GET_Y_LPARAM(point)};
+    if (button >= 64 && button <= 67 && !ScreenToClient(view->window,&pt)) return 0;
+    termole_mouse_event event = {0};
+    event.x = pt.x - (int)view->style.pad_x;
+    event.y = pt.y - (int)view->style.pad_y;
+    event.cell_width = (uint16_t)termole_gdi_cell_width(view->renderer);
+    event.cell_height = (uint16_t)termole_gdi_cell_height(view->renderer);
+    event.button = (uint8_t)button;
+    event.action = (uint8_t)action;
+    if (GetFocus() == view->window) {
+        if (flags & MK_SHIFT) event.modifiers |= 4;
+        if (GetKeyState(VK_MENU) & 0x8000) event.modifiers |= 8;
+        if (flags & MK_CONTROL) event.modifiers |= 16;
     }
-    if (length <= 0) return 0;
-    (void)termole_session_write(view->session, bytes, (size_t)length);
-    return 1;
+    return termole_session_report_mouse(view->session, &event);
 }
+
 static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, int* out_column)
 {
     size_t history = 0;
@@ -707,18 +688,36 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         EndPaint(window, &state);
         return 0;
     }
-    case WM_MBUTTONDOWN:
-        if (view && ((wparam & MK_SHIFT) || !send_mouse(view, 1, 0))) paste_clipboard(view);
+    case WM_CAPTURECHANGED:
+        if (view) {
+            view->held.count = 0;
+            view->selection_drag = 0;
+        }
         return 0;
-    case WM_MBUTTONUP:
-        if (view && !(wparam & MK_SHIFT)) (void)send_mouse(view, 1, 1);
-        return 0;
+    case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+    case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP:
+        if (view) {
+            bool down = message == WM_MBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_XBUTTONDOWN;
+            int b = message == WM_MBUTTONDOWN || message == WM_MBUTTONUP ? 1 :
+                    message == WM_RBUTTONDOWN || message == WM_RBUTTONUP ? 2 :
+                    GET_XBUTTON_WPARAM(wparam) == XBUTTON1 ? 128 : 129;
+            if (down) {
+                if (!(wparam & MK_SHIFT) && send_mouse(view,b,TERMOLE_MOUSE_PRESS,wparam,lparam)) {
+                    mouse_hold(&view->held,b);
+                    SetCapture(window);
+                } else if (b == 1) paste_clipboard(view);
+            } else if (mouse_release(&view->held,b)) {
+                send_mouse(view,b,TERMOLE_MOUSE_RELEASE,wparam,lparam);
+                if (!view->held.count && !view->selection_drag) ReleaseCapture();
+            }
+        }
+        return message == WM_XBUTTONDOWN || message == WM_XBUTTONUP;
     case WM_LBUTTONDOWN:
         SetFocus(window);
         if (view) {
             const bool shift = view->shift_down || (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            if (!shift && send_mouse(view, 0, 0)) {
-                view->mouse_reporting = 1;
+            if (!shift && !(wparam & MK_SHIFT) && send_mouse(view,0,TERMOLE_MOUSE_PRESS,wparam,lparam)) {
+                mouse_hold(&view->held,0);
                 SetCapture(window);
                 return 0;
             }
@@ -736,8 +735,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_MOUSEMOVE:
         if (view) {
             if (view->selection_drag) sync_document(view);
-            if (view->mouse_reporting) {
-                if ((wparam & MK_LBUTTON) != 0) (void)send_mouse(view, 32, 0);
+            if (!view->selection_drag && (view->held.count || !(wparam & MK_SHIFT))) {
+                send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
             } else if (view->selection_drag && (wparam & MK_LBUTTON) != 0) {
                 document_cell_at(view, lparam, &view->selection_focus_row,
                                  &view->selection_focus_column);
@@ -748,16 +747,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_LBUTTONUP:
         if (view) {
             if (view->selection_drag) sync_document(view);
-            if (view->mouse_reporting) {
-                (void)send_mouse(view, 0, 1);
-                view->mouse_reporting = 0;
+            if (mouse_release(&view->held,0)) {
+                send_mouse(view,0,TERMOLE_MOUSE_RELEASE,wparam,lparam);
             } else if (view->selection_drag) {
                 document_cell_at(view, lparam, &view->selection_focus_row,
                                  &view->selection_focus_column);
                 view->selection_drag = 0;
                 InvalidateRect(window, NULL, FALSE);
             }
-            ReleaseCapture();
+            if (!view->held.count) ReleaseCapture();
         }
         return 0;
     case WM_MOUSEWHEEL:
@@ -772,7 +770,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             const int lines = wheel_accumulate(&view->wheel, target, mods, GET_WHEEL_DELTA_WPARAM(wparam),
                                                target == WHEEL_TRACKING ? 1 : view->scroll_multiplier);
             if (target == WHEEL_TRACKING) {
-                for (int n = abs(lines); n; --n) send_mouse(view, lines > 0 ? 64 : 65, 0);
+                for (int n = abs(lines); n; --n) send_mouse(view, lines > 0 ? 64 : 65, TERMOLE_MOUSE_PRESS, wparam, lparam);
                 return 0;
             }
             if (!lines || termole_session_alternate_scroll(view->session, -lines)) return 0;

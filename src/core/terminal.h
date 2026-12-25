@@ -94,7 +94,8 @@ public:
     [[nodiscard]] uint16_t columns() const noexcept { return columns_; }
     [[nodiscard]] uint16_t rows() const noexcept { return rows_; }
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
-    [[nodiscard]] bool sgr_mouse() const noexcept { return sgr_mouse_; }
+    [[nodiscard]] bool sgr_mouse() const noexcept { return mouse_format_ == 1006 || mouse_format_ == 1016; }
+    int mouse_format() const noexcept { return mouse_format_; }
     void focus(bool gained);
     void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
     bool alternate_scroll(int lines);
@@ -206,7 +207,7 @@ private:
     uint16_t scroll_bottom_ = 0;
     bool origin_mode_ = false;
     uint8_t mouse_mode_ = 0;
-    bool sgr_mouse_ = false;
+    int mouse_format_ = 0;
     bool focused_ = false;
     bool alternate_scroll_ = true, scroll_default_ = true;
     bool report_focus_ = false;

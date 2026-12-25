@@ -241,6 +241,11 @@ void TERMOLE_CALL termole_session_set_alternate_scroll(termole_session* session,
     if (session && session->implementation) session->implementation->set_alternate_scroll(enabled != 0);
 }
 
+int TERMOLE_CALL termole_session_report_mouse(termole_session* session, const termole_mouse_event* event)
+{
+    return session && session->implementation && session->implementation->report_mouse(event);
+}
+
 int TERMOLE_CALL termole_session_alternate_scroll(termole_session* session, int lines)
 {
     return session && session->implementation && session->implementation->alternate_scroll(lines);

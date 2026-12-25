@@ -236,6 +236,8 @@ termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_alternate_scroll(termole_session* session, int enabled);
 TERMOLE_API int TERMOLE_CALL
+termole_session_report_mouse(termole_session* session, const termole_mouse_event* event);
+TERMOLE_API int TERMOLE_CALL
 termole_session_alternate_scroll(termole_session* session, int lines);
 
 TERMOLE_API termole_status TERMOLE_CALL
