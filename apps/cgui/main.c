@@ -136,6 +136,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_color_defaults colors = config_colors(&options->config);
     session_options.colors = &colors;
     session_options.cursor_default = config_cursor_code(&options->config);
+    session_options.shell_events = options->host && *options->host;
     session_options.scrollback_lines = options->config.scrollback_lines;
     session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
     if (!session_options.columns)
@@ -216,6 +217,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (host && IsWindow(window) &&
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
+            termole_shell_batch batch;
+            termole_session_take_shell_events(g_session,&batch);
+            script_shell_events(host,&batch,cols,rows);
             script_tick(host,&io);
             update=script_take(host,&next);
         }
@@ -309,6 +313,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
             script_close(host);
             host=replacement;
+            termole_session_reset_shell_events(g_session,host!=NULL);
             script_clear_shared(host);
             script_bind(host,&current);
             if (options->host) *options->host=host;

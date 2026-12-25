@@ -94,6 +94,11 @@ public:
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
+    void reset_shell_events(bool enable) { shell_enabled_ = enable; shell_ = {}; }
+    void take_shell_events(termole_shell_batch& out) {
+        out = shell_;
+        if (shell_.count) shell_ = {};
+    }
     [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
@@ -169,6 +174,9 @@ private:
         std::string last;
     };
     CommandRange commands_[2];
+    bool shell_enabled_ = false;
+    termole_shell_batch shell_{};
+    void shell_marker(termole_shell_kind kind, std::u32string_view fields);
     void finish_command(bool explicit_end);
     void dispatch_osc(bool bell);
     void append_osc(char32_t cp);

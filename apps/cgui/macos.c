@@ -246,7 +246,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config));
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL);
     if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};
     cursor_timer timer = {0};
@@ -286,7 +286,7 @@ int main(int argc, char **argv)
     bool focused = false;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
-        posix_tick(options.host,v);
+        posix_tick(options.host,v,grid_cols,grid_rows);
         id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
                                     script_wait(options.host,16)/1000.0);
         id event = SEND(id, unsigned long, id, id, BOOL)(app,
@@ -377,6 +377,7 @@ int main(int argc, char **argv)
                     options.host=replacement;
                     script_clear_shared(options.host);
                     script_bind(options.host,&options.config);
+                    posix_reset_shell_events(v,options.host!=NULL);
                     posix_emit(options.host,v,"reload",grid_cols,grid_rows);
                 }
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));

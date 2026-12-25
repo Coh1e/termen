@@ -240,6 +240,27 @@ termole_core_status termole_vt_block_text(termole_vt* vt, int32_t r, int32_t c,
     int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,
     int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
+typedef enum termole_shell_kind {
+    TERMOLE_PROMPT_START, TERMOLE_INPUT_START, TERMOLE_COMMAND_START, TERMOLE_COMMAND_END
+} termole_shell_kind;
+
+typedef struct termole_shell_event {
+    termole_shell_kind kind;
+    int32_t exit_code;
+    uint16_t offset, length;
+    uint8_t has_exit_code;
+} termole_shell_event;
+
+typedef struct termole_shell_batch {
+    termole_shell_event items[32];
+    char bytes[4096];
+    uint16_t count, used;
+} termole_shell_batch;
+
+/* Opt in per VT. Reset discards pending markers. Taking drains the batch. */
+void termole_vt_reset_shell_events(termole_vt* vt, int enable);
+void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch);
+
 /* Last completed OSC 133 output on the active screen. Empty or absent returns INVALID_STATE. */
 termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);

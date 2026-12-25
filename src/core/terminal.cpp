@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "core/palette.h"
 #include <cstdio>
+#include <charconv>
 
 namespace termole {
 namespace {
@@ -962,7 +963,7 @@ void Terminal::append_osc(char32_t cp)
         if (link) osc_overflow_ = true;
         return;
     }
-    if (osc_payload_.size() < (link ? 1024u * 1024 : 512u)) osc_payload_.push_back(cp);
+    if (osc_payload_.size() < (link ? 1024u * 1024 : osc_payload_.starts_with(U"133;") ? 16384u : 512u)) osc_payload_.push_back(cp);
     else osc_overflow_ = true;
 }
 
@@ -1176,6 +1177,57 @@ void Terminal::finish_command(bool explicit_end)
     command.last = std::move(result);
 }
 
+void Terminal::shell_marker(termole_shell_kind kind, std::u32string_view fields)
+{
+    if (!shell_enabled_ || shell_.count == std::size(shell_.items)) return;
+    auto& item = shell_.items[shell_.count++];
+    item.kind = kind;
+    if (kind != TERMOLE_COMMAND_START && kind != TERMOLE_COMMAND_END) return;
+    const size_t available = sizeof shell_.bytes - shell_.used;
+    bool first = true;
+    while (fields.find(U';') != fields.npos) {
+        fields.remove_prefix(fields.find(U';') + 1);
+        auto field = fields.substr(0, fields.find(U';'));
+        if (kind == TERMOLE_COMMAND_END && first && !field.empty() && field.size() <= 12) {
+            std::string status;
+            for (auto cp : field) append_utf8(status, cp);
+            const char* end = status.data() + status.size();
+            auto result = std::from_chars(status.data(), end, item.exit_code);
+            item.has_exit_code = result.ec == std::errc{} && result.ptr == end;
+        }
+        first = false;
+        bool encoded = field.starts_with(kind == TERMOLE_COMMAND_START ? U"cmdline_url=" : U"err_url=");
+        if (!encoded && !field.starts_with(kind == TERMOLE_COMMAND_START ? U"cmdline=" : U"err=")) continue;
+        field.remove_prefix(field.find(U'=') + 1);
+        std::string detail;
+        while (!field.empty()) {
+            if (encoded && field.front() == U'%') {
+                if (field.size() < 3 || field[1] > 127 || field[2] > 127) return;
+                char pair[] = {static_cast<char>(field[1]), static_cast<char>(field[2])};
+                unsigned byte;
+                if (std::from_chars(pair, pair + 2, byte, 16).ptr != pair + 2) return;
+                detail.push_back(static_cast<char>(byte));
+                field.remove_prefix(3);
+            } else {
+                append_utf8(detail, field.front());
+                field.remove_prefix(1);
+            }
+            if (detail.size() > available) return;
+        }
+        if (encoded) {
+            Utf8Decoder decoder;
+            std::string validated;
+            decoder.feed(detail.data(), detail.size(), [&](char32_t cp) { append_utf8(validated, cp); });
+            if (validated != detail) return;
+        }
+        item.offset = shell_.used;
+        item.length = static_cast<uint16_t>(detail.size());
+        std::copy(detail.begin(), detail.end(), shell_.bytes + item.offset);
+        shell_.used += item.length;
+        return;
+    }
+}
+
 void Terminal::dispatch_osc(bool bell)
 {
     if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
@@ -1185,6 +1237,10 @@ void Terminal::dispatch_osc(bool bell)
     if (!osc_overflow_ && osc_payload_.starts_with(U"133;")) {
         const auto fields = std::u32string_view(osc_payload_).substr(4);
         const auto kind = fields.substr(0,fields.find(U';'));
+        if (kind == U"A" || kind == U"P") shell_marker(TERMOLE_PROMPT_START, fields);
+        else if (kind == U"B") shell_marker(TERMOLE_INPUT_START, fields);
+        else if (kind == U"C") shell_marker(TERMOLE_COMMAND_START, fields);
+        else if (kind == U"D") shell_marker(TERMOLE_COMMAND_END, fields);
         if (kind == U"C") {
             auto& command = commands_[alternate_];
             command.row = static_cast<int>(scrollback_line_count()) + cursor_row_;

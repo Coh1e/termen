@@ -29,6 +29,7 @@ struct PosixSessionOptions {
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
     bool disable_alternate_scroll = false;
+    bool shell_events = false;
 };
 
 using PosixFrame = SessionFrame;
@@ -54,6 +55,8 @@ public:
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
+    void reset_shell_events(bool enable);
+    void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);
     void set_alternate_scroll(bool enabled);

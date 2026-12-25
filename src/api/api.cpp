@@ -107,7 +107,8 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
         if (options->size >= offsetof(termole_session_options, scrollback_lines))
             internal.light_theme = options->light_theme != 0;
         if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
-        if (options->size >= sizeof(termole_session_options) && options->colors) internal.colors = *options->colors;
+        if (options->size >= sizeof(termole_session_options)) internal.shell_events = options->shell_events != 0;
+        if (options->size >= offsetof(termole_session_options, shell_events) && options->colors) internal.colors = *options->colors;
         if (options->size >= offsetof(termole_session_options, cursor_default)) {
             if (options->scrollback_lines > UINT32_MAX)
                 return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid scrollback capacity");
@@ -272,6 +273,16 @@ termole_status TERMOLE_CALL termole_session_set_word_delimiters(termole_session*
 void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_color_defaults colors)
 {
     if (session && session->implementation) session->implementation->set_colors(colors);
+}
+
+void TERMOLE_CALL termole_session_reset_shell_events(termole_session* session, int enable)
+{
+    if (session && session->implementation) session->implementation->reset_shell_events(enable != 0);
+}
+
+void TERMOLE_CALL termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch)
+{
+    if (session && session->implementation && batch) session->implementation->take_shell_events(*batch);
 }
 
 void TERMOLE_CALL termole_session_set_cursor_default(termole_session* session, uint8_t code)

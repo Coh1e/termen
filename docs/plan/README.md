@@ -109,13 +109,15 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - [ ] 清点 JS API，验证配置和运行时、模块缓存与路径、定时器、事件、独立和管道 TUI、termole.run、超时异常与释放、重载监听器、确认交互及全部示例，复用外部 JS 和 PowerShell 用例。
 
-当前窗口保留显式启动脚本的 QuickJS 上下文。Windows 37/37、Linux 41/41（`build/theme-{win,linux}.xml`）。`session_script` 核对 ready 的尺寸、异常隔离、撤销监听器、可见文本与历史、普通和矩形选区、NUL、非法代理项和二进制视图。初测可变 ArrayBuffer 从 4 增至 7 字节后少发 33 44，恢复旧版 QuickJS 构建修正，通过增长、缩小和越界测试。`windows_reload`、`x11_wheel_reload` 在真实窗口重载回调里读取视口，反向框选 dir 后清空选区，再将 OSC 133 输出 X 或 Q 送回子进程。无效重载不应多发字节。跨会话寻址、Shell 事件和其他配置字段仍待验证。
+当前窗口保留显式启动脚本的 QuickJS 上下文。Windows 37/37、Linux 41/41（`build/theme-{win,linux}.xml`）。`session_script` 核对 ready 的尺寸、异常隔离、撤销监听器、可见文本与历史、普通和矩形选区、NUL、非法代理项和二进制视图。初测可变 ArrayBuffer 从 4 增至 7 字节后少发 33 44，恢复旧版 QuickJS 构建修正，通过增长、缩小和越界测试。`windows_reload`、`x11_wheel_reload` 在真实窗口重载回调里读取视口，反向框选 dir 后清空选区，再将 OSC 133 输出 X 或 Q 送回子进程。无效重载不应多发字节。跨会话寻址和其他配置字段仍待验证。
 
 定时器和脚本主动重载已接入窗口循环。Windows 39/39、Linux 43/43（`build/theme-{win,linux}.xml`）。`timer_script` 验证无效编号、嵌套定时器、同步死循环与 Promise 循环超时后清理、异常配置回滚、已处理和未处理的拒绝、重载合并。用抛出的对象检查错误报告不调用其自定义 toString。双端窗口测试 `windows_script_timer`、`x11_script_timer` 观察标题从 Timer active 变为 Timer reloaded，分别由自取消的间隔定时器和异步请求重载后的新脚本设置。
 
 共享数据按 QuickJS 运行时保存 JSON 快照，成功重载后、新脚本收到 reload 前清空。Windows 40/40、Linux 44/44（`build/theme-{win,linux}.xml`）。`shared_script` 在同一运行时创建两个上下文，验证初始化全局对象隔离、含 NUL 的键、`__proto__`、循环引用拒绝、销毁写入方后读取、失败候选与排队任务隔离。`timer_script` 验证超时前的共享写入保留，异步任务不会跨上下文执行。两端窗口定时器测试验证重载清空。未验证 Server 多窗口共享。
 
 - 脚本命令和按键回归通过。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log`、`build/theme-linux.log`。`command_script` 覆盖命令隔离、异步返回、注销重复按键、回调失败保留文本绑定、1024 个回调整组入队、队满合并尺寸及候选脚本失败后的队列归属。`windows_reload` 和 `x11_wheel_reload` 在窗口发送 Ctrl+Shift+J 后验证子进程收到 J。
+
+- OSC 133 事件已从 VT 接入会话和脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。两个窗口测试仅在按序收到解码命令 echo ok 和退出码 -9 后才向子进程回传 J。`session_script` 检查事件数据归属和注销。`command_output` 逐字节测中文、容量和状态码，随后追加两条提示符导航完整视口断言，双端单独复跑通过。
 
 ## Server 与 IPC
 

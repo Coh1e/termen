@@ -167,6 +167,7 @@ typedef struct termole_session_options {
     uint64_t scrollback_lines;
     uint8_t cursor_default; /* DECSCUSR 1..6, hollow 7/8, zero uses steady block. */
     const termole_color_defaults *colors; /* borrowed during create */
+    uint8_t shell_events; /* Capture OSC 133 markers before the child starts. */
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
@@ -245,6 +246,10 @@ TERMOLE_API termole_status TERMOLE_CALL
 termole_session_set_word_delimiters(termole_session* session, const char* text);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_colors(termole_session* session, termole_color_defaults colors);
+TERMOLE_API void TERMOLE_CALL
+termole_session_reset_shell_events(termole_session* session, int enable);
+TERMOLE_API void TERMOLE_CALL
+termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_cursor_default(termole_session* session, uint8_t code);
 TERMOLE_API void TERMOLE_CALL

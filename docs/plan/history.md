@@ -217,7 +217,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | timer_script、windows_script_timer、x11_script_timer | 双端通过 |
 | src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
-| src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | 待映射 | 未测 |
+| src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | session_script | 双端通过，覆盖源缓冲清空、派发中注销、缺省退出码、关闭时仍有事件排队 |
 | src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | 待映射 | 未测 |
 | src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |
 | src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | command_script | 双端通过，候选失败保留原队列，关闭后新上下文独立收取事件 |
@@ -416,10 +416,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8055 | an alternate-screen search does not move the primary viewport on cancellation | 通过 | 待映射 | 未测 |
 | src/vt.zig:8071 | search cancellation follows new output if started at the bottom | 通过 | 待映射 | 未测 |
 | src/vt.zig:8085 | search wraps through soft-wrapped history, clears misses and restores viewport | 通过 | 待映射 | 未测 |
-| src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | 待映射 | 未测 |
-| src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8148 | shell markers preserve ordering, decoded commands and optional signed status | 通过 | 待映射 | 未测 |
-| src/vt.zig:8173 | secondary and right prompt markers do not end command output | 通过 | command_output | 双端输出通过，脚本事件数量未测 |
+| src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | command_output | 双端通过，从底部反向和顶部正向导航后核对完整视口 |
+| src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | command_output | 双端通过，六次跳转跳过续行并在两端停止 |
+| src/vt.zig:8148 | shell markers preserve ordering, decoded commands and optional signed status | 通过 | command_output、windows_reload、x11_wheel_reload | 双端通过，分片输入、中文解码、缺省及负退出码、32 条上限、禁用和重置 |
+| src/vt.zig:8173 | secondary and right prompt markers do not end command output | 通过 | command_output | 双端通过，五条事件和连续输出均已核对 |
 | src/vt.zig:8186 | duplicate command end after prompt redraw retains completed output | 通过 | command_output | 双端通过 |
 | src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | command_output | 双端通过 |
 | src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | command_output | 双端通过 |

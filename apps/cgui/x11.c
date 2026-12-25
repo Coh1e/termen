@@ -482,7 +482,7 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config));
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL);
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
@@ -518,7 +518,7 @@ int main(int argc, char **argv)
             } else if (focused) XSetICFocus(ic);
             ime_disabled = disabled;
         }
-        posix_tick(options.host,v);
+        posix_tick(options.host,v,cols,rows);
         startup_config next;
         enum script_update update=script_take(options.host,&next);
         while (update!=SCRIPT_NONE || XPending(d)) {
@@ -732,6 +732,7 @@ int main(int argc, char **argv)
                     options.host=replacement;
                     script_clear_shared(options.host);
                     script_bind(options.host,&options.config);
+                    posix_reset_shell_events(v,options.host!=NULL);
                     posix_emit(options.host,v,"reload",cols,rows);
                 }
                 XSetWindowBackground(d, win, f.font.background);

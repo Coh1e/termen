@@ -44,6 +44,7 @@ typedef struct script_timer {
     JSValue callback;
     listener *owner;
     int cols,rows;
+    termole_shell_event shell;
 } script_timer;
 
 typedef struct rejection {
@@ -358,7 +359,7 @@ static JSValue register_listener(JSContext *ctx,JSValueConst self,int argc,JSVal
             if ((unsigned char)name[i]<=32 || name[i]==127) error="invalid command name";
         if (find_command(host,name,length)) error="duplicate command";
     } else {
-        static const char *events[]={"ready","reload","focus","blur","resize"};
+        static const char *events[]={"ready","reload","focus","blur","resize","promptStart","inputStart","commandStart","commandEnd"};
         for (size_t i=0;i<sizeof events/sizeof *events;++i)
             if (strlen(events[i])==length && !memcmp(events[i],name,length)) event=events[i];
         if (!event) error="unknown event";
@@ -660,8 +661,21 @@ void script_close(script_host *host)
     free(host);
 }
 
+static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task)
+{
+    if (!task) return true;
+    const termole_shell_event *item=&task->shell;
+    if (item->kind!=TERMOLE_COMMAND_START && item->kind!=TERMOLE_COMMAND_END) return true;
+    bool end=item->kind==TERMOLE_COMMAND_END;
+    JSValue text=item->length ? JS_NewStringLen(ctx,(const char *)(task+1),item->length) : JS_NULL;
+    if (JS_IsException(text) || JS_DefinePropertyValueStr(ctx,arg,end?"error":"command",text,JS_PROP_C_W_E)<0)
+        return false;
+    return !end || JS_DefinePropertyValueStr(ctx,arg,"exitCode",
+        item->has_exit_code ? JS_NewInt32(ctx,item->exit_code) : JS_NULL,JS_PROP_C_W_E)>=0;
+}
+
 static void invoke(script_host *host,const script_io *io,JSValue callback,
-                   const char *event,int cols,int rows)
+                   const char *event,int cols,int rows,const script_timer *task)
 {
     JSContext *ctx=host->ctx;
     host->io=io;
@@ -675,7 +689,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         if (!JS_IsException(arg) &&
             JS_DefinePropertyValueStr(ctx,arg,"type",JS_NewString(ctx,event),JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"cols",JS_NewInt32(ctx,cols),JS_PROP_C_W_E)>=0 &&
-            JS_DefinePropertyValueStr(ctx,arg,"rows",JS_NewInt32(ctx,rows),JS_PROP_C_W_E)>=0)
+            JS_DefinePropertyValueStr(ctx,arg,"rows",JS_NewInt32(ctx,rows),JS_PROP_C_W_E)>=0 &&
+            shell_properties(ctx,arg,task))
             result=JS_Call(ctx,callback,JS_UNDEFINED,1,&arg);
         JS_FreeValue(ctx,arg);
     }
@@ -731,17 +746,24 @@ void script_tick(script_host *host,const script_io *io)
         callback=JS_DupValue(host->ctx,callback);
         timer->due=now+timer->period;
         insert_timer(host,timer);
-    } else js_free(host->ctx,timer);
-    invoke(host,io,callback,event,cols,rows);
+        timer=NULL; /* The callback may clear this repeating timer. */
+    }
+    invoke(host,io,callback,event,cols,rows,timer);
+    if (timer) js_free(host->ctx,timer);
     JS_FreeValue(host->ctx,callback);
 }
 
-static script_timer *queued_callback(script_host *host,listener *entry,uint64_t now,int cols,int rows)
+static script_timer *queued_callback(script_host *host,listener *entry,uint64_t now,int cols,int rows,
+                                     const termole_shell_event *item,const char *bytes)
 {
-    script_timer *task=js_malloc_rt(host->runtime->rt,sizeof *task);
+    script_timer *task=js_malloc_rt(host->runtime->rt,sizeof *task+(item ? item->length : 0));
     if (!task) return NULL;
     *task=(script_timer){.due=now,.id=entry->id,.callback=JS_DupValue(host->ctx,entry->callback),
                          .owner=entry,.cols=cols,.rows=rows};
+    if (item) {
+        task->shell=*item;
+        if (item->length) memcpy(task+1,bytes+item->offset,item->length);
+    }
     return task;
 }
 
@@ -753,7 +775,7 @@ int script_shortcut(void *opaque,unsigned key,unsigned mods)
         if (p->key!=key || p->mods!=mods) continue;
         // Never leak a bound key to the child even if callbacks are saturated.
         if (host->queued<QUEUE_LIMIT) {
-            script_timer *task=queued_callback(host,p,now_ms(),0,0);
+            script_timer *task=queued_callback(host,p,now_ms(),0,0,NULL,NULL);
             if (task) {
                 insert_timer(host,task);
                 ++host->queued;
@@ -764,7 +786,8 @@ int script_shortcut(void *opaque,unsigned key,unsigned mods)
     return 0;
 }
 
-bool script_queue(script_host *host,const char *event,int cols,int rows)
+static bool queue_event(script_host *host,const char *event,int cols,int rows,
+                        const termole_shell_event *item,const char *bytes)
 {
     if (!host) return true;
     bool resize=!strcmp(event,"resize");
@@ -783,7 +806,7 @@ bool script_queue(script_host *host,const char *event,int cols,int rows)
     script_timer *group=NULL,**tail=&group;
     for (listener *p=host->listeners;p;p=p->next) {
         if (!p->event || strcmp(p->event,event) || (resize && p->resize)) continue;
-        script_timer *task=queued_callback(host,p,now,cols,rows);
+        script_timer *task=queued_callback(host,p,now,cols,rows,item,bytes);
         if (!task) {
             while (group) {
                 task=group;
@@ -803,6 +826,21 @@ bool script_queue(script_host *host,const char *event,int cols,int rows)
     *slot=group;
     host->queued+=count;
     return true;
+}
+
+bool script_queue(script_host *host,const char *event,int cols,int rows)
+{
+    return queue_event(host,event,cols,rows,NULL,NULL);
+}
+
+void script_shell_events(script_host *host,const termole_shell_batch *batch,int cols,int rows)
+{
+    static const char *names[]={"promptStart","inputStart","commandStart","commandEnd"};
+    for (unsigned i=0;i<batch->count;++i) {
+        const termole_shell_event *item=&batch->items[i];
+        if (!queue_event(host,names[item->kind],cols,rows,item,batch->bytes))
+            fputs("termole: cannot queue shell event\n",stderr);
+    }
 }
 
 bool config_script(const config_char *path, startup_config *out)

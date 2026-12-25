@@ -492,6 +492,14 @@ termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t
     });
 }
 
+void termole_vt_reset_shell_events(termole_vt* vt, int enable) {
+    if (vt) vt->screen.reset_shell_events(enable != 0);
+}
+
+void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch) {
+    if (vt && batch) vt->screen.take_shell_events(*batch);
+}
+
 termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     const auto& output = vt->screen.command_output();

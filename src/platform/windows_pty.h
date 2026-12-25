@@ -21,6 +21,7 @@ struct WindowsPtyOptions {
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
     bool disable_alternate_scroll = false;
+    bool shell_events = false;
     std::wstring program;
     std::wstring command_line;
     std::vector<std::wstring> arguments;

@@ -43,8 +43,66 @@ static void output(const char *expected)
     }
 }
 
+static void prompt(int direction,const char *expected)
+{
+    char text[128];
+    REQUIRE(termole_vt_scroll_prompt(vt,direction)==TERMOLE_CORE_OK);
+    REQUIRE(termole_vt_text(vt,text,sizeof text,NULL)==TERMOLE_CORE_OK);
+    if (strcmp(text,expected)) {
+        fprintf(stderr,"prompt expected [%s], got [%s]\n",expected,text);
+        exit(1);
+    }
+}
+
 int main(void)
 {
+    grid(16,2,100);
+    feed(PROMPT "first\r\noutput1\r\n" PROMPT "second\r\noutput2\r\nend");
+    prompt(-1,"second\noutput2");
+    REQUIRE(termole_vt_scroll(vt,-100)==TERMOLE_CORE_OK);
+    prompt(1,"second\noutput2");
+
+    grid(24,2,100);
+    feed(PROMPT "first\r\nout\r\n" PROMPT "second\r\n\033]133;P;k=c\acontinued\r\n"
+         INPUT "input\r\n" START "result\r\n\033]133;D\a" PROMPT "third");
+    prompt(-1,"second\ncontinued");
+    prompt(-1,"first\nout");
+    prompt(-1,"first\nout");
+    prompt(1,"second\ncontinued");
+    prompt(1,"result\nthird");
+    prompt(1,"result\nthird");
+
+    grid(40,4,100);
+    termole_shell_batch batch;
+    feed(PROMPT);
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(!batch.count);
+    termole_vt_reset_shell_events(vt,1);
+    feed(PROMPT INPUT "\033]133;C;cmdline_url=echo%20%E4%B8%AD\aok\033]133;D;-9\a\033]133;D\a");
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(batch.count==5 && batch.items[0].kind==TERMOLE_PROMPT_START &&
+            batch.items[1].kind==TERMOLE_INPUT_START && batch.items[2].kind==TERMOLE_COMMAND_START);
+    REQUIRE(batch.items[2].length==strlen("echo 中") && !memcmp(batch.bytes,"echo 中",strlen("echo 中")));
+    REQUIRE(batch.items[3].kind==TERMOLE_COMMAND_END && batch.items[3].has_exit_code &&
+            batch.items[3].exit_code==-9 && !batch.items[4].has_exit_code);
+    feed("\033c");
+    for (int i=0;i<40;++i) feed(PROMPT);
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(batch.count==32);
+    feed("\033]133;C;cmdline_url=%FF\a\033]133;D;2147483648;err=failure\a");
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(batch.count==2 && !batch.items[0].length && !batch.items[1].has_exit_code &&
+            batch.items[1].length==7 && !memcmp(batch.bytes,"failure",7));
+    feed("\033]133;C;cmdline=");
+    for (int i=0;i<4096;++i) feed("x");
+    feed("\a\033]133;D;0;err=lost\a");
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(batch.count==2 && batch.used==4096 && batch.items[0].length==4096 &&
+            !batch.items[1].length && batch.items[1].has_exit_code && !batch.items[1].exit_code);
+    feed(END);
+    termole_vt_reset_shell_events(vt,0);
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(!batch.count);
     grid(30,4,100);
     feed("unmarked\r\n");
     output(NULL);
@@ -77,7 +135,10 @@ int main(void)
     output("next");
 
     grid(32,4,100);
+    termole_vt_reset_shell_events(vt,1);
     feed(START "one\033]133;P;k=r\atwo\033]133;P;k=c\athree\033]133;P;k=s\afour\033]133;D\a");
+    termole_vt_take_shell_events(vt,&batch);
+    REQUIRE(batch.count==5);
     output("onetwothreefour");
     feed("\r" START "result" END "\r" PROMPT "prompt>\033]133;D\a");
     output("result");

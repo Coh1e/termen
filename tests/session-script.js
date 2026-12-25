@@ -58,4 +58,15 @@ const main = termole.on("ready", async e => {
     check(termole.text("selected") === null);
     termole.send("done");
 });
+termole.on("promptStart", e => termole.send(e.type));
+termole.on("inputStart", e => termole.send(e.type));
+const start = termole.on("commandStart", e => {
+    check(e.cols === 80 && e.rows === 24);
+    termole.off(start);
+    termole.send(e.command);
+});
+termole.on("commandEnd", e => {
+    check(e.error === "failure" && e.exitCode === null);
+    termole.send(e.error);
+});
 termole.on("reload", () => termole.send(termole.text("command-output")));
