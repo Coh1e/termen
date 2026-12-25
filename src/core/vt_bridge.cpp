@@ -13,6 +13,7 @@ struct termole_vt {
     termole_frame frame{};
     std::vector<termole_cell> cells;
     mouse_position mouse{};
+    uint64_t output_serial = 0;
     int offset = 0;
     int64_t first = -1, last = -1;
 
@@ -66,6 +67,7 @@ void termole_vt_set_width(termole_vt *vt, termole_width_policy policy)
 termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t size) {
     if (!vt || (!data && size)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {
+        if (size) ++vt->output_serial;
         const auto generation = vt->screen.screen_generation();
         const auto evicted = vt->screen.evicted_lines();
         const int top = vt->viewport_row();
@@ -119,6 +121,10 @@ int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event) {
     if (n && vt->hooks.write_pty)
         checked([&] { vt->hooks.write_pty(vt->hooks.userdata, bytes, n); });
     return 1;
+}
+
+void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code) {
+    if (vt && code >= 1 && code <= 8) vt->screen.set_cursor_default(code);
 }
 
 void termole_vt_set_light_theme(termole_vt* vt, int light) {
@@ -184,7 +190,8 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
                      s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1,
-                     static_cast<uint32_t>(vt->screen.scrollback_line_count()), static_cast<uint32_t>(vt->offset)};
+                     static_cast<uint32_t>(vt->screen.scrollback_line_count()), static_cast<uint32_t>(vt->offset),
+                     vt->output_serial, vt->screen.cursor_code()};
         *out = &vt->frame;
     });
 }
@@ -199,7 +206,8 @@ termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines) {
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out) {
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     const auto& s = vt->screen;
-    *out = {s.screen_generation(), s.evicted_lines(), static_cast<uint32_t>(s.scrollback_line_count())};
+    *out = {s.screen_generation(), s.evicted_lines(), static_cast<uint32_t>(s.scrollback_line_count()),
+            vt->output_serial, s.cursor_code()};
     return TERMOLE_CORE_OK;
 }
 

@@ -11,6 +11,7 @@
 
 static const startup_config defaults = {
     .inactive = {.foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
+    .style = {.cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
@@ -101,6 +102,8 @@ void config_set_theme(startup_config *c, bool light)
     c->style.pad_x = previous.style.pad_x;
     c->style.pad_y = previous.style.pad_y;
     c->style.cursor_shape = previous.style.cursor_shape;
+    c->style.unfocused_cursor = previous.style.unfocused_cursor;
+    c->style.underline_thickness = previous.style.underline_thickness;
     c->style.beam = previous.style.beam;
     c->style.blink = previous.style.blink;
     c->style.blink_ms = previous.style.blink_ms;
@@ -169,13 +172,22 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             if (!strcmp(s, "beam")) style->cursor_shape = 1;
             else if (!strcmp(s, "underline")) style->cursor_shape = 2;
             else if (!strcmp(s, "block")) style->cursor_shape = 3;
+            else if (!strcmp(s, "hollow")) style->cursor_shape = 4;
             else return false;
             return true;
         }
-        if (!strcmp(key, "beam-thickness")) {
+        if (!strcmp(key,"unfocused-style")) {
+            if (!strcmp(s,"none")) style->unfocused_cursor = 0;
+            else if (!strcmp(s,"hollow")) style->unfocused_cursor = 1;
+            else if (!strcmp(s,"unchanged")) style->unfocused_cursor = 2;
+            else return false;
+            return true;
+        }
+        if (!strcmp(key, "beam-thickness") || !strcmp(key,"underline-thickness")) {
             unsigned n;
             if (!number(&s, &n) || n > 96 || strcmp(s, "px")) return false;
-            style->beam = (uint8_t)n;
+            if (!strcmp(key,"beam-thickness")) style->beam = (uint8_t)n;
+            else style->underline_thickness = (uint8_t)n;
             return true;
         }
         return false;
@@ -271,7 +283,6 @@ static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
         "main.font-size-adjustment",
-        "cursor.unfocused-style",
         "mouse.hide-when-typing",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match"
     };
@@ -469,10 +480,13 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     next.style.blink = val.u.boolean;
                     continue;
                 }
-                if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate") &&
-                    val.type == TOML_INT64 && val.u.int64 > 0 && val.u.int64 <= 65535) {
-                    next.style.blink_ms = (uint16_t)val.u.int64;
-                    continue;
+                if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate")) {
+                    double ms = val.type == TOML_INT64 ? (double)val.u.int64 :
+                                val.type == TOML_FP64 ? val.u.fp64 : -1;
+                    if (ms >= 10 && ms <= INT32_MAX && ms == (uint32_t)ms) {
+                        next.style.blink_ms = (uint32_t)ms;
+                        continue;
+                    }
                 }
                 if (legacy_key(section, key)) { ignored = true; continue; }
             }

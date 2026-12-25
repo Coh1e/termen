@@ -155,7 +155,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | 待映射 | 未测 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | 待映射 | 未测 |
-| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | 待映射 | 未测 |
+| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config | 部分，待核对厚度单位 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 未测 | 待映射 | 未测 |
@@ -391,8 +391,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | terminal_modes | 标题及复位通过，跨会话和命令输出待测 |
-| src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | 待映射 | 未测 |
-| src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | terminal_modes | 双端通过 |
+| src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | vt_adapter、control_keys、x11_layout | 双端通过，逐格核对历史视口和焦点字节 |
 | src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | 待映射 | 未测 |
@@ -468,7 +468,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | 待映射 | 未测 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | 待映射 | 未测 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | 待映射 | 未测 |
-| src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | 待映射 | 未测 |
+| src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | 待映射 | 未测 |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
@@ -517,7 +517,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 未测 | 待映射 | 未测 |
 | src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 未测 | 待映射 | 未测 |
 | src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 未测 | 待映射 | 未测 |
-| src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 未测 | 待映射 | 未测 |
+| src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 未测 | terminal_modes、software | 部分，待窗口像素对照 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 未测 | 待映射 | 未测 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
@@ -538,7 +538,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | 待映射 | 未测 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
-| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | 待映射 | 未测 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software | 部分，待窗口计时对照 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | 待映射 | 未测 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |

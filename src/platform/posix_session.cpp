@@ -19,6 +19,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
     }
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
+    termole_vt_set_cursor_default(session->vt_, options.cursor_default);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
     const termole_vt_callbacks callbacks = {
         session.get(), [](void *ctx, const void *data, size_t size) {
@@ -135,7 +136,8 @@ std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
     const size_t count = static_cast<size_t>(frame->columns) * frame->rows;
     return PosixFrame{ revision_, frame->columns, frame->rows,
                       frame->cursor_column, frame->cursor_row, frame->cursor_visible != 0,
-                      { frame->cells, frame->cells + count }, frame->history_rows, frame->scroll_offset };
+                      { frame->cells, frame->cells + count }, frame->history_rows, frame->scroll_offset,
+                      frame->output_serial, frame->cursor_code };
 }
 
 bool PosixSession::running() const
@@ -148,6 +150,13 @@ void PosixSession::set_width(termole_width_policy policy)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_width(vt_, policy);
+}
+
+void PosixSession::set_cursor_default(uint8_t code)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_cursor_default(vt_, code);
+    ++revision_;
 }
 
 void PosixSession::set_light_theme(bool light)
@@ -243,7 +252,7 @@ struct posix_view {
 
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history)
+                       bool light, uint32_t history, uint8_t cursor_code)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
@@ -251,6 +260,7 @@ try {
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
         termole_vt_set_light_theme(view->vt, light);
+        termole_vt_set_cursor_default(view->vt, cursor_code);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
             std::fputs("termole: TUI load failed\n", stderr);
@@ -269,6 +279,7 @@ try {
     opts.width_policy = policy;
     opts.disable_alternate_scroll = disable_scroll;
     opts.light_theme = light;
+    opts.cursor_default = cursor_code;
     opts.scrollback_lines = history;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
@@ -280,6 +291,12 @@ try {
     }
     return view.release();
 } catch (...) { return nullptr; }
+
+void posix_set_cursor_default(posix_view *v, uint8_t code)
+{
+    if (v->app) termole_vt_set_cursor_default(v->vt, code);
+    else v->session->set_cursor_default(code);
+}
 
 void posix_set_light_theme(posix_view *v, bool light)
 {
@@ -363,6 +380,6 @@ try {
     v->cache = std::move(next);
     auto& f = *v->cache;
     *frame = {f.columns, f.rows, f.cells.data(), f.cursor_column, f.cursor_row,
-              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset};
+              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset, f.output_serial, f.cursor_code};
     return true;
 } catch (...) { return false; }

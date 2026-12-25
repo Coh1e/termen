@@ -49,7 +49,10 @@ enum termole_indicator_position {
 typedef struct termole_style {
     uint32_t palette[256], cursor_color, cursor_text, selection_fg, selection_bg;
     uint32_t palette_mask[8];
-    uint16_t pad_x, pad_y, blink_ms;
+    uint16_t pad_x, pad_y;
+    uint32_t blink_ms;
+    uint8_t unfocused_cursor; /* 0 hidden, 1 hollow, 2 unchanged */
+    uint8_t underline_thickness;
     uint8_t cursor_shape, beam, has_cursor, has_selection_fg, has_selection_bg, blink;
     uint32_t indicator_fg, indicator_bg;
     uint8_t indicator_position, has_indicator_colors;
@@ -82,6 +85,8 @@ typedef struct termole_frame {
     uint8_t dirty; /* 0 = clean, 1 = partial, 2 = full */
     uint64_t serial;
     uint32_t history_rows, scroll_offset; /* Offset from the live bottom. */
+    uint64_t output_serial;
+    uint8_t cursor_code; /* DECSCUSR 1..6, hollow 7/8, 0 uses renderer style */
 } termole_frame;
 
 typedef struct termole_vt termole_vt;
@@ -143,9 +148,12 @@ typedef struct termole_document_state {
     uint64_t generation;
     uint64_t evicted;
     uint32_t history;
+    uint64_t output_serial;
+    uint8_t cursor_code;
 } termole_document_state;
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
 
+void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code);
 void termole_vt_set_light_theme(termole_vt* vt, int light);
 void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled);
 /* Returns 0 on primary. Alternate consumes the event and sends up to 1000

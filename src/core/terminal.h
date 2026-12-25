@@ -96,6 +96,13 @@ public:
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
     [[nodiscard]] bool sgr_mouse() const noexcept { return mouse_format_ == 1006 || mouse_format_ == 1016; }
     int mouse_format() const noexcept { return mouse_format_; }
+    void set_cursor_default(uint8_t code) { cursor_default_ = code <= 8 ? code : 0; }
+    uint8_t cursor_code() const noexcept {
+        auto code = cursor_override_ ? cursor_override_ : cursor_default_;
+        if (cursor_default_ >= 7 && (code == 1 || code == 2)) code += 6;
+        if (blink_mode_ && code) code = (code - 1) / 2 * 2 + 1;
+        return code;
+    }
     void set_light_theme(bool light);
     void focus(bool gained);
     void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
@@ -232,6 +239,11 @@ private:
     std::map<int, bool> saved_modes_;
     std::shared_ptr<const Hyperlink> link_, primary_link_;
     bool protected_ = false, primary_protected_ = false;
+    bool cursor_param_ = false, blink_mode_ = false;
+    uint8_t cursor_default_ = 2, cursor_override_ = 0;
+    bool dcs_ = false;
+    std::string request_;
+    void finish_string();
     bool protection_param_ = false;
     bool mode_query_ = false;
     bool colon_params_ = false;

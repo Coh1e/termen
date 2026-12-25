@@ -2,6 +2,8 @@
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "gui/cursor.h"
+#include <time.h>
 #include <string.h>
 #include "platform/posix_view.h"
 #include <CoreFoundation/CoreFoundation.h>
@@ -243,9 +245,10 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines);
+                               options.config.scrollback_lines, config_cursor_code(&options.config));
     if (!v) return 1;
     wheel_state wheel = {0};
+    cursor_timer timer = {0};
     if (!share_listen()) { posix_close(v); return 1; }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
     id app = GET(CLASS("NSApplication"), "sharedApplication");
@@ -329,6 +332,7 @@ int main(int argc, char **argv)
                         if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                             posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                         if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                        posix_set_cursor_default(v,config_cursor_code(&next));
                         posix_set_light_theme(v,next.light);
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
@@ -357,8 +361,15 @@ int main(int argc, char **argv)
             }
             dirty = true;
         }
-        if (dirty && frame.cells)
-            paint(view, &font, rgb, &frame, (int)rect.size.width, (int)rect.size.height, focused);
+        struct timespec tick;
+        clock_gettime(CLOCK_MONOTONIC,&tick);
+        if (cursor_update(&timer,&frame,&font.font.style,focused,
+                          (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
+        if (dirty && frame.cells) {
+            termole_frame shown = frame;
+            if (timer.hidden) shown.cursor_visible = 0;
+            paint(view, &font, rgb, &shown, (int)rect.size.width, (int)rect.size.height, focused);
+        }
         CALL(app, "updateWindows");
         CALL(iteration, "drain");
         if (!posix_running(v)) { code = posix_wait(v); break; }

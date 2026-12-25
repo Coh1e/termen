@@ -17,6 +17,7 @@ struct WindowsPtyOptions {
     const tui_options *tui = nullptr;
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
+    uint8_t cursor_default = 2;
     bool light_theme = false;
     bool disable_alternate_scroll = false;
     std::wstring program;

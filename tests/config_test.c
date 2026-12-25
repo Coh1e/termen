@@ -5,6 +5,20 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\n"
+                           "unfocused-style='none'\nunderline-thickness='3px'",&cfg));
+    CHECK(config_cursor_code(&cfg)==7 && cfg.style.blink_ms==250 &&
+          !cfg.style.unfocused_cursor && cfg.style.underline_thickness==3);
+    CHECK(config_read_text("[cursor]\nblink-rate=2147483647\nunfocused-style='unchanged'",&cfg));
+    CHECK(cfg.style.blink_ms==2147483647 && cfg.style.unfocused_cursor==2);
+    CHECK(!config_read_text("[cursor]\nbeam-thickness='-1px'",&cfg));
+    CHECK(!config_read_text("[cursor]\nstyle='unknown'",&cfg));
+    CHECK(!config_read_text("[cursor]\nunfocused-style='block'",&cfg));
+    CHECK(!config_read_text("[cursor]\nblink=1",&cfg));
+    CHECK(!config_read_text("[cursor]\nblink-rate=0",&cfg));
+    CHECK(!config_read_text("[cursor]\nblink-rate=9",&cfg));
+    CHECK(!config_read_text("[cursor]\nblink-rate=12.5",&cfg));
+    CHECK(!config_read_text("[cursor]\nblink-rate=2147483648",&cfg));
     CHECK(config_read_text("[scrollback]\nindicator-position='fixed'\nindicator-format='历史'\n"
                            "[colors]\nscrollback-indicator='abcdef 123456'",&cfg));
     CHECK(cfg.style.indicator_position == TERMOLE_INDICATOR_FIXED &&

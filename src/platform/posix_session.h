@@ -25,6 +25,7 @@ struct PosixSessionOptions {
     bool pipe_error = false;
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
+    uint8_t cursor_default = 2;
     bool light_theme = false;
     bool disable_alternate_scroll = false;
 };
@@ -49,6 +50,7 @@ public:
     std::string text() const;
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
+    void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);
     void set_alternate_scroll(bool enabled);
     void scroll(int lines);

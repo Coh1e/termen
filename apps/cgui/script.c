@@ -30,6 +30,17 @@ static int interrupt_eval(JSRuntime *runtime, void *opaque)
 static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSValueConst *argv)
 {
     (void)receiver;
+    if (argc == 2 && JS_IsString(argv[0]) && JS_IsBool(argv[1])) {
+        size_t length;
+        const char *key = JS_ToCStringLen(ctx,&length,argv[0]);
+        if (!key) return JS_EXCEPTION;
+        bool blink = length == strlen("cursor.blink") && !strcmp(key,"cursor.blink");
+        JS_FreeCString(ctx,key);
+        if (!blink) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
+        startup_config *cfg = JS_GetContextOpaque(ctx);
+        cfg->style.blink = JS_ToBool(ctx,argv[1]);
+        return JS_UNDEFINED;
+    }
     if (argc != 2 || !JS_IsString(argv[0]) || !JS_IsString(argv[1]))
         return JS_ThrowTypeError(ctx, "termole.set expects a string key and value");
     size_t n, m;

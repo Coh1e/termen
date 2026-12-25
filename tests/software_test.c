@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/cursor.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -77,6 +78,18 @@ static int scroll_indicator(void)
 int main(void)
 {
     CHECK(scroll_indicator()==0);
+    cursor_timer timer={0};
+    termole_frame sample={.cursor_visible=1,.cursor_code=5};
+    termole_style style={.blink_ms=600};
+    CHECK(!cursor_update(&timer,&sample,&style,true,100));
+    CHECK(!cursor_update(&timer,&sample,&style,true,699));
+    CHECK(cursor_update(&timer,&sample,&style,true,700) && timer.hidden);
+    ++sample.serial;
+    CHECK(!cursor_update(&timer,&sample,&style,true,701) && timer.hidden);
+    ++sample.output_serial;
+    CHECK(cursor_update(&timer,&sample,&style,true,702) && !timer.hidden);
+    CHECK(cursor_update(&timer,&sample,&style,true,1302) && timer.hidden);
+    CHECK(cursor_update(&timer,&sample,&style,false,1303) && !timer.hidden);
     termole_font font = {2, 4, 0xffffff, 0, NULL, mask};
     termole_cell cells[3] = {
         {.codepoints = {'A'}, .codepoint_count = 1, .width = 2, .foreground = 0xff0000},
@@ -111,6 +124,16 @@ int main(void)
     font.style.palette[4] = 0x123456;
     CHECK(termole_render(padded, 8, 6, &font, &frame, false));
     CHECK(padded[9] == 0x123456);
+    font.style.unfocused_cursor = 2;
+    CHECK(termole_render(padded,8,6,&font,&frame,false));
+    CHECK(padded[9]==0xffffff && padded[10]!=0xffffff);
+    font.style.unfocused_cursor = 1;
+    CHECK(termole_render(padded,8,6,&font,&frame,false));
+    CHECK(padded[9]==0xffffff && padded[10]==0xffffff);
+    font.style.unfocused_cursor = 0;
+    frame.cursor_code = 4;
+    CHECK(termole_render(padded,8,6,&font,&frame,true));
+    CHECK(padded[9]!=0xffffff && padded[33]==0xffffff);
     font.color_glyph = color;
     cells[0].background = 0x0000ff;
     CHECK(termole_render(padded, 8, 6, &font, &frame, false));

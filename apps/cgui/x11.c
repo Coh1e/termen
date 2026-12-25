@@ -4,6 +4,7 @@
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "gui/cursor.h"
 #include "gui/mouse.h"
 #include "gui/paste.h"
 #include <X11/Xatom.h>
@@ -313,8 +314,9 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines);
+                               options.config.scrollback_lines, config_cursor_code(&options.config));
     wheel_state wheel = {0};
+    cursor_timer timer = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
@@ -464,6 +466,7 @@ int main(int argc, char **argv)
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_light_theme(v,next.light);
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
@@ -522,6 +525,10 @@ int main(int argc, char **argv)
             }
             dirty = true;
         }
+        struct timespec tick;
+        clock_gettime(CLOCK_MONOTONIC,&tick);
+        if (cursor_update(&timer,&frame,&f.font.style,focused,
+                          (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             if (!image || image->width != w || image->height != h) {
                 if (image) XDestroyImage(image);
@@ -531,6 +538,7 @@ int main(int argc, char **argv)
                     goto done;
             }
             termole_frame shown = frame;
+            if (timer.hidden) shown.cursor_visible = 0;
             if (paste.text) {
                 size_t bytes = (size_t)frame.columns * frame.rows * sizeof(termole_cell);
                 shown.cells = malloc(bytes);

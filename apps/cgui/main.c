@@ -106,6 +106,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_options session_options = options->session;
     session_options.width_policy = options->config.width_policy;
     session_options.light_theme = options->config.light;
+    session_options.cursor_default = config_cursor_code(&options->config);
     session_options.scrollback_lines = options->config.scrollback_lines;
     session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
     if (!session_options.columns)
@@ -225,6 +226,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 fputs("termole: could not reload font\n", stderr);
                 continue;
             }
+            termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             termole_session_set_light_theme(g_session,next.light);
             if (action) {
                 current = next;

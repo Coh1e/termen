@@ -37,6 +37,12 @@ typedef struct {
     bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
 
+static inline uint8_t config_cursor_code(const startup_config *cfg)
+{
+    uint8_t shape = cfg->style.cursor_shape;
+    return (uint8_t)((shape == 1 ? 6 : shape == 2 ? 4 : shape == 4 ? 8 : 2) - !!cfg->style.blink);
+}
+
 void config_set_theme(startup_config *cfg, bool light);
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);

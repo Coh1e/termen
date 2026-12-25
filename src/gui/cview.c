@@ -4,6 +4,7 @@
 #include "gui/gdi_render.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "gui/cursor.h"
 #include "gui/mouse.h"
 #include "gui/paste.h"
 #include "gui/win_clipboard.h"
@@ -49,8 +50,7 @@ struct termole_cview {
     termole_style style;
     termole_cview_options logical;
     wchar_t family[256];
-    DWORD cursor_tick;
-    uint16_t last_column, last_row;
+    cursor_timer timer;
     DWORD last_resize_tick;
     int selection_anchor_row;
     int selection_anchor_column;
@@ -582,17 +582,13 @@ static void paint(termole_cview* view, HDC hdc)
     frame.cursor_column = cursor_column;
     frame.cursor_row = cursor_row;
     frame.cursor_visible = (uint8_t)(view->scroll_offset == 0 && cursor_visible);
-    if (view->last_column != cursor_column || view->last_row != cursor_row) {
-        view->last_column = cursor_column;
-        view->last_row = cursor_row;
-        view->cursor_tick = GetTickCount();
-    }
-    if (view->style.blink && GetFocus() == view->window) {
-        DWORD period = view->style.blink_ms ? view->style.blink_ms : 500;
-        if (((GetTickCount() - view->cursor_tick) / period) & 1) frame.cursor_visible = 0;
-    }
+    bool focused = GetFocus() == view->window;
+    frame.output_serial = view->document.output_serial;
+    frame.cursor_code = view->document.cursor_code;
+    cursor_update(&view->timer,&frame,&view->style,focused,GetTickCount64());
+    if (view->timer.hidden) frame.cursor_visible = 0;
     paste_draw(&view->paste, &frame);
-    termole_gdi_paint_client(view->renderer, hdc, &frame, 1, client.right, client.bottom);
+    termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
     ++view->paint_count;
 }
 

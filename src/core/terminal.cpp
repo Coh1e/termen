@@ -130,6 +130,8 @@ void Terminal::reset()
     cursor_column_ = 0;
     cursor_row_ = 0;
     cursor_visible_ = true;
+    cursor_override_ = 0;
+    blink_mode_ = false;
     auto_wrap_ = true;
     wrap_pending_ = false;
     foreground_ = kColorDefault;
@@ -145,6 +147,7 @@ void Terminal::reset()
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    cursor_param_ = false;
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
@@ -293,6 +296,8 @@ void Terminal::input(char32_t codepoint)
             return;
         }
         if (codepoint == 0x90 || codepoint == 0x98 || codepoint == 0x9E || codepoint == 0x9F) {
+            dcs_ = codepoint == 0x90;
+            request_.clear();
             state_ = State::IgnoreString;
             return;
         }
@@ -351,13 +356,53 @@ void Terminal::input(char32_t codepoint)
 
     case State::IgnoreString:
         if (codepoint == 0x1B) state_ = State::IgnoreStringEscape;
-        else if (codepoint == 0x9C) state_ = State::Ground;
+        else if (codepoint == 0x9C) finish_string();
+        else if (dcs_ && request_.size() < 16)
+            request_.push_back(codepoint < 128 ? static_cast<char>(codepoint) : '?');
         return;
 
     case State::IgnoreStringEscape:
-        state_ = codepoint == U'\\' ? State::Ground : State::IgnoreString;
+        if (codepoint == U'\\' || codepoint == 0x9C) finish_string();
+        else { dcs_ = false; state_ = State::IgnoreString; }
         return;
     }
+}
+
+void Terminal::finish_string()
+{
+    state_ = State::Ground;
+    if (!dcs_ || !request_.starts_with("$q")) return;
+    std::string setting;
+    if (request_ == "$q q") {
+        int code = cursor_override_ ? cursor_override_ : cursor_default_;
+        setting = std::to_string(code > 6 ? code-6 : code) + " q";
+    } else if (request_ == "$qr") {
+        setting = std::to_string(scroll_top_+1) + ";" + std::to_string(scroll_bottom_+1) + "r";
+    } else if (request_ == "$qm") {
+        setting = "0";
+        if (attributes_ & kAttrBold) setting += ";1";
+        if (attributes_ & kAttrDim) setting += ";2";
+        if (attributes_ & kAttrItalic) setting += ";3";
+        if (attributes_ & kAttrUnderline) setting += ";4";
+        if (attributes_ & kAttrBlink) setting += ";5";
+        if (attributes_ & kAttrInverse) setting += ";7";
+        if (attributes_ & kAttrHidden) setting += ";8";
+        auto color = [&](uint32_t value, int base) {
+            if (value == kColorDefault) return;
+            int index = color_slot(value)-1;
+            if (index >= 0 && index < 16)
+                setting += ";" + std::to_string(base + index%8 + (index >= 8 ? 60 : 0));
+            else if (index >= 0)
+                setting += ";" + std::to_string(base+8) + ";5;" + std::to_string(index);
+            else
+                setting += ";" + std::to_string(base+8) + ";2;" + std::to_string(value>>16) +
+                           ";" + std::to_string((value>>8)&255) + ";" + std::to_string(value&255);
+        };
+        color(foreground_,30);
+        color(background_,40);
+        setting += "m";
+    }
+    respond(setting.empty() ? "\033P0$r\033\\" : "\033P1$r" + setting + "\033\\");
 }
 
 void Terminal::start_csi()
@@ -367,6 +412,7 @@ void Terminal::start_csi()
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    cursor_param_ = false;
     protection_param_ = false;
     mode_query_ = false;
     colon_params_ = false;
@@ -400,6 +446,8 @@ void Terminal::handle_escape(char32_t codepoint)
         return;
     }
     if (codepoint == U'P' || codepoint == U'X' || codepoint == U'^' || codepoint == U'_') {
+        dcs_ = codepoint == U'P';
+        request_.clear();
         state_ = State::IgnoreString;
         return;
     }
@@ -443,6 +491,16 @@ void Terminal::handle_csi(char32_t codepoint)
 {
     if (codepoint == 0x1B) {
         state_ = State::Escape;
+        return;
+    }
+    if (cursor_param_) {
+        if (codepoint == U'q' && params_.empty() && current_param_ <= 6)
+            cursor_override_ = static_cast<uint8_t>(current_param_);
+        state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
+    if (!private_marker_ && !mode_query_ && !protection_param_ && codepoint == U' ') {
+        cursor_param_ = true;
         return;
     }
     if (protection_param_) {
@@ -1469,6 +1527,7 @@ int Terminal::private_status(int mode) const
     case 1: active = application_cursor_; break;
     case 6: active = origin_mode_; break;
     case 7: active = auto_wrap_; break;
+    case 12: active = blink_mode_; break;
     case 25: active = cursor_visible_; break;
     case 66: active = application_keypad_; break;
     case 67: active = backspace_bs_; break;
@@ -1508,6 +1567,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
         auto_wrap_ = enabled;
         if (!enabled) wrap_pending_ = false;
         break;
+    case 12: blink_mode_ = enabled; break;
     case 25: cursor_visible_ = enabled; break;
     case 66: application_keypad_ = enabled; break;
     case 67: backspace_bs_ = enabled; break;

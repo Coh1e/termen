@@ -86,6 +86,11 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         font->width > INT_MAX / 65536 || font->height > INT_MAX / 65536 ||
         (size_t)width > SIZE_MAX / sizeof(*pixels) / height) return false;
     const termole_style *style = &font->style;
+    unsigned shape = style->cursor_shape;
+    if (frame->cursor_code)
+        shape = frame->cursor_code <= 2 ? 3 : frame->cursor_code <= 4 ? 2 :
+                frame->cursor_code <= 6 ? 1 : 4;
+    if (!focused && style->unfocused_cursor == 1) shape = 4;
     const int left = style->pad_x, top = style->pad_y;
     const int stride = width;
     const int cw = font->width, ch = font->height;
@@ -121,10 +126,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             const uint32_t *color = draw && font->color_glyph ?
                 font->color_glyph(font->context, cell) : NULL;
             const uint32_t *mask = draw && !color ? font->glyph(font->context, cell) : NULL;
-            bool cursor = focused && frame->cursor_visible && row == frame->cursor_row &&
+            bool cursor = (focused || style->unfocused_cursor) && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
             uint32_t cursor_color = style->has_cursor ? style->cursor_color : fg;
-            if (cursor && style->cursor_shape == 3) {
+            if (cursor && shape == 3) {
                 fg = style->has_cursor ? style->cursor_text : bg;
                 bg = cursor_color;
             }
@@ -136,9 +141,9 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y == ch / 2));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
                     unsigned alpha = mask ? mask[(size_t)y * cw * 2 + x] & 255 : 0;
-                    bool edge = style->cursor_shape == 1 ? x < (style->beam ? style->beam : 1) :
-                                style->cursor_shape == 2 ? y == ch - 1 :
-                                style->cursor_shape == 3 ? false :
+                    bool edge = shape == 1 ? x < (style->beam ? style->beam : 1) :
+                                shape == 2 ? y >= ch - (style->underline_thickness ? style->underline_thickness : 1) :
+                                shape == 3 ? false :
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
                     if (cursor && edge) dst[x] = cursor_color;
                     else if (line) dst[x] = fg;
