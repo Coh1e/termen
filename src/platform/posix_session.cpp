@@ -135,7 +135,7 @@ std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
     const size_t count = static_cast<size_t>(frame->columns) * frame->rows;
     return PosixFrame{ revision_, frame->columns, frame->rows,
                       frame->cursor_column, frame->cursor_row, frame->cursor_visible != 0,
-                      { frame->cells, frame->cells + count } };
+                      { frame->cells, frame->cells + count }, frame->history_rows, frame->scroll_offset };
 }
 
 bool PosixSession::running() const
@@ -363,6 +363,6 @@ try {
     v->cache = std::move(next);
     auto& f = *v->cache;
     *frame = {f.columns, f.rows, f.cells.data(), f.cursor_column, f.cursor_row,
-              f.cursor_visible, 2, f.revision};
+              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset};
     return true;
 } catch (...) { return false; }

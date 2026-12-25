@@ -573,6 +573,8 @@ static void paint(termole_cview* view, HDC hdc)
         }
     }
     frame.cells = view->cells;
+    frame.history_rows = view->document.history;
+    frame.scroll_offset = view->paste.text ? 0 : (uint32_t)view->scroll_offset;
     uint16_t cursor_column = 0;
     uint16_t cursor_row = 0;
     int cursor_visible = 0;

@@ -5,6 +5,19 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[scrollback]\nindicator-position='fixed'\nindicator-format='历史'\n"
+                           "[colors]\nscrollback-indicator='abcdef 123456'",&cfg));
+    CHECK(cfg.style.indicator_position == TERMOLE_INDICATOR_FIXED &&
+          !strcmp(cfg.style.indicator_format,"历史") && cfg.style.has_indicator_colors &&
+          cfg.style.indicator_fg == 0xabcdef && cfg.style.indicator_bg == 0x123456);
+    config_set_theme(&cfg,true);
+    CHECK(cfg.style.indicator_position == TERMOLE_INDICATOR_FIXED &&
+          !strcmp(cfg.style.indicator_format,"历史") && !cfg.style.has_indicator_colors);
+    CHECK(!config_read_text("[scrollback]\nindicator-position='middle'",&cfg));
+    CHECK(!config_read_text("[scrollback]\nindicator-format=\"a\\nb\"",&cfg));
+    CHECK(!config_read_text("[colors]\nscrollback-indicator='abcdef'",&cfg));
+    CHECK(!config_read_text("[colors]\nscrollback-indicator='abcdef 123456 000000'",&cfg));
+    CHECK(config_read_text("[scrollback]\nindicator-format=''",&cfg) && !cfg.style.indicator_format[0]);
     CHECK(config_read_text("", &cfg) && cfg.scrollback_lines == 1000);
     CHECK(config_read_text("[scrollback]\nlines=0",&cfg) && !cfg.scrollback_lines);
     CHECK(config_read_text("[scrollback]\nlines=5000",&cfg) && cfg.scrollback_lines == 5000);

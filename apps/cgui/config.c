@@ -96,6 +96,8 @@ void config_set_theme(startup_config *c, bool light)
     c->has_background = c->inactive.has_background;
     c->style = c->inactive.style;
     /* Padding and cursor geometry are shared by both palettes. */
+    c->style.indicator_position = previous.style.indicator_position;
+    memcpy(c->style.indicator_format, previous.style.indicator_format, sizeof c->style.indicator_format);
     c->style.pad_x = previous.style.pad_x;
     c->style.pad_y = previous.style.pad_y;
     c->style.cursor_shape = previous.style.cursor_shape;
@@ -146,6 +148,22 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         else return false;
         return true;
     }
+    if (!strcmp(section,"scrollback")) {
+        if (!strcmp(key,"indicator-position")) {
+            if (!strcmp(s,"relative")) style->indicator_position = TERMOLE_INDICATOR_RELATIVE;
+            else if (!strcmp(s,"fixed")) style->indicator_position = TERMOLE_INDICATOR_FIXED;
+            else if (!strcmp(s,"none")) style->indicator_position = TERMOLE_INDICATOR_NONE;
+            else return false;
+            return true;
+        }
+        if (!strcmp(key,"indicator-format")) {
+            if (strlen(s) >= sizeof style->indicator_format) return false;
+            for (const unsigned char *p=(const unsigned char*)s; *p; ++p)
+                if (*p < 32 || *p == 127) return false;
+            strcpy(style->indicator_format,s);
+            return true;
+        }
+    }
     if (!strcmp(section, "cursor")) {
         if (!strcmp(key, "style")) {
             if (!strcmp(s, "beam")) style->cursor_shape = 1;
@@ -164,15 +182,23 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     }
     if (!strcmp(section, "colors")) {
         uint32_t rgb;
-        if (!strcmp(key, "cursor")) {
+        if (!strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
             const char *sep = strchr(s, ' ');
             char text[8];
             if (!sep || (size_t)(sep - s) >= sizeof text) return false;
             memcpy(text, s, sep - s);
             text[sep - s] = 0;
-            if (!rgb_value(text, &rgb) || !rgb_value(sep + 1, &style->cursor_color)) return false;
-            style->cursor_text = rgb;
-            style->has_cursor = true;
+            uint32_t bg;
+            if (!rgb_value(text, &rgb) || !rgb_value(sep + 1, &bg)) return false;
+            if (!strcmp(key,"cursor")) {
+                style->cursor_text = rgb;
+                style->cursor_color = bg;
+                style->has_cursor = true;
+            } else {
+                style->indicator_fg = rgb;
+                style->indicator_bg = bg;
+                style->has_indicator_colors = true;
+            }
             return true;
         }
         if (!rgb_value(s, &rgb)) return false;
@@ -247,10 +273,7 @@ static bool legacy_key(const char *section, const char *key)
         "main.font-size-adjustment",
         "cursor.unfocused-style",
         "mouse.hide-when-typing",
-        "scrollback.indicator-position",
-        "scrollback.indicator-format",
-        "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match",
-        "colors.scrollback-indicator"
+        "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match"
     };
     char name[96];
     if (snprintf(name, sizeof(name), "%s.%s", section, key) >= (int)sizeof(name)) return false;

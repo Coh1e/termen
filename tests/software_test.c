@@ -1,5 +1,6 @@
 #include "gui/software.h"
 #include <stdio.h>
+#include <string.h>
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "failed: %s\n", #test); return 1; } } while (0)
 
@@ -19,8 +20,63 @@ static const uint32_t *color(void *ctx, const termole_cell *cell)
     return pixels;
 }
 
+static uint32_t glyphs[32];
+static int glyph_count;
+static const uint32_t *record(void *ctx, const termole_cell *cell)
+{
+    (void)ctx;
+    if (glyph_count < 32) glyphs[glyph_count++] = cell->codepoints[0];
+    return NULL;
+}
+
+static int scroll_indicator(void)
+{
+    static uint32_t image[480*240];
+    static termole_cell blank[40*10];
+    termole_font font = {12,24,0xffffff,0,NULL,record};
+    font.style.has_indicator_colors = 1;
+    font.style.indicator_bg = 0xff00ff;
+    font.style.indicator_fg = 0xffffff;
+    termole_frame frame = {.columns=40,.rows=10,.cells=blank};
+    const struct {
+        unsigned history,offset,position;
+        const char *format;
+        uint32_t label[4];
+        int y;
+    } cases[] = {
+        {0,0,0,"percentage",{0},-1},
+        {81,41,0,"percentage",{'4','9','%'},21+40*168/81},
+        {81,41,1,"line",{'4','1'},21},
+        {81,41,2,"line",{0},-1},
+        {81,0,0,"percentage",{0},-1},
+        {10,10,0,"percentage",{'0','%'},21},
+        {10,5,0,"percentage",{'5','0','%'},105},
+        {10,5,1,"line",{'6'},21},
+        {10,5,1,"历史",{0x5386,0x53f2},21},
+        {10,5,2,"历史",{0},-1},
+        {10,0,0,"percentage",{0},-1}
+    };
+    for (size_t i=0;i<sizeof cases/sizeof *cases;++i) {
+        frame.history_rows=cases[i].history;
+        frame.scroll_offset=cases[i].offset;
+        font.style.indicator_position=cases[i].position;
+        strcpy(font.style.indicator_format,cases[i].format);
+        glyph_count=0;
+        memset(glyphs,0,sizeof glyphs);
+        CHECK(termole_render(image,480,240,&font,&frame,false));
+        CHECK(!memcmp(glyphs,cases[i].label,sizeof cases[i].label));
+        int first=-1;
+        for (int y=0;y<240 && first<0;++y)
+            for (int x=360;x<480;++x)
+                if (image[y*480+x]==0xff00ff) {first=y;break;}
+        CHECK(first==cases[i].y);
+    }
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(scroll_indicator()==0);
     termole_font font = {2, 4, 0xffffff, 0, NULL, mask};
     termole_cell cells[3] = {
         {.codepoints = {'A'}, .codepoint_count = 1, .width = 2, .foreground = 0xff0000},

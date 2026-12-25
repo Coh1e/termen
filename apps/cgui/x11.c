@@ -536,6 +536,7 @@ int main(int argc, char **argv)
                 shown.cells = malloc(bytes);
                 if (!shown.cells) goto done;
                 memcpy(shown.cells, frame.cells, bytes);
+                shown.scroll_offset = 0;
                 paste_draw(&paste, &shown);
             }
             bool rendered = termole_render((uint32_t *)image->data, w, h, &f.font, &shown, focused);

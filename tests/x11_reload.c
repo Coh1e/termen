@@ -85,6 +85,14 @@ static int wheel_probe(Display *d, Window win)
             XDestroyImage(image);
         }
         if (!ok) return 41+step;
+        XWindowAttributes attr;
+        if (!XGetWindowAttributes(d,win,&attr)) return 44;
+        XImage *strip=XGetImage(d,win,attr.width-4,0,1,attr.height,AllPlanes,ZPixmap);
+        if (!strip) return 45;
+        int visible=0;
+        for (int y=0;y<attr.height;++y) if (XGetPixel(strip,0,y)==0xff00ff) visible=1;
+        XDestroyImage(strip);
+        if (visible != (step==1)) return 46+step;
     }
     printf("\033[?1049h\033[?996n\033[?2031h\033]2;ready\a");
     fflush(stdout);
@@ -199,7 +207,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[colors]\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     pid_t child = fork();
     if (child == 0) {
         if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-e",argv[0],"wheel-child",(char *)NULL);

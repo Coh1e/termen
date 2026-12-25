@@ -183,7 +183,8 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
             vt->cells[i].selected = base + i >= vt->first && base + i <= vt->last;
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
-                     s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1};
+                     s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1,
+                     static_cast<uint32_t>(vt->screen.scrollback_line_count()), static_cast<uint32_t>(vt->offset)};
         *out = &vt->frame;
     });
 }

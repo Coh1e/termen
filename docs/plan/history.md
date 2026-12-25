@@ -142,7 +142,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 未测 | 待映射 | 未测 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | 待映射 | 未测 |
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | 待映射 | 未测 |
-| src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | 待映射 | 未测 |
+| src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | config | 双端通过 |
 | src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | config | 双端通过 |
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
@@ -500,7 +500,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 未测 | 待映射 | 未测 |
 | src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 未测 | 待映射 | 未测 |
 | src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 未测 | 待映射 | 未测 |
-| src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | 待映射 | 未测 |
+| src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | software | 双端通过 |
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 未测 | 待映射 | 未测 |
 | src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 未测 | 待映射 | 未测 |
@@ -531,7 +531,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | 待映射 | 未测 |
-| src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | 待映射 | 未测 |
+| src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 未测 |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 未测 | 待映射 | 未测 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |

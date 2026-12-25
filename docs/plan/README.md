@@ -71,6 +71,8 @@ mouse 在双端逐字节复核 Zig 的 6 项鼠标协议测试，覆盖 X10、UT
 
 scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解析接受 uint32 范围的整数值，实际文档行号使用有符号 32 位，保留上限为 INT32_MAX 减 1000。reflow 验证 0、1000、5000、9001，覆盖淘汰、重排、复位及 ED 3 只清历史。Windows 和 X11 窗口以 24 行视口输出 28 行色标，容量 2，验证顶部第 3 行、回底第 5 行。Windows 另测 39+1 滚轮单位。Windows 32/32，Linux 33/33。长时内存压力仍待测。
 
+滚动指示器已接入共享渲染器。config、software 覆盖固定、相对、隐藏、百分比、行号、中文标签及颜色对。windows_reload、x11_wheel_reload 验证滚动定位和回底隐藏。实际 TOML 在 80×24 下显示 100 行输出时，#8898b3 色块从顶部 y=42 移至中途 y=404（49%），底部消失。截图位于本地 build/publish-030/scroll-indicator-{top,middle,bottom}.png。Windows 32/32、Linux 33/33。自定义标签暂限 255 个 UTF-8 字节，复杂字形与旧版 DPI 边距尚未逐像素对齐。
+
 ## CLI、PTY、Session 与 Pipe
 
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。

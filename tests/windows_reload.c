@@ -14,7 +14,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\n"
+    {"[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -90,6 +90,15 @@ static int history_probe(HWND view)
     for (int i=0;i<5;++i) {
         if (delta[i]) SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,delta[i]),0);
         SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        int indicator_y=-1;
+        for (int y=0;y<r.bottom;++y) {
+            if (GetPixel(copy,r.right-4,y)==RGB(255,0,255)) {indicator_y=y;break;}
+        }
+        if ((row[i]==5 && indicator_y!=-1) || (row[i]==3 && (indicator_y<0 || indicator_y>r.bottom/4)) ||
+            (row[i]==4 && indicator_y<r.bottom/3)) {
+            fprintf(stderr,"indicator step %d y=%d\n",i,indicator_y);
+            ok=0;
+        }
         COLORREF pixel=GetPixel(copy,1,1);
         if (pixel!=RGB(row[i]+20,80,90)) {
             fprintf(stderr,"history step %d top=%lu expected=%d\n",i,(unsigned long)GetRValue(pixel),row[i]+20);

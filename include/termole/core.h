@@ -42,11 +42,18 @@ typedef enum termole_cell_attribute {
 
 #define TERMOLE_CELL_MAX_CODEPOINTS 8u
 
+enum termole_indicator_position {
+    TERMOLE_INDICATOR_RELATIVE, TERMOLE_INDICATOR_FIXED, TERMOLE_INDICATOR_NONE
+};
+
 typedef struct termole_style {
     uint32_t palette[256], cursor_color, cursor_text, selection_fg, selection_bg;
     uint32_t palette_mask[8];
     uint16_t pad_x, pad_y, blink_ms;
     uint8_t cursor_shape, beam, has_cursor, has_selection_fg, has_selection_bg, blink;
+    uint32_t indicator_fg, indicator_bg;
+    uint8_t indicator_position, has_indicator_colors;
+    char indicator_format[256];
 } termole_style;
 
 typedef struct termole_cell {
@@ -74,6 +81,7 @@ typedef struct termole_frame {
     uint8_t cursor_visible;
     uint8_t dirty; /* 0 = clean, 1 = partial, 2 = full */
     uint64_t serial;
+    uint32_t history_rows, scroll_offset; /* Offset from the live bottom. */
 } termole_frame;
 
 typedef struct termole_vt termole_vt;

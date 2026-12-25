@@ -1,5 +1,8 @@
 #include "gui/software.h"
 #include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include "core/unicode.h"
 
 static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
 {
@@ -10,6 +13,69 @@ static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
         result |= ((value + 127) / 255) << shift;
     }
     return result;
+}
+
+static void indicator(uint32_t *pixels, int stride, int width, int height,
+                      const termole_font *font, const termole_frame *frame)
+{
+    const termole_style *s = &font->style;
+    if (s->indicator_position == TERMOLE_INDICATOR_NONE || !frame->scroll_offset ||
+        frame->scroll_offset > frame->history_rows) return;
+    const uint32_t first = frame->history_rows - frame->scroll_offset;
+    const int cw = font->width, ch = font->height;
+    const int margin = ch >= 8 ? 3 : 1;
+    if (height < 2*ch + margin || width < 3*margin) return;
+    int y = ch;
+    if (s->indicator_position == TERMOLE_INDICATOR_RELATIVE && height > 3*ch)
+        y += (int)((uint64_t)first * (height - 3*ch) / frame->history_rows);
+
+    char digits[24];
+    const char *label = s->indicator_format;
+    if (!memchr(label,0,sizeof s->indicator_format)) return;
+    if (!strcmp(label,"percentage")) {
+        snprintf(digits,sizeof digits,"%u%%",(unsigned)((uint64_t)first * 100 / frame->history_rows));
+        label = digits;
+    } else if (!strcmp(label,"line")) {
+        snprintf(digits,sizeof digits,"%u",(unsigned)(first + 1));
+        label = digits;
+    }
+    int span = 0;
+    size_t remaining = strlen(label);
+    const char *p = label;
+    termole_utf8_decoder decoder = {0};
+    uint32_t cp;
+    while (remaining && termole_utf8_next(&decoder,&p,&remaining,&cp)) {
+        int advance = cw * termole_codepoint_width(cp);
+        if (span + advance > width - 3*margin) break;
+        span += advance;
+    }
+    int x = width - 2*margin - span;
+    uint32_t fg = s->has_indicator_colors ? s->indicator_fg :
+                  (s->palette_mask[0] & 1) ? s->palette[0] : 0x0c0c0c;
+    uint32_t bg = s->has_indicator_colors ? s->indicator_bg :
+                  (s->palette_mask[0] & (1u<<12)) ? s->palette[12] : 0x3b78ff;
+    for (int row = y-margin; row < y+ch+margin; ++row)
+        for (int col = x-margin; col < width-margin; ++col)
+            pixels[(size_t)row*stride+col] = bg;
+
+    decoder = (termole_utf8_decoder){0};
+    remaining = strlen(label);
+    while (remaining && termole_utf8_next(&decoder,&label,&remaining,&cp)) {
+        int cells = termole_codepoint_width(cp);
+        if (!cells) continue;
+        if (cells*cw > span) break;
+        termole_cell cell = {.codepoints={cp}, .codepoint_count=1, .width=(uint8_t)cells};
+        const uint32_t *mask = font->glyph(font->context,&cell);
+        if (mask) {
+            for (int row=0; row<ch; ++row) {
+                uint32_t *dst = pixels + (size_t)(y+row)*stride + x;
+                for (int col=0; col<cells*cw; ++col)
+                    dst[col] = blend(bg,fg,mask[(size_t)row*2*cw+col] & 255);
+            }
+        }
+        span -= cells*cw;
+        x += cells*cw;
+    }
 }
 
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
@@ -84,5 +150,6 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
         }
     }
+    indicator(pixels, stride, width, height, font, frame);
     return true;
 }

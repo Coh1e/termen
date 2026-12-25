@@ -18,6 +18,7 @@ struct SessionFrame {
     uint16_t cursor_row;
     bool cursor_visible;
     std::vector<termole_cell> cells;
+    uint32_t history_rows = 0, scroll_offset = 0;
 };
 
 struct FrameSelection {
