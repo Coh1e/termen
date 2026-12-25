@@ -27,17 +27,15 @@ Cell cell_from_c(const termole_cell& in)
     return out;
 }
 
-std::string line_text_from(const Cell* cells, size_t count)
+template<class Read>
+std::string read_text(Read read)
 {
-    std::string line;
-    for (size_t index = 0; index < count; ++index) {
-        const Cell& cell = cells[index];
-        if (cell.continuation) continue;
-        append_utf8(line, cell.character == 0 ? U' ' : cell.character);
-        for (const char32_t combining : cell.combining) append_utf8(line, combining);
-    }
-    while (!line.empty() && line.back() == ' ') line.pop_back();
-    return line;
+    size_t size = 0;
+    if (read(nullptr, 0, &size) != TERMOLE_CORE_OUT_OF_SPACE || !size) return {};
+    std::string result(size + 1, '\0');
+    if (read(result.data(), result.size(), &size) != TERMOLE_CORE_OK) return {};
+    result.resize(size);
+    return result;
 }
 
 std::wstring utf8_to_wide_local(std::string_view text)
@@ -231,23 +229,9 @@ Result<int32_t> NativeSession::exit_code() const
 std::string NativeSession::scrollback_text() const
 {
     std::lock_guard lock(mutex_);
-    if (!vt_) return {};
-    const termole_frame* frame = nullptr;
-    if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return {};
-    uint32_t history = 0;
-    (void)termole_vt_history_rows(vt_, &history);
-    std::string result;
-    for (uint32_t row = 0; row < history; ++row) {
-        if (row != 0) result.push_back('\n');
-        std::vector<Cell> cells(static_cast<size_t>(frame->columns));
-        for (int column = 0; column < frame->columns; ++column) {
-            termole_cell cell;
-            if (termole_vt_cell(vt_, static_cast<int>(row), column, &cell) == TERMOLE_CORE_OK)
-                cells[static_cast<size_t>(column)] = cell_from_c(cell);
-        }
-        result += line_text_from(cells.data(), cells.size());
-    }
-    return result;
+    return read_text([&](char* data, size_t capacity, size_t* size) {
+        return termole_vt_history_text(vt_, data, capacity, size);
+    });
 }
 
 size_t NativeSession::scrollback_line_count() const
@@ -473,38 +457,10 @@ std::string NativeSession::selection_text(int start_row, int start_column, int e
                                           int end_column) const
 {
     std::lock_guard lock(mutex_);
-    if (!vt_) return {};
-    const termole_frame* frame = nullptr;
-    if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return {};
-    uint32_t history = 0;
-    (void)termole_vt_history_rows(vt_, &history);
-    const int total_rows = static_cast<int>(history) + frame->rows;
-    int first_row = std::clamp(start_row, 0, total_rows - 1);
-    int first_column = std::clamp(start_column, 0, frame->columns - 1);
-    int last_row = std::clamp(end_row, 0, total_rows - 1);
-    int last_column = std::clamp(end_column, 0, frame->columns - 1);
-    if (first_row > last_row || (first_row == last_row && first_column > last_column)) {
-        std::swap(first_row, last_row);
-        std::swap(first_column, last_column);
-    }
-    std::string result;
-    for (int row = first_row; row <= last_row; ++row) {
-        const int begin = row == first_row ? first_column : 0;
-        const int end = row == last_row ? last_column : frame->columns - 1;
-        for (int column = begin; column <= end; ++column) {
-            termole_cell cell;
-            if (termole_vt_cell(vt_, row, column, &cell) != TERMOLE_CORE_OK) {
-                result.push_back(' ');
-                continue;
-            }
-            if (cell.continuation) continue;
-            const Cell converted = cell_from_c(cell);
-            append_utf8(result, converted.character == 0 ? U' ' : converted.character);
-            for (const char32_t combining : converted.combining) append_utf8(result, combining);
-        }
-        if (row != last_row) result.push_back('\n');
-    }
-    return result;
+    return read_text([&](char* data, size_t capacity, size_t* size) {
+        return termole_vt_selection_text(vt_, start_row, start_column, end_row, end_column,
+                                         data, capacity, size);
+    });
 }
 
 std::pair<uint16_t, uint16_t> NativeSession::size() const
@@ -519,30 +475,9 @@ std::pair<uint16_t, uint16_t> NativeSession::size() const
 std::string NativeSession::screen_text() const
 {
     std::lock_guard lock(mutex_);
-    if (!vt_) return {};
-    const termole_frame* frame = nullptr;
-    if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return {};
-    uint32_t history = 0;
-    (void)termole_vt_history_rows(vt_, &history);
-    std::vector<std::string> lines;
-    int last_content = -1;
-    for (int row = 0; row < frame->rows; ++row) {
-        std::vector<Cell> cells(static_cast<size_t>(frame->columns));
-        for (int column = 0; column < frame->columns; ++column) {
-            termole_cell cell;
-            if (termole_vt_cell(vt_, static_cast<int>(history) + row, column, &cell) == TERMOLE_CORE_OK)
-                cells[static_cast<size_t>(column)] = cell_from_c(cell);
-        }
-        std::string line = line_text_from(cells.data(), cells.size());
-        if (!line.empty()) last_content = row;
-        lines.push_back(std::move(line));
-    }
-    std::string result;
-    for (int row = 0; row <= last_content; ++row) {
-        result += lines[static_cast<size_t>(row)];
-        if (row != last_content) result.push_back('\n');
-    }
-    return result;
+    return read_text([&](char* data, size_t capacity, size_t* size) {
+        return termole_vt_text(vt_, data, capacity, size);
+    });
 }
 
 std::wstring NativeSession::title() const

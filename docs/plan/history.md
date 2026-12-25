@@ -335,7 +335,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | 待映射 | 未测 |
 | src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | rectangle | 双端边缘字符、样式及保存光标通过 |
-| src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | rectangle | 双端逐格和光标通过，软换行文本拼接待补 |
+| src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | rectangle | 双端逐格、光标和软换行文本通过 |
 | src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | rectangle | 双端通过 |
 | src/vt.zig:6569 | rectangle attribute edits preserve adjacent OSC 8 ids with the same URI | 通过 | rectangle | 双端通过 |
 | src/vt.zig:6582 | rectangle attributes preserve links, protection and wrap across pen changes | 通过 | rectangle | 双端通过 |
@@ -425,7 +425,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | 待映射 | 未测 |
 | src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
 | src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | 待映射 | 未测 |
+| src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | reflow | 双端通过 |
 | src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8306 | alternate switches retire only alternate Sixel images | 通过 | 待映射 | 未测 |
@@ -440,7 +440,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8474 | completed output survives prompt redraw, split markers and scroll | 通过 | 待映射 | 未测 |
 | src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | 待映射 | 未测 |
 | src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | 待映射 | 未测 |
+| src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | reflow | 双端通过 |
 | src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | 待映射 | 未测 |
 | src/vt.zig:8579 | OSC 52 multiple targets | 通过 | 待映射 | 未测 |
 | src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | 待映射 | 未测 |
@@ -457,10 +457,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | 待映射 | 未测 |
 | src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | 待映射 | 未测 |
 | src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | 待映射 | 未测 |
-| src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | 待映射 | 未测 |
+| src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow | 双端宽字符选区通过，越界命中待测 |
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | 待映射 | 未测 |
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
-| src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | 待映射 | 未测 |
+| src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
 | src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | 待映射 | 未测 |
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | 待映射 | 未测 |
 | src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | 待映射 | 未测 |

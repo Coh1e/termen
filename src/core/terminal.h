@@ -83,10 +83,12 @@ public:
     }
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
-    [[nodiscard]] std::string text() const;
+    [[nodiscard]] std::string text(int offset = 0) const;
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column) const;
+    [[nodiscard]] uint64_t screen_generation() const noexcept { return generation_; }
+    [[nodiscard]] uint64_t evicted_lines() const noexcept { return evicted_; }
     [[nodiscard]] size_t scrollback_line_count() const noexcept { return scrollback_.size(); }
     [[nodiscard]] const std::wstring& title() const noexcept { return title_; }
     [[nodiscard]] uint16_t columns() const noexcept { return columns_; }
@@ -153,7 +155,9 @@ private:
     void print(char32_t codepoint);
     void append_combining(char32_t codepoint);
     void clear_cell(uint16_t column, uint16_t row);
-    void linefeed();
+    void linefeed(uint16_t wrapped = 0);
+    void shift_wraps(int first, int count, bool down);
+    uint16_t document_wrap(int row) const;
     void reverse_index();
     void scroll_up(int lines);
     void scroll_down(int lines);
@@ -178,7 +182,16 @@ private:
     uint16_t columns_;
     uint16_t rows_;
     std::vector<Cell> cells_;
-    std::deque<std::vector<Cell>> scrollback_;
+    // Zero ends a logical line. Otherwise the value excludes any spacer
+    // before a double-width character that moved to the next physical row.
+    struct HistoryRow {
+        std::vector<Cell> cells;
+        uint16_t wrapped = 0;
+    };
+    std::deque<HistoryRow> scrollback_;
+    uint64_t generation_ = 0, evicted_ = 0;
+    std::vector<uint16_t> wraps_, primary_wraps_;
+    bool primary_pending_ = false;
     std::vector<Cell> primary_cells_;
     bool alternate_ = false;
     uint16_t primary_cursor_column_ = 0;

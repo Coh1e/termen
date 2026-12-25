@@ -132,6 +132,14 @@ termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 termole_core_status termole_vt_select(termole_vt* vt, int32_t start_row, int32_t start_column,
                                       int32_t end_row, int32_t end_column);
 
+void termole_vt_clear_selection(termole_vt* vt);
+termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
+
+/* Inclusive document coordinates, starting at the oldest history row. */
+termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,
+    int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
+termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
+
 /* Copies the terminal as plain text (formatter, trailing whitespace trimmed).
  * Returns OUT_OF_SPACE with the required capacity when the buffer is too small. */
 termole_core_status termole_vt_text(termole_vt* vt, char* buffer, size_t capacity,

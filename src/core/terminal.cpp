@@ -48,7 +48,7 @@ uint32_t rgb_color(int red, int green, int blue)
         static_cast<uint32_t>(std::clamp(blue, 0, 255));
 }
 
-std::string line_text(const Cell* cells, size_t count)
+std::string line_text(const Cell* cells, size_t count, bool trim = true)
 {
     std::string line;
     line.reserve(count);
@@ -58,7 +58,7 @@ std::string line_text(const Cell* cells, size_t count)
         append_utf8(line, cell.character == 0 ? U' ' : cell.character);
         for (const char32_t combining : cell.combining) append_utf8(line, combining);
     }
-    while (!line.empty() && line.back() == ' ') line.pop_back();
+    if (trim) while (!line.empty() && line.back() == ' ') line.pop_back();
     return line;
 }
 
@@ -72,7 +72,7 @@ uint32_t color_rgb(uint32_t color)
 
 Terminal::Terminal(uint16_t columns, uint16_t rows)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
-      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), scroll_bottom_(rows_ - 1)
+      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), wraps_(rows_), scroll_bottom_(rows_ - 1)
 {
 }
 
@@ -96,7 +96,11 @@ const Cell& Terminal::at(uint16_t column, uint16_t row) const
 void Terminal::reset()
 {
     cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
+    ++generation_;
     scrollback_.clear();
+    wraps_.assign(rows_, 0);
+    primary_wraps_.clear();
+    primary_pending_ = false;
     primary_cells_.clear();
     alternate_ = false;
     scroll_top_ = 0;
@@ -151,35 +155,112 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
 {
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
 
-    std::vector<Cell> replacement(static_cast<size_t>(columns) * rows, Cell{});
-    const uint16_t copy_columns = std::min(columns, columns_);
-    const uint16_t copy_rows = std::min(rows, rows_);
-    for (uint16_t row = 0; row < copy_rows; ++row) {
-        for (uint16_t column = 0; column < copy_columns; ++column) {
-            replacement[static_cast<size_t>(row) * columns + column] = at(column, row);
-        }
+    // Repack the primary screen and its history as one stream of logical
+    // lines. The alternate screen stays a fixed grid for full-screen apps.
+    const auto& source = alternate_ ? primary_cells_ : cells_;
+    const auto& breaks = alternate_ ? primary_wraps_ : wraps_;
+    auto& cx = alternate_ ? primary_cursor_column_ : cursor_column_;
+    auto& cy = alternate_ ? primary_cursor_row_ : cursor_row_;
+    auto& pending = alternate_ ? primary_pending_ : wrap_pending_;
+    auto occupied = [](const Cell& c) {
+        return c.character || c.continuation || c.background != kColorDefault ||
+               c.attributes || c.protected_cell || c.link;
+    };
+    int last = rows_ - 1;
+    while (last > cy && !breaks[last-1]) {
+        auto start = source.begin() + static_cast<size_t>(last) * columns_;
+        if (std::any_of(start, start + columns_, occupied)) break;
+        --last;
     }
 
-    cells_ = std::move(replacement);
-    if (alternate_ && !primary_cells_.empty()) {
-        std::vector<Cell> primary(static_cast<size_t>(columns) * rows, Cell{});
-        const uint16_t primary_columns = std::min(columns, columns_);
-        const uint16_t primary_rows = std::min(rows, rows_);
-        for (uint16_t row = 0; row < primary_rows; ++row) {
-            for (uint16_t column = 0; column < primary_columns; ++column) {
-                primary[static_cast<size_t>(row) * columns + column] =
-                    primary_cells_[static_cast<size_t>(row) * columns_ + column];
-            }
+    std::deque<HistoryRow> output;
+    HistoryRow current;
+    int cursor_line = 0, cursor_x = 0;
+    bool cursor_pending = false;
+    auto finish = [&](bool soft) {
+        if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
+        output.push_back(std::move(current));
+        current = {};
+        if (output.size() > kScrollbackLines + rows) {
+            output.pop_front();
+            --cursor_line;
         }
-        primary_cells_ = std::move(primary);
+    };
+    auto append = [&](const Cell* src, int length, int wrap, bool cursor) {
+        if (wrap) length = wrap;
+        else while (length && !occupied(src[length-1])) --length;
+        int anchor = cursor ? cx + (pending ? 1 : 0) : -1;
+        if (anchor > length) length = anchor;
+        for (int i = 0; i < length; ++i) {
+            const Cell& c = src[i];
+            if (c.continuation) continue;
+            const bool wide = c.width == 2 && columns > 1;
+            if (current.cells.size() + (wide ? 2 : 1) > columns) finish(true);
+            if (i == anchor || (c.width == 2 && i + 1 == anchor)) {
+                cursor_line = static_cast<int>(output.size());
+                cursor_x = static_cast<int>(current.cells.size()) + (wide && i != anchor);
+            }
+            current.cells.push_back(c);
+            if (wide) {
+                Cell tail = c;
+                tail.character = 0;
+                tail.combining.clear();
+                tail.width = 1;
+                tail.continuation = true;
+                current.cells.push_back(std::move(tail));
+            } else if (columns == 1) current.cells.back().width = 1;
+        }
+        if (anchor == length) {
+            cursor_line = static_cast<int>(output.size());
+            cursor_x = static_cast<int>(current.cells.size());
+            cursor_pending = cursor_x == columns;
+            if (cursor_pending) --cursor_x;
+        }
+        if (!wrap) finish(false);
+    };
+    for (const auto& line : scrollback_)
+        append(line.cells.data(), static_cast<int>(line.cells.size()), line.wrapped, false);
+    for (int row = 0; row <= last; ++row)
+        append(source.data() + static_cast<size_t>(row) * columns_, columns_, breaks[row], row == cy);
+    if (!current.cells.empty()) finish(false);
+
+    std::vector<Cell> replacement(static_cast<size_t>(columns) * rows);
+    std::vector<uint16_t> new_wraps(rows);
+    const int first = std::max(0, static_cast<int>(output.size()) - rows);
+    for (size_t i = first; i < output.size(); ++i) {
+        auto& line = output[i];
+        new_wraps[i-first] = line.wrapped;
+        std::move(line.cells.begin(), line.cells.end(), replacement.begin() + (i-first)*columns);
     }
+    output.resize(first);
+    if (alternate_) {
+        std::vector<Cell> grid(static_cast<size_t>(columns)*rows);
+        std::vector<uint16_t> alt_wraps(rows);
+        for (int row = 0; row < std::min(rows, rows_); ++row) {
+            auto dest = grid.begin() + static_cast<size_t>(row)*columns;
+            std::copy_n(cells_.begin() + static_cast<size_t>(row)*columns_, std::min(columns,columns_), dest);
+            if (dest[columns-1].width == 2) dest[columns-1] = {};
+            if (columns_ == columns && row+1 < rows) alt_wraps[row] = wraps_[row];
+        }
+        cells_ = std::move(grid);
+        wraps_ = std::move(alt_wraps);
+        primary_cells_ = std::move(replacement);
+        primary_wraps_ = std::move(new_wraps);
+        wrap_pending_ = false;
+    } else {
+        cells_ = std::move(replacement);
+        wraps_ = std::move(new_wraps);
+    }
+    scrollback_ = std::move(output);
+    cx = static_cast<uint16_t>(cursor_x);
+    cy = static_cast<uint16_t>(std::max(0, cursor_line - first));
+    pending = cursor_pending;
     columns_ = columns;
     rows_ = rows;
     cursor_column_ = std::min(cursor_column_, static_cast<uint16_t>(columns_ - 1));
     cursor_row_ = std::min(cursor_row_, static_cast<uint16_t>(rows_ - 1));
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
-    wrap_pending_ = false;
 }
 
 void Terminal::input(char32_t codepoint)
@@ -435,7 +516,11 @@ int Terminal::param(size_t index, int fallback) const
 void Terminal::enter_alternate_screen()
 {
     if (alternate_) return;
+    ++generation_;
     primary_cells_ = cells_;
+    primary_wraps_ = wraps_;
+    primary_pending_ = wrap_pending_;
+    wraps_.assign(rows_, 0);
     primary_cursor_column_ = cursor_column_;
     primary_cursor_row_ = cursor_row_;
     primary_cursor_visible_ = cursor_visible_;
@@ -458,7 +543,9 @@ void Terminal::enter_alternate_screen()
 void Terminal::leave_alternate_screen()
 {
     if (!alternate_) return;
+    ++generation_;
     cells_ = std::move(primary_cells_);
+    wraps_ = std::move(primary_wraps_);
     primary_cells_.clear();
     alternate_ = false;
     cursor_column_ = std::min(primary_cursor_column_, static_cast<uint16_t>(columns_ - 1));
@@ -470,7 +557,7 @@ void Terminal::leave_alternate_screen()
     foreground_ = primary_foreground_;
     background_ = primary_background_;
     attributes_ = primary_attributes_;
-    wrap_pending_ = false;
+    wrap_pending_ = primary_pending_;
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
 }
@@ -1001,16 +1088,16 @@ void Terminal::print(char32_t codepoint)
     if (wrap_pending_) {
         if (auto_wrap_) {
             cursor_column_ = 0;
-            linefeed();
+            linefeed(columns_);
         }
         wrap_pending_ = false;
     }
 
     if (cursor_column_ >= columns_) cursor_column_ = static_cast<uint16_t>(columns_ - 1);
     if (width == 2 && cursor_column_ + 1 >= columns_) {
-        if (auto_wrap_) {
+        if (auto_wrap_ && columns_ > 1) {
             cursor_column_ = 0;
-            linefeed();
+            linefeed(columns_ - 1);
         } else {
             width = 1;
         }
@@ -1050,9 +1137,10 @@ void Terminal::print(char32_t codepoint)
     }
 }
 
-void Terminal::linefeed()
+void Terminal::linefeed(uint16_t wrapped)
 {
     wrap_pending_ = false;
+    wraps_[cursor_row_] = wrapped;
     if (cursor_row_ == scroll_bottom_) {
         scroll_up(1);
     } else if (cursor_row_ + 1 < rows_) {
@@ -1070,6 +1158,20 @@ void Terminal::reverse_index()
     }
 }
 
+void Terminal::shift_wraps(int first, int count, bool down)
+{
+    auto start = wraps_.begin() + first, end = wraps_.begin() + scroll_bottom_ + 1;
+    if (first) wraps_[first - 1] = 0;
+    if (down) {
+        std::move_backward(start, end - count, end);
+        std::fill_n(start, count, 0);
+        wraps_[scroll_bottom_] = 0;
+    } else {
+        std::move(start + count, end, start);
+        std::fill(end - count, end, 0);
+    }
+}
+
 void Terminal::scroll_up(int lines)
 {
     if (lines <= 0) return;
@@ -1084,11 +1186,15 @@ void Terminal::scroll_up(int lines)
         for (int row = 0; row < lines; ++row) {
             const auto first =
                 cells_.begin() + static_cast<std::ptrdiff_t>(region_begin + row * stride);
-            scrollback_.emplace_back(first, first + static_cast<std::ptrdiff_t>(stride));
+            scrollback_.push_back({std::vector<Cell>(first, first + stride), wraps_[row]});
         }
-        while (scrollback_.size() > kScrollbackLines) scrollback_.pop_front();
+        while (scrollback_.size() > kScrollbackLines) {
+            ++evicted_;
+            scrollback_.pop_front();
+        }
     }
 
+    shift_wraps(scroll_top_, lines, false);
     if (lines >= region_rows) {
         for (size_t index = region_begin; index < region_end; ++index) cells_[index] = blank();
     } else {
@@ -1110,6 +1216,7 @@ void Terminal::scroll_down(int lines)
     const size_t region_begin = static_cast<size_t>(scroll_top_) * stride;
     const size_t region_end = (static_cast<size_t>(scroll_bottom_) + 1) * stride;
 
+    shift_wraps(scroll_top_, lines, true);
     if (lines >= region_rows) {
         for (size_t index = region_begin; index < region_end; ++index) cells_[index] = blank();
     } else {
@@ -1135,6 +1242,9 @@ void Terminal::selective_erase(bool line, int mode)
 
 void Terminal::erase_in_display(int mode)
 {
+    if (mode == 0) std::fill(wraps_.begin() + cursor_row_, wraps_.end(), 0);
+    else if (mode == 1) std::fill_n(wraps_.begin(), cursor_row_ + (cursor_column_ + 1 == columns_), 0);
+    else std::fill(wraps_.begin(), wraps_.end(), 0);
     if (mode == 0) {
         for (uint16_t column = cursor_column_; column < columns_; ++column) at(column, cursor_row_) = blank();
         for (uint16_t row = static_cast<uint16_t>(cursor_row_ + 1); row < rows_; ++row)
@@ -1146,13 +1256,17 @@ void Terminal::erase_in_display(int mode)
             at(column, cursor_row_) = blank();
     } else {
         for (auto& cell : cells_) cell = blank();
-        if (mode == 3) scrollback_.clear();
+        if (mode == 3) {
+            evicted_ += scrollback_.size();
+            scrollback_.clear();
+        }
     }
     wrap_pending_ = false;
 }
 
 void Terminal::erase_in_line(int mode)
 {
+    if (mode != 1 || cursor_column_ + 1 == columns_) wraps_[cursor_row_] = 0;
     if (mode == 0) {
         for (uint16_t column = cursor_column_; column < columns_; ++column) at(column, cursor_row_) = blank();
     } else if (mode == 1) {
@@ -1171,6 +1285,7 @@ void Terminal::insert_lines(int count)
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
     const size_t region_end = (static_cast<size_t>(scroll_bottom_) + 1) * stride;
+    shift_wraps(cursor_row_, count, true);
     std::move_backward(cells_.begin() + static_cast<std::ptrdiff_t>(first),
                        cells_.begin() + static_cast<std::ptrdiff_t>(region_end - count * stride),
                        cells_.begin() + static_cast<std::ptrdiff_t>(region_end));
@@ -1185,6 +1300,7 @@ void Terminal::delete_lines(int count)
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
     const size_t region_end = (static_cast<size_t>(scroll_bottom_) + 1) * stride;
+    shift_wraps(cursor_row_, count, false);
     std::move(cells_.begin() + static_cast<std::ptrdiff_t>(first + count * stride),
               cells_.begin() + static_cast<std::ptrdiff_t>(region_end),
               cells_.begin() + static_cast<std::ptrdiff_t>(first));
@@ -1409,7 +1525,7 @@ const Cell& Terminal::document_cell(int row, int column) const
     int history = static_cast<int>(scrollback_.size());
     if (row < 0 || column < 0 || column >= columns_ || row >= history + rows_) return empty;
     if (row < history) {
-        const auto& line = scrollback_[row];
+        const auto& line = scrollback_[row].cells;
         return static_cast<size_t>(column) < line.size() ? line[column] : empty;
     }
     return cells_[static_cast<size_t>(row - history) * columns_ + column];
@@ -1436,6 +1552,13 @@ Snapshot Terminal::snapshot(int scroll_offset) const
     return result;
 }
 
+uint16_t Terminal::document_wrap(int row) const
+{
+    const int history = static_cast<int>(scrollback_.size());
+    if (row < history) return alternate_ && row + 1 == history ? 0 : scrollback_[row].wrapped;
+    return wraps_[row - history];
+}
+
 std::string Terminal::selection_text(int start_row, int start_column, int end_row,
                                      int end_column) const
 {
@@ -1450,31 +1573,41 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
         std::swap(first_column, last_column);
     }
 
-
-
+    if (first_column && document_cell(first_row, first_column).continuation) --first_column;
     std::string result;
     for (int row = first_row; row <= last_row; ++row) {
         const int begin = row == first_row ? first_column : 0;
-        const int end = row == last_row ? last_column : columns_ - 1;
+        const int wrap = document_wrap(row);
+        int end = row == last_row ? last_column : columns_ - 1;
+        if (wrap) end = std::min(end, wrap - 1);
+        else while (end >= begin && !document_cell(row, end).character &&
+                    !document_cell(row, end).continuation) --end;
         for (int column = begin; column <= end; ++column) {
             const Cell& cell = document_cell(row, column);
             if (cell.continuation) continue;
             append_utf8(result, cell.character == 0 ? U' ' : cell.character);
             for (const char32_t combining : cell.combining) append_utf8(result, combining);
         }
-        if (row != last_row) result.push_back('\n');
+        if (row != last_row && !wrap) result.push_back('\n');
     }
     return result;
 }
 
-std::string Terminal::text() const
+std::string Terminal::text(int offset) const
 {
     std::vector<std::string> rows;
     rows.reserve(rows_);
     int last_content_row = -1;
 
+    const int history = static_cast<int>(scrollback_.size());
+    const int top = history - std::clamp(offset, 0, history);
     for (uint16_t row = 0; row < rows_; ++row) {
-        std::string line = line_text(cells_.data() + static_cast<size_t>(row) * columns_, columns_);
+        const int absolute = top + row;
+        const auto wrap = document_wrap(absolute);
+        const auto* cells = absolute < history ? scrollback_[absolute].cells.data() :
+            cells_.data() + static_cast<size_t>(absolute - history) * columns_;
+        const size_t count = absolute < history ? scrollback_[absolute].cells.size() : columns_;
+        std::string line = line_text(cells, wrap ? wrap : count, !wrap);
         if (!line.empty()) last_content_row = static_cast<int>(row);
         rows.push_back(std::move(line));
     }
@@ -1484,7 +1617,7 @@ std::string Terminal::text() const
     std::string result;
     for (int row = 0; row <= last_content_row; ++row) {
         result += rows[static_cast<size_t>(row)];
-        if (row != last_content_row) result.push_back('\n');
+        if (row != last_content_row && !document_wrap(top + row)) result.push_back('\n');
     }
     return result;
 }
@@ -1493,8 +1626,9 @@ std::string Terminal::scrollback_text() const
 {
     std::string result;
     for (size_t index = 0; index < scrollback_.size(); ++index) {
-        if (index != 0) result.push_back('\n');
-        result += line_text(scrollback_[index].data(), scrollback_[index].size());
+        if (index && !scrollback_[index - 1].wrapped) result.push_back('\n');
+        const auto& row = scrollback_[index];
+        result += line_text(row.cells.data(), row.wrapped ? row.wrapped : row.cells.size(), !row.wrapped);
     }
     return result;
 }

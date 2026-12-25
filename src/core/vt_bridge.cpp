@@ -14,6 +14,10 @@ struct termole_vt {
     int offset = 0;
     int first = -1, last = -1;
 
+    int viewport_row() const {
+        return static_cast<int>(screen.scrollback_line_count()) - offset;
+    }
+
     termole_vt(uint16_t cols, uint16_t rows) : screen(cols, rows) {
         screen.set_response_handler([this](std::string_view s) {
             if (hooks.write_pty) hooks.write_pty(hooks.userdata, s.data(), s.size());
@@ -56,8 +60,30 @@ void termole_vt_set_width(termole_vt *vt, termole_width_policy policy)
 termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t size) {
     if (!vt || (!data && size)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {
+        const auto generation = vt->screen.screen_generation();
+        const auto evicted = vt->screen.evicted_lines();
+        const int top = vt->viewport_row();
         vt->decoder.feed(static_cast<const char*>(data), size,
                          [&](char32_t cp) { vt->screen.input(cp); });
+        if (generation != vt->screen.screen_generation()) {
+            vt->offset = 0;
+            vt->first = vt->last = -1;
+            return;
+        }
+        const auto removed = vt->screen.evicted_lines() - evicted;
+        if (vt->offset) {
+            int row = removed >= static_cast<uint64_t>(top) ? 0 : top - static_cast<int>(removed);
+            vt->offset = std::max(0, static_cast<int>(vt->screen.scrollback_line_count()) - row);
+        }
+        if (removed && vt->first >= 0) {
+            if (removed > static_cast<uint64_t>(vt->first / vt->screen.columns())) {
+                vt->first = vt->last = -1;
+            } else {
+                int delta = static_cast<int>(removed) * vt->screen.columns();
+                vt->first -= delta;
+                vt->last -= delta;
+            }
+        }
     });
 }
 
@@ -116,10 +142,11 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
     *out = nullptr;
     return checked([&] {
         auto s = vt->screen.snapshot(vt->offset);
+        const int base = vt->viewport_row() * s.columns;
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i]);
-            vt->cells[i].selected = i >= vt->first && i <= vt->last;
+            vt->cells[i].selected = base + i >= vt->first && base + i <= vt->last;
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
                      s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1};
@@ -147,9 +174,14 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
     if (r < 0 || r >= rows || end_r < 0 || end_r >= rows ||
         c < 0 || c >= cols || end_c < 0 || end_c >= cols)
         return TERMOLE_CORE_INVALID_ARGUMENT;
-    vt->first = r * cols + c;
-    vt->last = end_r * cols + end_c;
+    const int top = vt->viewport_row();
+    vt->first = (top + r) * cols + c;
+    vt->last = (top + end_r) * cols + end_c;
     if (vt->first > vt->last) std::swap(vt->first, vt->last);
+    if (vt->first % cols && vt->screen.document_cell(vt->first / cols, vt->first % cols).continuation)
+        --vt->first;
+    if (vt->last % cols + 1 < cols && vt->screen.document_cell(vt->last / cols, vt->last % cols).width == 2)
+        ++vt->last;
     return TERMOLE_CORE_OK;
 }
 
@@ -174,8 +206,31 @@ static termole_core_status copy_text(termole_vt* vt, char* buf, size_t cap, size
     return TERMOLE_CORE_OK;
 }
 
+void termole_vt_clear_selection(termole_vt* vt) {
+    if (vt) vt->first = vt->last = -1;
+}
+
+termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    if (vt->first < 0) return TERMOLE_CORE_INVALID_STATE;
+    const int cols = vt->screen.columns();
+    return termole_vt_selection_text(vt, vt->first / cols, vt->first % cols,
+                                     vt->last / cols, vt->last % cols, buffer, capacity, length);
+}
+
+termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,
+    int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length) {
+    return copy_text(vt, buffer, capacity, length, [&](auto& screen) {
+        return screen.selection_text(r, c, end_r, end_c);
+    });
+}
+
+termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
+    return copy_text(vt, buffer, capacity, length, [](auto& screen) { return screen.scrollback_text(); });
+}
+
 termole_core_status termole_vt_text(termole_vt* vt, char* buf, size_t cap, size_t* len) {
-    return copy_text(vt, buf, cap, len, [](auto& screen) { return screen.text(); });
+    return copy_text(vt, buf, cap, len, [&](auto& screen) { return screen.text(vt->offset); });
 }
 
 termole_core_status termole_vt_title(termole_vt* vt, char* buf, size_t cap, size_t* len) {

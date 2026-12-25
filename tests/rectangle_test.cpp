@@ -35,6 +35,7 @@ int main()
         feed(t,std::string("\033[4habcd\033[") + ops[i] + "!");
         auto s = t.snapshot();
         check(s.cursor_row == 1 && s.cursor_column == 1 && s.cells[4].character == '!', "pending wrap");
+        check(t.text() == std::string("abc") + "X add"[i] + "!", "logical line after edge edit");
         check((s.cells[3].character ? s.cells[3].character : ' ') == U"X add"[i], "edited edge");
         if (i == 3) check(s.cells[3].attributes & kAttrBold,"edited bold");
         if (i == 4) check(s.cells[3].attributes & kAttrInverse,"edited inverse");
