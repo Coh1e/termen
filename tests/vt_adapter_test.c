@@ -192,6 +192,37 @@ int main(void)
     check(strstr(text_buffer, "hello") != NULL, "plain text contains hello");
 
 
+    /* DEC 737769 must survive every possible split, even inside the mode number. */
+    const char *ime_stream = "\033[?737769$p\033[?737769s\033[?1034;737769l\033[?737769$p";
+    const char *ime_reply = "\033[?737769;1$y\033[?737769;2$y";
+    for (size_t split = 0; split <= strlen(ime_stream); ++split) {
+        cb.length = 0;
+        termole_vt_feed(vt, ime_stream, split);
+        termole_vt_feed(vt, ime_stream + split, strlen(ime_stream) - split);
+        check(cb.length == strlen(ime_reply) && !memcmp(cb.buffer, ime_reply, cb.length),
+              "IME mode query before and after disabling");
+        check(termole_vt_modes(vt, &modes) == TERMOLE_CORE_OK && modes.ime_disabled,
+              "IME disabled by multi-mode sequence");
+        cb.length = 0;
+        const char *restore = "\033[?737769;1034r\033[?737769$p";
+        termole_vt_feed(vt, restore, strlen(restore));
+        check(!termole_vt_modes(vt, &modes) && !modes.ime_disabled &&
+              cb.length == strlen(ime_reply)/2 && !memcmp(cb.buffer, ime_reply, cb.length),
+              "restore saved IME mode");
+        const char *invalid = "\033[?7377690l\033[?99999999999999999999l\033[?737769:0l";
+        termole_vt_feed(vt, invalid, strlen(invalid));
+        check(!termole_vt_modes(vt, &modes) && !modes.ime_disabled, "ignore malformed IME modes");
+        const char *disable = "\033[?737769l";
+        termole_vt_feed(vt, disable, strlen(disable));
+        check(!termole_vt_modes(vt, &modes) && modes.ime_disabled, "disable IME");
+        cb.length = 0;
+        const char *reset = "\033c\033[?737769$p";
+        termole_vt_feed(vt, reset, strlen(reset));
+        check(!termole_vt_modes(vt, &modes) && !modes.ime_disabled &&
+              cb.length == strlen(ime_reply)/2 && !memcmp(cb.buffer, ime_reply, cb.length),
+              "RIS restores IME");
+    }
+
     /* Full-screen cell access and scrollback row count. */
     termole_vt_free(vt);
     vt = NULL;

@@ -15,14 +15,14 @@
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
-真实 Clink、PSReadLine（显式绑定）和 Linux Xvfb 下的 Bash Readline 已用 Ctrl+R 搜索并重新执行历史命令，Windows ConPTY 和 X11 PTY 实测 F1–F12、Ctrl+左箭头、Shift+Tab 和 Alt+X，X11 另测应用光标模式的 Home、End 和上箭头。传统 F13–F24 和 Super 导航已核对编码，Kitty 和应用小键盘待补。
+真实 Clink、PSReadLine（显式绑定）和 Linux Xvfb 下的 Bash Readline 已用 Ctrl+R 搜索并重新执行历史命令，Windows ConPTY 和 X11 PTY 实测 F1–F12、Ctrl+左箭头、Shift+Tab 和 Alt+X，X11 另测应用光标模式的 Home、End 和上箭头。传统 F13–F24 和 Super 导航已核对编码，Kitty 和应用小键盘待补。windows_ime 使用独立 IMM 上下文核对隐藏光标、边距、组字框、候选框和回车，真实中文选词仍待桌面验收。
 
 ## TOML 与重载
 
 - [ ] 用实际配置和脱敏样本逐项检查路径优先级、历史键及别名、类型、默认值、包含、覆盖、诊断、--check-config 和失败回滚。
 - [ ] 检查字体链、字号和 DPI、窗口尺寸与边距、标题、目录、光标、鼠标、滚动、选区、快捷键、深浅主题切换、16/256 色、搜索与滚动条。每项覆盖解析、传递和实际效果。
 
-实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入键盘测试后 Windows 20/20 和 Linux 24/24 通过。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
+实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入键盘及 IME 测试后 Windows 21/21 和 Linux 24/24 通过。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
 
 ## 视觉与字体
 

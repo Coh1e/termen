@@ -347,7 +347,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | 待映射 | 未测 |
 | src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | 待映射 | 未测 |
 | src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | 待映射 | 未测 |
-| src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
 | src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | 待映射 | 未测 |
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | 待映射 | 未测 |
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | 待映射 | 未测 |
@@ -524,7 +524,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | 待映射 | 未测 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | 待映射 | 未测 |
-| src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | 待映射 | 未测 |
+| src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 未测 | 待映射 | 未测 |

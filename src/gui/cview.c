@@ -33,6 +33,8 @@ struct termole_cview {
     int tui;
     int shift_down;
     uint16_t high_surrogate;
+    HIMC detached_ime;
+    int composing;
     termole_style style;
     termole_cview_options logical;
     wchar_t family[256];
@@ -105,6 +107,20 @@ static int send_key(termole_cview* view, WPARAM key)
     return n != 0;
 }
 
+static void sync_ime(termole_cview* view)
+{
+    termole_modes modes = {0};
+    if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return;
+    if (modes.ime_disabled && !view->detached_ime) {
+        view->composing = 0;
+        view->detached_ime = ImmAssociateContext(view->window, NULL);
+    } else if (!modes.ime_disabled && view->detached_ime) {
+        HIMC context = view->detached_ime;
+        view->detached_ime = NULL;
+        ImmAssociateContext(view->window, context);
+    }
+}
+
 static void position_ime(termole_cview* view)
 {
     HIMC context = ImmGetContext(view->window);
@@ -112,9 +128,20 @@ static void position_ime(termole_cview* view)
     COMPOSITIONFORM form;
     memset(&form, 0, sizeof(form));
     form.dwStyle = CFS_POINT;
-    form.ptCurrentPos.x = 0;
-    form.ptCurrentPos.y = (LONG)(view->rows > 0 ? view->rows * termole_gdi_cell_height(view->renderer) : 0);
+    uint16_t col = 0, row = 0;
+    int visible = 0;
+    (void)termole_session_get_cursor(view->session, &col, &row, &visible);
+    LONG w = (LONG)termole_gdi_cell_width(view->renderer);
+    LONG h = (LONG)termole_gdi_cell_height(view->renderer);
+    LONG x = view->style.pad_x + col * w;
+    LONG y = view->style.pad_y + row * h;
+    form.ptCurrentPos = (POINT){x, y};
     ImmSetCompositionWindow(context, &form);
+    CANDIDATEFORM candidate = {0};
+    candidate.dwStyle = CFS_EXCLUDE;
+    candidate.ptCurrentPos = form.ptCurrentPos;
+    candidate.rcArea = (RECT){x, y, x + w, y + h};
+    ImmSetCandidateWindow(context, &candidate);
     ImmReleaseContext(view->window, context);
 }
 
@@ -127,7 +154,11 @@ static void commit_ime(termole_cview* view, LPARAM flags)
     if (bytes > 0) {
         wchar_t* text = (wchar_t*)malloc((size_t)bytes + sizeof(wchar_t));
         if (text) {
-            ImmGetCompositionStringW(context, GCS_RESULTSTR, text, bytes);
+            if (ImmGetCompositionStringW(context, GCS_RESULTSTR, text, bytes) != bytes) {
+                free(text);
+                ImmReleaseContext(view->window, context);
+                return;
+            }
             text[bytes / (LONG)sizeof(wchar_t)] = L'\0';
             const int utf8_bytes = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
             if (utf8_bytes > 1) {
@@ -407,6 +438,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_TIMER:
         if (view && view->session) {
+            sync_ime(view);
             termole_event event = TERMOLE_EVENT_INIT;
             while (termole_session_poll_event(view->session, &event) == TERMOLE_STATUS_OK) {
                 termole_free(event.text);
@@ -480,6 +512,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_KILLFOCUS:
         if (view) {
+            view->composing = 0;
             view->shift_down = 0;
             view->high_surrogate = 0;
         }
@@ -495,6 +528,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         /* fall through */
     case WM_KEYDOWN:
         if (view) {
+            if (view->composing || wparam == VK_PROCESSKEY)
+                return DefWindowProcW(window, message, wparam, lparam);
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
             if (wparam == VK_INSERT && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
@@ -510,7 +545,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return 0;
     case WM_IME_STARTCOMPOSITION:
-        if (view) position_ime(view);
+        if (view && !view->detached_ime) {
+            view->composing = 1;
+            position_ime(view);
+        }
         return 0;
     case WM_IME_COMPOSITION:
         if (view) {
@@ -519,6 +557,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return 0;
     case WM_IME_ENDCOMPOSITION:
+        if (view) view->composing = 0;
         return 0;
     case WM_SYSCHAR:
         /* Preserve the system menu and leave non-Alt system input alone. */
@@ -620,6 +659,7 @@ void termole_cview_destroy(termole_cview* view)
     if (!view) return;
     if (view->window) {
         KillTimer(view->window, TERMOLE_CVIEW_TIMER);
+        if (view->detached_ime) ImmAssociateContext(view->window, view->detached_ime);
         DestroyWindow(view->window);
     }
     termole_gdi_destroy(view->renderer);

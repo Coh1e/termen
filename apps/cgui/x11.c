@@ -188,13 +188,22 @@ int main(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui);
     termole_frame frame = {0};
     XImage *image = NULL;
-    bool focused = false, dirty = true;
+    bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !share_listen()) goto done;
     while (v) {
+        bool disabled = posix_modes(v).ime_disabled != 0;
+        if (ic && disabled != ime_disabled) {
+            if (disabled) {
+                char *uncommitted = Xutf8ResetIC(ic);
+                if (uncommitted) XFree(uncommitted);
+                XUnsetICFocus(ic);
+            } else if (focused) XSetICFocus(ic);
+            ime_disabled = disabled;
+        }
         while (XPending(d)) {
             XEvent e;
             XNextEvent(d, &e);
-            if (XFilterEvent(&e, None)) continue;
+            if (!ime_disabled && XFilterEvent(&e, None)) continue;
             if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
             if (e.type == KeyPress && (e.xkey.state & ControlMask) &&
                 (e.xkey.state & ShiftMask) && XLookupKeysym(&e.xkey, 0) == XK_F5) {
@@ -222,7 +231,7 @@ int main(int argc, char **argv)
                 dirty = true;
                 continue;
             }
-            if (e.type == KeyPress) keypress(v, ic, &e.xkey);
+            if (e.type == KeyPress) keypress(v, ime_disabled ? NULL : ic, &e.xkey);
             if (options.tui.path && e.type == MotionNotify)
                 posix_mouse(v, "move", (e.xmotion.x - f.font.style.pad_x) / f.font.width, (e.xmotion.y - f.font.style.pad_y) / f.font.height);
             if (options.tui.path && (e.type == ButtonPress || e.type == ButtonRelease)) {
@@ -238,7 +247,7 @@ int main(int argc, char **argv)
             }
             if (e.type == FocusIn || e.type == FocusOut) {
                 focused = e.type == FocusIn;
-                if (ic && focused) XSetICFocus(ic);
+                if (ic && focused && !ime_disabled) XSetICFocus(ic);
                 if (ic && !focused) XUnsetICFocus(ic);
                 dirty = true;
             }

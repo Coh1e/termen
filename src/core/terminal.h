@@ -78,6 +78,7 @@ public:
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
     [[nodiscard]] bool sgr_mouse() const noexcept { return sgr_mouse_; }
     [[nodiscard]] bool bracketed_paste() const noexcept { return bracketed_paste_; }
+    [[nodiscard]] bool ime_enabled() const noexcept { return ime_enabled_; }
     [[nodiscard]] bool application_cursor() const noexcept { return application_cursor_; }
 
     void set_response_handler(std::function<void(std::string_view)> handler)
@@ -164,6 +165,9 @@ private:
     bool sgr_mouse_ = false;
     bool bracketed_paste_ = false;
     bool application_cursor_ = false;
+    bool ime_enabled_ = true;
+    bool saved_ime_enabled_ = true;
+    bool mode_query_ = false;
     uint16_t cursor_column_ = 0;
     uint16_t cursor_row_ = 0;
     bool cursor_visible_ = true;

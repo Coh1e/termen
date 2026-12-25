@@ -89,6 +89,7 @@ typedef struct termole_modes {
     uint8_t bracketed_paste;
     uint8_t application_cursor;
     uint8_t alternate_screen;
+    uint8_t ime_disabled;
 } termole_modes;
 
 typedef struct termole_vt_callbacks {

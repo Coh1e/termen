@@ -106,6 +106,7 @@ void Terminal::reset()
     sgr_mouse_ = false;
     bracketed_paste_ = false;
     application_cursor_ = false;
+    ime_enabled_ = saved_ime_enabled_ = true;
     cursor_column_ = 0;
     cursor_row_ = 0;
     cursor_visible_ = true;
@@ -124,6 +125,7 @@ void Terminal::reset()
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    mode_query_ = false;
     osc_payload_.clear();
     title_.clear();
     last_printed_ = U' ';
@@ -256,6 +258,7 @@ void Terminal::start_csi()
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    mode_query_ = false;
 }
 
 void Terminal::push_param()
@@ -326,8 +329,23 @@ void Terminal::handle_csi(char32_t codepoint)
         state_ = State::Escape;
         return;
     }
+    if (mode_query_) {
+        if (codepoint == U'p' && params_.empty() && current_param_ == 737769)
+            respond(ime_enabled_ ? "\x1b[?737769;1$y" : "\x1b[?737769;2$y");
+        state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
+    if (private_marker_ == U'?' && codepoint == U'$') {
+        mode_query_ = true;
+        return;
+    }
+    if (private_marker_ == U'?' && codepoint == U':') {
+        state_ = State::CsiIgnore;
+        return;
+    }
     if (codepoint >= U'0' && codepoint <= U'9') {
-        current_param_ = std::min(9999, current_param_ * 10 + static_cast<int>(codepoint - U'0'));
+        const int limit = private_marker_ == U'?' ? 1000000 : 9999;
+        current_param_ = std::min(limit, current_param_ * 10 + static_cast<int>(codepoint - U'0'));
         have_current_param_ = true;
         return;
     }
@@ -417,6 +435,17 @@ void Terminal::set_scroll_region(int top, int bottom)
 
 void Terminal::dispatch_csi(char32_t final)
 {
+    if (private_marker_ == U'?' && (final == U's' || final == U'r')) {
+        for (int mode : params_) {
+            if (mode != 737769) continue;
+            if (final == U's') saved_ime_enabled_ = ime_enabled_;
+            else ime_enabled_ = saved_ime_enabled_;
+        }
+        return;
+    }
+    if (private_marker_ == U'?' && final != U'h' && final != U'l') {
+        for (int mode : params_) if (mode > 9999) return;
+    }
     switch (final) {
     case U'@':
         insert_chars(std::max(1, param(0, 1)));
@@ -966,7 +995,9 @@ void Terminal::set_mode(bool enabled)
     for (const int raw : params_) {
         const int mode = raw < 0 ? 0 : raw;
         if (private_marker_ == U'?') {
-            if (mode == 25) {
+            if (mode == 737769) {
+                ime_enabled_ = enabled;
+            } else if (mode == 25) {
                 cursor_visible_ = enabled;
             } else if (mode == 7) {
                 auto_wrap_ = enabled;

@@ -311,6 +311,8 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING AND WIN32)
+  add_test(NAME windows_ime COMMAND control_keys --ime)
+  set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   foreach(probe IN ITEMS cview_test control_keys)
     add_executable(${probe} tests/${probe}.c src/gui/cview.c)
     target_link_libraries(${probe} PRIVATE termole_session termole_gdi imm32)

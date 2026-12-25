@@ -1,10 +1,16 @@
 #include <termole/cview.h>
 #include <stdio.h>
+#include <imm.h>
 
 static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD written;
+    const char pos[] = "\033[3;4HX\033[?25l";
+    if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+        !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r\rxx\xd83d\xde00!"
         L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
         L"\033[1;5D\033[Z\033x.";
@@ -21,7 +27,8 @@ static int child(void)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1) return child();
+    if (argc > 1 && !strcmp(argv[1], "child")) return child();
+    int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
     const wchar_t *args[] = {L"child"};
@@ -35,9 +42,48 @@ int main(int argc, char **argv)
     if (termole_session_create(&o, &s) != TERMOLE_STATUS_OK) return 1;
     HWND parent = CreateWindowW(L"STATIC", L"", WS_POPUP, 0, 0, 600, 400, NULL, NULL, NULL, NULL);
     termole_cview *view = NULL;
-    if (termole_cview_create(parent, s, NULL, &view) != TERMOLE_STATUS_OK) return 1;
+    termole_cview_options options = TERMOLE_CVIEW_OPTIONS_INIT;
+    options.columns = 80;
+    options.rows = 24;
+    options.style.pad_x = 7;
+    options.style.pad_y = 5;
+    if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
-    Sleep(250);
+    uint16_t col = 0, row = 0;
+    int visible = 1;
+    for (int i = 0; i < 100 && (col != 4 || row != 2 || visible); ++i) {
+        Sleep(20);
+        termole_session_get_cursor(s, &col, &row, &visible);
+    }
+    HIMC owned = test_ime ? ImmCreateContext() : NULL;
+    HIMC previous = owned ? ImmAssociateContext(hwnd, owned) : NULL;
+    SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
+    SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);
+    HIMC context = ImmGetContext(hwnd);
+    COMPOSITIONFORM form = {0};
+    CANDIDATEFORM candidate = {0};
+    RECT area;
+    GetClientRect(hwnd, &area);
+    int x = MulDiv(7, GetDpiForWindow(hwnd), 96);
+    int y = MulDiv(5, GetDpiForWindow(hwnd), 96);
+    int w = (area.right - 2*x) / 80;
+    int h = (area.bottom - 2*y) / 24;
+    x += 4*w;
+    y += 2*h;
+    int valid = !test_ime || (context && ImmGetCompositionWindow(context, &form) &&
+        ImmGetCandidateWindow(context, 0, &candidate) && !visible && col == 4 && row == 2 &&
+        form.ptCurrentPos.x == x && form.ptCurrentPos.y == y &&
+        candidate.ptCurrentPos.x == x && candidate.ptCurrentPos.y == y &&
+        candidate.rcArea.right == x+w && candidate.rcArea.bottom == y+h);
+    if (context) ImmReleaseContext(hwnd, context);
+    SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
+    if (owned) {
+        ImmAssociateContext(hwnd, previous);
+        ImmDestroyContext(owned);
+    }
+    if (!valid) fprintf(stderr, "IME context=%p cursor=%d,%d visible=%d expected=%d,%d got=%ld,%ld candidate=%ld,%ld\n",
+        (void *)context, col, row, visible, x, y, form.ptCurrentPos.x, form.ptCurrentPos.y,
+        candidate.ptCurrentPos.x, candidate.ptCurrentPos.y);
     BYTE original[256], keys[256] = {0};
     GetKeyboardState(original);
     keys[VK_CONTROL] = 0x80;
@@ -83,5 +129,5 @@ int main(int argc, char **argv)
     DestroyWindow(parent);
     termole_session_destroy(s);
     if (running || code) fprintf(stderr, "Control, repeat or Unicode input failed, running=%d code=%d\n", running, (int)code);
-    return running || code;
+    return running || code || !valid;
 }
