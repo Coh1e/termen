@@ -374,6 +374,16 @@ termole_status TERMOLE_CALL termole_session_get_block_text(
 {
     return selection_text(true, session, r, c, end_r, end_c, out_text, out_size);
 }
+termole_status TERMOLE_CALL termole_session_unit_range(termole_session* session,
+    int64_t anchor, int64_t tip, int unit, int64_t* first, int64_t* last)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation || !first || !last)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid unit selection arguments");
+        return session->implementation->unit_range(anchor,tip,unit,first,last)
+            ? TERMOLE_STATUS_OK : TERMOLE_STATUS_INVALID_STATE;
+    });
+}
 termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, int32_t scroll_offset,
                                                      termole_cell* out_cells, size_t capacity,
                                                      size_t* out_required)

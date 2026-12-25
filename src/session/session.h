@@ -63,6 +63,7 @@ public:
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column, bool block = false) const;
     [[nodiscard]] std::string scrollback_text() const;
+    bool unit_range(int64_t anchor, int64_t tip, int unit, int64_t* first, int64_t* last) const;
     [[nodiscard]] termole_document_state document_state() const;
     [[nodiscard]] size_t scrollback_line_count() const;
     [[nodiscard]] std::wstring title() const;

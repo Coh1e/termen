@@ -199,6 +199,34 @@ int main(void)
     XSendEvent(d,win,False,ButtonReleaseMask,&block);
     XFlush(d);
     if (!selected(d,win,1,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"abcd\nghiJ\n中a文")) return 21;
+    printf("\033[H\033[2J\033[48;2;30;40;50msee [dir/name.txt] now");
+    fflush(stdout);
+    if (!selected(d,win,15*cw,0x1e2832)) return 22;
+    for (int mode=0;mode<2;++mode) {
+        int x=(7+mode)*cw+1;
+        for (int i=0;i<2;++i) {
+            pointer(d,win,x,ButtonPress,mode ? ControlMask : 0);
+            pointer(d,win,x,ButtonRelease,0);
+        }
+        if (!selected(d,win,mode ? 4*cw : 6*cw,0xaabbcc) ||
+            !clipboard_text(d,win,XA_PRIMARY,mode ? "[dir/name.txt]" : "dir/name.txt")) return 23+mode;
+    }
+    pointer(d,win,21*cw,ButtonPress,0);
+    pointer(d,win,21*cw,ButtonRelease,0);
+    if (!selected(d,win,6*cw,0x1e2832)) return 25;
+    printf("\033[H\033[2J\033[48;2;31;41;51mone 'two three' four");
+    fflush(stdout);
+    if (!selected(d,win,3*cw,0x1f2933)) return 26;
+    for (int i=1;i<=4;++i) {
+        pointer(d,win,6*cw+1,ButtonPress,0);
+        pointer(d,win,6*cw+1,ButtonRelease,0);
+        if (i==3 && (!selected(d,win,8*cw,0xaabbcc) ||
+                     !clipboard_text(d,win,XA_PRIMARY,"two three"))) return 27;
+        if (i==4 && (!selected(d,win,3*cw,0xaabbcc) ||
+                     !clipboard_text(d,win,XA_PRIMARY,"one 'two three' four"))) return 28;
+    }
+    pointer(d,win,21*cw,ButtonPress,0);
+    pointer(d,win,21*cw,ButtonRelease,0);
     printf("\033[H\033[2J\033[48;2;21;31;41m");
     for (int i=0;i<93*24;++i) printf("€");
     printf("\033[0m\033]117\a");

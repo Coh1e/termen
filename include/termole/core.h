@@ -209,7 +209,10 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t start_row, int32_t
 
 /* Begin anchors a drag without selecting a cell. Updates use viewport coordinates. */
 enum { TERMOLE_DRAG_UPDATE, TERMOLE_DRAG_BEGIN, TERMOLE_DRAG_BLOCK,
-       TERMOLE_DRAG_EXTEND, TERMOLE_DRAG_EXTEND_CELL, TERMOLE_DRAG_END };
+       TERMOLE_DRAG_EXTEND, TERMOLE_DRAG_EXTEND_CELL, TERMOLE_DRAG_END,
+       TERMOLE_DRAG_WORD, TERMOLE_DRAG_TOKEN, TERMOLE_DRAG_QUOTE, TERMOLE_DRAG_ROW };
+termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_t tip,
+    int unit, int64_t* first, int64_t* last);
 termole_core_status termole_vt_drag(termole_vt* vt, int32_t row, int32_t column, int begin);
 void termole_vt_clear_selection(termole_vt* vt);
 termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);

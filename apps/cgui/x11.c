@@ -470,6 +470,7 @@ int main(int argc, char **argv)
     selection_reader request = {0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
     unsigned dragging=0;
+    mouse_clicks clicks={0};
     selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
@@ -592,7 +593,11 @@ int main(int argc, char **argv)
                     int action=TERMOLE_DRAG_UPDATE;
                     if (begin && raw==Button3)
                         action=(state & ControlMask) ? TERMOLE_DRAG_EXTEND_CELL : TERMOLE_DRAG_EXTEND;
-                    else if (begin) action=(state & ControlMask) ? TERMOLE_DRAG_BLOCK : TERMOLE_DRAG_BEGIN;
+                    else if (begin) {
+                        unsigned count=mouse_press_count(&clicks,(uint32_t)e.xbutton.time,x,y,400,2,2,-1);
+                        if (count>=2) action=mouse_selection_unit(count,state & ControlMask);
+                        else action=(state & ControlMask) ? TERMOLE_DRAG_BLOCK : TERMOLE_DRAG_BEGIN;
+                    }
                     bool valid=posix_drag(v,y/f.font.height,x/f.font.width,action);
                     if (!valid || release) dragging=0;
                     else if (begin) dragging=raw;

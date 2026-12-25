@@ -2,6 +2,34 @@
 #include <termole/core.h>
 #include <string.h>
 
+typedef struct mouse_clicks {
+    uint32_t time;
+    int x,y;
+    unsigned count;
+} mouse_clicks;
+
+static inline unsigned mouse_press_count(mouse_clicks *clicks, uint32_t time, int x, int y,
+                                         uint32_t timeout, int dx, int dy, int system_double)
+{
+    int nearby=time-clicks->time<=timeout && x-clicks->x<=dx && clicks->x-x<=dx &&
+               y-clicks->y<=dy && clicks->y-y<=dy;
+    if (nearby && clicks->count>=(system_double<0 ? 1u : 2u)) {
+        if (clicks->count<255) ++clicks->count;
+    } else clicks->count=system_double>0 ? 2 : 1;
+    clicks->time=time;
+    clicks->x=x;
+    clicks->y=y;
+    return clicks->count;
+}
+
+static inline int mouse_selection_unit(unsigned count, int control)
+{
+    if (count>=4 && !control) return TERMOLE_DRAG_ROW;
+    if (count==3 && !control) return TERMOLE_DRAG_QUOTE;
+    if (count>=2) return control ? TERMOLE_DRAG_TOKEN : TERMOLE_DRAG_WORD;
+    return 0;
+}
+
 /* Keep the farther endpoint fixed. A tie keeps the earlier cell. */
 static inline int64_t selection_far(int64_t a, int64_t b, int64_t target)
 {

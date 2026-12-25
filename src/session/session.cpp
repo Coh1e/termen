@@ -259,6 +259,12 @@ std::string NativeSession::scrollback_text() const
     });
 }
 
+bool NativeSession::unit_range(int64_t anchor, int64_t tip, int unit, int64_t* first, int64_t* last) const
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_unit_range(vt_,anchor,tip,unit,first,last)==TERMOLE_CORE_OK;
+}
+
 termole_document_state NativeSession::document_state() const
 {
     std::lock_guard lock(mutex_);

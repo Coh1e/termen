@@ -288,6 +288,10 @@ TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_block_text(termole_session* session, int32_t start_row,
                                int32_t start_column, int32_t end_row, int32_t end_column,
                                char** out_text, size_t* out_size);
+/* Inclusive document offsets for a word, token, quote or row drag (see core.h). */
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_unit_range(termole_session* session, int64_t anchor, int64_t tip,
+                           int unit, int64_t* first, int64_t* last);
 /* Number of scrollback rows before the live viewport. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_scrollback_line_count(termole_session* session, size_t* out_count);

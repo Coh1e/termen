@@ -141,6 +141,21 @@ static int history_probe(HWND view)
         }
     }
     const int cw=r.right/80,ch=r.bottom/24;
+    SendMessageW(view,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(cw+1,1));
+    SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));
+    SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+    for (int x=0;x<5;++x) {
+        if ((GetPixel(copy,x*cw+1,1)==RGB(38,91,152))!=(x<4)) {
+            fprintf(stderr,"double click mismatch at %d\n",x);
+            ok=0;
+        }
+    }
+    for (int count=3;count<=4;++count) {
+        SendMessageW(view,count==3 ? WM_LBUTTONDOWN : WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(cw+1,1));
+        SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        if (GetPixel(copy,12*cw,1)!=RGB(38,91,152)) ok=0;
+    }
     SendMessageW(view,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,MAKELPARAM(2*cw+1,ch+1));
     SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));
     SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);

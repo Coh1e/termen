@@ -41,6 +41,9 @@ struct termole_cview {
     int selection_active;
     int selection_drag;
     int selection_block;
+    int selection_unit;
+    int64_t unit_pivot;
+    mouse_clicks clicks;
     mouse_capture held;
     int tui;
     int shift_down;
@@ -442,6 +445,20 @@ static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, in
 static void extend_drag(termole_cview* view, LPARAM point)
 {
     document_cell_at(view, point, &view->selection_focus_row, &view->selection_focus_column);
+    if (view->selection_unit && view->columns) {
+        int64_t first,last;
+        const int cols=view->columns;
+        const int64_t tip=(int64_t)view->selection_focus_row*cols+view->selection_focus_column;
+        view->selection_active=termole_session_unit_range(view->session,view->unit_pivot,tip,
+            view->selection_unit,&first,&last)==TERMOLE_STATUS_OK;
+        if (view->selection_active) {
+            view->selection_anchor_row=(int)(first/cols);
+            view->selection_anchor_column=(int)(first%cols);
+            view->selection_focus_row=(int)(last/cols);
+            view->selection_focus_column=(int)(last%cols);
+        }
+        return;
+    }
     if (view->selection_focus_row != view->selection_anchor_row ||
         view->selection_focus_column != view->selection_anchor_column)
         view->selection_active = 1;
@@ -471,6 +488,7 @@ static void sync_document(termole_cview* view)
         if (view->selection_drag && GetCapture() == view->window) ReleaseCapture();
         view->selection_drag = 0;
     } else {
+        if (view->selection_unit) view->unit_pivot-=(int64_t)removed*view->columns;
         view->selection_anchor_row -= (int)removed;
         view->selection_focus_row -= (int)removed;
     }
@@ -662,6 +680,11 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
+    const bool double_click=message==WM_LBUTTONDBLCLK;
+    if (double_click) message=WM_LBUTTONDOWN;
+    if (message==WM_RBUTTONDBLCLK) message=WM_RBUTTONDOWN;
+    if (message==WM_MBUTTONDBLCLK) message=WM_MBUTTONDOWN;
+    if (message==WM_XBUTTONDBLCLK) message=WM_XBUTTONDOWN;
     if (view && message == WM_APPCOMMAND) {
         int command = GET_APPCOMMAND_LPARAM(lparam);
         if (command == APPCOMMAND_COPY || command == APPCOMMAND_PASTE) {
@@ -782,6 +805,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                         (int64_t)view->selection_anchor_row*cols+view->selection_anchor_column,
                         (int64_t)view->selection_focus_row*cols+view->selection_focus_column,
                         (int64_t)row*cols+col,cols,view->selection_block);
+                    if (wparam & MK_CONTROL) view->selection_unit=0;
+                    view->unit_pivot=pivot;
                     view->selection_anchor_row=(int)(pivot/cols);
                     view->selection_anchor_column=(int)(pivot%cols);
                     view->selection_drag=MK_RBUTTON;
@@ -818,7 +843,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             /* A click clears the previous range. Only crossing a cell boundary
                turns the captured anchor into an active selection. */
             view->selection_active = 0;
-            view->selection_block = !!(wparam & MK_CONTROL);
+            unsigned clicks=mouse_press_count(&view->clicks,(uint32_t)GetMessageTime(),
+                GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam),GetDoubleClickTime(),
+                GetSystemMetrics(SM_CXDOUBLECLK)/2,GetSystemMetrics(SM_CYDOUBLECLK)/2,double_click);
+            view->selection_unit=mouse_selection_unit(clicks,wparam & MK_CONTROL);
+            view->selection_block = !view->selection_unit && !!(wparam & MK_CONTROL);
+            if (view->selection_unit) {
+                view->unit_pivot=(int64_t)view->selection_anchor_row*view->columns+view->selection_anchor_column;
+                extend_drag(view,lparam);
+            }
             view->selection_drag = MK_LBUTTON;
             SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
@@ -981,7 +1014,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     WNDCLASSEXW window_class;
     memset(&window_class, 0, sizeof(window_class));
     window_class.cbSize = sizeof(window_class);
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    window_class.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     window_class.lpfnWndProc = view_proc;
     window_class.hInstance = GetModuleHandleW(NULL);
     window_class.hCursor = LoadCursorW(NULL, IDC_IBEAM);
@@ -1062,6 +1095,7 @@ void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t
 {
     if (!view) return;
     sync_document(view);
+    view->selection_unit = 0;
     view->selection_block = 0;
     view->selection_anchor_row = start_row;
     view->selection_anchor_column = start_column;

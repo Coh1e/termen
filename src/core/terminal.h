@@ -76,6 +76,7 @@ public:
     Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit = 1000);
 
     bool alternate_screen() const noexcept { return alternate_; }
+    uint16_t document_wrap(int row) const;
     [[nodiscard]] const Cell& document_cell(int row, int column) const;
     void reset();
     void resize(uint16_t columns, uint16_t rows);
@@ -189,7 +190,6 @@ private:
     void clear_cell(uint16_t column, uint16_t row);
     void linefeed(uint16_t wrapped = 0);
     void shift_wraps(int first, int count, bool down);
-    uint16_t document_wrap(int row) const;
     void reverse_index();
     void scroll_up(int lines);
     void scroll_down(int lines);

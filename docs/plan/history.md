@@ -447,12 +447,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | 待映射 | 未测 |
 | src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | paste、control_keys、x11_keys | 双平台原断言通过，Windows 快照和 Xvfb 选择区已检查 PTY 字节 |
 | src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | 待映射 | 未测 |
-| src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | reflow、x11_selection | 普通和 Ctrl 双击路径、跨行及宽字通过 |
 | src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | 待映射 | 未测 |
 | src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | 待映射 | 未测 |
-| src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | 待映射 | 未测 |
+| src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | reflow、x11_selection、windows_reload | 六项文本预期通过，X11 读回，Windows 检查行高亮 |
 | src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | 待映射 | 未测 |
-| src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | reflow | 双端字符扩展、跨行反向、结束通过，缺选词起点 |
+| src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | reflow | 双端选词起点、按词扩展、强制字符、跨行反向、结束通过 |
 | src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | reflow | 双端跨过宽字后保留文c |
 | src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | reflow、windows_reload、x11_selection | 双端矩形调整、拒绝强制字符模式、RIS 取消通过 |
 | src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | reflow、windows_reload、x11_selection | 双端四角、11 格、软换行、宽字与越界保留通过 |
@@ -559,7 +559,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | 待映射 | 未测 |
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | 待映射 | 未测 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
-| src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | 待映射 | 未测 |
+| src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |

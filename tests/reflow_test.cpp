@@ -1,5 +1,6 @@
 #include "core/terminal.h"
 #include "core/utf8.h"
+#include "gui/mouse.h"
 #include <termole/core.h>
 #include <cstdio>
 
@@ -80,7 +81,10 @@ int main()
         termole_vt_free(vt);
         if (termole_vt_create(20,2,&vt)!=TERMOLE_CORE_OK) return 1;
         send("one two three\r\nfour five");
-        termole_vt_select(vt,0,4,0,12);
+        termole_vt_drag(vt,0,4,TERMOLE_DRAG_WORD);
+        check(selected()=="two","double click word");
+        termole_vt_drag(vt,0,10,TERMOLE_DRAG_EXTEND);
+        check(selected()=="two three","extend by words");
         termole_vt_drag(vt,0,5,TERMOLE_DRAG_EXTEND_CELL);
         check(selected()=="wo three","adjust nearer endpoint");
         send("\r\nsix");
@@ -88,6 +92,48 @@ int main()
         check(selected()=="e\nfou","cross pivot after scroll");
         termole_vt_drag(vt,0,0,TERMOLE_DRAG_END);
         check(termole_vt_drag(vt,0,4,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_INVALID_STATE,"end pivot");
+        termole_vt_free(vt);
+    }
+    {
+        mouse_clicks clicks{};
+        auto press=[&](int x,int dbl,uint32_t now) {
+            return mouse_press_count(&clicks,now,x,0,500,2,2,dbl);
+        };
+        check(press(0,0,0xfffffff0)==1 && press(0,1,0xffffffff)==2 &&
+              press(0,0,0)==3 && press(0,1,1)==4 && press(0,0,2)==5,"click wrap");
+        clicks.count=0;
+        check(press(0,1,3)==2 && press(30000,0,4)==1 && press(30000,1,5)==2 &&
+              press(30000,0,506)==1,"click timeout and locality");
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(10,4,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char data[]="see [dir/name.txt] now\r\n中a文　B";
+        termole_vt_feed(vt,data,sizeof data-1);
+        auto word=[&](int row,int col,int mode) {
+            termole_vt_drag(vt,row,col,mode);
+            char buf[128]; size_t n=0;
+            if (termole_vt_selected_text(vt,buf,sizeof buf,&n)!=TERMOLE_CORE_OK) return std::string{};
+            return std::string(buf,n);
+        };
+        check(word(0,7,TERMOLE_DRAG_WORD)=="dir/name.txt","wrapped path");
+        check(word(0,7,TERMOLE_DRAG_TOKEN)=="[dir/name.txt]","whitespace token");
+        check(word(3,1,TERMOLE_DRAG_WORD)=="中a文","wide tail and ideographic space");
+        termole_vt_free(vt);
+        if (termole_vt_create(12,5,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char quoted[]="  \"a '中文' and b\" end\r\nnext 'open";
+        termole_vt_feed(vt,quoted,sizeof quoted-1);
+        check(word(0,7,TERMOLE_DRAG_QUOTE)=="中文","inner quote");
+        check(word(1,2,TERMOLE_DRAG_QUOTE)=="a '中文' and b","outer quote");
+        check(word(0,7,TERMOLE_DRAG_ROW)=="  \"a '中文' and b\" end","wrapped logical row");
+        check(word(2,8,TERMOLE_DRAG_QUOTE)=="next 'open","unmatched quote");
+        auto drag=[&](int row,int col) {
+            termole_vt_drag(vt,row,col,TERMOLE_DRAG_UPDATE);
+            char buf[128]; size_t n=0;
+            if (termole_vt_selected_text(vt,buf,sizeof buf,&n)!=TERMOLE_CORE_OK) return std::string{};
+            return std::string(buf,n);
+        };
+        check(drag(0,7)=="  \"a '中文' and b\" end\nnext 'open","reverse row drag");
+        word(0,7,TERMOLE_DRAG_QUOTE);
+        check(drag(2,8)=="中文' and b\" end\nnext 'open","extend quote by word");
         termole_vt_free(vt);
     }
     static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);

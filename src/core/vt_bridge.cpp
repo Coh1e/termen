@@ -16,6 +16,7 @@ struct termole_vt {
     mouse_position mouse{};
     uint64_t output_serial = 0;
     int offset = 0;
+    int unit = 0;
     bool block = false;
     int64_t first = -1, last = -1, anchor = -1;
 
@@ -237,9 +238,111 @@ termole_core_status termole_vt_history_rows(termole_vt* vt, uint32_t* out) {
     return TERMOLE_CORE_OK;
 }
 
+static int word_class(char32_t c, bool token)
+{
+    if (!c) return 0;
+    if (c==32 || (c>=9 && c<=13) || c==0x85 || c==0xa0 || c==0x1680 ||
+        (c>=0x2000 && c<=0x200a) || c==0x2028 || c==0x2029 || c==0x202f ||
+        c==0x205f || c==0x3000) return 1;
+    if (!token && std::u32string_view(U",│`|:\"'()[]{}<>").find(c)!=std::u32string_view::npos)
+        return 2;
+    return 3;
+}
+
+termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_t tip,
+    int unit, int64_t* first, int64_t* last)
+{
+    if (!vt || !first || !last) return TERMOLE_CORE_INVALID_ARGUMENT;
+    auto& s=vt->screen;
+    const int cols=s.columns();
+    const int64_t limit=int64_t(s.scrollback_line_count()+s.rows())*cols;
+    if (std::min(anchor,tip)<0 || std::max(anchor,tip)>=limit) return TERMOLE_CORE_INVALID_ARGUMENT;
+    auto at=[&](int64_t p) -> const auto& { return s.document_cell(int(p/cols),int(p%cols)); };
+    auto edge=[&](int64_t p, int64_t other, int dir) {
+        while (p!=other && !at(p).character && !at(p).continuation) p-=dir;
+        if (at(p).continuation && p%cols) --p;
+        const int kind=word_class(at(p).character,unit==TERMOLE_DRAG_TOKEN);
+        if (!kind) return int64_t(-1);
+        for (;;) {
+            int64_t next=p+dir;
+            if (dir>0 && at(p).width==2) ++next;
+            if (next<0 || next>=limit) break;
+            if (next/cols!=p/cols) {
+                const int row=int(std::min(next,p)/cols);
+                const int wrap=s.document_wrap(row);
+                if (!wrap) break;
+                if (dir<0) next=int64_t(row)*cols+wrap-1;
+            } else if (dir>0 && !at(next).character && !at(next).continuation &&
+                       s.document_wrap(int(p/cols))==next%cols) {
+                next=(p/cols+1)*cols;
+                if (next>=limit) break;
+            }
+            if (at(next).continuation && next%cols) --next;
+            if (next==p || word_class(at(next).character,unit==TERMOLE_DRAG_TOKEN)!=kind) break;
+            p=next;
+        }
+        return p+(dir>0 && at(p).width==2);
+    };
+    if (unit==TERMOLE_DRAG_ROW || unit==TERMOLE_DRAG_QUOTE) {
+        auto row_start=[&](int64_t p) {
+            int r=int(p/cols);
+            while (r && s.document_wrap(r-1)) --r;
+            return int64_t(r)*cols;
+        };
+        auto row_end=[&](int64_t p) {
+            int r=int(p/cols);
+            while (int64_t(r+1)*cols<limit && s.document_wrap(r)) ++r;
+            return int64_t(r+1)*cols-1;
+        };
+        *first=row_start(anchor);
+        *last=row_end(anchor);
+        if (unit==TERMOLE_DRAG_QUOTE) {
+            int64_t opening[2]={-1,-1},left=-1,right=-1;
+            for (int64_t i=*first;i<=*last;++i) {
+                if (i>anchor && opening[0]<0 && opening[1]<0) break;
+                const auto c=at(i).character;
+                if (c!=U'\'' && c!=U'"') continue;
+                auto& start=opening[c==U'"'];
+                if (start<0) {
+                    if (i<anchor) start=i;
+                } else {
+                    if (i>anchor && start>left) { left=start; right=i; }
+                    start=-1;
+                }
+            }
+            if (left>=0) {
+                *first=left+1;
+                *last=right-1;
+                if (tip<*first || tip>*last) {
+                    const int64_t end=edge(tip,anchor,tip<*first ? -1 : 1);
+                    if (end>=0) {
+                        *first=std::min(*first,end);
+                        *last=std::max(*last,end);
+                    }
+                }
+                return TERMOLE_CORE_OK;
+            }
+        }
+        if (tip<*first) *first=row_start(tip);
+        if (tip>*last) *last=row_end(tip);
+        return TERMOLE_CORE_OK;
+    }
+    if (unit!=TERMOLE_DRAG_WORD && unit!=TERMOLE_DRAG_TOKEN) return TERMOLE_CORE_INVALID_ARGUMENT;
+    const auto lo=std::min(anchor,tip),hi=std::max(anchor,tip);
+    *first=edge(lo,hi,-1);
+    *last=edge(hi,lo,1);
+    return *first<0 || *last<0 ? TERMOLE_CORE_INVALID_STATE : TERMOLE_CORE_OK;
+}
+
 static void select_range(termole_vt* vt,int64_t first,int64_t last)
 {
     const int cols = vt->screen.columns();
+    if (vt->unit) {
+        if (termole_vt_unit_range(vt,first,last,vt->unit,
+                                  &vt->first,&vt->last)!=TERMOLE_CORE_OK)
+            vt->first=vt->last=-1;
+        return;
+    }
     if (vt->block) {
         vt->first = std::min(first/cols,last/cols)*cols + std::min(first%cols,last%cols);
         vt->last = std::max(first/cols,last/cols)*cols + std::max(first%cols,last%cols);
@@ -264,14 +367,17 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
         vt->anchor=-1;
         if (vt->first<0 || (vt->block && begin==TERMOLE_DRAG_EXTEND_CELL))
             return TERMOLE_CORE_INVALID_STATE;
+        if (begin==TERMOLE_DRAG_EXTEND_CELL) vt->unit=0;
         vt->anchor=selection_pivot(vt->first,vt->last,point,cols,vt->block);
         select_range(vt,vt->anchor,point);
     } else if (begin) {
         if (begin==TERMOLE_DRAG_BLOCK && (row<0 || row>=rows || col<0 || col>=cols))
             return TERMOLE_CORE_INVALID_ARGUMENT;
+        vt->unit=(begin>=TERMOLE_DRAG_WORD && begin<=TERMOLE_DRAG_ROW) ? begin : 0;
         vt->block=begin==TERMOLE_DRAG_BLOCK;
         vt->anchor=point;
         vt->first=vt->last=-1;
+        if (vt->unit) select_range(vt,point,point);
     } else {
         if (vt->anchor<0) return TERMOLE_CORE_INVALID_STATE;
         if (point!=vt->anchor || vt->first>=0) select_range(vt,vt->anchor,point);
@@ -287,6 +393,7 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
         c < 0 || c >= cols || end_c < 0 || end_c >= cols)
         return TERMOLE_CORE_INVALID_ARGUMENT;
     const int64_t top = vt->viewport_row();
+    vt->unit=0;
     vt->block=false;
     vt->anchor=-1;
     select_range(vt,(top+r)*cols+c,(top+end_r)*cols+end_c);
