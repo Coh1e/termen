@@ -284,7 +284,7 @@ static int child(void)
             if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *expected) return 205 + ch;
         }
     }
-    const char tracking[] = "\033[?1002h\033[?1006h";
+    const char tracking[] = "\r\n\033]133;C\aSESSION-OUT\033]133;D;0\a\r\033]133;A\aOVERWRITTEN\033[?1002h\033[?1006h";
     if (!WriteFile(out,tracking,sizeof tracking-1,&written,NULL)) return 210;
     /* The left click restores focus while DEC 1004 is still enabled. */
     const wchar_t *reports = L"\033[I\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m"
@@ -561,6 +561,14 @@ int main(int argc, char **argv)
         fprintf(stderr,"tracking unavailable %d/%d\n",modes.mouse_tracking,modes.mouse_sgr);
         valid = 0;
     }
+    char *command_output=NULL;
+    size_t command_size=0;
+    if (termole_session_get_command_output(s,&command_output,&command_size)!=TERMOLE_STATUS_OK ||
+        command_size!=11 || !command_output || strcmp(command_output,"SESSION-OUT")) {
+        fprintf(stderr,"unexpected command output [%s]\n",command_output ? command_output : "null");
+        valid=0;
+    }
+    termole_free(command_output);
     SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL,0);
     SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);
     SendMessageW(hwnd,WM_MOUSEMOVE,MK_LBUTTON,0);

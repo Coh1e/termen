@@ -251,6 +251,14 @@ Result<int32_t> NativeSession::exit_code() const
     return exit_code_.load(std::memory_order_acquire);
 }
 
+std::string NativeSession::command_output() const
+{
+    std::lock_guard lock(mutex_);
+    return read_text([&](char* data, size_t capacity, size_t* size) {
+        return termole_vt_command_output(vt_, data, capacity, size);
+    });
+}
+
 std::string NativeSession::scrollback_text() const
 {
     std::lock_guard lock(mutex_);

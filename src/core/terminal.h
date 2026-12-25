@@ -94,6 +94,7 @@ public:
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
+    [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column, bool block = false) const;
@@ -163,6 +164,12 @@ private:
     void handle_csi(char32_t codepoint);
     void edit_rectangle(char32_t op);
     void dispatch_csi(char32_t final);
+    struct CommandRange {
+        int row = -1, column = 0;
+        std::string last;
+    };
+    CommandRange commands_[2];
+    void finish_command(bool explicit_end);
     void dispatch_osc(bool bell);
     void append_osc(char32_t cp);
     void reset_osc();

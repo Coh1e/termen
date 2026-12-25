@@ -1,0 +1,130 @@
+#include <termole/core.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define START "\033]133;C\a"
+#define END "\033]133;D;0\a"
+#define PROMPT "\033]133;A\a"
+#define INPUT "\033]133;B\a"
+#define REQUIRE(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); exit(1); } } while (0)
+
+static termole_vt *vt;
+
+static void grid(int cols,int rows,int history)
+{
+    termole_vt_free(vt);
+    REQUIRE(termole_vt_create_with_history(cols,rows,history,&vt)==TERMOLE_CORE_OK);
+}
+
+static void feed(const char *s)
+{
+    while (*s) {
+        REQUIRE(termole_vt_feed(vt,s,1)==TERMOLE_CORE_OK);
+        ++s;
+    }
+}
+
+static void output(const char *expected)
+{
+    size_t length=99;
+    termole_core_status status=termole_vt_command_output(vt,NULL,0,&length);
+    if (!expected) {
+        REQUIRE(status==TERMOLE_CORE_INVALID_STATE && length==0);
+        return;
+    }
+    char buf[256];
+    REQUIRE(status==TERMOLE_CORE_OUT_OF_SPACE && length<sizeof buf);
+    REQUIRE(termole_vt_command_output(vt,buf,length,NULL)==TERMOLE_CORE_OUT_OF_SPACE);
+    REQUIRE(termole_vt_command_output(vt,buf,length+1,NULL)==TERMOLE_CORE_OK);
+    if (length!=strlen(expected) || strcmp(buf,expected)) {
+        fprintf(stderr,"expected [%s], got [%s]\n",expected,buf);
+        exit(1);
+    }
+}
+
+int main(void)
+{
+    grid(30,4,100);
+    feed("unmarked\r\n");
+    output(NULL);
+    feed(PROMPT "> " INPUT "first\r\n" START "old\r\n" END);
+    feed(PROMPT "> " INPUT "second\r\n" START "new\r\nline\r\n" END PROMPT "> ");
+    output("new\nline\n");
+    feed(INPUT "empty\r\n" START END PROMPT "> ");
+    output(NULL);
+
+    const char *cases[][2]={
+        {"abc\r\n","abc\n"},{"abc\r\n\r\n","abc\n\n"},{"\r\n","\n"},
+        {"12345\r\n","12345\n"},{"1234567","1234567"},{"1234567\r\n","1234567\n"},
+        {"1234567\r\nabc\r\n\r\n\r\n","1234567\nabc\n\n\n"},{"1234567\r","12345"},
+        {"12345","12345"}
+    };
+    for (size_t i=0;i<sizeof cases/sizeof *cases;++i) {
+        grid(5,3,100);
+        feed(PROMPT "> " INPUT "x\r\n" START);
+        feed(cases[i][0]);
+        feed(END);
+        output(cases[i][1]);
+    }
+    grid(12,3,100);
+    feed(PROMPT "> " INPUT "cmd\r\n" START "one\r\ntwo\r\nthree\r\n末尾\033]133;D;0\033\\");
+    feed("\r" PROMPT "overwritten\r\nprompt\r\n> " PROMPT "> ");
+    output("one\ntwo\nthree\n末尾");
+    feed(INPUT "cmd\r\n" START "next");
+    output("one\ntwo\nthree\n末尾");
+    feed(PROMPT "> ");
+    output("next");
+
+    grid(32,4,100);
+    feed(START "one\033]133;P;k=r\atwo\033]133;P;k=c\athree\033]133;P;k=s\afour\033]133;D\a");
+    output("onetwothreefour");
+    feed("\r" START "result" END "\r" PROMPT "prompt>\033]133;D\a");
+    output("result");
+
+    grid(5,2,100);
+    feed("12345" START "abcdef" END);
+    output("abcdef");
+    feed("\r\n12345" START END);
+    output(NULL);
+    grid(5,4,100);
+    feed("12345" START "\r\n" END);
+    output("\n");
+    feed("12345" START "\r\nabc\r\n" END);
+    output("\nabc\n");
+    feed("12345" START "abc");
+    REQUIRE(termole_vt_resize(vt,12,4)==TERMOLE_CORE_OK);
+    feed("def" END);
+    output("abcdef");
+
+    grid(32,6,100);
+    feed("\033[?47h" START "alternate" END "\033[?47h");
+    output("alternate");
+    feed("\033[?47l");
+    output(NULL);
+    feed("\033[?47h");
+    output(NULL);
+    feed(START "another" END "\033[?1047l\033[?47h");
+    output(NULL);
+    grid(32,6,100);
+    feed(START "previous" END "\r\n" START "before\033[?1049h");
+    output(NULL);
+    feed("\033[H" START "alternate" END);
+    output("alternate");
+    feed("\033[?1049l");
+    output("previous");
+    feed(" after" END);
+    output("before after");
+    feed("\033[?1049h");
+    output(NULL);
+    feed(START "unfinished\033[?1049l\033c");
+    output(NULL);
+
+    grid(10,2,1);
+    feed(START "a\r\nb\r\nc\r\nd" END);
+    output(NULL);
+    feed("\r\n" START "ok" END "\r\nx\r\ny\r\nz");
+    output("ok");
+    termole_vt_free(vt);
+    return 0;
+}

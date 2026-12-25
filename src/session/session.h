@@ -63,6 +63,7 @@ public:
     [[nodiscard]] std::string screen_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column, bool block = false) const;
+    [[nodiscard]] std::string command_output() const;
     [[nodiscard]] std::string scrollback_text() const;
     bool unit_range(int64_t anchor, int64_t tip, int unit, int64_t* first, int64_t* last) const;
     [[nodiscard]] int prompt_offset(int offset,int direction) const;

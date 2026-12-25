@@ -316,6 +316,11 @@ termole_session_get_exit_code(termole_session* session, int32_t* out_exit_code);
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_scrollback_text(termole_session* session, char** out_text, size_t* out_size);
 
+/* Last completed OSC 133 output on this screen. Returns EMPTY when unavailable.
+   Free a successful result with termole_free(). */
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_get_command_output(termole_session* session, char** out_text, size_t* out_size);
+
 /* Pops the next queued event. Returns TERMOLE_STATUS_EMPTY when none is
    pending. On success out->text must be released with termole_free(). */
 TERMOLE_API termole_status TERMOLE_CALL

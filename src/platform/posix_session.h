@@ -49,6 +49,7 @@ public:
     bool write(std::string_view bytes, std::string& error);
     bool resize(unsigned short columns, unsigned short rows, std::string& error);
     std::string text() const;
+    std::string command_output() const;
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
     bool set_word_delimiters(const char* text);

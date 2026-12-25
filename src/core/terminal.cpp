@@ -78,6 +78,7 @@ void Terminal::reset()
     scrollback_.clear();
     prompts_.assign(rows_, 0);
     wraps_.assign(rows_, 0);
+    commands_[0] = commands_[1] = {};
     primary_prompts_.clear();
     primary_wraps_.clear();
     primary_pending_ = false;
@@ -169,6 +170,9 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
     HistoryRow current;
     int cursor_line = 0, cursor_x = 0;
     bool cursor_pending = false;
+    // Map the command boundary with the cells as logical lines are repacked.
+    auto& command = commands_[0];
+    int input_row = 0, mapped_row = -1, mapped_column = 0;
     auto finish = [&](bool soft) {
         if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
         output.push_back(std::move(current));
@@ -176,9 +180,11 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         if (output.size() > history_limit_ + rows) {
             output.pop_front();
             --cursor_line;
+            if (mapped_row >= 0) --mapped_row;
         }
     };
     auto append = [&](const Cell* src, int length, int wrap, bool cursor, bool prompt) {
+        const int boundary = input_row++ == command.row ? command.column : -1;
         if (wrap) length = wrap;
         else while (length && !occupied(src[length-1])) --length;
         int anchor = cursor ? cx + (pending ? 1 : 0) : -1;
@@ -189,6 +195,10 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
             if (c.continuation) continue;
             const bool wide = c.width == 2 && columns > 1;
             if (current.cells.size() + (wide ? 2 : 1) > columns) finish(true);
+            if (boundary == i || (wide && boundary == i+1)) {
+                mapped_row = static_cast<int>(output.size());
+                mapped_column = static_cast<int>(current.cells.size());
+            }
             if (prompt && !i) current.prompt = true;
             if (i == anchor || (c.width == 2 && i + 1 == anchor)) {
                 cursor_line = static_cast<int>(output.size());
@@ -203,6 +213,10 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
                 tail.continuation = true;
                 current.cells.push_back(std::move(tail));
             } else if (columns == 1) current.cells.back().width = 1;
+        }
+        if (boundary >= length) {
+            mapped_row = static_cast<int>(output.size());
+            mapped_column = std::min<int>(columns,static_cast<int>(current.cells.size()) + boundary-length);
         }
         if (anchor == length) {
             cursor_line = static_cast<int>(output.size());
@@ -248,6 +262,9 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         cells_ = std::move(replacement);
         wraps_ = std::move(new_wraps);
     }
+    command.row = mapped_row;
+    command.column = mapped_column;
+    if (commands_[1].row >= rows || commands_[1].column > columns) commands_[1].row = -1;
     scrollback_ = std::move(output);
     ++generation_;
     cx = static_cast<uint16_t>(cursor_x);
@@ -619,6 +636,7 @@ void Terminal::leave_alternate_screen()
 {
     if (!alternate_) return;
     ++generation_;
+    commands_[1] = {};
     cells_ = std::move(primary_cells_);
     prompts_ = std::move(primary_prompts_);
     wraps_ = std::move(primary_wraps_);
@@ -1136,14 +1154,47 @@ void Terminal::palette_command(std::u32string_view payload,bool reset,bool bell)
     }
 }
 
+void Terminal::finish_command(bool explicit_end)
+{
+    auto& command = commands_[alternate_];
+    if (command.row < 0) return;
+    const int start = command.row;
+    command.row = -1;
+    command.last.clear();
+    const int end = static_cast<int>(scrollback_line_count()) + cursor_row_;
+    const int limit = cursor_column_ + (wrap_pending_ ? 1 : 0);
+    if (end < start || (end == start && limit <= command.column)) return;
+    std::string result;
+    for (int row = start; row <= end; ++row) {
+        const int begin = row == start ? command.column : 0;
+        const int stop = row == end ? limit : columns_;
+        if (stop > begin) result += selection_text(row,begin,row,stop-1);
+        if (row < end && !document_wrap(row)) result.push_back('\n');
+    }
+    // A prompt can introduce a synthetic line advance when D is missing.
+    if (!explicit_end && !limit && !result.empty() && result.back()=='\n') result.pop_back();
+    command.last = std::move(result);
+}
+
 void Terminal::dispatch_osc(bool bell)
 {
     if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
         reset_osc();
         return;
     }
-    if (!osc_overflow_ && (osc_payload_ == U"133;A" || osc_payload_.starts_with(U"133;A;"))) {
-        if (!alternate_) prompts_[cursor_row_] = 1;
+    if (!osc_overflow_ && osc_payload_.starts_with(U"133;")) {
+        const auto fields = std::u32string_view(osc_payload_).substr(4);
+        const auto kind = fields.substr(0,fields.find(U';'));
+        if (kind == U"C") {
+            auto& command = commands_[alternate_];
+            command.row = static_cast<int>(scrollback_line_count()) + cursor_row_;
+            command.column = cursor_column_ + (wrap_pending_ ? 1 : 0);
+        } else if (kind == U"D") {
+            finish_command(true);
+        } else if (kind == U"A") {
+            finish_command(false);
+            if (!alternate_) prompts_[cursor_row_] = 1;
+        }
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"4;")) {
         palette_command(std::u32string_view(osc_payload_).substr(2),false,bell);
     } else if (!osc_overflow_ && (osc_payload_ == U"104" || osc_payload_.starts_with(U"104;"))) {
@@ -1462,6 +1513,12 @@ void Terminal::reverse_index()
 
 void Terminal::shift_wraps(int first, int count, bool down)
 {
+    auto& mark = commands_[alternate_].row;
+    const int history = static_cast<int>(scrollback_line_count());
+    if (mark >= history+first && mark <= history+scroll_bottom_) {
+        mark += down ? count : -count;
+        if (mark < history+first || mark > history+scroll_bottom_) mark = -1;
+    }
     auto p = prompts_.begin() + first, limit = prompts_.begin() + scroll_bottom_ + 1;
     if (down) {
         std::move_backward(p, limit-count, limit);
@@ -1492,6 +1549,8 @@ void Terminal::scroll_up(int lines)
     const size_t region_end = (static_cast<size_t>(scroll_bottom_) + 1) * stride;
     const bool full_region = scroll_top_ == 0 && scroll_bottom_ == rows_ - 1;
 
+    const int previous_start = commands_[0].row;
+    const auto previous_evicted = evicted_;
     if (full_region && !alternate_) {
         if (!history_limit_) evicted_ += lines;
         for (int row = 0; history_limit_ && row < lines; ++row) {
@@ -1516,6 +1575,10 @@ void Terminal::scroll_up(int lines)
     }
 
     shift_wraps(scroll_top_, lines, false);
+    if (full_region && !alternate_ && previous_start >= 0) {
+        const int dropped = static_cast<int>(evicted_-previous_evicted);
+        commands_[0].row = std::max(-1,previous_start-dropped);
+    }
     if (lines >= region_rows) {
         for (size_t index = region_begin; index < region_end; ++index) cells_[index] = blank();
     } else {
@@ -1565,6 +1628,7 @@ void Terminal::erase_in_display(int mode)
 {
     if (mode == 3) {
         if (!alternate_) {
+            commands_[0].row = std::max(-1,commands_[0].row-static_cast<int>(scrollback_.size()));
             evicted_ += scrollback_.size();
             scrollback_.clear();
         }

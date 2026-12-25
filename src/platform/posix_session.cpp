@@ -278,6 +278,17 @@ bool PosixSession::title(char *out, size_t capacity) const
     return termole_vt_title(vt_, out, capacity, &length) == TERMOLE_CORE_OK;
 }
 
+std::string PosixSession::command_output() const
+{
+    std::lock_guard lock(mutex_);
+    size_t size = 0;
+    if (termole_vt_command_output(vt_,nullptr,0,&size)!=TERMOLE_CORE_OUT_OF_SPACE) return {};
+    std::string result(size+1,'\0');
+    if (termole_vt_command_output(vt_,result.data(),result.size(),nullptr)!=TERMOLE_CORE_OK) return {};
+    result.resize(size);
+    return result;
+}
+
 std::string PosixSession::text() const
 {
     std::lock_guard lock(mutex_);

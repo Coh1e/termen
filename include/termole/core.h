@@ -238,6 +238,8 @@ termole_core_status termole_vt_block_text(termole_vt* vt, int32_t r, int32_t c,
     int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,
     int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
+/* Last completed OSC 133 output on the active screen. Empty or absent returns INVALID_STATE. */
+termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 
 /* Copies the terminal as plain text (formatter, trailing whitespace trimmed).

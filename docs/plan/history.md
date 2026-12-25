@@ -419,10 +419,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | 待映射 | 未测 |
 | src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8148 | shell markers preserve ordering, decoded commands and optional signed status | 通过 | 待映射 | 未测 |
-| src/vt.zig:8173 | secondary and right prompt markers do not end command output | 通过 | 待映射 | 未测 |
-| src/vt.zig:8186 | duplicate command end after prompt redraw retains completed output | 通过 | 待映射 | 未测 |
-| src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | 待映射 | 未测 |
-| src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:8173 | secondary and right prompt markers do not end command output | 通过 | command_output | 双端输出通过，脚本事件数量未测 |
+| src/vt.zig:8186 | duplicate command end after prompt redraw retains completed output | 通过 | command_output | 双端通过 |
+| src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | command_output | 双端通过 |
+| src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | command_output | 双端通过 |
 | src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
 | src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | reflow | 双端通过 |
@@ -433,12 +433,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8347 | DEC 47 shares the saved screen with 1047 and 1049 and reenters a clean grid | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8361 | XTRESTORE 1048 saves the current cursor in parameter order | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8377 | 1047 and 1049 share saved screen state and ignore oversized switch lists | 通过 | terminal_modes | 通过 |
-| src/vt.zig:8392 | DEC 47 keeps live command output only until leaving the alternate screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8410 | command snapshots and in-progress ranges belong to their screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8437 | command output excludes prompt and prior command | 通过 | 待映射 | 未测 |
-| src/vt.zig:8451 | command output preserves hard line endings but not soft wraps | 通过 | 待映射 | 未测 |
-| src/vt.zig:8474 | completed output survives prompt redraw, split markers and scroll | 通过 | 待映射 | 未测 |
-| src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | 待映射 | 未测 |
+| src/vt.zig:8392 | DEC 47 keeps live command output only until leaving the alternate screen | 通过 | command_output | 双端通过 |
+| src/vt.zig:8410 | command snapshots and in-progress ranges belong to their screen | 通过 | command_output | 双端通过 |
+| src/vt.zig:8437 | command output excludes prompt and prior command | 通过 | command_output | 双端通过 |
+| src/vt.zig:8451 | command output preserves hard line endings but not soft wraps | 通过 | command_output | 双端通过 |
+| src/vt.zig:8474 | completed output survives prompt redraw, split markers and scroll | 通过 | command_output | 双端通过 |
+| src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | command_output | 双端通过 |
 | src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | reflow、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | reflow | 双端通过 |
 | src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | 待映射 | 未测 |

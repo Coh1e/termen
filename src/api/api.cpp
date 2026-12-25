@@ -493,6 +493,20 @@ termole_status TERMOLE_CALL termole_session_get_scrollback_text(termole_session*
     });
 }
 
+termole_status TERMOLE_CALL termole_session_get_command_output(termole_session* session,
+                                                               char** out_text, size_t* out_size)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation || !out_text)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid command output arguments");
+        *out_text = nullptr;
+        if (out_size) *out_size = 0;
+        const auto output = session->implementation->command_output();
+        if (output.empty()) return TERMOLE_STATUS_EMPTY;
+        return copy_string(output, out_text, out_size);
+    });
+}
+
 termole_status TERMOLE_CALL termole_session_poll_event(termole_session* session,
                                                        termole_event* out_event)
 {

@@ -60,6 +60,12 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     check(sized, "pty resize reaches the child (stty size)");
+    check(session->command_output().empty(),"no unmarked command output");
+    check(session->write("printf '\\033]133;C\\007SESSION-OUT\\033]133;D;0\\007\\r\\033]133;A\\007OVERWRITTEN\\n'\r",error),
+          "emit shell integration markers");
+    for (int i=0;i<100 && session->command_output().empty();++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    check(session->command_output()=="SESSION-OUT","command output survives prompt redraw");
 
     check(session->write("printf '\344\270\255\346\226\207\n'\r\n", error),
           "write utf-8 text to posix session");

@@ -487,6 +487,16 @@ termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t
     });
 }
 
+termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    const auto& output = vt->screen.command_output();
+    if (length) *length = output.size();
+    if (output.empty()) return TERMOLE_CORE_INVALID_STATE;
+    if (!buffer || capacity <= output.size()) return TERMOLE_CORE_OUT_OF_SPACE;
+    std::copy_n(output.c_str(), output.size()+1, buffer);
+    return TERMOLE_CORE_OK;
+}
+
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
     return copy_text(vt, buffer, capacity, length, [](auto& screen) { return screen.scrollback_text(); });
 }
