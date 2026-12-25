@@ -19,7 +19,7 @@
 
 paste 已移植 Zig v0.2.9 的 DECSET 2004、换行、控制符过滤、确认与容量断言。Windows 隐藏窗口经 UTF-8 快照入口和 ConPTY 验证默认取消、确认、重复回车与释放拦截，未访问用户剪贴板。Linux Xvfb 独立选择区经 Ctrl+Shift+V、Shift+Insert、中键实测取消及确认后的 PTY 字节。Xvfb 另测拒绝超限 INCR 后的 1 MiB 分块传输，按 65533 字节拆分 UTF-8，逐字节核对正文与首尾标记。X11 使用独立请求窗口、16 MiB 上限和 10 秒空闲取消。Windows control_keys 用隔离内存提供者和真实 HGLOBAL 验证 Ctrl+V、Ctrl+Shift+V、Shift+Insert、中键和 WM_APPCOMMAND 的中文与 Emoji 字节、焦点、拒绝访问、复制、重复输入及协议切换。objdump 确认测试程序未导入剪贴板 API，产品导入 5 项。桌面和沙箱 CreateWindowStationW 均返回 5，Windows 系统剪贴板、延迟提供、脚本确认及浮层视觉对照仍待验收。
 
-DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windows ConPTY 和 Xvfb 实测初始失焦、获得与失去焦点。DEC 1042 在核心按全部切分点验证，四种焦点和响铃组合的核心顺序通过。系统 ConPTY 子进程实收 CSI ?1042;0$y 先于 CSI O，未复现 Zig 打包 ConPTY 的端到端顺序。OSC 777 通知仍未对齐。
+DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windows ConPTY 和 Xvfb 实测初始失焦、获得与失去焦点。DEC 1042 在核心按全部切分点验证，四种焦点和响铃组合的核心顺序通过。系统 ConPTY 会自行回答 CSI ?1042;0$y。Windows x64 嵌入仓库的 Microsoft ConPTY 1.25.261109001 后，windows_pty_contract 已实测四组 cmd 输出的初始焦点、1042 查询和 BEL 顺序。首条 DA 仍为 ?1;2c，待实现 Sixel 和矩形编辑后核对 ?62;4;22;28c。缺失缓存目录及同大小错误文件均已验证系统回退。内嵌版 Clink、显式绑定 PSReadLine 的 Ctrl+R 各执行历史标记两次。OSC 777 通知仍未对齐。
 
 ## TOML 与重载
 

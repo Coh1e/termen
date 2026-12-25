@@ -3,6 +3,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 
@@ -17,9 +20,99 @@ static void check(bool condition, const char* what)
     }
 }
 
-int main()
+struct Capture {
+    std::string replies;
+    int bells = 0;
+};
+
+static void probe_focus()
 {
     using namespace termole::platform;
+    const char *actions[] = {"h","l","l\033[?1042s\033[?1042h\033[?1042r",
+                             "h\033[?1042s\033[?1042l\033[?1042r"};
+    for (int i = 0; i < 4; ++i) {
+        Capture capture;
+        termole_vt *vt = nullptr;
+        check(termole_vt_create(80,24,&vt) == TERMOLE_CORE_OK,"create capture VT");
+        if (!vt) return;
+        const termole_vt_callbacks callbacks = {
+            &capture, [](void *ptr, const void *data, size_t size) {
+                static_cast<Capture *>(ptr)->replies.append(static_cast<const char *>(data),size);
+            }, [](void *ptr) { ++static_cast<Capture *>(ptr)->bells; }, nullptr
+        };
+        termole_vt_set_callbacks(vt,&callbacks);
+        termole_vt_focus(vt,i < 2);
+        PtyOptions options;
+        options.arguments = {"cmd.exe","/d","/q","/c","echo",
+                             std::string("\033[?1042") + actions[i] + "\033[?1042$p\a"};
+        std::string error;
+        auto pty = Pty::spawn(options,error);
+        check(pty != nullptr,"spawn console focus probe");
+        if (pty) {
+            std::string raw;
+            char bytes[1024];
+            for (;;) {
+                auto n = pty->read(bytes,sizeof bytes);
+                if (n <= 0) break;
+                raw.append(bytes,n);
+                termole_vt_feed(vt,bytes,n);
+                if (raw.find('\a') != std::string::npos) break;
+            }
+            check(pty->wait() == 0,"focus probe child exit");
+            pty->close();
+            bool enabled = i == 0 || i == 3;
+            // The current VT does not yet implement Sixel or rectangular editing.
+            // Keep DA capability parity separate from the ordered focus/BEL check.
+            std::string expected = std::string("\033[?1;2c") + (i < 2 ? "\033[I" : "\033[O") +
+                                   (enabled ? "\033[?1042;1$y" : "\033[?1042;2$y");
+            if (capture.replies != expected || capture.bells != enabled) {
+                fprintf(stderr,"action %d bell=%d replies=%s raw=%s\n",i,capture.bells,capture.replies.c_str(),raw.c_str());
+                ++failures;
+            }
+        }
+        termole_vt_free(vt);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    using namespace termole::platform;
+    bool bad_cache = argc == 2 && !std::strcmp(argv[1], "--bad-cache");
+    if (bad_cache) {
+        namespace fs = std::filesystem;
+        const auto cache = fs::current_path() / ("conpty-invalid-" + std::to_string(GetCurrentProcessId()) +
+                                                  "-" + std::to_string(GetTickCount64()));
+        const auto folder = cache / "Termole" / "conpty-1.25.261109001";
+        if (!fs::create_directory(cache) || !fs::create_directories(folder) ||
+            !SetEnvironmentVariableW(L"LOCALAPPDATA",cache.c_str())) return 1;
+        const auto dll = folder / "conpty.dll";
+        auto entry = FindResourceW(nullptr,MAKEINTRESOURCEW(401),RT_RCDATA);
+        if (!entry) return 1;
+        auto size = SizeofResource(nullptr,entry);
+        std::ofstream(dll,std::ios::binary) << std::string(size,'x');
+        if (fs::file_size(dll) != size) return 1;
+        const auto &api = termole::win::console_api();
+        check(api.create == ::CreatePseudoConsole && api.resize == ::ResizePseudoConsole &&
+              api.close == ::ClosePseudoConsole, "reject a mismatched runtime of the correct size");
+        check(std::ifstream(dll,std::ios::binary).get() == 'x' && !fs::exists(folder / "OpenConsole.exe"),
+              "leave unrelated cache contents intact");
+        fs::remove(dll);
+        fs::remove(folder);
+        fs::remove(cache / "Termole");
+        fs::remove(cache);
+        return failures != 0;
+    }
+    bool fallback = argc == 2 && !std::strcmp(argv[1], "--system");
+    if (fallback) SetEnvironmentVariableW(L"LOCALAPPDATA", nullptr);
+    const auto &runtime = termole::win::console_api();
+    if (fallback || !FindResourceW(nullptr,MAKEINTRESOURCEW(401),RT_RCDATA)) {
+        check(runtime.create == ::CreatePseudoConsole && runtime.resize == ::ResizePseudoConsole &&
+              runtime.close == ::ClosePseudoConsole, "system console fallback");
+    } else {
+        check(runtime.create != ::CreatePseudoConsole && runtime.resize != ::ResizePseudoConsole &&
+              runtime.close != ::ClosePseudoConsole, "packaged console runtime");
+        if (runtime.create != ::CreatePseudoConsole) probe_focus();
+    }
     WindowsPtyOptions invalid;
     invalid.program = L"cmd.exe";
     invalid.stdout_path = L"unused-output.txt";

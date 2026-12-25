@@ -1,6 +1,6 @@
 # Termole
 
-Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主入口，复用项目历史中的 C++ 终端状态机和会话管理代码。三个平台共用 C 软件渲染器。Windows 使用系统 ConPTY，Linux 和 macOS 使用 POSIX PTY。
+Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主入口，复用项目历史中的 C++ 终端状态机和会话管理代码。三个平台共用 C 软件渲染器。Windows x64 优先使用内嵌的 Microsoft ConPTY 1.25.261109001，Linux 和 macOS 使用 POSIX PTY。Windows 首次启动会话时将运行库释放到 `%LOCALAPPDATA%\Termole\conpty-1.25.261109001`，加载前核对两个文件的内容。缓存不可用或内容不符时回退到系统 ConPTY，部分系统版本会自行应答终端查询。
 
 ## 下载与启动
 

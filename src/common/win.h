@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/error.h"
+#include "platform/conpty_runtime.h"
 
 #include <windows.h>
 
@@ -23,7 +24,7 @@ using unique_handle = std::unique_ptr<void, handle_closer>;
 struct pseudo_console_closer {
     void operator()(void* pseudo) const noexcept
     {
-        if (pseudo) ::ClosePseudoConsole(static_cast<HPCON>(pseudo));
+        if (pseudo) console_api().close(static_cast<HPCON>(pseudo));
     }
 };
 

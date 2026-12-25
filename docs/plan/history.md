@@ -239,7 +239,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:625 | input writer owns bytes, preserves order and cancels a stalled pipe | 通过 | 待映射 | 未测 |
 | src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | 待映射 | 未测 |
 | src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | 待映射 | 未测 |
-| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 核心四种组合通过，系统 ConPTY 先应答 1042 状态 0，端到端未对齐 |
+| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 四种焦点、响铃及查询顺序通过，首条 DA 的能力声明仍未对齐 |
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | 待映射 | 未测 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | 待映射 | 未测 |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |

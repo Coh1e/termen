@@ -387,7 +387,7 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     ::SetHandleInformation(output_read.get(), HANDLE_FLAG_INHERIT, 0);
 
     HPCON pseudo_raw = nullptr;
-    const HRESULT pseudo_status = ::CreatePseudoConsole(
+    const HRESULT pseudo_status = win::console_api().create(
         COORD{ static_cast<SHORT>(columns), static_cast<SHORT>(rows) }, input_read.get(),
         output_write.get(), 0, &pseudo_raw);
     if (FAILED(pseudo_status) || pseudo_raw == nullptr) {
@@ -619,7 +619,7 @@ Result<void> WindowsPty::resize_console(uint16_t columns, uint16_t rows)
 {
     std::lock_guard lock(pseudo_mutex_);
     if (!pseudo_console_) return {};
-    const HRESULT status = ::ResizePseudoConsole(
+    const HRESULT status = win::console_api().resize(
         static_cast<HPCON>(pseudo_console_.get()),
         COORD{ static_cast<SHORT>(columns), static_cast<SHORT>(rows) });
     if (FAILED(status)) {

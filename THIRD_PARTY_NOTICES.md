@@ -1,6 +1,6 @@
 # Third-party code and dependencies
 
-The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType and Fontconfig. Windows uses system ConPTY and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
+The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType and Fontconfig. Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
 
 ## tomlc17
 
@@ -40,7 +40,7 @@ The SHA-256 of the original package is
 `3D77F535DF848E44225C2A8912AC844FECB23F3057732B639F3034B587496F09`.
 The unmodified `conpty.dll` and
 `OpenConsole.exe` are in `third_party/conpty/1.25.261109001/`.
-The current executable uses the system implementation. See the [package license](third_party/conpty/1.25.261109001/LICENSE).
+Windows x64 embeds both files as resources and checks their cached contents before loading. See the [package license](third_party/conpty/1.25.261109001/LICENSE).
 
 ## fzf
 
