@@ -138,6 +138,10 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     if (numeric) {
         n = encode_special_key(SK_KP_0 + (int)(key - VK_NUMPAD0), mods, modes,
                                GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
+    } else if (key == VK_SPACE && mods == KM_CTRL && modes.modify_other_keys != 2) {
+        /* TranslateMessage can return an ordinary space for Ctrl+Space. */
+        bytes[0] = 0;
+        n = 1;
     } else if (mods && modes.modify_other_keys == 2) {
         BYTE state[256];
         if (!GetKeyboardState(state)) return 0;

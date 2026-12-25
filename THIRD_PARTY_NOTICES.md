@@ -1,6 +1,6 @@
 # Third-party code and dependencies
 
-The Linux application uses system Xlib, FreeType and Fontconfig. Windows uses system ConPTY and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
+The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType and Fontconfig. Windows uses system ConPTY and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
 
 ## tomlc17
 

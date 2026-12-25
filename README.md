@@ -4,11 +4,11 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 下载与启动
 
-从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、FreeType、Fontconfig 和匹配的系统运行库。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
+从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、libxkbcommon、FreeType、Fontconfig 和匹配的系统运行库。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build libx11-dev libfreetype-dev libfontconfig-dev`，另装 `xvfb xauth` 可运行窗口像素测试。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`，另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release

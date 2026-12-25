@@ -11,7 +11,9 @@ static int child(void)
     const char pos[] = "\033[?66h\033[?1035l\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
-    static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r\rxx\xd83d\xde00!"
+    static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r"
+        L"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+        L"\x10\x11\x12\x13\x14\x15\x17\x18\x19\x1a\0\x1b\x1c\x1d\rxx\xd83d\xde00!"
         L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
         L"\033[1;5D\033[Z\033x\033Or\033Or\033Ok\033OM\r.";
     wchar_t units[ARRAYSIZE(expected) - 1];
@@ -129,10 +131,12 @@ int main(int argc, char **argv)
     GetKeyboardState(original);
     keys[VK_CONTROL] = 0x80;
     SetKeyboardState(keys);
-    const char *input = "RAEHIM\r";
+    /* Ctrl+V is reserved for local paste. Never touch the desktop clipboard here. */
+    const unsigned char *input = (const unsigned char *)"RAEHIMABCDEFGHIJKLMNOPQRSTUWXYZ \xdb\xdc\xdd\r";
     for (; *input; ++input) {
         if (*input == '\r') { keys[VK_CONTROL] = 0; SetKeyboardState(keys); }
         MSG msg = {hwnd, WM_KEYDOWN, *input, 1 | (MapVirtualKeyW(*input, MAPVK_VK_TO_VSC) << 16)};
+        if (termole_cview_filter_key(view, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
         while (PeekMessageW(&msg, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&msg);

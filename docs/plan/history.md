@@ -294,7 +294,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | keyboard、control_keys、x11_keys | 双平台编码及左 Shift 事件通过 |
 | src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | keyboard | 双平台编码通过，真实系统键交还桌面待测 |
 | src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | keyboard、control_keys、x11_keys | 双平台编码通过，PTY 核验 Ctrl+B 与 Shift+B |
-| src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | keyboard | 双平台编码通过，实际布局切换待测 |
+| src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | keyboard、x11_layout | 双平台编码通过，Xvfb 美式与俄语布局通过，Windows 布局切换待测 |
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 编码及双端 PTY 退出后上箭头通过，双层出栈另测 |
 | src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |

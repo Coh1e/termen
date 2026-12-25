@@ -3,6 +3,7 @@
 #include <string.h>
 #include <termios.h>
 #include <X11/Xlib.h>
+#include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <signal.h>
 #include <stdio.h>
@@ -36,15 +37,33 @@ static int send_key(Display *display, Window target, KeySym symbol, unsigned sta
 
 int main(int argc, char **argv)
 {
-    if (argc == 1) {
+    int layout = (argc == 4 && !strcmp(argv[3], "--layout")) ||
+                 (argc == 2 && !strcmp(argv[1], "layout-child"));
+    if (argc == 1 || (layout && argc == 2)) {
         struct termios mode;
         if (tcgetattr(0, &mode)) return 8;
         cfmakeraw(&mode);
         if (tcsetattr(0, TCSANOW, &mode)) return 9;
+        if (layout) {
+            static const char enable[] = "\033[>31u\033]2;layout-ready\a";
+            if (write(1, enable, sizeof enable - 1) != sizeof enable - 1) return 10;
+            static const char sequence[] = "\033[1092::97;;1092u\033[1092::97;1:3u"
+                "\033[1092:1060:97;2;1060u\033[1092:1060:97;2:3u\033[97;;97u";
+            for (size_t i = 0; i < sizeof sequence - 1; ++i) {
+                char ch;
+                if (read(0, &ch, 1) != 1 || ch != sequence[i]) {
+                    fprintf(stderr, "layout byte %zu mismatch\n", i);
+                    return 11;
+                }
+            }
+            return 37;
+        }
         static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l";
         if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =
             "\033[1;7R\033[?2027;1$y"
+            "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+            "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\0\x1b\x1c\x1d"
             "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
             "\033[1;5D\033[Z\033OH\033OF\033OA\033x\033Or\033Ok\033OM\r.";
         for (size_t i = 0; i < sizeof expected - 1; ++i) {
@@ -71,7 +90,7 @@ int main(int argc, char **argv)
         return 37;
     }
     if (argc != 4) return 1;
-    int raw = !strcmp(argv[3], "--raw");
+    int raw = layout || !strcmp(argv[3], "--raw");
     char dir[] = "/tmp/termole-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
     pid_t child = fork();
@@ -79,7 +98,8 @@ int main(int argc, char **argv)
         if (chdir(dir) || setenv("HOME", dir, 1) || setenv("HISTFILE", "/dev/null", 1) ||
             setenv("INPUTRC", "/dev/null", 1) || setenv("PS1", "Ready> ", 1)) _exit(126);
         if (raw) {
-            execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
+            if (layout) execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], "layout-child", (char *)NULL);
+            else execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
             _exit(127);
         }
         execl(argv[1], argv[1], "-c", argv[2], "-e", argv[3], "--noprofile", "--norc", "-i",
@@ -100,8 +120,32 @@ int main(int argc, char **argv)
             }
         }
     }
-    if (win && raw) {
+    if (win && layout) {
+        for (int i = 0; i < 100; ++i) {
+            char *name = NULL;
+            delay();
+            if (!XFetchName(d, win, &name)) continue;
+            int ready = !strcmp(name, "layout-ready");
+            XFree(name);
+            if (ready) break;
+        }
+        unsigned ru = XkbBuildCoreState(0, 1);
+        send_key(d, win, XK_a, ru);
+        send_event(d, win, XK_a, ru, KeyRelease);
+        send_key(d, win, XK_a, ru | ShiftMask);
+        send_event(d, win, XK_a, ru | ShiftMask, KeyRelease);
+        send_key(d, win, XK_a, 0);
+        XFlush(d);
+    } else if (win && raw) {
         for (int i = 0; i < 15; ++i) delay();
+        for (int key = XK_a; key <= XK_z; ++key) {
+            send_key(d, win, key, ControlMask);
+            send_event(d, win, key, ControlMask, KeyRelease);
+        }
+        send_key(d, win, XK_space, ControlMask);
+        send_key(d, win, XK_bracketleft, ControlMask);
+        send_key(d, win, XK_backslash, ControlMask);
+        send_key(d, win, XK_bracketright, ControlMask);
         for (int key = XK_F1; key <= XK_F12; ++key) {
             send_key(d, win, key, 0);
             send_event(d, win, key, 0, KeyRelease);

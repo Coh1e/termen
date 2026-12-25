@@ -9,6 +9,7 @@
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
+#include <xkbcommon/xkbcommon.h>
 #include "ft_font.h"
 #include <locale.h>
 #include <poll.h>
@@ -18,8 +19,7 @@
 
 static uint32_t key_scalar(KeySym key)
 {
-    if (key <= 0xff) return (uint32_t)key;
-    return (key & 0xff000000) == 0x01000000 ? (uint32_t)(key & 0xffffff) : 0;
+    return xkb_keysym_to_utf32((xkb_keysym_t)key);
 }
 
 static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action action)
