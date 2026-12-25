@@ -538,8 +538,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | 待映射 | 未测 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
-| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software | 部分，待窗口计时对照 |
-| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | 待映射 | 未测 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性待验 |
+| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | unchanged 通过，默认、hollow、none 待验 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 未测 | 待映射 | 未测 |

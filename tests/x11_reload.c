@@ -55,6 +55,20 @@ static int matches(Display *d, Window win, const char *expected, unsigned long b
     return red > 40 && background > 50;
 }
 
+static int await_beam(Display *d, Window win, int visible, int attempts)
+{
+    for (int i=0;i<attempts;++i) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        XImage *pixels=XGetImage(d,win,0,2,2,1,AllPlanes,ZPixmap);
+        if (!pixels) return 0;
+        int matched=XGetPixel(pixels,0,0)==(visible ? 0xffffff : 0x282c34) &&
+                    XGetPixel(pixels,1,0)==0x282c34;
+        XDestroyImage(pixels);
+        if (matched) return 1;
+    }
+    return 0;
+}
+
 static int wheel_probe(Display *d, Window win)
 {
     struct termios mode;
@@ -106,15 +120,25 @@ static int wheel_probe(Display *d, Window win)
         nanosleep(&(struct timespec){0,10000000},NULL);
     }
     if (!ready) return 17;
-    int beam = 0;
-    for (int i = 0; i < 100 && !beam; ++i) {
-        nanosleep(&(struct timespec){0,10000000},NULL);
-        XImage *pixels = XGetImage(d,win,0,2,2,1,AllPlanes,ZPixmap);
-        if (!pixels) return 40;
-        beam = XGetPixel(pixels,0,0)==0xffffff && XGetPixel(pixels,1,0)==0x282c34;
-        XDestroyImage(pixels);
-    }
-    if (!beam) return 41;
+    if (!await_beam(d,win,1,100)) return 41;
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    printf("\033[5 q");
+    fflush(stdout);
+    if (!await_beam(d,win,0,100)) return 43;
+    /* Output with no cursor movement must restart the visible phase. */
+    printf("\033[0m");
+    fflush(stdout);
+    if (!await_beam(d,win,1,15) || !await_beam(d,win,0,100)) return 44;
+    XSetInputFocus(d,None,RevertToPointerRoot,CurrentTime);
+    XSync(d,False);
+    if (!await_beam(d,win,1,15)) return 45;
+    for (int i=0;i<35;++i) if (!await_beam(d,win,1,1)) return 46;
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    if (!await_beam(d,win,1,1) || !await_beam(d,win,0,100)) return 47;
+    printf("\033[6 q");
+    fflush(stdout);
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
@@ -231,5 +255,6 @@ int main(int argc, char **argv)
     unlink("theme.js");
     if (chdir("/")) return 14;
     rmdir(folder);
+    if (ok && WEXITSTATUS(status)) fprintf(stderr,"reload probe exit %d\n",WEXITSTATUS(status));
     return ok ? WEXITSTATUS(status) : 13;
 }

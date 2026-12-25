@@ -14,7 +14,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -52,12 +52,16 @@ static int child(void)
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
-    const wchar_t *expect[] = {L"\033[?997;1n\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
+    const wchar_t *expect[] = {L"\033[?997;1n?\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
         for (const wchar_t *p=expect[i];*p;++p) {
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
+            if (ch=='?') {
+                const char update[]="\033[2;1HX\033[1;5H";
+                if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
+            }
         }
         CONSOLE_SCREEN_BUFFER_INFO info;
         if (!GetConsoleScreenBufferInfo(out,&info)) return 30;
@@ -112,6 +116,46 @@ static int history_probe(HWND view)
     return ok;
 }
 
+static int beam_visible(HWND view, HDC copy, int x)
+{
+    SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+    COLORREF left = GetPixel(copy,x,2);
+    if (GetPixel(copy,x+1,2) != steps[0].background) return -1;
+    return left == RGB(255,255,255) ? 1 : left == steps[0].background ? 0 : -1;
+}
+
+static int focus_probe(HWND view, HDC copy, int x)
+{
+    SetFocus(NULL);
+    if (GetFocus() || beam_visible(view,copy,x)!=1) return 0;
+    SetFocus(view);
+    if (GetFocus()!=view || beam_visible(view,copy,x)!=1) return 0;
+    ULONGLONG start=GetTickCount64();
+    int visible;
+    do {
+        Sleep(15);
+        visible=beam_visible(view,copy,x);
+    } while (visible==1 && GetTickCount64()-start<900);
+    ULONGLONG elapsed=GetTickCount64()-start;
+    fprintf(stderr,"blink hidden=%d after %llu ms\n",visible==0,(unsigned long long)elapsed);
+    if (visible!=0 || elapsed<250) return 0;
+    SendMessageW(view,WM_CHAR,'?',1);
+    start=GetTickCount64();
+    do {
+        Sleep(10);
+        visible=beam_visible(view,copy,x);
+    } while (!visible && GetTickCount64()-start<180);
+    fprintf(stderr,"after output visible=%d after %llu ms\n",visible,
+            (unsigned long long)(GetTickCount64()-start));
+    if (visible!=1 || GetTickCount64()-start>=220) return 0;
+    SetFocus(NULL);
+    if (GetFocus() || beam_visible(view,copy,x)!=1) return 0;
+    Sleep(350);
+    if (beam_visible(view,copy,x)!=1) return 0;
+    SetFocus(view);
+    return GetFocus()==view && beam_visible(view,copy,x)==1;
+}
+
 static COLORREF corner(HWND view, int toggled)
 {
     RECT r;
@@ -130,6 +174,7 @@ static COLORREF corner(HWND view, int toggled)
         while (width < r.right && GetPixel(copy,width,1) == expected) ++width;
         if (!stage) {
             original_width = width;
+            if (!focus_probe(view,copy,width)) failed=1;
             COLORREF beam = GetPixel(copy,width,2), next = GetPixel(copy,width+1,2);
             fprintf(stderr,"beam=%lx next=%lx\n",(unsigned long)beam,(unsigned long)next);
             if (beam != RGB(255,255,255) || next != steps[0].background) failed = 1;
