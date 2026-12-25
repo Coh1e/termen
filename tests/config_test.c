@@ -5,6 +5,16 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\nbold-text-in-bright='palette-based'\n[colors]\ndim1='331122'\n"
+                           "dim-blend-towards='white'\n[tweak]\ndim-amount=2\nbold-text-in-bright-amount=1.75",&cfg));
+    CHECK(cfg.style.bold_bright==2 && cfg.style.dim_mask==2 && cfg.style.dim_palette[1]==0x331122 && cfg.style.dim_white);
+    config_set_theme(&cfg,true);
+    CHECK(!cfg.style.dim_mask && cfg.style.dim_white && cfg.style.bold_amount==1.75f && cfg.style.dim_amount==2);
+    CHECK(config_read_text("[main]\nbold-text-in-bright=true",&cfg) && cfg.style.bold_bright==1);
+    CHECK(!config_read_text("[tweak]\ndim-amount=-1",&cfg));
+    CHECK(!config_read_text("[tweak]\ndim-amount=0.5",&cfg));
+    CHECK(!config_read_text("[colors]\ndim-blend-towards='gray'",&cfg));
+    CHECK(!config_read_text("[colors-light]\ndim8='123456'",&cfg));
     CHECK(config_read_text("[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\n"
                            "unfocused-style='none'\nunderline-thickness='3px'",&cfg));
     CHECK(config_cursor_code(&cfg)==7 && cfg.style.blink_ms==250 &&

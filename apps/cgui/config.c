@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <float.h>
 #include "config.h"
 #include "modules.h"
 #ifdef _WIN32
@@ -10,8 +11,8 @@
 #include <string.h>
 
 static const startup_config defaults = {
-    .inactive = {.foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
-    .style = {.beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
+    .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
+    .style = {.dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
@@ -96,6 +97,9 @@ void config_set_theme(startup_config *c, bool light)
     c->has_foreground = c->inactive.has_foreground;
     c->has_background = c->inactive.has_background;
     c->style = c->inactive.style;
+    c->style.bold_bright = previous.style.bold_bright;
+    c->style.bold_amount = previous.style.bold_amount;
+    c->style.dim_amount = previous.style.dim_amount;
     /* Padding and cursor geometry are shared by both palettes. */
     c->style.indicator_position = previous.style.indicator_position;
     memcpy(c->style.indicator_format, previous.style.indicator_format, sizeof c->style.indicator_format);
@@ -159,6 +163,11 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 {
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
+    if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright")) {
+        if (strcmp(s,"palette-based")) return false;
+        style->bold_bright = 2;
+        return true;
+    }
     if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-width-method")) {
         if (!strcmp(s, "double-width")) c->width_policy.method = 0;
         else if (!strcmp(s, "max")) c->width_policy.method = 1;
@@ -208,6 +217,18 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     }
     if (!strcmp(section, "colors")) {
         uint32_t rgb;
+        if (!strcmp(key,"dim-blend-towards")) {
+            if (strcmp(s,"black") && strcmp(s,"white")) return false;
+            style->dim_white = !strcmp(s,"white");
+            return true;
+        }
+        if (!strncmp(key,"dim",3) && strlen(key)==4) {
+            if (key[3]<'0' || key[3]>'7' || !rgb_value(s,&rgb)) return false;
+            unsigned index = key[3]-'0';
+            style->dim_palette[index] = rgb;
+            style->dim_mask |= 1u << index;
+            return true;
+        }
         if (!strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
             const char *sep = strchr(s, ' ');
             char text[8];
@@ -456,6 +477,19 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright") && val.type==TOML_BOOLEAN) {
+                    next.style.bold_bright = val.u.boolean;
+                    continue;
+                }
+                if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
+                    double n = val.type==TOML_INT64 ? (double)val.u.int64 :
+                               val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (n==0 || (n>=1 && n<=FLT_MAX)) {
+                        if (!strcmp(key,"dim-amount")) next.style.dim_amount = (float)n;
+                        else next.style.bold_amount = (float)n;
+                        continue;
+                    }
+                }
                 if (!strcmp(section, "scrollback") && !strcmp(key, "lines")) {
                     double n = val.type == TOML_INT64 ? (double)val.u.int64 :
                                val.type == TOML_FP64 ? val.u.fp64 : -1;

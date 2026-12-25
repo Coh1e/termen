@@ -249,6 +249,7 @@ int main(int argc, char **argv)
     if (!v) return 1;
     wheel_state wheel = {0};
     cursor_timer timer = {0};
+    text_timer text_blink = {0};
     if (!share_listen()) { posix_close(v); return 1; }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
     id app = GET(CLASS("NSApplication"), "sharedApplication");
@@ -363,11 +364,14 @@ int main(int argc, char **argv)
         }
         struct timespec tick;
         clock_gettime(CLOCK_MONOTONIC,&tick);
+        if (text_update(&text_blink,&frame,font.font.style.dim_amount,dirty,
+                        (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (cursor_update(&timer,&frame,&font.font.style,focused,
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             termole_frame shown = frame;
             if (timer.hidden) shown.cursor_visible = 0;
+            shown.text_dim = text_blink.dim;
             paint(view, &font, rgb, &shown, (int)rect.size.width, (int)rect.size.height, focused);
         }
         CALL(app, "updateWindows");

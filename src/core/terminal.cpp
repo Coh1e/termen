@@ -5,16 +5,11 @@
 #include "core/utf8.h"
 
 #include <algorithm>
-#include <array>
+#include "core/palette.h"
 #include <cstdio>
 
 namespace termole {
 namespace {
-
-constexpr std::array<uint32_t, 16> kSystemPalette{
-    0x000C0C0C, 0x00C50F1F, 0x0013A10E, 0x00C19C00, 0x000037DA, 0x00881798, 0x003A96DD, 0x00CCCCCC,
-    0x00767676, 0x00E74856, 0x0016C60C, 0x00F9F1A5, 0x003B78FF, 0x00B4009E, 0x0061D6D6, 0x00F2F2F2,
-};
 
 uint32_t palette_color(int index)
 {
@@ -387,6 +382,7 @@ void Terminal::finish_string()
         if (attributes_ & kAttrBlink) setting += ";5";
         if (attributes_ & kAttrInverse) setting += ";7";
         if (attributes_ & kAttrHidden) setting += ";8";
+        if (attributes_ & kAttrStrike) setting += ";9";
         auto color = [&](uint32_t value, int base) {
             if (value == kColorDefault) return;
             int index = color_slot(value)-1;
@@ -1476,6 +1472,10 @@ void Terminal::apply_sgr()
             attributes_ |= kAttrInverse;
         } else if (value == 8) {
             attributes_ |= kAttrHidden;
+        } else if (value == 9) {
+            attributes_ |= kAttrStrike;
+        } else if (value == 29) {
+            attributes_ &= static_cast<uint16_t>(~kAttrStrike);
         } else if (value == 22) {
             attributes_ &= static_cast<uint16_t>(~(kAttrBold | kAttrDim));
         } else if (value == 23) {

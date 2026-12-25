@@ -164,7 +164,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 未测 | 待映射 | 未测 |
 | src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 未测 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 未测 | 待映射 | 未测 |
-| src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 未测 | 待映射 | 未测 |
+| src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 未测 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 未测 | config | 通过 |
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 未测 | 待映射 | 未测 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
@@ -310,7 +310,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | 待映射 | 未测 |
 | src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
-| src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | 待映射 | 未测 |
+| src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |
 | src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | 待映射 | 未测 |
 | src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | 待映射 | 未测 |
@@ -536,9 +536,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
-| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | 待映射 | 未测 |
+| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | reflow、software | 部分，窗口滚动待测 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
-| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性待验 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | unchanged 通过，默认、hollow、none 待验 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |

@@ -28,6 +28,20 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    {
+        Terminal t(20,2);
+        feed(t,"\033[5;38;2;120;160;200mA\033[25mB");
+        auto s=t.snapshot();
+        check((s.cells[0].attributes & kAttrBlink) && !(s.cells[1].attributes & kAttrBlink),"blink reset");
+        feed(t,"\r\nplain\r\n\033[5;8;44mhidden\033[0m");
+        s=t.snapshot();
+        for (auto& cell:s.cells)
+            check(!(cell.attributes & kAttrBlink) || (cell.attributes & kAttrHidden),"concealed blink");
+        check(t.snapshot(1).cells[0].attributes & kAttrBlink,"blink returns with history");
+        feed(t,"\033c\033[9mX\033[29mY");
+        s=t.snapshot();
+        check(s.cells[0].attributes==kAttrStrike && !s.cells[1].attributes,"RIS and strike reset");
+    }
     for (uint32_t limit : {0u,1000u,5000u,9001u}) {
         Terminal t(80,24,limit);
         t.resize(80,3);

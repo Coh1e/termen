@@ -380,6 +380,6 @@ try {
     v->cache = std::move(next);
     auto& f = *v->cache;
     *frame = {f.columns, f.rows, f.cells.data(), f.cursor_column, f.cursor_row,
-              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset, f.output_serial, f.cursor_code};
+              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset, f.output_serial, f.cursor_code, 0};
     return true;
 } catch (...) { return false; }

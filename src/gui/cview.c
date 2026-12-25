@@ -51,6 +51,7 @@ struct termole_cview {
     termole_cview_options logical;
     wchar_t family[256];
     cursor_timer timer;
+    text_timer text;
     DWORD last_resize_tick;
     int selection_anchor_row;
     int selection_anchor_column;
@@ -587,6 +588,8 @@ static void paint(termole_cview* view, HDC hdc)
     frame.cursor_code = view->document.cursor_code;
     cursor_update(&view->timer,&frame,&view->style,focused,GetTickCount64());
     if (view->timer.hidden) frame.cursor_visible = 0;
+    text_update(&view->text,&frame,view->style.dim_amount,true,GetTickCount64());
+    frame.text_dim = view->text.dim;
     paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
     ++view->paint_count;

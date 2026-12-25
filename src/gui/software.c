@@ -4,6 +4,42 @@
 #include <stdio.h>
 #include <string.h>
 #include "core/unicode.h"
+#include "core/palette.h"
+
+static uint32_t intensity(uint32_t rgb, bool white, float amount)
+{
+    if (!(amount > 1)) return rgb & 0xffffff;
+    uint32_t out = 0;
+    for (unsigned shift=0; shift<24; shift+=8) {
+        float v = (float)((rgb >> shift) & 255);
+        float channel = white ? 255 - (255-v)/amount : v/amount;
+        out |= (uint32_t)channel << shift;
+    }
+    return out;
+}
+
+static uint32_t palette(const termole_style *s, unsigned i)
+{
+    return s->palette_mask[0] & (1u<<i) ? s->palette[i] : kSystemPalette[i];
+}
+
+static uint32_t faint(const termole_style *s, uint32_t rgb)
+{
+    for (unsigned i=0; i<8 && s->dim_mask; ++i) {
+        if (!(s->dim_mask & (1u<<i))) continue;
+        if (rgb==palette(s,i)) return s->dim_palette[i];
+        if (rgb==palette(s,i+8)) return palette(s,i);
+    }
+    return intensity(rgb,s->dim_white,s->dim_amount);
+}
+
+static uint32_t bright(const termole_style *s, uint32_t rgb)
+{
+    if (s->bold_bright==1) return intensity(rgb,true,s->bold_amount);
+    if (s->bold_bright==2)
+        for (unsigned i=0;i<8;++i) if (rgb==palette(s,i)) return palette(s,i+8);
+    return rgb;
+}
 
 static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
 {
@@ -121,7 +157,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 bg = style->has_selection_bg ? style->selection_bg : 0x264f78;
                 if (style->has_selection_fg) fg = style->selection_fg;
             }
-            if (attrs & TERMOLE_CELL_FAINT) fg = blend(bg, fg, 128);
+            if (attrs & TERMOLE_CELL_FAINT) fg = faint(style,fg);
+            if (attrs & TERMOLE_CELL_BOLD) fg = bright(style,fg);
+            bool dim = frame->text_dim && (attrs & TERMOLE_CELL_BLINK);
+            if (dim) fg = intensity(fg,false,style->dim_amount);
             bool visible = !(attrs & TERMOLE_CELL_INVISIBLE);
             bool draw = visible && cell->codepoint_count &&
                 cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
@@ -152,7 +191,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     else if (line) dst[x] = fg;
                     else if (color) {
                         uint32_t src = color[(size_t)y * cw * 2 + x];
-                        dst[x] = (src & 0xffffff) + blend(bg, 0, src >> 24);
+                        dst[x] = (dim ? intensity(src,false,style->dim_amount) : (src & 0xffffff)) + blend(bg, 0, src >> 24);
                     } else dst[x] = alpha ? blend(bg, fg, alpha) : bg;
                 }
             }

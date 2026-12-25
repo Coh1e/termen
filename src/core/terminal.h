@@ -30,6 +30,7 @@ enum CellAttribute : uint16_t {
     kAttrDim = 1u << 3,
     kAttrItalic = 1u << 4,
     kAttrHidden = 1u << 5,
+    kAttrStrike = 1u << 6,
     kAttrBlink = 1u << 7,
 };
 

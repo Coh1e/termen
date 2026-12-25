@@ -317,6 +317,7 @@ int main(int argc, char **argv)
                                options.config.scrollback_lines, config_cursor_code(&options.config));
     wheel_state wheel = {0};
     cursor_timer timer = {0};
+    text_timer text_blink = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
@@ -527,6 +528,8 @@ int main(int argc, char **argv)
         }
         struct timespec tick;
         clock_gettime(CLOCK_MONOTONIC,&tick);
+        if (text_update(&text_blink,&frame,f.font.style.dim_amount,dirty,
+                        (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (cursor_update(&timer,&frame,&f.font.style,focused,
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
@@ -539,6 +542,7 @@ int main(int argc, char **argv)
             }
             termole_frame shown = frame;
             if (timer.hidden) shown.cursor_visible = 0;
+            shown.text_dim = text_blink.dim;
             if (paste.text) {
                 size_t bytes = (size_t)frame.columns * frame.rows * sizeof(termole_cell);
                 shown.cells = malloc(bytes);

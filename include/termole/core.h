@@ -49,6 +49,9 @@ enum termole_indicator_position {
 typedef struct termole_style {
     uint32_t palette[256], cursor_color, cursor_text, selection_fg, selection_bg;
     uint32_t palette_mask[8];
+    uint32_t dim_palette[8];
+    float dim_amount, bold_amount;
+    uint8_t dim_mask, dim_white, bold_bright; /* bold 0 off, 1 blend, 2 palette */
     uint16_t pad_x, pad_y;
     uint32_t blink_ms;
     uint8_t unfocused_cursor; /* 0 hidden, 1 hollow, 2 unchanged */
@@ -89,6 +92,7 @@ typedef struct termole_frame {
     uint32_t history_rows, scroll_offset; /* Offset from the live bottom. */
     uint64_t output_serial;
     uint8_t cursor_code; /* DECSCUSR 1..6, hollow 7/8, 0 uses renderer style */
+    uint8_t text_dim; /* renderer phase for SGR 5/6 */
 } termole_frame;
 
 typedef struct termole_vt termole_vt;

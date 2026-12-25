@@ -69,6 +69,20 @@ static int await_beam(Display *d, Window win, int visible, int attempts)
     return 0;
 }
 
+static int wait_text(Display *d, Window win, unsigned long rgb)
+{
+    for (int i=0;i<90;++i) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        XImage *image=XGetImage(d,win,0,0,1,64,AllPlanes,ZPixmap);
+        if (!image) return 0;
+        int found=0;
+        for (int y=0;y<64;++y) if (XGetPixel(image,0,y)==rgb) found=1;
+        XDestroyImage(image);
+        if (found) return 1;
+    }
+    return 0;
+}
+
 static int wheel_probe(Display *d, Window win)
 {
     struct termios mode;
@@ -137,7 +151,11 @@ static int wheel_probe(Display *d, Window win)
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
     XSync(d,False);
     if (!await_beam(d,win,1,1) || !await_beam(d,win,0,100)) return 47;
-    printf("\033[6 q");
+    printf("\033[6 q\033[H\033[5;9;38;2;120;160;201m \033[0m");
+    fflush(stdout);
+    if (!wait_text(d,win,0x78a0c9) || !wait_text(d,win,0x506a86) ||
+        !wait_text(d,win,0x78a0c9)) return 48;
+    printf("\033[H\033[2K");
     fflush(stdout);
     XEvent toggle={0};
     toggle.xkey.window=win;
