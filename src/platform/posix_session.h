@@ -60,10 +60,13 @@ public:
     void set_width(termole_width_policy policy);
     bool running() const;
     int wait();
+    int output_fd();
 
 private:
     PosixSession() = default;
     void read_loop();
+    void notify_output();
+    int output_fd_ = -1;
     void write_loop();
     void cancel_writes();
     void stop();

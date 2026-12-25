@@ -1,6 +1,11 @@
 #include "platform/posix_session.h"
 
 #include <utility>
+#ifdef __linux__
+#include <cerrno>
+#include <sys/eventfd.h>
+#include <unistd.h>
+#endif
 
 namespace termole::platform {
 
@@ -39,10 +44,32 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
 PosixSession::~PosixSession()
 {
     stop();
+#ifdef __linux__
+    if (output_fd_ >= 0) ::close(output_fd_);
+#endif
     if (vt_) {
         termole_vt_free(vt_);
         vt_ = nullptr;
     }
+}
+
+int PosixSession::output_fd()
+{
+    std::lock_guard lock(mutex_);
+#ifdef __linux__
+    if (output_fd_ < 0) output_fd_ = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+#endif
+    return output_fd_;
+}
+
+// Called under mutex_. The counter coalesces bursts. EAGAIN means a wakeup
+// is already pending, so the reader never waits on a slow or hidden window.
+void PosixSession::notify_output()
+{
+#ifdef __linux__
+    if (output_fd_ >= 0)
+        while (::eventfd_write(output_fd_, 1) < 0 && errno == EINTR) {}
+#endif
 }
 
 void PosixSession::read_loop()
@@ -54,12 +81,14 @@ void PosixSession::read_loop()
         std::lock_guard lock(mutex_);
         if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
         ++revision_;
+        notify_output();
     }
     cancel_writes();
     const int code = pty_ ? pty_->wait() : -1;
     std::lock_guard lock(mutex_);
     exit_code_ = code;
     stopped_ = true;
+    notify_output();
 }
 
 bool PosixSession::write(std::string_view bytes, std::string& error)
@@ -327,6 +356,7 @@ void posix_set_width(posix_view *v, termole_width_policy policy)
 }
 
 void posix_close(posix_view *v) { delete v; }
+int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd() : -1; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
 int posix_wait(posix_view *v) { return v->app ? v->code : v->session->wait(); }

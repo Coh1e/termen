@@ -201,6 +201,11 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/before-script.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
+    add_executable(x11_latency tests/x11_latency.c)
+    target_link_libraries(x11_latency PRIVATE X11::X11)
+    add_test(NAME x11_latency COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_latency>
+      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
+    set_tests_properties(x11_latency PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_executable(x11_readline tests/x11_readline.c)
     target_link_libraries(x11_readline PRIVATE X11::X11)
     add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>

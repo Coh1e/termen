@@ -18,6 +18,7 @@
 #include "ft_font.h"
 #include <locale.h>
 #include <poll.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -327,6 +328,7 @@ int main(int argc, char **argv)
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !share_listen()) goto done;
+    struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
         bool disabled = posix_modes(v).ime_disabled != 0;
@@ -559,8 +561,12 @@ int main(int argc, char **argv)
             dirty = false;
         }
         if (!posix_running(v)) { code = posix_wait(v); break; }
-        struct pollfd fd = {ConnectionNumber(d), POLLIN, 0};
-        poll(&fd, 1, 16);
+        if (XPending(d)) continue;
+        if (poll(events, 2, 16) > 0 && (events[1].revents & POLLIN)) {
+            uint64_t count;
+            ssize_t drained = read(events[1].fd, &count, sizeof count);
+            (void)drained;
+        }
     }
 done:
     selection_cancel(d, &request);

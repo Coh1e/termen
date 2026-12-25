@@ -1,5 +1,11 @@
 #include "platform/posix_session.h"
 
+#ifdef __linux__
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#endif
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -71,6 +77,32 @@ int main()
     check(session->wait() == 7, "interactive shell exit code");
     check(!session->write("late input", error), "reject a write after shell exit");
 
+#ifdef __linux__
+    options.arguments = {"/bin/sh","-c","read first; stty -echo || exit 8; printf 'notified'; read second; exit 9"};
+    auto notify=PosixSession::create(options,error);
+    check(notify!=nullptr,"create notification session");
+    if (notify) {
+        int fd=notify->output_fd();
+        check(fd>=0 && fd==notify->output_fd() && (fcntl(fd,F_GETFD)&FD_CLOEXEC) &&
+              (fcntl(fd,F_GETFL)&O_NONBLOCK),"one nonblocking close-on-exec descriptor");
+        struct pollfd event={fd,POLLIN,0};
+        uint64_t count=0;
+        check(poll(&event,1,50)==0,"idle session does not signal output");
+        check(notify->write("first\n",error),"release first read");
+        bool observed=false;
+        for (int i=0;i<10 && !observed;++i) {
+            if (poll(&event,1,1000)!=1 || read(fd,&count,sizeof count)!=sizeof count) break;
+            observed=count && notify->text().find("notified")!=std::string::npos;
+        }
+        check(observed,"wake after VT receives output");
+        check(poll(&event,1,50)==0,"notification drained before silent exit");
+        check(notify->write("second\n",error) && notify->wait()==9,"finish notification session");
+        check(poll(&event,1,0)==1 && read(fd,&count,sizeof count)==sizeof count &&
+              count==1 && poll(&event,1,0)==0,"silent exit wakes once");
+        notify.reset();
+        check(fcntl(fd,F_GETFD)<0 && errno==EBADF,"session releases event descriptor");
+    }
+#endif
     options.rows = 2;
     options.arguments = { "/bin/sh", "-c", "printf 'one\\ntwo\\nthree\\nfour\\nfive'; read input" };
     auto history = PosixSession::create(options, error);

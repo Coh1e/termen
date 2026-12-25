@@ -19,6 +19,8 @@ void posix_mouse(posix_view *view, const char *type, int x, int y);
 void posix_close(posix_view *view);
 bool posix_send(posix_view *view, const char *bytes, size_t size);
 bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows);
+/* Borrowed nonblocking event counter, or -1 when unavailable. */
+int posix_output_fd(posix_view *view);
 bool posix_running(posix_view *view);
 int posix_wait(posix_view *view);
 void posix_focus(posix_view *view, bool gained);

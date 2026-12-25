@@ -1,0 +1,121 @@
+#define _POSIX_C_SOURCE 200809L
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+
+static double now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return t.tv_sec*1000.0+t.tv_nsec/1e6;
+}
+
+static int child(void)
+{
+    struct termios mode;
+    if (tcgetattr(0,&mode)) return 2;
+    mode.c_lflag &= ~(ICANON|ECHO);
+    mode.c_cc[VMIN]=1;
+    mode.c_cc[VTIME]=0;
+    if (tcsetattr(0,TCSANOW,&mode)) return 3;
+    char key=0;
+    printf("\033[?25l");
+    for (int i=0;i<=20;++i) {
+        const char *rgb=key=='a' ? "220;30;55" : key=='b' ? "30;220;55" : "30;55;220";
+        printf("\033[H\033[0m\033[48;2;%smT21 %s\033[38;2;%sm",rgb,
+               key=='a' ? "FRAME A" : key=='b' ? "FRAME B" : "READY",rgb);
+        for (int row=2;row<=8;++row) printf("\033[%d;1HXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",row);
+        fflush(stdout);
+        if (read(0,&key,1)!=1 || key!=(i==20 ? 'q' : i%2 ? 'b' : 'a')) return 4;
+    }
+    return 0;
+}
+
+static int compare(const void *a,const void *b)
+{
+    double x=*(const double *)a,y=*(const double *)b;
+    return (x>y)-(x<y);
+}
+
+static int key(Display *d,Window w,KeySym sym)
+{
+    XEvent e={0};
+    e.xkey.window=w;
+    e.xkey.root=DefaultRootWindow(d);
+    e.xkey.same_screen=True;
+    e.xkey.type=KeyPress;
+    e.xkey.keycode=XKeysymToKeycode(d,sym);
+    if (!XSendEvent(d,w,False,KeyPressMask,&e)) return 0;
+    e.xkey.type=KeyRelease;
+    int ok=XSendEvent(d,w,False,KeyReleaseMask,&e);
+    XFlush(d);
+    return ok;
+}
+
+static int frame(Display *d,Window w,unsigned long rgb)
+{
+    double end=now()+5000;
+    do {
+        XImage *line=XGetImage(d,w,80,80,161,1,AllPlanes,ZPixmap);
+        if (!line) return 0;
+        int ok=1;
+        for (int x=0;x<=160;x+=80) if (XGetPixel(line,x,0)!=rgb) ok=0;
+        XDestroyImage(line);
+        if (ok) return 1;
+        nanosleep(&(struct timespec){0,2000000},NULL);
+    } while (now()<end);
+    return 0;
+}
+
+int main(int argc,char **argv)
+{
+    if (argc==2 && !strcmp(argv[1],"--child")) return child();
+    if (argc!=3 || !getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 5;
+    double start=now();
+    pid_t pid=fork();
+    if (!pid) {
+        execl(argv[1],argv[1],"-c",argv[2],"-e",argv[0],"--child",(char *)NULL);
+        _exit(127);
+    }
+    if (pid<0) return 6;
+    Display *d=XOpenDisplay(NULL);
+    if (!d) { kill(pid,SIGTERM); waitpid(pid,NULL,0); return 7; }
+    Window w=None,root,parent,*windows=NULL;
+    unsigned count;
+    while (!w && now()-start<5000) {
+        if (!XQueryTree(d,DefaultRootWindow(d),&root,&parent,&windows,&count)) break;
+        if (count==1) {
+            XWindowAttributes a;
+            if (XGetWindowAttributes(d,windows[0],&a) && a.map_state==IsViewable) w=windows[0];
+        }
+        if (windows) XFree(windows);
+        if (!w) nanosleep(&(struct timespec){0,2000000},NULL);
+    }
+    int ok=w && frame(d,w,0x1e37dc);
+    printf("startup_to_observed_frame_ms=%.3f ready=%d\n",now()-start,ok);
+    double samples[20];
+    for (int i=0;ok && i<20;++i) {
+        double begin=now();
+        ok=key(d,w,i%2 ? XK_b : XK_a) && frame(d,w,i%2 ? 0x1edc37 : 0xdc1e37);
+        samples[i]=now()-begin;
+        printf("frame_sample=%d input_to_observed_frame_ms=%.3f observed=%d\n",i,samples[i],ok);
+    }
+    if (ok) {
+        qsort(samples,20,sizeof(double),compare);
+        printf("frame_min_ms=%.3f frame_median_ms=%.3f frame_p95_ms=%.3f frame_max_ms=%.3f\n",
+               samples[0],(samples[9]+samples[10])/2,samples[18],samples[19]);
+        ok=key(d,w,XK_q);
+    }
+    XCloseDisplay(d);
+    if (!ok) kill(pid,SIGTERM);
+    int status;
+    return waitpid(pid,&status,0)==pid && ok && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : 9;
+}
