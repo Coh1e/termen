@@ -24,6 +24,7 @@ struct PosixSessionOptions {
     bool pipe_io = false;
     bool pipe_error = false;
     termole_width_policy width_policy{};
+    bool disable_alternate_scroll = false;
 };
 
 using PosixFrame = SessionFrame;
@@ -46,6 +47,8 @@ public:
     std::string text() const;
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
+    void set_alternate_scroll(bool enabled);
+    void scroll(int lines);
     void focus(bool gained);
     termole_modes modes() const;
     void set_width(termole_width_policy policy);

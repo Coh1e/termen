@@ -18,6 +18,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         return nullptr;
     }
     termole_vt_set_width(session->vt_, options.width_policy);
+    termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
     const termole_vt_callbacks callbacks = {
         session.get(), [](void *ctx, const void *data, size_t size) {
             auto *s = static_cast<PosixSession *>(ctx);
@@ -148,6 +149,19 @@ void PosixSession::set_width(termole_width_policy policy)
     termole_vt_set_width(vt_, policy);
 }
 
+void PosixSession::set_alternate_scroll(bool enabled)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_alternate_scroll(vt_, enabled);
+}
+
+void PosixSession::scroll(int lines)
+{
+    std::lock_guard lock(mutex_);
+    if (termole_vt_alternate_scroll(vt_, lines)) return;
+    if (termole_vt_scroll(vt_, lines) == TERMOLE_CORE_OK) ++revision_;
+}
+
 void PosixSession::focus(bool gained)
 {
     std::lock_guard lock(mutex_);
@@ -215,12 +229,13 @@ struct posix_view {
 };
 
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy)
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
         if (termole_vt_create(cols, rows, &view->vt) != TERMOLE_CORE_OK) return nullptr;
         termole_vt_set_width(view->vt, policy);
+        termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
             std::fputs("termole: TUI load failed\n", stderr);
@@ -237,6 +252,7 @@ try {
     opts.columns = cols;
     opts.rows = rows;
     opts.width_policy = policy;
+    opts.disable_alternate_scroll = disable_scroll;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
     std::string error;
@@ -247,6 +263,17 @@ try {
     }
     return view.release();
 } catch (...) { return nullptr; }
+
+void posix_set_alternate_scroll(posix_view *v, bool enabled)
+{
+    if (v->app) termole_vt_set_alternate_scroll(v->vt, enabled);
+    else v->session->set_alternate_scroll(enabled);
+}
+
+void posix_scroll(posix_view *v, int lines)
+try {
+    if (!v->app) v->session->scroll(lines);
+} catch (...) {}
 
 void posix_set_width(posix_view *v, termole_width_policy policy)
 {

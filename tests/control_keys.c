@@ -198,7 +198,10 @@ static int child(void)
         if (!WriteFile(out, seq, (DWORD)strlen(seq), &written, NULL)) return 204;
         wchar_t ch;
         DWORD n;
-        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != '#') return 205;
+        const wchar_t *expected = i ? L"#" : L"\033[A\033[A\033[A\033[B\033[B\033[B#";
+        for (; *expected; ++expected) {
+            if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *expected) return 205 + ch;
+        }
     }
     return 0;
 }
@@ -428,7 +431,14 @@ int main(int argc, char **argv)
             valid = 0;
         }
         termole_free(selected);
-        if (!i) termole_cview_set_selection(view,0,0,0,2);
+        if (!i) {
+            termole_cview_set_selection(view,0,0,0,2);
+            for (int part = 0; part < 4; ++part)
+                SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA/4),0);
+            SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA),0);
+            termole_session_set_alternate_scroll(s,0);
+            SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);
+        }
         SendMessageW(hwnd, WM_CHAR, '#', 1);
     }
     int running = 1;

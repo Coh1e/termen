@@ -47,6 +47,8 @@ public:
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
+    void set_alternate_scroll(bool enabled);
+    bool alternate_scroll(int lines);
     void focus(bool gained);
     [[nodiscard]] termole_modes modes() const;
     void set_width(termole_width_policy policy);

@@ -96,6 +96,8 @@ public:
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
     [[nodiscard]] bool sgr_mouse() const noexcept { return sgr_mouse_; }
     void focus(bool gained);
+    void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
+    bool alternate_scroll(int lines);
     [[nodiscard]] bool bracketed_paste() const noexcept { return bracketed_paste_; }
     [[nodiscard]] bool ime_enabled() const noexcept { return ime_enabled_; }
     bool application_keypad() const noexcept { return application_keypad_; }
@@ -206,6 +208,7 @@ private:
     uint8_t mouse_mode_ = 0;
     bool sgr_mouse_ = false;
     bool focused_ = false;
+    bool alternate_scroll_ = true, scroll_default_ = true;
     bool report_focus_ = false;
     bool bell_enabled_ = true;
     bool bracketed_paste_ = false;

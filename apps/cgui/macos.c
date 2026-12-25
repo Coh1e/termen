@@ -240,7 +240,8 @@ int main(int argc, char **argv)
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first,
                                options.config.columns, options.config.rows,
-                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
+                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
+                               options.config.disable_alternate_scroll);
     if (!v) return 1;
     if (!share_listen()) { posix_close(v); return 1; }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
@@ -278,6 +279,10 @@ int main(int argc, char **argv)
         if (event) {
             unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
             unsigned long kind = SEND(unsigned long)(event, SEL_OF("type"));
+            if (kind == 22 && !options.tui.path && !posix_modes(v).mouse_tracking) {
+                double dy = SEND(double)(event, SEL_OF("scrollingDeltaY"));
+                if (dy) posix_scroll(v, dy > 0 ? -3 : 3);
+            }
             if (options.tui.path && ((kind >= 1 && kind <= 7) || kind == 22)) {
                 const char *types[] = {"", "down", "up", "rightDown", "rightUp", "move", "move", "move"};
                 const char *type = kind == 22 ?
@@ -299,6 +304,8 @@ int main(int argc, char **argv)
                         font.font.context = &font;
                         if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                             posix_set_width(v, next.width_policy);
+                        if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
+                            posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                         set_title(window, shown_title);

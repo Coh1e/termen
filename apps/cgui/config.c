@@ -356,6 +356,10 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "mouse") && !strcmp(key, "alternate-scroll-mode") && val.type == TOML_BOOLEAN) {
+                    next.disable_alternate_scroll = !val.u.boolean;
+                    continue;
+                }
                 if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
                     next.width_policy.disable_shaping = !val.u.boolean;
                     continue;

@@ -166,13 +166,17 @@ int main(int argc, char **argv)
             "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a",
             "\033[>4;2m\033[>31u\033]2;kitty\a",
             "\033[<u\033[?1l\033]2;reset\a",
-            "\033[?2004h\033]2;paste\a"
+            "\033[?1049h\033[?1007h\033]2;wheel-down\a",
+            "\033[?1h\033]2;wheel-up\a",
+            "\033[?1007l\033]2;wheel-off\a",
+            "\033[?1049l\033[?2004h\033]2;paste\a"
         };
         const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a",
                                    "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"
                                    "\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u", "\033[A",
+                                   "\033[B\033[B\033[B", "\033OA\033OA\033OA", ".",
                                    "\033[200~x\ny[201~\033[201~\033[200~中文\033[201~\033[200~!\033[201~"};
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 10; ++i) {
             size_t size = strlen(commands[i]);
             if (write(1, commands[i], size) != (ssize_t)size) return 11;
             for (const char *p = responses[i]; *p; ++p) {
@@ -269,8 +273,8 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Return, 0);
         send_key(d, win, XK_period, 0);
         XFlush(d);
-        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset", "paste"};
-        for (int i = 0; i < 7; ++i) {
+        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset", "wheel-down", "wheel-up", "wheel-off", "paste"};
+        for (int i = 0; i < 10; ++i) {
             int ready = 0;
             for (int j = 0; j < 40 && !ready; ++j) {
                 delay();
@@ -281,7 +285,15 @@ int main(int argc, char **argv)
                 }
             }
             if (!ready) break;
-            if (i == 6) paste_probe(d,win);
+            if (i == 9) paste_probe(d,win);
+            else if (i >= 6) {
+                XEvent wheel = {0};
+                wheel.xbutton.type = ButtonPress;
+                wheel.xbutton.window = win;
+                wheel.xbutton.button = i == 6 ? Button5 : Button4;
+                XSendEvent(d,win,False,ButtonPressMask,&wheel);
+                if (i == 8) send_key(d,win,XK_period,0);
+            }
             else if (i == 5) send_key(d, win, XK_Up, 0);
             else if (i == 4) {
                 send_key(d, win, XK_b, ControlMask);

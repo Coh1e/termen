@@ -102,6 +102,17 @@ termole_core_status termole_vt_set_callbacks(termole_vt* vt, const termole_vt_ca
     return TERMOLE_CORE_OK;
 }
 
+void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled) {
+    if (vt) vt->screen.alternate_scroll_default(enabled != 0);
+}
+
+int termole_vt_alternate_scroll(termole_vt* vt, int lines) {
+    if (!vt) return 0;
+    bool consumed = true;
+    checked([&] { consumed = vt->screen.alternate_scroll(lines); });
+    return consumed;
+}
+
 termole_core_status termole_vt_focus(termole_vt* vt, int gained) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] { vt->screen.focus(gained != 0); });

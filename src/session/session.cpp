@@ -123,6 +123,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     }
     if (!session->vt_) return std::unexpected(make_error(TERMOLE_STATUS_OUT_OF_MEMORY, "VT creation failed"));
     termole_vt_set_width(session->vt_, options.width_policy);
+    termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
     if (options.tui) {
         termole_vt_set_callbacks(session->vt_, nullptr);
         session->tui_ = tui_open(options.tui, session->vt_, columns, rows);
@@ -445,6 +446,18 @@ void NativeSession::set_width(termole_width_policy policy)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_width(vt_, policy);
+}
+
+void NativeSession::set_alternate_scroll(bool enabled)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_alternate_scroll(vt_, enabled);
+}
+
+bool NativeSession::alternate_scroll(int lines)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_alternate_scroll(vt_, lines) != 0;
 }
 
 void NativeSession::focus(bool gained)

@@ -218,5 +218,29 @@ int main()
     check(t.meta_mode() == 1 && other.meta_mode() == 0, "session-local Alt restore");
     feed("\033[?1034l\033c\033[?1034$p\033[?1036$p");
     reply("\033[?1034;1$y\033[?1036;1$y");
+    for (bool enabled : {false,true}) {
+        feed("\033c");
+        t.alternate_scroll_default(enabled);
+        feed("\033[?1007$p");
+        reply(enabled ? "\033[?1007;1$y" : "\033[?1007;2$y");
+        feed(enabled ? "\033[?1007l" : "\033[?1007h");
+        feed("\033[?1007$p");
+        reply(enabled ? "\033[?1007;2$y" : "\033[?1007;1$y");
+        feed("\033c\033[?1007$p");
+        reply(enabled ? "\033[?1007;1$y" : "\033[?1007;2$y");
+    }
+    feed("\033[?1007h");
+    check(!t.alternate_scroll(3),"primary scroll");
+    feed("\033[?1049h\033[?1007h");
+    check(t.alternate_scroll(2),"alternate down");
+    reply("\033[B\033[B");
+    feed("\033[?1h");
+    check(t.alternate_scroll(-1),"application up");
+    reply("\033OA");
+    feed("\033[?1007l");
+    check(t.alternate_scroll(1),"disabled consumes");
+    feed("\033[?1049l");
+    check(!t.alternate_scroll(1),"primary restored");
+    reply("");
     return failures != 0;
 }

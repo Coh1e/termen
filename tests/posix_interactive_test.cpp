@@ -71,6 +71,24 @@ int main()
     check(session->wait() == 7, "interactive shell exit code");
     check(!session->write("late input", error), "reject a write after shell exit");
 
+    options.rows = 2;
+    options.arguments = { "/bin/sh", "-c", "printf 'one\\ntwo\\nthree\\nfour\\nfive'; read input" };
+    auto history = PosixSession::create(options, error);
+    check(history != nullptr, "create history session");
+    if (history) {
+        for (int i = 0; i < 100 && history->text() != "four\nfive"; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto live = history->frame_after(0);
+        check(live && live->cursor_visible && history->text() == "four\nfive", "live bottom");
+        history->scroll(-3);
+        auto top = history->frame_after(live ? live->revision : 0);
+        check(top && !top->cursor_visible && history->text() == "one\ntwo", "wheel into primary history");
+        history->scroll(3);
+        auto bottom = history->frame_after(top ? top->revision : 0);
+        check(bottom && bottom->cursor_visible && history->text() == "four\nfive", "wheel back to live grid");
+        check(history->write("\n", error) && history->wait() == 0, "finish history session");
+    }
+    options.rows = 24;
     options.arguments = { "/bin/sh", "-c", "trap '' HUP; stty raw -echo; printf 'SESSION-ACTIVE'; sleep 60" };
     auto active = PosixSession::create(options, error);
     check(active != nullptr, "create a session while testing shutdown");

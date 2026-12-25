@@ -91,7 +91,10 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
 
         termole::SessionOptions internal;
         internal.tui = options->tui;
-        if (options->size >= sizeof(termole_session_options)) internal.width_policy = options->width_policy;
+        if (options->size >= offsetof(termole_session_options, width_policy) + sizeof(options->width_policy))
+            internal.width_policy = options->width_policy;
+        if (options->size >= sizeof(termole_session_options))
+            internal.disable_alternate_scroll = options->disable_alternate_scroll != 0;
         if (options->program) internal.program = options->program;
         if (options->argument_count != 0) {
             if (!options->arguments) {
@@ -231,6 +234,16 @@ termole_status TERMOLE_CALL termole_session_get_size(termole_session* session, u
 void TERMOLE_CALL termole_session_set_width(termole_session* session, termole_width_policy policy)
 {
     if (session && session->implementation) session->implementation->set_width(policy);
+}
+
+void TERMOLE_CALL termole_session_set_alternate_scroll(termole_session* session, int enabled)
+{
+    if (session && session->implementation) session->implementation->set_alternate_scroll(enabled != 0);
+}
+
+int TERMOLE_CALL termole_session_alternate_scroll(termole_session* session, int lines)
+{
+    return session && session->implementation && session->implementation->alternate_scroll(lines);
 }
 
 termole_status TERMOLE_CALL termole_session_focus(termole_session* session, int gained)

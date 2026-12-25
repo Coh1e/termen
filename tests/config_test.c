@@ -5,6 +5,10 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[mouse]", &cfg) && !cfg.disable_alternate_scroll);
+    CHECK(config_read_text("[mouse]\nalternate-scroll-mode=false", &cfg) && cfg.disable_alternate_scroll);
+    CHECK(!config_read_text("[mouse]\nalternate-scroll-mode=1", &cfg) && cfg.disable_alternate_scroll);
+    CHECK(config_read_text("[mouse]\nalternate-scroll-mode=true", &cfg) && !cfg.disable_alternate_scroll);
     CHECK(config_read_text("[tweak]\ngrapheme-width-method='max'\ngrapheme-shaping=false", &cfg));
     CHECK(cfg.width_policy.method == 1 && cfg.width_policy.disable_shaping);
     CHECK(config_assign(&cfg, "tweak", "grapheme-width-method", "wcswidth"));

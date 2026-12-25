@@ -105,6 +105,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (!window) return 1;
     termole_session_options session_options = options->session;
     session_options.width_policy = options->config.width_policy;
+    session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
     if (!session_options.columns)
         session_options.columns = (uint16_t)env_int(L"TERMOLE_CGUI_COLUMNS", 80);
     if (!session_options.rows)
@@ -203,6 +204,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             SetWindowTextW(window, !next.locked_title && dynamic_title[0] ? dynamic_title : initial_title);
             if (memcmp(&current.width_policy, &next.width_policy, sizeof next.width_policy))
                 termole_session_set_width(g_session, next.width_policy);
+            if (current.disable_alternate_scroll != next.disable_alternate_scroll)
+                termole_session_set_alternate_scroll(g_session, !next.disable_alternate_scroll);
             current = next;
             continue;
         }

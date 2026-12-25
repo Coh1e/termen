@@ -59,6 +59,8 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 - [ ] 单双三击、拖选反向与跨行、自动滚动、软换行、宽字符、鼠标协议、Shift 本地选择、滚轮精度、多行确认及延迟剪贴板。保留真实交互和像素证据。
 - [ ] 正则、智能大小写、导航高亮、URL、提示符导航、历史容量和指示器。
 
+已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。尚需实际 TOML 热重载端到端验证、滚动倍率、鼠标跟踪及高精度滚轮跨模式切换验证。
+
 ## CLI、PTY、Session 与 Pipe
 
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。

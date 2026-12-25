@@ -31,6 +31,7 @@ struct termole_cview {
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
+    int wheel_delta;
     int scroll_offset;
     int selection_active;
     int selection_drag;
@@ -457,7 +458,7 @@ static void sync_document(termole_cview* view)
     view->document = next;
     const uint64_t removed = next.evicted - old.evicted;
     const bool changed = next.generation != old.generation;
-    if (changed) view->scroll_offset = 0;
+    if (changed) view->scroll_offset = view->wheel_delta = 0;
     if (view->scroll_offset > 0) {
         const int top = (int)old.history - view->scroll_offset;
         const int row = top <= 0 || removed >= (uint64_t)top ? 0 : top - (int)removed;
@@ -756,12 +757,17 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_MOUSEWHEEL:
         if (view) {
-            if (send_mouse(view, GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 64 : 65, 0)) return 0;
-            size_t history = 0;
-            (void)termole_session_get_scrollback_line_count(view->session, &history);
             sync_document(view);
-            const int steps = GET_WHEEL_DELTA_WPARAM(wparam) / WHEEL_DELTA;
-            view->scroll_offset += steps * 3;
+            if (!(wparam & MK_SHIFT) && send_mouse(view, GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 64 : 65, 0)) {
+                view->wheel_delta = 0;
+                return 0;
+            }
+            view->wheel_delta += GET_WHEEL_DELTA_WPARAM(wparam) * 3;
+            const int lines = view->wheel_delta / WHEEL_DELTA;
+            view->wheel_delta %= WHEEL_DELTA;
+            if (!lines || termole_session_alternate_scroll(view->session, -lines)) return 0;
+            size_t history = view->document.history;
+            view->scroll_offset += lines;
             if (view->scroll_offset < 0) view->scroll_offset = 0;
             if ((size_t)view->scroll_offset > history) view->scroll_offset = (int)history;
             InvalidateRect(window, NULL, FALSE);

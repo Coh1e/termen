@@ -108,6 +108,7 @@ void Terminal::reset()
     origin_mode_ = false;
     mouse_mode_ = 0;
     sgr_mouse_ = false;
+    alternate_scroll_ = scroll_default_;
     report_focus_ = false;
     bell_enabled_ = true;
     bracketed_paste_ = false;
@@ -576,6 +577,24 @@ void Terminal::set_scroll_region(int top, int bottom)
     cursor_column_ = 0;
     cursor_row_ = origin_mode_ ? scroll_top_ : 0;
     wrap_pending_ = false;
+}
+
+bool Terminal::alternate_scroll(int lines)
+{
+    if (!alternate_) return false;
+    if (!alternate_scroll_ || !lines) return true;
+    char bytes[3 * 64];
+    const int count = std::clamp(lines, -1000, 1000);
+    for (int left = count < 0 ? -count : count; left > 0; left -= 64) {
+        const int n = std::min(left, 64);
+        for (int i = 0; i < n; ++i) {
+            bytes[i * 3] = '\033';
+            bytes[i * 3 + 1] = application_cursor() ? 'O' : '[';
+            bytes[i * 3 + 2] = count < 0 ? 'A' : 'B';
+        }
+        respond({bytes, static_cast<size_t>(n * 3)});
+    }
+    return true;
 }
 
 void Terminal::focus(bool gained)
@@ -1434,6 +1453,7 @@ int Terminal::private_status(int mode) const
     case 1001: return 4; // Highlight tracking is permanently reset.
     case 1002: active = mouse_mode_ == 2; break;
     case 1003: active = mouse_mode_ == 3; break;
+    case 1007: active = alternate_scroll_; break;
     case 1006: active = sgr_mouse_; break;
     case 1042: active = bell_enabled_; break;
     case 1004: active = report_focus_; break;
@@ -1486,6 +1506,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
         else if (mouse_mode_ == tracking) mouse_mode_ = 0;
         break;
     }
+    case 1007: alternate_scroll_ = enabled; break;
     case 1006: sgr_mouse_ = enabled; break;
     case 1042: bell_enabled_ = enabled; break;
     case 1004:

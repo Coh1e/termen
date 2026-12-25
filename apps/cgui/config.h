@@ -17,6 +17,7 @@ typedef struct {
     unsigned pixels, points;
     uint32_t foreground, background;
     termole_style style;
+    bool disable_alternate_scroll;
     termole_width_policy width_policy;
     bool file_loaded;
     bool locked_title, has_title, has_size, has_foreground, has_background;

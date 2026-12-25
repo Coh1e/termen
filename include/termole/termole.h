@@ -158,6 +158,7 @@ typedef struct termole_session_options {
     HANDLE stderr_handle;
     const tui_options *tui;
     termole_width_policy width_policy;
+    uint64_t disable_alternate_scroll;
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
@@ -231,6 +232,11 @@ termole_session_send_key(termole_session* session, termole_key key);
 
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16_t* out_rows);
+
+TERMOLE_API void TERMOLE_CALL
+termole_session_set_alternate_scroll(termole_session* session, int enabled);
+TERMOLE_API int TERMOLE_CALL
+termole_session_alternate_scroll(termole_session* session, int lines);
 
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_focus(termole_session* session, int gained);

@@ -309,7 +309,8 @@ int main(int argc, char **argv)
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first, cols, rows,
-                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
+                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
+                               options.config.disable_alternate_scroll);
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
@@ -377,6 +378,12 @@ int main(int argc, char **argv)
                 }
                 continue;
             }
+            if (e.type == ButtonPress && !options.tui.path &&
+                (e.xbutton.button == Button4 || e.xbutton.button == Button5) &&
+                (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
+                posix_scroll(v, e.xbutton.button == Button4 ? -3 : 3);
+                continue;
+            }
             if (e.type == ButtonPress && e.xbutton.button == Button2 && !options.tui.path &&
                 (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
                 selection_start(d, &request, XA_PRIMARY, e.xbutton.time);
@@ -404,6 +411,8 @@ int main(int argc, char **argv)
                 f.font.context = &f;
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                     posix_set_width(v, next.width_policy);
+                if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
+                    posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
