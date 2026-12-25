@@ -84,7 +84,7 @@ public:
     void detach_view() noexcept;
 
 private:
-    explicit NativeSession(uint16_t columns, uint16_t rows);
+    explicit NativeSession(uint16_t columns, uint16_t rows, uint32_t history);
 
     void read_loop();
     static void on_write_pty(void* userdata, const void* data, size_t size);

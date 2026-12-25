@@ -70,10 +70,12 @@ uint32_t color_rgb(uint32_t color)
     return slot ? palette_rgb(slot - 1) : color;
 }
 
-Terminal::Terminal(uint16_t columns, uint16_t rows)
+Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
       cells_(static_cast<size_t>(columns_) * rows_, Cell{}), wraps_(rows_), scroll_bottom_(rows_ - 1)
 {
+    // Document rows use signed 32-bit coordinates, including the live grid.
+    history_limit_ = std::min<uint32_t>(history_limit, INT32_MAX - kMaxRows);
 }
 
 Cell Terminal::blank() const
@@ -183,7 +185,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
         output.push_back(std::move(current));
         current = {};
-        if (output.size() > kScrollbackLines + rows) {
+        if (output.size() > history_limit_ + rows) {
             output.pop_front();
             --cursor_line;
         }
@@ -1213,12 +1215,23 @@ void Terminal::scroll_up(int lines)
     const bool full_region = scroll_top_ == 0 && scroll_bottom_ == rows_ - 1;
 
     if (full_region && !alternate_) {
-        for (int row = 0; row < lines; ++row) {
+        if (!history_limit_) evicted_ += lines;
+        for (int row = 0; history_limit_ && row < lines; ++row) {
             const auto first =
                 cells_.begin() + static_cast<std::ptrdiff_t>(region_begin + row * stride);
-            scrollback_.push_back({std::vector<Cell>(first, first + stride), wraps_[row]});
+            auto end = first + stride;
+            // Keep wrapped widths and styled blanks, but avoid allocating a
+            // full grid row for every short line in a large history.
+            while (!wraps_[row] && end != first) {
+                const auto& c = *(end - 1);
+                if (c.character || c.continuation || c.background != kColorDefault ||
+                    c.foreground != kColorDefault || c.attributes || c.protected_cell ||
+                    c.link || !c.combining.empty() || c.underline_color != kColorDefault) break;
+                --end;
+            }
+            scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row]});
         }
-        while (scrollback_.size() > kScrollbackLines) {
+        while (scrollback_.size() > history_limit_) {
             ++evicted_;
             scrollback_.pop_front();
         }
@@ -1272,6 +1285,14 @@ void Terminal::selective_erase(bool line, int mode)
 
 void Terminal::erase_in_display(int mode)
 {
+    if (mode == 3) {
+        if (!alternate_) {
+            evicted_ += scrollback_.size();
+            scrollback_.clear();
+        }
+        return;
+    }
+    if (mode < 0 || mode > 2) return;
     if (mode == 0) std::fill(wraps_.begin() + cursor_row_, wraps_.end(), 0);
     else if (mode == 1) std::fill_n(wraps_.begin(), cursor_row_ + (cursor_column_ + 1 == columns_), 0);
     else std::fill(wraps_.begin(), wraps_.end(), 0);
@@ -1286,10 +1307,6 @@ void Terminal::erase_in_display(int mode)
             at(column, cursor_row_) = blank();
     } else {
         for (auto& cell : cells_) cell = blank();
-        if (mode == 3 && !alternate_) {
-            evicted_ += scrollback_.size();
-            scrollback_.clear();
-        }
     }
     wrap_pending_ = false;
 }

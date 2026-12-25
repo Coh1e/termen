@@ -69,6 +69,8 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 
 mouse 在双端逐字节复核 Zig 的 6 项鼠标协议测试，覆盖 X10、UTF-8、SGR、1015、像素坐标、模式保存恢复、侧键和拖动去重。control_keys 与 x11_keys 经窗口发送按下、两次同位置移动、释放及滚轮，子进程只收到一次移动。Windows 子进程还核对了点击时先收到焦点报告、三次 40 单位滚动只收到一条跟踪报告。Windows 30/30、Linux 33/33。多键捕获取消、拖出窗口及应用交互仍待验证。
 
+scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解析接受 uint32 范围的整数值，实际文档行号使用有符号 32 位，保留上限为 INT32_MAX 减 1000。reflow 验证 0、1000、5000、9001，覆盖淘汰、重排、复位及 ED 3 只清历史。Windows 和 X11 窗口以 24 行视口输出 28 行色标，容量 2，验证顶部第 3 行、回底第 5 行。Windows 另测 39+1 滚轮单位。Windows 32/32，Linux 33/33。长时内存压力仍待测。
+
 ## CLI、PTY、Session 与 Pipe
 
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。

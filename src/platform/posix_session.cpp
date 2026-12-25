@@ -12,7 +12,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error },
         error);
     if (!session->pty_) return nullptr;
-    if (termole_vt_create(options.columns, options.rows, &session->vt_) != TERMOLE_CORE_OK) {
+    if (termole_vt_create_with_history(options.columns, options.rows, options.scrollback_lines, &session->vt_) != TERMOLE_CORE_OK) {
         error = "could not create the terminal core";
         session->stop();
         return nullptr;
@@ -242,11 +242,12 @@ struct posix_view {
 };
 
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll, bool light)
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
+                       bool light, uint32_t history)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
-        if (termole_vt_create(cols, rows, &view->vt) != TERMOLE_CORE_OK) return nullptr;
+        if (termole_vt_create_with_history(cols, rows, history, &view->vt) != TERMOLE_CORE_OK) return nullptr;
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
         termole_vt_set_light_theme(view->vt, light);
@@ -268,6 +269,7 @@ try {
     opts.width_policy = policy;
     opts.disable_alternate_scroll = disable_scroll;
     opts.light_theme = light;
+    opts.scrollback_lines = history;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
     std::string error;

@@ -312,7 +312,8 @@ int main(int argc, char **argv)
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll, options.config.light);
+                               options.config.disable_alternate_scroll, options.config.light,
+                               options.config.scrollback_lines);
     wheel_state wheel = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};

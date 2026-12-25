@@ -84,6 +84,9 @@ typedef struct termole_width_policy {
 } termole_width_policy;
 void termole_vt_set_width(termole_vt *vt, termole_width_policy policy);
 
+/* Physical history rows, excluding the active grid. Zero disables retention. */
+termole_core_status termole_vt_create_with_history(uint16_t columns, uint16_t rows,
+                                                    uint32_t history_lines, termole_vt** out);
 termole_core_status termole_vt_create(uint16_t columns, uint16_t rows, termole_vt** out_vt);
 void termole_vt_free(termole_vt* vt);
 

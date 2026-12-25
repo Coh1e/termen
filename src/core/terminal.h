@@ -68,7 +68,7 @@ struct Snapshot {
 
 class Terminal {
 public:
-    Terminal(uint16_t columns, uint16_t rows);
+    Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit = 1000);
 
     bool alternate_screen() const noexcept { return alternate_; }
     [[nodiscard]] const Cell& document_cell(int row, int column) const;
@@ -192,6 +192,7 @@ private:
         std::vector<Cell> cells;
         uint16_t wrapped = 0;
     };
+    size_t history_limit_;
     std::deque<HistoryRow> scrollback_;
     uint64_t generation_ = 0, evicted_ = 0;
     std::vector<uint16_t> wraps_, primary_wraps_;

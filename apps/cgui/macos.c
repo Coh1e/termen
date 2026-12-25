@@ -242,7 +242,8 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll, options.config.light);
+                               options.config.disable_alternate_scroll, options.config.light,
+                               options.config.scrollback_lines);
     if (!v) return 1;
     wheel_state wheel = {0};
     if (!share_listen()) { posix_close(v); return 1; }

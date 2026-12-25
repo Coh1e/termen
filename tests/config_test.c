@@ -5,6 +5,17 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("", &cfg) && cfg.scrollback_lines == 1000);
+    CHECK(config_read_text("[scrollback]\nlines=0",&cfg) && !cfg.scrollback_lines);
+    CHECK(config_read_text("[scrollback]\nlines=5000",&cfg) && cfg.scrollback_lines == 5000);
+    CHECK(config_read_text("[scrollback]\nlines=4294967295",&cfg) && cfg.scrollback_lines == UINT32_MAX);
+    CHECK(config_read_text("[scrollback]\nlines=9001.0",&cfg) && cfg.scrollback_lines == 9001);
+    const char *invalid_lines[] = {"-1","0.5","nan","inf","4294967296","true","'10'"};
+    for (size_t i=0; i<sizeof invalid_lines / sizeof *invalid_lines; ++i) {
+        char snippet[80];
+        snprintf(snippet,sizeof snippet,"[scrollback]\nlines=%s",invalid_lines[i]);
+        CHECK(!config_read_text(snippet,&cfg) && cfg.scrollback_lines == 9001);
+    }
     CHECK(config_read_text("[main]\ninitial-color-theme='light'\n[colors]\nbackground='001122'\n"
         "[colors-dark]\nregular1='ff0000'\n[colors-light]\nregular1='007700'\n"
         "[key-bindings]\ncolor-theme-toggle='F8'\nquit='F9'\nnoop='F10'\n"

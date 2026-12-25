@@ -28,6 +28,61 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    for (uint32_t limit : {0u,1000u,5000u,9001u}) {
+        Terminal t(80,24,limit);
+        t.resize(80,3);
+        feed(t,"first\r\n");
+        for (int i=0;i<1001;++i) feed(t,"row\r\n");
+        auto document = [&] { return t.selection_text(0,0,(int)t.scrollback_line_count()+2,79); };
+        std::string rows;
+        for (int i=0;i<1001;++i) rows += "row\n";
+        if (limit) check(document() == "first\n"+rows,"capacity excludes live grid");
+        for (int i=1001;i<4000;++i) feed(t,"row\r\n");
+        feed(t,"last");
+        rows.clear();
+        for (unsigned i=0;i<std::min(4000u,limit+2);++i) rows += "row\n";
+        check(document() == (limit >= 3999 ? "first\n" : "") + rows + "last","independent history cap");
+        check(t.text() == "row\nrow\nlast","history cap preserves live grid");
+        t.resize(2,3);
+        check(t.scrollback_line_count() <= limit,"reflow respects cap");
+        feed(t,"\033c");
+        for (unsigned i=0;i<limit+5;++i) feed(t,"a\r\n");
+        check(t.scrollback_line_count()==limit,"RIS preserves configured capacity");
+    }
+    for (bool split : {false,true}) {
+        Terminal t(8,2);
+        feed(t,"past\r\nfirst\r\nlast");
+        auto before = t.snapshot();
+        check(t.selection_text(0,0,2,7) == "past\nfirst\nlast","full document before ED3");
+        if (split) for (char ch : std::string_view("\033[3J")) feed(t,{&ch,1});
+        else feed(t,"\033[3J");
+        auto after = t.snapshot();
+        check(!t.scrollback_line_count() && t.text()=="first\nlast" &&
+              before.cursor_column==after.cursor_column && before.cursor_row==after.cursor_row,
+              "ED3 clears only history");
+    }
+    {
+        termole_vt *vt=nullptr;
+        if (termole_vt_create_with_history(8,2,2,&vt)!=TERMOLE_CORE_OK) return 1;
+        auto send=[&](std::string_view s){termole_vt_feed(vt,s.data(),s.size());};
+        send("one\r\ntwo\r\nthree\r\nfour");
+        termole_vt_scroll(vt,-2);
+        termole_vt_select(vt,1,0,1,2);
+        send("\r\nfive");
+        char buf[64];
+        size_t n=0;
+        check(termole_vt_selected_text(vt,buf,sizeof buf,&n)==TERMOLE_CORE_OK &&
+              std::string_view(buf,n)=="two","selection follows evicted row");
+        send("\r\nsix");
+        check(termole_vt_selected_text(vt,buf,sizeof buf,&n)==TERMOLE_CORE_INVALID_STATE,
+              "evicted selection clears");
+        check(termole_vt_text(vt,buf,sizeof buf,&n)==TERMOLE_CORE_OK &&
+              std::string_view(buf,n)=="three\nfour","viewport clamps to oldest retained row");
+        send("\033[3J");
+        check(termole_vt_text(vt,buf,sizeof buf,&n)==TERMOLE_CORE_OK &&
+              std::string_view(buf,n)=="five\nsix","ED3 returns viewport to live rows");
+        termole_vt_free(vt);
+    }
     {
         Terminal t(4,4);
         feed(t,"abcd\r\nefghij\r\nk");

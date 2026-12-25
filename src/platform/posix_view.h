@@ -7,7 +7,8 @@ extern "C" {
 #endif
 typedef struct posix_view posix_view;
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll, bool light);
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
+                       bool light, uint32_t history);
 void posix_set_light_theme(posix_view *view, bool light);
 void posix_set_alternate_scroll(posix_view *view, bool enabled);
 bool posix_report_mouse(posix_view *view, const termole_mouse_event *event);

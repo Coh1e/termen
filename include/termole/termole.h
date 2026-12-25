@@ -163,11 +163,13 @@ typedef struct termole_session_options {
        still identifies the executable. Mutually exclusive with arguments. */
     const wchar_t* command_line;
     uint8_t light_theme;
+    /* Startup capacity, 0..UINT32_MAX. Zero retains only live rows. */
+    uint64_t scrollback_lines;
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
     { sizeof(termole_session_options), TERMOLE_ABI_VERSION, NULL, NULL, 0, NULL, NULL, 0, \
-      NULL, NULL, 0, 0, NULL, NULL, NULL, NULL }
+      NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, {0}, 0, NULL, 0, 1000 }
 
 typedef enum termole_theme {
     TERMOLE_THEME_SYSTEM = 0,

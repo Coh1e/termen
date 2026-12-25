@@ -106,6 +106,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_options session_options = options->session;
     session_options.width_policy = options->config.width_policy;
     session_options.light_theme = options->config.light;
+    session_options.scrollback_lines = options->config.scrollback_lines;
     session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
     if (!session_options.columns)
         session_options.columns = (uint16_t)env_int(L"TERMOLE_CGUI_COLUMNS", 80);

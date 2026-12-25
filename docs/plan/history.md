@@ -143,7 +143,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | 待映射 | 未测 |
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | 待映射 | 未测 |
 | src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | 待映射 | 未测 |
-| src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | 待映射 | 未测 |
+| src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | config | 双端通过 |
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
 | src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | 待映射 | 未测 |
@@ -330,7 +330,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes | 组合宽度、复位及默认值通过，完整分段断言待核对 |
 | src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | 待映射 | 未测 |
 | src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | 待映射 | 未测 |
-| src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | 待映射 | 未测 |
+| src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | reflow | 双端整包及拆分通过 |
 | src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | 待映射 | 未测 |
@@ -439,7 +439,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8451 | command output preserves hard line endings but not soft wraps | 通过 | 待映射 | 未测 |
 | src/vt.zig:8474 | completed output survives prompt redraw, split markers and scroll | 通过 | 待映射 | 未测 |
 | src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | 待映射 | 未测 |
-| src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | reflow、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | reflow | 双端通过 |
 | src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | 待映射 | 未测 |
 | src/vt.zig:8579 | OSC 52 multiple targets | 通过 | 待映射 | 未测 |
@@ -576,7 +576,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | 待映射 | 未测 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | 待映射 | 未测 |
-| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 备屏倍率、余量及跟踪滚轮通过，主屏窗口、水平滚轮待补 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |

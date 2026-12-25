@@ -77,9 +77,9 @@ void NativeSession::on_title_changed(void* userdata)
     }
 }
 
-NativeSession::NativeSession(uint16_t columns, uint16_t rows)
+NativeSession::NativeSession(uint16_t columns, uint16_t rows, uint32_t history)
 {
-    if (termole_vt_create(columns, rows, &vt_) != TERMOLE_CORE_OK) {
+    if (termole_vt_create_with_history(columns, rows, history, &vt_) != TERMOLE_CORE_OK) {
         vt_ = nullptr;
         return;
     }
@@ -116,7 +116,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     const uint16_t columns = options.columns == 0 ? 80 : options.columns;
     const uint16_t rows = options.rows == 0 ? 24 : options.rows;
 
-    auto session = std::shared_ptr<NativeSession>(new NativeSession(columns, rows));
+    auto session = std::shared_ptr<NativeSession>(new NativeSession(columns, rows, options.scrollback_lines));
     session->data_event_.reset(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
     if (!session->data_event_) {
         return std::unexpected(win::system_error("CreateEventW", ::GetLastError()));

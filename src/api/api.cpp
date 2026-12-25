@@ -95,7 +95,13 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
             internal.width_policy = options->width_policy;
         if (options->size >= offsetof(termole_session_options, command_line))
             internal.disable_alternate_scroll = options->disable_alternate_scroll != 0;
-        if (options->size >= sizeof(termole_session_options)) internal.light_theme = options->light_theme != 0;
+        if (options->size >= offsetof(termole_session_options, scrollback_lines))
+            internal.light_theme = options->light_theme != 0;
+        if (options->size >= sizeof(termole_session_options)) {
+            if (options->scrollback_lines > UINT32_MAX)
+                return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid scrollback capacity");
+            internal.scrollback_lines = static_cast<uint32_t>(options->scrollback_lines);
+        }
         if (options->size >= offsetof(termole_session_options, light_theme) && options->command_line) {
             if (options->argument_count || !options->program || !*options->program || !*options->command_line)
                 return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "command_line requires a program and no arguments");

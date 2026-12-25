@@ -14,7 +14,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[main]\ntitle='Start'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\n"
+    {"[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -42,8 +42,16 @@ static int child(void)
     DWORD n;
     const char start[] = "\033[?1049h\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
-        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(out,start,sizeof start-1,&n,NULL)) return 10;
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
+    char history[2048];
+    int len=0;
+    for (int i=1;i<=28;++i)
+        len+=snprintf(history+len,sizeof history-len,"%s\033[48;2;%d;80;90m    \033[0m%d",
+                      i==1 ? "\033[H" : "\r\n",i+20,i);
+    len+=snprintf(history+len,sizeof history-len,"\033]2;HistoryReady\a");
+    wchar_t ack;
+    if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
+        n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
     const wchar_t *expect[] = {L"\033[?997;1n\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
@@ -67,6 +75,32 @@ static BOOL CALLBACK locate(HWND h, LPARAM unused)
         return FALSE;
     }
     return TRUE;
+}
+
+static int history_probe(HWND view)
+{
+    RECT r;
+    GetClientRect(view,&r);
+    HDC dc=GetDC(view), copy=CreateCompatibleDC(dc);
+    HBITMAP image=CreateCompatibleBitmap(dc,r.right,r.bottom);
+    HGDIOBJ old=SelectObject(copy,image);
+    int ok=1;
+    const int delta[]={0,39,1,120,-120};
+    const int row[]={5,5,4,3,5};
+    for (int i=0;i<5;++i) {
+        if (delta[i]) SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,delta[i]),0);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF pixel=GetPixel(copy,1,1);
+        if (pixel!=RGB(row[i]+20,80,90)) {
+            fprintf(stderr,"history step %d top=%lu expected=%d\n",i,(unsigned long)GetRValue(pixel),row[i]+20);
+            ok=0;
+        }
+    }
+    SelectObject(copy,old);
+    DeleteObject(image);
+    DeleteDC(copy);
+    ReleaseDC(view,dc);
+    return ok;
 }
 
 static COLORREF corner(HWND view, int toggled)
@@ -126,6 +160,13 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     HWND view = GetWindow(window,GW_CHILD);
     wchar_t title[256];
     GetWindowTextW(window,title,256);
+    static int history_checked;
+    if (view && !history_checked && !wcscmp(title,L"HistoryReady")) {
+        history_checked=1;
+        if (!history_probe(view)) failed=1;
+        SendMessageW(view,WM_CHAR,'!',1);
+        return;
+    }
     if (!view || (!stage && wcscmp(title,steps[0].title))) return;
     static int switched;
     SetKeyboardState(saved);

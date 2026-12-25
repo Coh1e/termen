@@ -11,6 +11,7 @@
 
 static const startup_config defaults = {
     .inactive = {.foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
+    .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
@@ -246,7 +247,7 @@ static bool legacy_key(const char *section, const char *key)
         "main.font-size-adjustment",
         "cursor.unfocused-style",
         "mouse.hide-when-typing",
-        "scrollback.lines", "scrollback.indicator-position",
+        "scrollback.indicator-position",
         "scrollback.indicator-format",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match",
         "colors.scrollback-indicator"
@@ -407,6 +408,17 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "scrollback") && !strcmp(key, "lines")) {
+                    double n = val.type == TOML_INT64 ? (double)val.u.int64 :
+                               val.type == TOML_FP64 ? val.u.fp64 : -1;
+                    if (n >= 0 && n <= UINT32_MAX && n == (uint32_t)n) {
+                        next.scrollback_lines = (uint32_t)n;
+                        continue;
+                    }
+                    fputs("termole: scrollback.lines must be an unsigned 32-bit whole number\n", stderr);
+                    ok = false;
+                    break;
+                }
                 if (!strcmp(section, "scrollback") && !strcmp(key, "multiplier")) {
                     double n = val.type == TOML_INT64 ? (double)val.u.int64 :
                                val.type == TOML_FP64 ? val.u.fp64 : -1;

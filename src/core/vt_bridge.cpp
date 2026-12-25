@@ -14,13 +14,13 @@ struct termole_vt {
     std::vector<termole_cell> cells;
     mouse_position mouse{};
     int offset = 0;
-    int first = -1, last = -1;
+    int64_t first = -1, last = -1;
 
     int viewport_row() const {
         return static_cast<int>(screen.scrollback_line_count()) - offset;
     }
 
-    termole_vt(uint16_t cols, uint16_t rows) : screen(cols, rows) {
+    termole_vt(uint16_t cols, uint16_t rows, uint32_t limit) : screen(cols, rows, limit) {
         screen.set_response_handler([this](std::string_view s) {
             if (hooks.write_pty) hooks.write_pty(hooks.userdata, s.data(), s.size());
         });
@@ -44,10 +44,14 @@ static bool valid_size(uint16_t cols, uint16_t rows) {
 }
 
 termole_core_status termole_vt_create(uint16_t cols, uint16_t rows, termole_vt** out) {
+    return termole_vt_create_with_history(cols, rows, termole::kScrollbackLines, out);
+}
+
+termole_core_status termole_vt_create_with_history(uint16_t cols, uint16_t rows, uint32_t limit, termole_vt** out) {
     if (!out) return TERMOLE_CORE_INVALID_ARGUMENT;
     *out = nullptr;
     if (!valid_size(cols, rows)) return TERMOLE_CORE_INVALID_ARGUMENT;
-    return checked([&] { *out = new termole_vt(cols, rows); });
+    return checked([&] { *out = new termole_vt(cols, rows, limit); });
 }
 
 void termole_vt_free(termole_vt* vt) { delete vt; }
@@ -82,7 +86,7 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
             if (removed > static_cast<uint64_t>(vt->first / vt->screen.columns())) {
                 vt->first = vt->last = -1;
             } else {
-                int delta = static_cast<int>(removed) * vt->screen.columns();
+                int64_t delta = static_cast<int64_t>(removed) * vt->screen.columns();
                 vt->first -= delta;
                 vt->last -= delta;
             }
@@ -172,7 +176,7 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
     *out = nullptr;
     return checked([&] {
         auto s = vt->screen.snapshot(vt->offset);
-        const int base = vt->viewport_row() * s.columns;
+        const int64_t base = int64_t(vt->viewport_row()) * s.columns;
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i]);
@@ -211,7 +215,7 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
     if (r < 0 || r >= rows || end_r < 0 || end_r >= rows ||
         c < 0 || c >= cols || end_c < 0 || end_c >= cols)
         return TERMOLE_CORE_INVALID_ARGUMENT;
-    const int top = vt->viewport_row();
+    const int64_t top = vt->viewport_row();
     vt->first = (top + r) * cols + c;
     vt->last = (top + end_r) * cols + end_c;
     if (vt->first > vt->last) std::swap(vt->first, vt->last);

@@ -63,6 +63,29 @@ static int wheel_probe(Display *d, Window win)
     mode.c_cc[VMIN] = 1;
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
+    for (int i=1;i<=28;++i)
+        printf("%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",i+20,i);
+    fflush(stdout);
+    const int top[]={5,3,5};
+    for (int step=0;step<3;++step) {
+        if (step) {
+            XEvent wheel={0};
+            wheel.xbutton.type=ButtonPress;
+            wheel.xbutton.window=win;
+            wheel.xbutton.button=step==1 ? Button4 : Button5;
+            XSendEvent(d,win,False,ButtonPressMask,&wheel);
+            XFlush(d);
+        }
+        int ok=0;
+        for (int j=0;j<80 && !ok;++j) {
+            nanosleep(&(struct timespec){0,10000000},NULL);
+            XImage *image=XGetImage(d,win,1,1,1,1,AllPlanes,ZPixmap);
+            if (!image) return 40;
+            ok=XGetPixel(image,0,0)==((unsigned long)(20+top[step])<<16 | 0x505a);
+            XDestroyImage(image);
+        }
+        if (!ok) return 41+step;
+    }
     printf("\033[?1049h\033[?996n\033[?2031h\033]2;ready\a");
     fflush(stdout);
     int ready = 0;
@@ -176,7 +199,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     pid_t child = fork();
     if (child == 0) {
         if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-e",argv[0],"wheel-child",(char *)NULL);

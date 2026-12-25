@@ -24,6 +24,7 @@ struct PosixSessionOptions {
     bool pipe_io = false;
     bool pipe_error = false;
     termole_width_policy width_policy{};
+    uint32_t scrollback_lines = 1000;
     bool light_theme = false;
     bool disable_alternate_scroll = false;
 };
