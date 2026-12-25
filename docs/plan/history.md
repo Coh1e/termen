@@ -287,15 +287,15 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | 待映射 | 未测 |
 | src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | 待映射 | 未测 |
 | src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | 待映射 | 未测 |
-| src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | 待映射 | 未测 |
-| src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | 待映射 | 未测 |
+| src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | keyboard | 双平台编码通过，含逗号和小数点，Windows 实际区域设置待测 |
+| src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | keyboard、control_keys、x11_keys | 双平台逐键编码通过，PTY 实测 NumLock 数字区 3 |
 | src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | keyboard | 编码通过，模式切换另测 |
-| src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | keyboard | 传统模式编码通过，Kitty 和释放待测 |
-| src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | 待映射 | 未测 |
-| src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | 待映射 | 未测 |
+| src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | keyboard | 传统模式及 Kitty 按下和释放编码通过，传统模式重复与释放待联测 |
+| src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | keyboard、control_keys、x11_keys | 双平台编码及左 Shift 事件通过 |
+| src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | keyboard | 双平台编码通过，真实系统键交还桌面待测 |
 | src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | keyboard、control_keys、x11_keys | 双平台编码通过，PTY 核验 Ctrl+B 与 Shift+B |
 | src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | keyboard | 双平台编码通过，实际布局切换待测 |
-| src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 可打印键及协议栈分别通过，退出后导航联测待补 |
+| src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 编码及双端 PTY 退出后上箭头通过，双层出栈另测 |
 | src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |

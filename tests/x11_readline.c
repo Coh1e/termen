@@ -54,11 +54,13 @@ int main(int argc, char **argv)
         const char *commands[] = {
             "\033[>4;2m\033]2;extended\a", "\033[>4n\033[?1036l\033]2;high-bit\a",
             "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a",
-            "\033[>4;2m\033[>31u\033]2;kitty\a"
+            "\033[>4;2m\033[>31u\033]2;kitty\a",
+            "\033[<u\033[?1l\033]2;reset\a"
         };
         const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a",
-                                   "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"};
-        for (int i = 0; i < 5; ++i) {
+                                   "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"
+                                   "\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u", "\033[A"};
+        for (int i = 0; i < 6; ++i) {
             size_t size = strlen(commands[i]);
             if (write(1, commands[i], size) != (ssize_t)size) return 11;
             for (const char *p = responses[i]; *p; ++p) {
@@ -100,7 +102,10 @@ int main(int argc, char **argv)
     }
     if (win && raw) {
         for (int i = 0; i < 15; ++i) delay();
-        for (int key = XK_F1; key <= XK_F12; ++key) send_key(d, win, key, 0);
+        for (int key = XK_F1; key <= XK_F12; ++key) {
+            send_key(d, win, key, 0);
+            send_event(d, win, key, 0, KeyRelease);
+        }
         send_key(d, win, XK_Left, ControlMask);
         send_key(d, win, XK_Tab, ShiftMask);
         send_key(d, win, XK_Home, 0);
@@ -113,8 +118,8 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Return, 0);
         send_key(d, win, XK_period, 0);
         XFlush(d);
-        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty"};
-        for (int i = 0; i < 5; ++i) {
+        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset"};
+        for (int i = 0; i < 6; ++i) {
             int ready = 0;
             for (int j = 0; j < 40 && !ready; ++j) {
                 delay();
@@ -125,11 +130,18 @@ int main(int argc, char **argv)
                 }
             }
             if (!ready) break;
-            if (i == 4) {
+            if (i == 5) send_key(d, win, XK_Up, 0);
+            else if (i == 4) {
                 send_key(d, win, XK_b, ControlMask);
                 send_key(d, win, XK_b, ControlMask);
                 send_event(d, win, XK_b, ControlMask, KeyRelease);
                 send_key(d, win, XK_b, ShiftMask);
+                send_key(d, win, XK_Shift_L, 0);
+                send_event(d, win, XK_Shift_L, ShiftMask, KeyRelease);
+                send_key(d, win, XK_F3, 0);
+                send_event(d, win, XK_F3, 0, KeyRelease);
+                send_key(d, win, XK_KP_3, Mod2Mask);
+                send_event(d, win, XK_KP_3, Mod2Mask, KeyRelease);
             } else send_key(d, win, XK_a, i == 0 ? ControlMask : Mod1Mask);
             if (!i) send_key(d, win, XK_Tab, ControlMask);
             XFlush(d);

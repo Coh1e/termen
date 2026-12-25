@@ -32,11 +32,19 @@ static int child(void)
     }
     const char kitty[] = "\033[>31u";
     if (!WriteFile(out, kitty, sizeof kitty - 1, &written, NULL)) return 40;
-    static const wchar_t events[] = L"\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u";
+    static const wchar_t events[] = L"\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"
+                                    L"\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u";
     for (size_t i = 0; i < ARRAYSIZE(events) - 1; ++i) {
         wchar_t ch;
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != events[i]) return (int)i + 41;
+    }
+    const char reset[] = "\033[<u\033[?1l";
+    if (!WriteFile(out, reset, sizeof reset - 1, &written, NULL)) return 200;
+    for (const wchar_t *p = L"\033[A"; *p; ++p) {
+        wchar_t ch;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 201;
     }
     return 0;
 }
@@ -195,6 +203,31 @@ int main(int argc, char **argv)
     SetKeyboardState(keys);
     b.message = WM_KEYDOWN;
     if (!termole_cview_filter_key(view, &b)) valid = 0;
+    MSG special = {hwnd, WM_KEYDOWN, VK_SHIFT, (0x2a << 16) | 1};
+    if (!termole_cview_filter_key(view, &special)) valid = 0;
+    keys[VK_SHIFT] = 0;
+    SetKeyboardState(keys);
+    special.message = WM_KEYUP;
+    if (!termole_cview_filter_key(view, &special)) valid = 0;
+    for (int i = 0; i < 2; ++i) {
+        special.wParam = i ? VK_NUMPAD3 : VK_F3;
+        special.lParam = (MapVirtualKeyW((UINT)special.wParam, MAPVK_VK_TO_VSC) << 16) | 1;
+        keys[VK_NUMLOCK] = (BYTE)i;
+        SetKeyboardState(keys);
+        special.message = WM_KEYDOWN;
+        if (!termole_cview_filter_key(view, &special)) valid = 0;
+        special.message = WM_KEYUP;
+        if (!termole_cview_filter_key(view, &special)) valid = 0;
+    }
+    for (int i = 0; i < 100 && modes.kitty_flags; ++i) {
+        Sleep(10);
+        termole_session_get_modes(s, &modes);
+    }
+    special.message = WM_KEYDOWN;
+    special.wParam = VK_UP;
+    special.lParam = (1L << 24) | 1;
+    if (modes.kitty_flags || termole_cview_filter_key(view, &special)) valid = 0;
+    else SendMessageW(hwnd, special.message, special.wParam, special.lParam);
     SetKeyboardState(original);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {

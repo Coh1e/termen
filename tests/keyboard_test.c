@@ -21,7 +21,7 @@ int main(void)
                            "[18;2~","[19;2~","[20;2~","[21;2~","[23;2~","[24;2~"};
     const int keys[] = {SK_PAGE_UP,SK_PAGE_DOWN,SK_END,SK_HOME,SK_LEFT,SK_UP,SK_RIGHT,SK_DOWN,SK_INSERT,SK_DELETE};
     const char *super[] = {"5;9~","6;9~","1;9F","1;9H","1;9D","1;9A","1;9C","1;9B","2;9~","3;9~"};
-    char expected[16];
+    char expected[32];
     for (int app = 0; app <= 1; ++app) {
         for (int i = 0; i < 10; ++i) {
             snprintf(expected, sizeof expected, "\033[%s", super[i]);
@@ -91,6 +91,7 @@ int main(void)
         {128578,128578,0,31,KEY_PRESS,"\033[128578::97;;128578u"},
         {'a','a',4,3,KEY_PRESS,"\033[97;5u"}, {'a','a',4,3,KEY_REPEAT,"\033[97;5:2u"},
         {'a','a',4,3,KEY_RELEASE,"\033[97;5:3u"}, {'a','a',0,11,KEY_PRESS,"\033[97u"},
+        {'a','A',192,11,KEY_PRESS,"\033[97;193u"},
         {'a','a',0,1,KEY_PRESS,""}, {'a','a',4,1,KEY_RELEASE,""}, {0xd800,'a',4,31,KEY_PRESS,""}
     };
     for (size_t i = 0; i < sizeof kitty/sizeof kitty[0]; ++i) {
@@ -98,5 +99,52 @@ int main(void)
                                      kitty[i].flags, kitty[i].action, out, sizeof out);
         if (n != strlen(kitty[i].expected) || memcmp(out, kitty[i].expected, n)) ++failures;
     }
+    const unsigned keypad[] = {57399,57400,57401,57402,57403,57404,57405,57406,57407,57408,
+        57411,57413,57416,57412,57409,57410,57414,57415,57417,57418,57419,57420,57421,57422,
+        57423,57424,57425,57426,57427};
+    for (int k = SK_KP_0; k <= SK_KP_BEGIN; ++k) {
+        if (k <= SK_KP_DIVIDE && encode_kitty_key(k,128,0,1,KEY_PRESS,out,sizeof out)) ++failures;
+        for (int action = 1; action <= 3; ++action) {
+            snprintf(expected, sizeof expected, "\033[%u;129%su", keypad[k-SK_KP_0],
+                     action == 1 ? "" : action == 2 ? ":2" : ":3");
+            size_t n = encode_kitty_key(k,128,0,11,action,out,sizeof out);
+            if (n != strlen(expected) || memcmp(expected,out,n)) ++failures;
+        }
+    }
+    for (int i = 0; i < 12; ++i) {
+        snprintf(expected,sizeof expected,"\033[%du",57376+i);
+        size_t n = encode_kitty_key(SK_F12+1+i,0,0,3,KEY_PRESS,out,sizeof out);
+        if (n != strlen(expected) || memcmp(expected,out,n)) ++failures;
+        snprintf(expected,sizeof expected,"\033[%d;5:3u",57376+i);
+        n = encode_kitty_key(SK_F12+1+i,4,0,3,KEY_RELEASE,out,sizeof out);
+        if (n != strlen(expected) || memcmp(expected,out,n)) ++failures;
+    }
+    const unsigned system_ids[] = {57361,57362,57363,57440,57438,57439,57435,57436,57432,57430};
+    for (int k = SK_PRINT; k <= SK_PLAY_PAUSE; ++k) {
+        for (int action = 1; action <= 3; ++action) {
+            snprintf(expected, sizeof expected, "\033[%u;5%su", system_ids[k-SK_PRINT],
+                     action == 1 ? "" : action == 2 ? ":2" : ":3");
+            size_t n = encode_kitty_key(k,4,0,11,action,out,sizeof out);
+            if (n != strlen(expected) || memcmp(expected,out,n)) ++failures;
+            if (encode_kitty_key(k,4,0,0,action,out,sizeof out)) ++failures;
+        }
+    }
+    const struct { int k, mods, text, flags, action; const char *seq; } special[] = {
+        {SK_KP_DECIMAL,128,',',27,1,"\033[57409;129;44u"},
+        {SK_KP_DECIMAL,128,'.',27,2,"\033[57409;129:2;46u"},
+        {SK_KP_DECIMAL,128,'.',27,3,"\033[57409;129:3u"},
+        {SK_LSHIFT,1,0,11,1,"\033[57441;2u"}, {SK_RSHIFT,0,0,11,3,"\033[57447;1:3u"},
+        {SK_RCTRL,4,0,11,1,"\033[57448;5u"}, {SK_RSHIFT,0,0,3,3,""},
+        {SK_SCROLL,0,0,1,1,"\033[57359u"}, {SK_NUM,0,0,1,1,""}, {SK_CAPS,0,0,1,1,""},
+        {SK_MENU,0,0,1,2,"\033[57363u"}, {SK_MENU,0,0,1,3,""},
+        {SK_PLAY_PAUSE,203,0,1,1,"\033[57430;204u"}, {SK_SCROLL,0,0,2,1,""},
+        {SK_SCROLL,0,0,2,3,"\033[57359;1:3u"}, {SK_TAB,8,0,1,1,"\033[9;9u"}
+    };
+    for (size_t i = 0; i < sizeof special/sizeof special[0]; ++i) {
+        size_t n = encode_kitty_key(special[i].k,special[i].mods,special[i].text,special[i].flags,
+                                    special[i].action,out,sizeof out);
+        if (n != strlen(special[i].seq) || memcmp(out,special[i].seq,n)) ++failures;
+    }
+    if (encode_kitty_key(SK_MENU,0,0,1,KEY_PRESS,out,2)) ++failures;
     return failures != 0;
 }

@@ -66,6 +66,67 @@ static int printable(uint32_t cp)
            !(cp >= 0xd800 && cp <= 0xdfff);
 }
 
+/* Both call sites reserve 64 bytes. The longest prefix contains three
+   seven-digit Unicode scalars, followed by modifiers, event and one scalar. */
+static size_t finish_kitty(char seq[64], int n, unsigned mods, enum key_action action,
+                           int event, uint32_t associated, char suffix, char *out, size_t capacity)
+{
+    if (mods || event) n += sprintf(seq + n, ";%u", mods + 1);
+    else if (associated) seq[n++] = ';';
+    if (event) n += sprintf(seq + n, ":%d", action);
+    if (associated) n += sprintf(seq + n, ";%u", (unsigned)associated);
+    seq[n++] = suffix;
+    if ((size_t)n > capacity) return 0;
+    memcpy(out, seq, (size_t)n);
+    return (size_t)n;
+}
+
+size_t encode_kitty_key(int key, unsigned mods, uint32_t text, unsigned flags,
+                        enum key_action action, char *out, size_t capacity)
+{
+    if (!out || !flags || mods > 255 || key <= SK_NONE || key > SK_RSUPER ||
+        (action == KEY_RELEASE && !(flags & KITTY_EVENTS))) return 0;
+    int event = (flags & KITTY_EVENTS) && action != KEY_PRESS;
+    int all = flags & KITTY_ALL;
+    unsigned id = 1;
+    char suffix = 'u';
+    if (key >= SK_LSHIFT) {
+        if (!all) return 0;
+        id = (key >= SK_RSHIFT) ? 57447 + key - SK_RSHIFT : 57441 + key - SK_LSHIFT;
+    } else if (key >= SK_CAPS) {
+        if (!all && (key == SK_CAPS || key == SK_NUM || (!(flags & KITTY_DISAMBIGUATE) && !event)))
+            return 0;
+        id = (unsigned[]){57358,57359,57360,57361,57362,57363,57440,57438,57439,
+                          57435,57436,57432,57430}[key - SK_CAPS];
+    } else if (key >= SK_KP_0) {
+        if (!all && !(mods & 15) && key <= SK_KP_EQUAL) return 0;
+        if (key >= SK_KP_LEFT) id = 57417 + key - SK_KP_LEFT;
+        else if (key <= SK_KP_9) id = 57399 + key - SK_KP_0;
+        else id = (unsigned[]){57411,57413,57416,57412,57409,57410,57414,57415}[key - SK_KP_MULTIPLY];
+    } else if (key > SK_F12) id = 57376 + key - (SK_F12 + 1);
+    else if (key >= SK_F1 + 4) {
+        id = (unsigned[]){15,17,18,19,20,21,23,24}[key - SK_F1 - 4];
+        suffix = '~';
+    } else if (key == SK_F1 + 2) {
+        id = 13;
+        suffix = '~';
+    } else if (key >= SK_F1) suffix = "PQRS"[key - SK_F1];
+    else if (key >= SK_TAB) {
+        if (!all && !(mods & 15) && key != SK_ESCAPE) return 0;
+        id = (unsigned[]){9,13,127,27}[key - SK_TAB];
+    } else if (key >= SK_INSERT) {
+        id = (unsigned[]){2,3,5,6}[key - SK_INSERT];
+        suffix = '~';
+    } else suffix = "ABCDEFH"[key - SK_UP];
+
+    int associated = (flags & KITTY_TEXT) && !(mods & 14) && action != KEY_RELEASE &&
+                     key >= SK_KP_0 && key <= SK_KP_EQUAL && printable(text);
+    char seq[64] = "\033[";
+    int n = 2;
+    if (id != 1 || mods || event) n += sprintf(seq + n, "%u", id);
+    return finish_kitty(seq, n, mods, action, event, associated ? text : 0, suffix, out, capacity);
+}
+
 size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned mods,
                          unsigned flags, enum key_action action, char *out, size_t capacity)
 {
@@ -84,14 +145,7 @@ size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned
     }
     int event = (flags & KITTY_EVENTS) && action != KEY_PRESS;
     int associated = (flags & KITTY_TEXT) && !shortcut && action != KEY_RELEASE && printable(text);
-    if (mods || event) n += sprintf(seq + n, ";%u", mods + 1);
-    else if (associated) seq[n++] = ';';
-    if (event) n += sprintf(seq + n, ":%d", action);
-    if (associated) n += sprintf(seq + n, ";%u", (unsigned)text);
-    seq[n++] = 'u';
-    if ((size_t)n > capacity) return 0;
-    memcpy(out, seq, (size_t)n);
-    return (size_t)n;
+    return finish_kitty(seq, n, mods, action, event, associated ? text : 0, 'u', out, capacity);
 }
 
 size_t encode_modified_text(uint32_t cp, unsigned mods, termole_modes modes,

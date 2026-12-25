@@ -15,7 +15,7 @@
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
-真实 Clink、PSReadLine（显式绑定）和 Linux Xvfb 下的 Bash Readline 已用 Ctrl+R 搜索并重新执行历史命令，Windows ConPTY 和 X11 PTY 实测 F1–F12、Ctrl+左箭头、Shift+Tab 和 Alt+X，X11 另测应用光标模式的 Home、End 和上箭头。传统 F13–F24 和 Super 导航已核对编码，双端子进程已验证应用小键盘数字、加号、两种回车及 modifyOtherKeys 第二级 Ctrl+A 和 Ctrl+Tab。X11 另测 Alt 前缀、高位和普通文本动态切换。terminal_modes 已逐字节复核 v0.2.9 的键盘协议查询与版本应答，并检查 Kitty 主备屏独立栈、模式增删、重置和光标隔离。Kitty 与 modifyOtherKeys 同时启用时，ConPTY 和 X11 PTY 已逐字节验证 Ctrl+B 按下、重复、释放和 Shift+B 文本。非英语实际布局、特殊键、小键盘及修饰键事件仍待补。windows_ime 使用独立 IMM 上下文核对隐藏光标、边距、组字框、候选框和回车，真实中文选词仍待桌面验收。
+真实 Clink、PSReadLine（显式绑定）和 Linux Xvfb 下的 Bash Readline 已用 Ctrl+R 搜索并重新执行历史命令，Windows ConPTY 和 X11 PTY 实测 F1–F12、Ctrl+左箭头、Shift+Tab 和 Alt+X，X11 另测应用光标模式的 Home、End 和上箭头。传统 F13–F24 和 Super 导航已核对编码，双端子进程已验证应用小键盘数字、加号、两种回车及 modifyOtherKeys 第二级 Ctrl+A 和 Ctrl+Tab。X11 另测 Alt 前缀、高位和普通文本动态切换。terminal_modes 已逐字节复核 v0.2.9 的键盘协议查询与版本应答，并检查 Kitty 主备屏独立栈、模式增删、重置和光标隔离。Kitty 与 modifyOtherKeys 同时启用时，ConPTY 和 X11 PTY 已逐字节验证 Ctrl+B 按下、重复、释放和 Shift+B 文本。两端子进程另测左 Shift、F3、NumLock 下的数字区 3 按下与释放，以及退出协议后上箭头恢复。非英语实际布局和系统按键的桌面拦截仍待核实。windows_ime 使用独立 IMM 上下文核对隐藏光标、边距、组字框、候选框和回车，真实中文选词仍待桌面验收。
 
 ## TOML 与重载
 

@@ -8,6 +8,7 @@
 #include <X11/Xutil.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
+#include <X11/XF86keysym.h>
 #include "ft_font.h"
 #include <locale.h>
 #include <poll.h>
@@ -62,7 +63,46 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
     if (event->state & Mod4Mask) mods |= KM_SUPER;
     termole_modes modes = posix_modes(v);
     size_t encoded = 0;
-    if (modes.kitty_flags && !code) {
+    if (modes.kitty_flags) {
+        switch (key) {
+        case XK_KP_Left: code = SK_KP_LEFT; break;
+        case XK_KP_Right: code = SK_KP_RIGHT; break;
+        case XK_KP_Up: code = SK_KP_UP; break;
+        case XK_KP_Down: code = SK_KP_DOWN; break;
+        case XK_KP_Begin: code = SK_KP_BEGIN; break;
+        case XK_KP_Home: code = SK_KP_HOME; break;
+        case XK_KP_End: code = SK_KP_END; break;
+        case XK_KP_Page_Up: code = SK_KP_PAGE_UP; break;
+        case XK_KP_Page_Down: code = SK_KP_PAGE_DOWN; break;
+        case XK_KP_Insert: code = SK_KP_INSERT; break;
+        case XK_KP_Delete: code = SK_KP_DELETE; break;
+        case XK_Shift_L: code = SK_LSHIFT; break;
+        case XK_Shift_R: code = SK_RSHIFT; break;
+        case XK_Control_L: code = SK_LCTRL; break;
+        case XK_Control_R: code = SK_RCTRL; break;
+        case XK_Alt_L: code = SK_LALT; break;
+        case XK_Alt_R: code = SK_RALT; break;
+        case XK_Super_L: code = SK_LSUPER; break;
+        case XK_Super_R: code = SK_RSUPER; break;
+        case XK_Caps_Lock: code = SK_CAPS; break;
+        case XK_Num_Lock: code = SK_NUM; break;
+        case XK_Scroll_Lock: code = SK_SCROLL; break;
+        case XK_Print: code = SK_PRINT; break;
+        case XK_Pause: code = SK_PAUSE; break;
+        case XK_Menu: code = SK_MENU; break;
+        case XF86XK_AudioMute: code = SK_MUTE; break;
+        case XF86XK_AudioLowerVolume: code = SK_VOLUME_DOWN; break;
+        case XF86XK_AudioRaiseVolume: code = SK_VOLUME_UP; break;
+        case XF86XK_AudioNext: code = SK_NEXT; break;
+        case XF86XK_AudioPrev: code = SK_PREVIOUS; break;
+        case XF86XK_AudioStop: code = SK_STOP; break;
+        case XF86XK_AudioPlay: code = SK_PLAY_PAUSE; break;
+        }
+        if (code >= SK_LSHIFT) {
+            unsigned bit = (unsigned[]){KM_SHIFT,KM_CTRL,KM_ALT,KM_SUPER}[(code - SK_LSHIFT) % 4];
+            if (action == KEY_RELEASE) mods &= ~bit;
+            else mods |= bit;
+        }
         KeySym active = NoSymbol;
         unsigned consumed;
         XkbLookupKeySym(event->display, event->keycode, event->state & ~(ShiftMask | LockMask),
@@ -70,14 +110,19 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
         KeySym base = XkbKeycodeToKeysym(event->display, event->keycode, 0, 0);
         unsigned locks = (event->state & LockMask) ? 64 : 0;
         if (event->state & XkbKeysymToModifiers(event->display, XK_Num_Lock)) locks |= 128;
-        encoded = encode_kitty_text(key_scalar(active), key_scalar(base), key_scalar(key),
+        if (code) encoded = encode_kitty_key(code, mods | locks, n == 1 ? (unsigned char)bytes[0] : 0,
+                                             modes.kitty_flags, action, bytes, sizeof bytes);
+        else encoded = encode_kitty_text(key_scalar(active), key_scalar(base), key_scalar(key),
                                     mods | locks, modes.kitty_flags, action, bytes, sizeof bytes);
         if (encoded) {
             posix_send(v, bytes, encoded);
             return;
         }
     }
-    if (action == KEY_RELEASE) return;
+    if (action == KEY_RELEASE || (modes.kitty_flags && code >= SK_KP_0)) {
+        if (action != KEY_RELEASE && n > 0) posix_send(v, bytes, (size_t)n);
+        return;
+    }
     if (code) {
         unsigned num_lock = XkbKeysymToModifiers(event->display, XK_Num_Lock);
         encoded = encode_special_key(code, mods, modes, event->state & num_lock, bytes, sizeof bytes);

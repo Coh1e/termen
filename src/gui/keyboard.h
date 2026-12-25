@@ -8,7 +8,12 @@ enum special_key {
     SK_TAB, SK_ENTER, SK_BACKSPACE, SK_ESCAPE,
     SK_F1, SK_F12 = SK_F1 + 11, SK_F24 = SK_F1 + 23,
     SK_KP_0, SK_KP_9 = SK_KP_0 + 9, SK_KP_MULTIPLY, SK_KP_ADD, SK_KP_SEPARATOR,
-    SK_KP_SUBTRACT, SK_KP_DECIMAL, SK_KP_DIVIDE, SK_KP_ENTER, SK_KP_EQUAL
+    SK_KP_SUBTRACT, SK_KP_DECIMAL, SK_KP_DIVIDE, SK_KP_ENTER, SK_KP_EQUAL,
+    SK_KP_LEFT, SK_KP_RIGHT, SK_KP_UP, SK_KP_DOWN, SK_KP_PAGE_UP, SK_KP_PAGE_DOWN,
+    SK_KP_HOME, SK_KP_END, SK_KP_INSERT, SK_KP_DELETE, SK_KP_BEGIN,
+    SK_CAPS, SK_SCROLL, SK_NUM, SK_PRINT, SK_PAUSE, SK_MENU,
+    SK_MUTE, SK_VOLUME_DOWN, SK_VOLUME_UP, SK_NEXT, SK_PREVIOUS, SK_STOP, SK_PLAY_PAUSE,
+    SK_LSHIFT, SK_LCTRL, SK_LALT, SK_LSUPER, SK_RSHIFT, SK_RCTRL, SK_RALT, SK_RSUPER
 };
 
 enum key_modifier { KM_SHIFT = 1, KM_ALT = 2, KM_CTRL = 4, KM_SUPER = 8 };
@@ -16,6 +21,8 @@ enum key_modifier { KM_SHIFT = 1, KM_ALT = 2, KM_CTRL = 4, KM_SUPER = 8 };
 enum key_action { KEY_PRESS = 1, KEY_REPEAT, KEY_RELEASE };
 enum kitty_flag { KITTY_DISAMBIGUATE = 1, KITTY_EVENTS = 2, KITTY_ALTERNATES = 4,
                   KITTY_ALL = 8, KITTY_TEXT = 16 };
+size_t encode_kitty_key(int key, unsigned mods, uint32_t text, unsigned flags,
+                        enum key_action action, char *out, size_t capacity);
 size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned mods,
                          unsigned flags, enum key_action action, char *out, size_t capacity);
 

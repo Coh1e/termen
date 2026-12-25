@@ -81,6 +81,8 @@ static unsigned key_modifiers(void)
     return mods;
 }
 
+static int special_code(WPARAM key, LPARAM flags, int kitty);
+
 static uint32_t layout_char(const MSG *msg, BYTE state[256])
 {
     WCHAR units[4];
@@ -102,26 +104,30 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     WPARAM key = msg->wParam;
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
-    if (!numeric && (key == VK_PROCESSKEY || (GetKeyState(VK_RMENU) & 0x8000))) return 0;
+    if (key == VK_PROCESSKEY || (key == VK_INSERT && (mods & KM_SHIFT))) return 0;
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
     char bytes[64];
     size_t n = 0;
-    if (modes.kitty_flags && !numeric) {
+    int code = special_code(key, msg->lParam, modes.kitty_flags);
+    if (!code && !numeric && (GetKeyState(VK_RMENU) & 0x8000)) return 0;
+    if (modes.kitty_flags) {
+        if (numeric) code = SK_KP_0 + (int)(key - VK_NUMPAD0);
         BYTE state[256];
         if (!GetKeyboardState(state)) return 0;
         state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
         state[VK_MENU] = state[VK_LMENU] = state[VK_RMENU] = 0;
-        uint32_t text = layout_char(msg, state);
+        uint32_t text = !code || numeric ? layout_char(msg, state) : 0;
         state[VK_SHIFT] = state[VK_LSHIFT] = state[VK_RSHIFT] = state[VK_CAPITAL] = 0;
-        uint32_t active = layout_char(msg, state);
+        uint32_t active = code ? 0 : layout_char(msg, state);
         uint32_t base = key >= 'A' && key <= 'Z' ? (uint32_t)key + 32 : active;
         if (GetKeyState(VK_CAPITAL) & 1) mods |= 64;
         if (GetKeyState(VK_NUMLOCK) & 1) mods |= 128;
         enum key_action action = up ? KEY_RELEASE : (msg->lParam & (1L << 30)) ? KEY_REPEAT : KEY_PRESS;
         UINT count = LOWORD(msg->lParam);
         do {
-            n = encode_kitty_text(active, base, text, mods, modes.kitty_flags, action, bytes, sizeof bytes);
+            n = code ? encode_kitty_key(code, mods, text, modes.kitty_flags, action, bytes, sizeof bytes)
+                     : encode_kitty_text(active, base, text, mods, modes.kitty_flags, action, bytes, sizeof bytes);
             if (!n) return 0;
             (void)termole_session_write(view->session, bytes, n);
             action = KEY_REPEAT;
@@ -145,9 +151,30 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     return 1;
 }
 
-static int send_key(termole_cview* view, WPARAM key, LPARAM flags)
+static int special_code(WPARAM key, LPARAM flags, int kitty)
 {
     int code;
+    int extended = (flags & (1L << 24)) != 0;
+    if (kitty) switch (key) {
+    case VK_SHIFT: return ((flags >> 16) & 255) == 0x36 ? SK_RSHIFT : SK_LSHIFT;
+    case VK_CONTROL: return extended ? SK_RCTRL : SK_LCTRL;
+    case VK_MENU: return extended ? SK_RALT : SK_LALT;
+    case VK_LWIN: return SK_LSUPER;
+    case VK_RWIN: return SK_RSUPER;
+    case VK_CAPITAL: return SK_CAPS;
+    case VK_NUMLOCK: return SK_NUM;
+    case VK_SCROLL: return SK_SCROLL;
+    case VK_SNAPSHOT: return SK_PRINT;
+    case VK_PAUSE: return SK_PAUSE;
+    case VK_APPS: return SK_MENU;
+    case VK_VOLUME_MUTE: return SK_MUTE;
+    case VK_VOLUME_DOWN: return SK_VOLUME_DOWN;
+    case VK_VOLUME_UP: return SK_VOLUME_UP;
+    case VK_MEDIA_NEXT_TRACK: return SK_NEXT;
+    case VK_MEDIA_PREV_TRACK: return SK_PREVIOUS;
+    case VK_MEDIA_STOP: return SK_STOP;
+    case VK_MEDIA_PLAY_PAUSE: return SK_PLAY_PAUSE;
+    }
     switch (key) {
     case VK_UP: code = SK_UP; break;
     case VK_DOWN: code = SK_DOWN; break;
@@ -168,6 +195,15 @@ static int send_key(termole_cview* view, WPARAM key, LPARAM flags)
         if (key < VK_F1 || key > VK_F24) return 0;
         code = SK_F1 + (int)key - VK_F1;
     }
+    if (kitty && !extended && code <= SK_PAGE_DOWN)
+        return (int[]){SK_KP_UP, SK_KP_DOWN, SK_KP_RIGHT, SK_KP_LEFT, SK_KP_BEGIN, SK_KP_END,
+                       SK_KP_HOME, SK_KP_INSERT, SK_KP_DELETE, SK_KP_PAGE_UP, SK_KP_PAGE_DOWN}[code - SK_UP];
+    return code;
+}
+
+static int send_key(termole_cview* view, WPARAM key, LPARAM flags)
+{
+    int code = special_code(key, flags, 0);
     unsigned mods = key_modifiers();
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
