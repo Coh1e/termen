@@ -308,13 +308,17 @@ int main(int argc, char **argv)
             }
             if (SEND(unsigned long)(event, SEL_OF("type")) == 10 && !(flags & (1UL << 20))) {
                 static const unsigned short function_codes[] = {122,120,99,118,96,97,98,100,101,109,103,111};
-                enum config_action action = ACTION_NONE;
+                unsigned action = ACTION_NONE;
                 unsigned mods=((flags & (1UL<<17)) ? 1 : 0) | ((flags & (1UL<<18)) ? 4 : 0) |
                               ((flags & (1UL<<19)) ? 2 : 0);
                 for (int i=0;i<12;++i)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         action=termole_shortcut(&options.config.shortcuts,112+i,mods);
-                if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
+                if (action>=TERMOLE_TEXT_ACTION) {
+                    unsigned length=0;
+                    const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
+                    if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
+                } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
                     if (action == ACTION_QUIT) break;
                     if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                         font.font.style = options.config.style;

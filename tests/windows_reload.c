@@ -18,7 +18,7 @@ static const struct {
     COLORREF background;
 } steps[] = {
     {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
-     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'",
+     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
@@ -75,9 +75,13 @@ static int child(void)
         for (const wchar_t *p=expect[i];*p;++p) {
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
-            if (ch=='?') {
+            if (ch=='?' && p[1]=='\033') {
                 const char update[]="\033[2;1HX\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
+                const wchar_t bound[]=L"中文\0\033[A";
+                for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
+                    if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=bound[j]) return (int)((j+1)*65536+ch);
+                }
             }
         }
         CONSOLE_SCREEN_BUFFER_INFO info;
@@ -397,6 +401,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         chord[VK_CONTROL]=chord[VK_SHIFT]=0x80;
         SetKeyboardState(chord);
         switched=1;
+        PostMessageW(view,WM_KEYDOWN,VK_F7,1);
+        PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
         PostMessageW(view,WM_KEYDOWN,'T',1);
         PostMessageW(view,WM_KEYDOWN,'T',(1L << 30)|1);
         PostMessageW(view,WM_KEYUP,'T',1L << 30);

@@ -120,7 +120,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
-| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份通过，搜索与文本操作待补 |
+| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
 | src/config.zig:345 | padding syntax | 未测 | 待映射 | 未测 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 未测 | 待映射 | 未测 |
@@ -128,7 +128,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 未测 | 待映射 | 未测 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 未测 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 未测 | 待映射 | 未测 |
-| src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | 待映射 | 未测 |
+| src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
 | src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 未测 | 待映射 | 未测 |
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 未测 | 待映射 | 未测 |
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | 待映射 | 未测 |
@@ -146,7 +146,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | config | 双端通过 |
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
-| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，最大化等窗口操作与文本绑定冲突待补 |
+| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |

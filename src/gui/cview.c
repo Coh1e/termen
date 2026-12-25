@@ -124,7 +124,11 @@ int termole_cview_paste_pending(const termole_cview *view)
 
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
-    if (action==TERMOLE_SHORTCUT_COPY) copy_selection(view);
+    if (action>=TERMOLE_TEXT_ACTION) {
+        unsigned length=0;
+        const char *bytes=termole_shortcut_bytes(&view->shortcuts,action,&length);
+        if (bytes) (void)termole_session_write(view->session,bytes,length);
+    } else if (action==TERMOLE_SHORTCUT_COPY) copy_selection(view);
     else if (action==TERMOLE_SHORTCUT_PRIMARY) paste_primary(view);
     else if (action==TERMOLE_SHORTCUT_PASTE) paste_clipboard(view);
     else if (action!=ACTION_NOOP) PostMessageW(view->window,TERMOLE_CVIEW_ACTION,action,0);

@@ -83,6 +83,13 @@ clipboard-paste = "Control+Shift+v Shift+Insert"
 primary-paste = "F9"
 ```
 
+在 `[text-bindings]` 中，左侧是发给子进程的文本，右侧是快捷键。用 TOML 单引号保留反斜杠，`\xHH` 表示一个十六进制字节。下面的两个快捷键都发送中文和向上方向键序列。当前每份配置最多容纳 256 个文本快捷键，不同文本解码后合计最多 8192 字节。
+
+```toml
+[text-bindings]
+'中文\x1b[A' = 'F7 Alt+K'
+```
+
 在 `[main]` 设置 `word-delimiters = "/:"` 会用斜杠和冒号替换默认分隔标点。例如双击 `dir/file` 中的 `dir` 只会选中 `dir`。设为 `""` 时只按空白分词，删除该项会恢复默认标点。此项支持热重载，最多接受 4095 个 UTF-8 字节。
 
 还可以在 `[main]` 中指定 `shell` 作为默认命令。Windows 按 Windows 命令行拆分，Linux 和 macOS 通过 `/bin/sh -c` 执行。显式指定的命令优先。请仅使用可信配置。`initial-color-theme` 可选 `dark` 或 `light`，分别从 `[colors-dark]` 或 `[colors-light]` 读取前景和背景色。字体列表目前使用第一个字体，可追加 `:pixelsize=18` 或 `:size=15`，后者按 96 DPI 换算。颜色使用六位十六进制字符串，可带 `#`。

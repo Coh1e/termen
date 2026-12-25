@@ -10,19 +10,23 @@ enum config_action {
 };
 enum { TERMOLE_KEYPAD_BASE=256, TERMOLE_COMMAND_BASE=304, TERMOLE_SHORTCUT_COUNT=357,
        TERMOLE_COMMAND_COPY=TERMOLE_COMMAND_BASE+36, TERMOLE_COMMAND_PASTE=TERMOLE_COMMAND_BASE+38 };
+enum { TERMOLE_TEXT_ACTION=65536, TERMOLE_TEXT_CHORDS=256, TERMOLE_TEXT_BYTES=8192 };
+typedef struct termole_text_binding {
+    uint16_t key,mods,offset,length;
+} termole_text_binding;
+
 typedef struct termole_shortcuts {
+    char bytes[TERMOLE_TEXT_BYTES];
+    termole_text_binding text[TERMOLE_TEXT_CHORDS];
+    uint16_t used,count;
     uint16_t assigned[16][TERMOLE_SHORTCUT_COUNT];
     uint16_t replaced;
 } termole_shortcuts;
 
-static inline unsigned termole_shortcut(const termole_shortcuts *keys,unsigned key,unsigned mods)
+static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsigned key,unsigned mods)
 {
     if (key>=TERMOLE_SHORTCUT_COUNT || mods>=16) return 0;
     unsigned action=keys->assigned[mods][key];
-    if (!action && key>=TERMOLE_KEYPAD_BASE && key<TERMOLE_COMMAND_BASE) {
-        key-=TERMOLE_KEYPAD_BASE;
-        action=keys->assigned[mods][key];
-    }
     if (!(keys->replaced & TERMOLE_SHORTCUT_COPY) &&
         ((key=='C' && mods==5) || (key==TERMOLE_COMMAND_COPY && !mods)))
         action|=TERMOLE_SHORTCUT_COPY;
@@ -31,7 +35,30 @@ static inline unsigned termole_shortcut(const termole_shortcuts *keys,unsigned k
         action|=TERMOLE_SHORTCUT_PASTE;
     if (!(keys->replaced & ACTION_RELOAD) && key==116 && mods==5)
         action|=ACTION_RELOAD;
-    if (!action && !(keys->replaced & TERMOLE_SHORTCUT_PRIMARY) && key==45 && mods==1)
-        action=TERMOLE_SHORTCUT_PRIMARY;
     return action;
+}
+
+static inline unsigned termole_shortcut(const termole_shortcuts *keys,unsigned key,unsigned mods)
+{
+    if (key>=TERMOLE_SHORTCUT_COUNT || mods>=16) return 0;
+    for (;;) {
+        for (unsigned i=0;i<keys->count && i<TERMOLE_TEXT_CHORDS;++i)
+            if (keys->text[i].key==key && keys->text[i].mods==mods) return TERMOLE_TEXT_ACTION+i;
+        unsigned action=termole_bound_action(keys,key,mods);
+        if (action) return action;
+        if (key<TERMOLE_KEYPAD_BASE || key>=TERMOLE_COMMAND_BASE) break;
+        key-=TERMOLE_KEYPAD_BASE;
+    }
+    return !(keys->replaced & TERMOLE_SHORTCUT_PRIMARY) && key==45 && mods==1 ?
+        TERMOLE_SHORTCUT_PRIMARY : 0;
+}
+
+static inline const char *termole_shortcut_bytes(const termole_shortcuts *keys,unsigned action,unsigned *size)
+{
+    unsigned i=action-TERMOLE_TEXT_ACTION;
+    if (i>=keys->count || i>=TERMOLE_TEXT_CHORDS) return 0;
+    const termole_text_binding *b=&keys->text[i];
+    if (b->offset+b->length>TERMOLE_TEXT_BYTES) return 0;
+    *size=b->length;
+    return keys->bytes+b->offset;
 }

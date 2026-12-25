@@ -575,7 +575,11 @@ int main(int argc, char **argv)
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
                         if (action==ACTION_QUIT) goto done;
-                        if (action==TERMOLE_SHORTCUT_COPY)
+                        if (action>=TERMOLE_TEXT_ACTION) {
+                            unsigned length=0;
+                            const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
+                            if (bytes) posix_send(v,bytes,length);
+                        } else if (action==TERMOLE_SHORTCUT_COPY)
                             publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
                         else if (action==TERMOLE_SHORTCUT_PRIMARY || action==TERMOLE_SHORTCUT_PASTE)
                             selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);

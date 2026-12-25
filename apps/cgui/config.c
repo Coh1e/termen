@@ -196,11 +196,70 @@ unsigned config_key(const char *name,unsigned *mods)
     return 0;
 }
 
-static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s)
+static int hex_value(unsigned char c)
+{
+    if (c>='0' && c<='9') return c-'0';
+    if (c>='a' && c<='f') return c-'a'+10;
+    if (c>='A' && c<='F') return c-'A'+10;
+    return -1;
+}
+
+static bool decode_binding(const char *encoded,char *bytes,unsigned *length)
+{
+    unsigned n=0;
+    while (*encoded) {
+        if (n>=TERMOLE_TEXT_BYTES) return false;
+        if (encoded[0]=='\\' && encoded[1]=='x') {
+            int a=hex_value(encoded[2]);
+            if (a<0) return false;
+            int b=hex_value(encoded[3]);
+            if (b<0) return false;
+            bytes[n++]=(char)(a*16+b);
+            encoded+=4;
+        } else bytes[n++]=*encoded++;
+    }
+    *length=n;
+    return n!=0;
+}
+
+/* All aliases of a byte sequence share one contiguous payload. Replace by
+   decoded value so a script can remove a TOML binding using another spelling. */
+static void remove_text(termole_shortcuts *keys,const char *bytes,unsigned length)
+{
+    unsigned keep=0,offset=keys->used;
+    for (unsigned i=0;i<keys->count;++i) {
+        termole_text_binding b=keys->text[i];
+        if (b.length==length && !memcmp(keys->bytes+b.offset,bytes,length)) {
+            offset=b.offset;
+            continue;
+        }
+        if (b.offset>offset) b.offset-=length;
+        keys->text[keep++]=b;
+    }
+    if (offset<keys->used) {
+        memmove(keys->bytes+offset,keys->bytes+offset+length,keys->used-offset-length);
+        keys->used-=length;
+        keys->count=keep;
+    }
+}
+
+static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s,const char *encoded)
 {
     termole_shortcuts next=*keys;
-    next.replaced|=action;
-    for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) next.assigned[m][k]&=~action;
+    unsigned length=0;
+    if (encoded) {
+        char bytes[TERMOLE_TEXT_BYTES];
+        if (!decode_binding(encoded,bytes,&length)) return false;
+        remove_text(&next,bytes,length);
+        if (strcmp(s,"none")) {
+            if (next.used+length>sizeof next.bytes) return false;
+            memcpy(next.bytes+next.used,bytes,length);
+            next.used+=length;
+        }
+    } else {
+        next.replaced|=action;
+        for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) next.assigned[m][k]&=~action;
+    }
     bool any=false;
     if (!strcmp(s,"none")) { *keys=next; return true; }
     while (*s) {
@@ -227,8 +286,13 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
         }
         key=config_key(part,&mods);
         if (!key || ((mods&2) && (key==115 || key==9 || key==27))) return false;
-        if (next.assigned[mods][key]&action) return false;
-        next.assigned[mods][key]|=action;
+        if (encoded) {
+            if (next.count>=TERMOLE_TEXT_CHORDS) return false;
+            next.text[next.count++]=(termole_text_binding){key,mods,next.used-length,length};
+        } else {
+            if (next.assigned[mods][key]&action) return false;
+            next.assigned[mods][key]|=action;
+        }
         any=true;
     }
     if (any) *keys=next;
@@ -238,11 +302,19 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
 static bool valid_shortcuts(const startup_config *cfg)
 {
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
-        if (k>=TERMOLE_KEYPAD_BASE && k<TERMOLE_COMMAND_BASE && !cfg->shortcuts.assigned[m][k]) continue;
-        unsigned a=termole_shortcut(&cfg->shortcuts,k,m);
+        unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
         if (!a) continue;
         if (a & (a-1)) {
             fputs("termole: conflicting key bindings\n",stderr);
+            return false;
+        }
+    }
+    const termole_shortcuts *keys=&cfg->shortcuts;
+    for (unsigned i=0;i<keys->count;++i) {
+        const termole_text_binding *b=&keys->text[i];
+        if (termole_bound_action(keys,b->key,b->mods) ||
+            termole_shortcut(keys,b->key,b->mods)!=TERMOLE_TEXT_ACTION+i) {
+            fputs("termole: conflicting text binding\n",stderr);
             return false;
         }
     }
@@ -258,7 +330,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD}
     };
     for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
-        if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s);
+        if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s,NULL);
     return false;
 }
 
@@ -279,6 +351,7 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright")) {
@@ -595,7 +668,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             (strcmp(section, "main") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
-             strcmp(section, "scrollback") && strcmp(section, "key-bindings"))) {
+             strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
             fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
             ok = false;
             break;

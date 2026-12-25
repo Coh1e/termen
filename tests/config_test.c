@@ -5,6 +5,27 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(!config_read_text("[text-bindings]\n'中文\\x00\\x1b[A\\xFF'='F7 Alt+K'\n'\\x03'='Control+Shift+C'",&cfg));
+    CHECK(config_read_text("[text-bindings]\n'中文\\x00\\x1b[A\\xFF'='F7 Alt+K'\n'\\x03'='Control+Shift+C'\n"
+                           "[key-bindings]\nclipboard-copy='none'",&cfg));
+    const char expected[]="中文\0\033[A\xff";
+    for (int i=0;i<2;++i) {
+        unsigned action=termole_shortcut(&cfg.shortcuts,i ? 'K' : 118,i ? 2 : 0),size=0;
+        const char *bytes=termole_shortcut_bytes(&cfg.shortcuts,action,&size);
+        CHECK(bytes && size==sizeof expected-1 && !memcmp(bytes,expected,size));
+    }
+    CHECK(!config_read_text("[text-bindings]\nabc='F7'\ndef='F7'",&cfg));
+    CHECK(!config_read_text("[text-bindings]\nabc='Control+F24 Control+R4'",&cfg));
+    CHECK(!config_read_text("[text-bindings]\nabc='Super+Alt+m'\n[key-bindings]\nnoop='Mod4+Mod1+m'",&cfg));
+    CHECK(config_read_text("[text-bindings]\nabc='F7'\nxyz='F8'\n'\\x61bc'='none'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,118,0));
+    unsigned size=0;
+    const char *bytes=termole_shortcut_bytes(&cfg.shortcuts,termole_shortcut(&cfg.shortcuts,119,0),&size);
+    CHECK(bytes && size==3 && !memcmp(bytes,"xyz",3));
+    const char *bad_text[]={"","\\x","\\x0","\\x+1","\\xzz"};
+    for (size_t i=0;i<sizeof bad_text/sizeof *bad_text;++i)
+        CHECK(!config_assign(&cfg,"text-bindings",bad_text[i],"F9"));
+    CHECK(cfg.shortcuts.count==1 && cfg.shortcuts.used==3);
     CHECK(termole_shortcut(&cfg.shortcuts,116,5)==ACTION_RELOAD);
     CHECK(!config_read_text("[key-bindings]\nquit='Shift+Control+F5'",&cfg));
     CHECK(config_read_text("[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\n"
@@ -244,6 +265,7 @@ int main(void)
     CHECK(config_prepare(FILE_NAME("clipboard-swap.toml"),FILE_NAME("clipboard-swap.js"),NULL,&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
     CHECK(termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY);
+    CHECK(cfg.shortcuts.count==1 && cfg.shortcuts.used==3 && !memcmp(cfg.shortcuts.bytes,"xyz",3));
     CHECK(!config_prepare(FILE_NAME("clipboard-swap.toml"),NULL,&cfg,&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
     CHECK(termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY);
