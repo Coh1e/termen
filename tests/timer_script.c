@@ -1,0 +1,50 @@
+#include "config.h"
+#include <string.h>
+#ifdef _WIN32
+#define PATH(s) L##s
+#else
+#define PATH(s) s
+#endif
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+static int sends;
+static bool capture(void *view,const char *data,size_t size)
+{
+    (void)view;
+    sends+=size==5 && !memcmp(data,"focus",5) ? 1 : 100;
+    return true;
+}
+
+int main(void)
+{
+    startup_config cfg={0},next;
+    cfg.scroll_multiplier=3;
+    script_host *host=NULL,*candidate=NULL;
+    const script_io io={.send=capture};
+    CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
+    script_bind(host,&cfg);
+    CHECK(!script_load(PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
+    const int changes[]={7,0,0,17,0,0,13,8};
+    for (size_t i=0;i<sizeof changes/sizeof *changes;++i) {
+        CHECK(script_wait(host,5000)==0);
+        script_tick(host,&io);
+        enum script_update update=script_take(host,&next);
+        CHECK(!sends);
+        if (changes[i]) {
+            CHECK(update==SCRIPT_SETTINGS && next.scroll_multiplier==changes[i]);
+            CHECK(!next.has_title);
+            cfg=next;
+        } else CHECK(update==SCRIPT_NONE);
+    }
+    CHECK(script_wait(host,5000)==5000);
+    script_emit(host,&io,"reload",80,24);
+    CHECK(script_take(host,&next)==SCRIPT_NONE);
+    script_emit(host,&io,"focus",80,24);
+    CHECK(sends==1 && script_take(host,&next)==SCRIPT_NONE);
+    script_emit(host,&io,"blur",80,24);
+    CHECK(script_take(host,&next)==SCRIPT_RELOAD);
+    CHECK(script_take(host,&next)==SCRIPT_NONE && cfg.scroll_multiplier==8);
+    script_emit(host,&io,"resize",90,25);
+    CHECK(script_take(host,&next)==SCRIPT_RELOAD);
+    script_close(host);
+    return 0;
+}

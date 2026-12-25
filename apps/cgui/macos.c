@@ -281,15 +281,18 @@ int main(int argc, char **argv)
     SEND(void, BOOL)(app, SEL_OF("activateIgnoringOtherApps:"), YES);
     termole_frame frame = {0};
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
+    script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
     bool focused = false;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
-        id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"), 0.016);
+        posix_tick(options.host,v);
+        id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
+                                    script_wait(options.host,16)/1000.0);
         id event = SEND(id, unsigned long, id, id, BOOL)(app,
             SEL_OF("nextEventMatchingMask:untilDate:inMode:dequeue:"), ~0UL, until,
             (id)kCFRunLoopDefaultMode, YES);
-        bool reloaded = false;
+        bool reloaded = false,manual_reload=false;
         if (event) {
             unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
             unsigned long kind = SEND(unsigned long)(event, SEL_OF("type"));
@@ -341,34 +344,42 @@ int main(int argc, char **argv)
                         reloaded = true;
                     }
                 } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
-                    startup_config next;
-                    mac_font candidate = {0};
-                    script_host *replacement=NULL;
-                    if (config_prepare_live(options.path,options.script,&options.config,&next,&replacement) &&
-                        load_font(&candidate, rgb, &next)) {
-                        release_font(&font);
-                        font = candidate;
-                        font.font.context = &font;
-                        if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
-                            posix_set_width(v, next.width_policy);
-                        if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
-                            posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
-                        if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
-                        if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
-                            fputs("termole: cannot reload word delimiters\n",stderr);
-                        posix_set_cursor_default(v,config_cursor_code(&next));
-                        posix_set_colors(v,config_colors(&next));
-                        posix_set_light_theme(v,next.light);
-                        options.config = next;
-                        script_close(options.host);
-                        options.host=replacement;
-                        posix_emit(options.host,v,"reload",grid_cols,grid_rows);
-                        strcpy(shown_title, posix_title(v, next.title, next.locked_title));
-                        set_title(window, shown_title);
-                        reloaded = true;
-                    } else { script_close(replacement); release_font(&candidate); }
+                    manual_reload=true;
                 } else keypress(v, event);
             } else SEND(void, id)(app, SEL_OF("sendEvent:"), event);
+        }
+        startup_config next;
+        enum script_update update=script_take(options.host,&next);
+        if (manual_reload) update=SCRIPT_RELOAD;
+        if (update!=SCRIPT_NONE) {
+            mac_font candidate = {0};
+            script_host *replacement=NULL;
+            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) &&
+                load_font(&candidate, rgb, &next)) {
+                release_font(&font);
+                font = candidate;
+                font.font.context = &font;
+                if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
+                    posix_set_width(v, next.width_policy);
+                if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
+                    posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
+                if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
+                    fputs("termole: cannot reload word delimiters\n",stderr);
+                posix_set_cursor_default(v,config_cursor_code(&next));
+                posix_set_colors(v,config_colors(&next));
+                posix_set_light_theme(v,next.light);
+                options.config = next;
+                if (update!=SCRIPT_SETTINGS) {
+                    script_close(options.host);
+                    options.host=replacement;
+                    script_bind(options.host,&options.config);
+                    posix_emit(options.host,v,"reload",grid_cols,grid_rows);
+                }
+                strcpy(shown_title, posix_title(v, next.title, next.locked_title));
+                set_title(window, shown_title);
+                reloaded = true;
+            } else { script_close(replacement); release_font(&candidate); }
         }
         CGRect bounds = view_bounds(view);
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));

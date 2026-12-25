@@ -29,18 +29,25 @@ int main(int argc, char **argv)
     if (ioctl(STDIN_FILENO, TIOCGWINSZ, &size) || size.ws_col != 93 || size.ws_row != 27) return 7;
     Display *display = XOpenDisplay(NULL);
     if (!display) return 2;
+    const int timer = argc==2 && !strcmp(argv[1],"timer");
     Window root = DefaultRootWindow(display), parent, *children = NULL, window = None;
     unsigned count = 0;
     if (!XQueryTree(display, root, &root, &parent, &children, &count)) return 3;
     for (unsigned i = 0; i < count; ++i) {
         char *name = NULL;
         if (XFetchName(display, children[i], &name)) {
-            if (strcmp(name, "Termole configuration test") == 0) window = children[i];
+            if ((timer && count==1) || strcmp(name, "Termole configuration test") == 0) window = children[i];
             XFree(name);
         }
     }
     XFree(children);
     if (!window) return 4;
+    if (timer) {
+        int ok=expect_title(display,window,"Timer active",0) &&
+               expect_title(display,window,"Timer reloaded",0);
+        XCloseDisplay(display);
+        return ok ? 0 : 12;
+    }
     const int locked = argc == 2 && !strcmp(argv[1], "locked");
     printf("\033[22;2t\033]2;Nested program\a");
     fflush(stdout);

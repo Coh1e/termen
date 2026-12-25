@@ -109,7 +109,7 @@ termole.set("colors.background", "101820");
 
 ### 当前窗口的脚本回调
 
-在启动脚本中用 `termole.on(name, callback)` 监听 `ready`、`reload`、`focus`、`blur` 或 `resize`。用 `termole.off(id)` 注销返回的监听器编号。回调参数有 `type`、`cols`、`rows`。成功重载后，新脚本接收 `reload`。启动脚本顶层只能注册监听器和设置配置，会话读写要放在回调里。
+在启动脚本中用 `termole.on(name, callback)` 监听 `ready`、`reload`、`focus`、`blur` 或 `resize`。用 `termole.off(id)` 注销返回的监听器编号。回调参数有 `type`、`cols`、`rows`。成功重载后，新脚本接收 `reload`。会话读写要放在回调里。
 
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
@@ -121,6 +121,20 @@ termole.set("colors.background", "101820");
 let snapshot;
 const id = termole.on("blur", () => { snapshot = termole.text(); });
 termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
+~~~
+
+### 定时器和脚本重载
+
+`setTimeout`、`setInterval` 接收回调和毫秒数，返回可传给 `clearTimeout` 或 `clearInterval` 的编号。省略延迟时按 0 处理，重复定时器最短间隔为 1 毫秒。窗口每轮处理一个到期定时器，实际时间受系统调度和其他回调影响。
+
+回调中可用 `termole.set` 更新标题、颜色、字体、快捷键和 `scrollback.multiplier` 等设置。回调抛错、存在未处理的 Promise 拒绝或执行超时时，放弃这次配置修改和重载请求。已经发给程序的输入无法撤回。
+
+在启动脚本顶层和 `reload` 监听器以外的回调中，可以调用 `termole.reload()`。同一回调的多次请求合并成一次，在回调完成后重新读取文件，取代该回调的配置修改。成功后旧脚本的定时器自动释放。
+
+~~~js
+termole.on("ready", () => {
+    setTimeout(() => termole.set("main.title", "Ready"), 250);
+});
 ~~~
 
 ### 本地模块和手动重载

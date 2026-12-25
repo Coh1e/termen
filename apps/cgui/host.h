@@ -12,5 +12,7 @@ typedef struct script_io {
     bool (*select)(void *view, const int *coords, bool block);
 } script_io;
 
+int script_wait(script_host *host,int maximum);
+void script_tick(script_host *host,const script_io *io);
 void script_close(script_host *host);
 void script_emit(script_host *host, const script_io *io, const char *event, int cols, int rows);

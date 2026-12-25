@@ -27,14 +27,20 @@ int main(int argc, char **argv)
         Sleep(1000);
         return 0;
     }
-    if (argc != 4) return 2;
-    wchar_t child[MAX_PATH], exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*3+64];
+    int timer = argc==5 && !strcmp(argv[3],"timer");
+    if (!timer && argc!=4) return 2;
+    wchar_t child[MAX_PATH], exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*4+64];
     if (!GetModuleFileNameW(NULL, child, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[1], -1, exe, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[2], -1, config, MAX_PATH)) return 3;
     int quoted = !strcmp(argv[3],"quotes");
     int locked = !strcmp(argv[3], "locked");
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
+    if (timer) {
+        wchar_t script[MAX_PATH];
+        if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
+        swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
+    }
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;
@@ -49,6 +55,11 @@ int main(int argc, char **argv)
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
         if (!p.title[0]) continue;
+        if (timer) {
+            if (!wcscmp(p.title,L"Timer active")) ++samples;
+            if (samples && !wcscmp(p.title,L"Timer reloaded")) ++changed;
+            continue;
+        }
         if (!wcscmp(p.title, L"NestedProgram")) ++changed;
         if (!wcscmp(p.title, L"Termole configuration test")) ++samples;
     }
@@ -57,6 +68,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
+    if (timer) return code || !samples || !changed;
     if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);
 }

@@ -201,6 +201,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" -e $<TARGET_FILE:x11_child> locked)
+    add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml"
+      --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js" -e $<TARGET_FILE:x11_child> timer)
     add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/before-script.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
@@ -254,7 +257,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
     add_test(NAME x11_wheel_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
       $<TARGET_FILE:termole> wheel)
-    set_tests_properties(x11_pixels x11_locked_title x11_script x11_reload_window x11_wheel_reload PROPERTIES TIMEOUT 10)
+    set_tests_properties(x11_pixels x11_locked_title x11_script x11_script_timer x11_reload_window x11_wheel_reload PROPERTIES TIMEOUT 10)
   endif()
 endif()
 
@@ -290,6 +293,10 @@ if(BUILD_TESTING)
   add_executable(session_script_test tests/session_script.c)
   target_link_libraries(session_script_test PRIVATE termole_config termole_core)
   add_test(NAME session_script COMMAND session_script_test)
+  add_executable(timer_script_test tests/timer_script.c)
+  target_link_libraries(timer_script_test PRIVATE termole_config termole_core)
+  add_test(NAME timer_script COMMAND timer_script_test)
+  set_tests_properties(timer_script PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
   set_tests_properties(session_script PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
   set_tests_properties(config PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
 endif()
@@ -341,6 +348,20 @@ string(REPLACE "*pbyte_length = ta->length;"
   "*pbyte_length = ta->track_rab
             ? (size_t)p->u.array.count << typed_array_size_log2(p->class_id)
             : ta->length;" engine "${engine}")
+# Each standalone host owns a runtime. Discard unfinished jobs on timeout
+# without invoking more JavaScript from the failed callback.
+string(APPEND engine [=[
+void termole_discard_jobs(JSRuntime *rt)
+{
+    while (!list_empty(&rt->job_list)) {
+        JSJobEntry *entry=list_entry(rt->job_list.next,JSJobEntry,link);
+        list_del(&entry->link);
+        for (int i=0;i<entry->argc;++i) JS_FreeValueRT(rt,entry->argv[i]);
+        JS_FreeContext(entry->realm);
+        js_free_rt(rt,entry);
+    }
+}
+]=])
 file(CONFIGURE OUTPUT "${quickjs_dir}/termole-quickjs.c" CONTENT "@engine@" @ONLY)
 add_library(termole_quickjs STATIC
   "${quickjs_dir}/termole-quickjs.c"
@@ -415,6 +436,8 @@ if(BUILD_TESTING AND WIN32)
   add_test(NAME windows_reload COMMAND windows_reload)
   set_tests_properties(windows_reload PROPERTIES TIMEOUT 12 LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
+  add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" dynamic)
   add_test(NAME windows_locked_title COMMAND windows_title $<TARGET_FILE:termole>
@@ -422,7 +445,7 @@ if(BUILD_TESTING AND WIN32)
   add_test(NAME windows_cmd_quotes COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmd_quotes.toml" quotes)
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
-  set_tests_properties(windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
+  set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   add_executable(windows_latency tests/windows_latency.c src/gui/cview.c)

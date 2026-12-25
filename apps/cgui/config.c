@@ -299,7 +299,7 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
     return any;
 }
 
-static bool valid_shortcuts(const startup_config *cfg)
+bool config_valid_shortcuts(const startup_config *cfg)
 {
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
         unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
@@ -807,7 +807,7 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
 bool config_read(FILE *file, startup_config *out)
 {
     startup_config next;
-    if (!read_config(file,NULL,NULL,&next) || !valid_shortcuts(&next)) return false;
+    if (!read_config(file,NULL,NULL,&next) || !config_valid_shortcuts(&next)) return false;
     *out=next;
     return true;
 }
@@ -815,7 +815,7 @@ bool config_read(FILE *file, startup_config *out)
 bool config_read_text(const char *text, startup_config *out)
 {
     startup_config next;
-    if (!read_config(NULL,NULL,text,&next) || !valid_shortcuts(&next)) return false;
+    if (!read_config(NULL,NULL,text,&next) || !config_valid_shortcuts(&next)) return false;
     *out=next;
     return true;
 }
@@ -886,7 +886,7 @@ bool config_prepare_live(const config_char *path, const config_char *script,
     }
     script_host *loaded=NULL;
     if (script && !script_load(script,&candidate,&loaded)) return false;
-    if (!valid_shortcuts(&candidate)) {
+    if (!config_valid_shortcuts(&candidate)) {
         script_close(loaded);
         return false;
     }

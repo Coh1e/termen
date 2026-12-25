@@ -55,6 +55,10 @@ static inline uint8_t config_cursor_code(const startup_config *cfg)
     return (uint8_t)((shape == 1 ? 6 : shape == 2 ? 4 : shape == 4 ? 8 : 2) - !!cfg->style.blink);
 }
 
+enum script_update { SCRIPT_NONE, SCRIPT_SETTINGS, SCRIPT_RELOAD };
+void script_bind(script_host *host,const startup_config *current);
+enum script_update script_take(script_host *host,startup_config *next);
+bool config_valid_shortcuts(const startup_config *cfg);
 void config_set_theme(startup_config *cfg, bool light);
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);

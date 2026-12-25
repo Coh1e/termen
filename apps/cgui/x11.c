@@ -501,6 +501,7 @@ int main(int argc, char **argv)
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
+    script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
@@ -517,32 +518,39 @@ int main(int argc, char **argv)
             } else if (focused) XSetICFocus(ic);
             ime_disabled = disabled;
         }
-        while (XPending(d)) {
-            XEvent e;
-            XNextEvent(d, &e);
-            if (!ime_disabled && XFilterEvent(&e, None)) continue;
-            if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
-            if (continue_transfer(d,transfers,&e)) continue;
-            if (e.type==SelectionRequest) {
-                serve_selection(d,win,e.xselectionrequest.selection==clipboard ? &copied : &primary,
-                                &e.xselectionrequest,transfers);
-                continue;
-            }
-            if (e.type==SelectionClear) {
-                selection_owner *owner=e.xselectionclear.selection==clipboard ? &copied : &primary;
-                if (XGetSelectionOwner(d,owner->atom)!=win) {
-                    free(owner->data);
-                    owner->data=NULL;
-                    owner->length=0;
+        posix_tick(options.host,v);
+        startup_config next;
+        enum script_update update=script_take(options.host,&next);
+        while (update!=SCRIPT_NONE || XPending(d)) {
+            bool reload_requested=update!=SCRIPT_NONE;
+            bool settings=update==SCRIPT_SETTINGS;
+            update=SCRIPT_NONE;
+            XEvent e={0};
+            if (!reload_requested) {
+                XNextEvent(d, &e);
+                if (!ime_disabled && XFilterEvent(&e, None)) continue;
+                if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
+                if (continue_transfer(d,transfers,&e)) continue;
+                if (e.type==SelectionRequest) {
+                    serve_selection(d,win,e.xselectionrequest.selection==clipboard ? &copied : &primary,
+                                    &e.xselectionrequest,transfers);
+                    continue;
                 }
-                continue;
+                if (e.type==SelectionClear) {
+                    selection_owner *owner=e.xselectionclear.selection==clipboard ? &copied : &primary;
+                    if (XGetSelectionOwner(d,owner->atom)!=win) {
+                        free(owner->data);
+                        owner->data=NULL;
+                        owner->length=0;
+                    }
+                    continue;
+                }
+                if (selection_read(d, &request, &e, &paste)) {
+                    deliver_paste(v, &paste, false);
+                    dirty = true;
+                    continue;
+                }
             }
-            if (selection_read(d, &request, &e, &paste)) {
-                deliver_paste(v, &paste, false);
-                dirty = true;
-                continue;
-            }
-            bool reload_requested=false;
             if (e.type == KeyPress || e.type == KeyRelease) {
                 unsigned k = e.xkey.keycode & 255;
                 if (e.type == KeyRelease && consumed[k]) {
@@ -684,9 +692,8 @@ int main(int argc, char **argv)
                 continue;
             }
             if (reload_requested) {
-                startup_config next;
                 script_host *replacement=NULL;
-                if (!config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) continue;
+                if (!settings && !config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) continue;
                 typeface candidate = {0};
                 if (!load_font(&candidate, &next)) {
                     script_close(replacement);
@@ -716,9 +723,12 @@ int main(int argc, char **argv)
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);
                 options.config = next;
-                script_close(options.host);
-                options.host=replacement;
-                posix_emit(options.host,v,"reload",cols,rows);
+                if (!settings) {
+                    script_close(options.host);
+                    options.host=replacement;
+                    script_bind(options.host,&options.config);
+                    posix_emit(options.host,v,"reload",cols,rows);
+                }
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(d, win, shown_title);
@@ -825,7 +835,7 @@ int main(int argc, char **argv)
         }
         if (!posix_running(v)) { code = posix_wait(v); break; }
         if (XPending(d)) continue;
-        int timeout=16;
+        int timeout=script_wait(options.host,16);
         if (edge_due) {
             int64_t remaining=edge_due-monotonic_ms();
             if (remaining<timeout) timeout=remaining<=0 ? 0 : (int)remaining;

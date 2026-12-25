@@ -19,6 +19,12 @@ static bool script_select(void *v,const int *coords,bool block)
     return posix_select_visible(v,coords,block);
 }
 
+static void posix_tick(script_host *host,posix_view *v)
+{
+    const script_io io={v,script_snapshot,free,script_input,script_select};
+    script_tick(host,&io);
+}
+
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)
 {
     const script_io io={v,script_snapshot,free,script_input,script_select};

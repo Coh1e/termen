@@ -202,13 +202,36 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     uint16_t cols=0,rows=0;
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
-    emit_window(host,"ready",cols,rows);
     startup_config current = options->config;
+    script_bind(host,&current);
+    emit_window(host,"ready",cols,rows);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
     MSG message;
-    while (GetMessageW(&message, NULL, 0, 0) > 0) {
+    bool service_messages=false;
+    for (;;) {
+        startup_config next;
+        enum script_update update=SCRIPT_NONE;
+        if (host && IsWindow(window) &&
+            !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
+            const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
+            script_tick(host,&io);
+            update=script_take(host,&next);
+        }
+        service_messages=update!=SCRIPT_NONE;
+        if (service_messages) {
+            message=(MSG){termole_cview_hwnd(g_view),TERMOLE_CVIEW_ACTION,ACTION_RELOAD,0};
+        } else {
+            if (host) {
+                DWORD wait=MsgWaitForMultipleObjectsEx(0,NULL,(DWORD)script_wait(host,INT32_MAX),
+                                                       QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+                if (wait==WAIT_TIMEOUT) continue;
+                if (wait==WAIT_FAILED) break;
+                if (!PeekMessageW(&message,NULL,0,0,PM_REMOVE)) continue;
+                if (message.message==WM_QUIT) break;
+            } else if (GetMessageW(&message,NULL,0,0)<=0) break;
+        }
         if (message.message == WM_TIMER && message.hwnd == window) {
             if (host) {
                 uint16_t c=0,r=0;
@@ -238,12 +261,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
-            startup_config next;
             script_host *replacement=NULL;
             if (action!=ACTION_RELOAD) {
                 next=current;
                 if (!config_theme_action(&next,action)) continue;
-            } else if (!config_prepare_live(options->path,options->script,&current,&next,&replacement)) continue;
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,&current,&next,&replacement)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
                 !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256)) {
@@ -283,8 +305,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_selection_target(g_view, next.selection_target);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;
+            if (update==SCRIPT_SETTINGS) continue;
             script_close(host);
             host=replacement;
+            script_bind(host,&current);
             if (options->host) *options->host=host;
             termole_session_get_size(g_session,&cols,&rows);
             emit_window(host,"reload",cols,rows);

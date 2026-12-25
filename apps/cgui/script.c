@@ -34,14 +34,176 @@ typedef struct listener {
     JSValue callback;
 } listener;
 
+typedef struct script_timer {
+    struct script_timer *next;
+    uint64_t due;
+    int id, period;
+    JSValue callback;
+} script_timer;
+
+typedef struct rejection {
+    struct rejection *next;
+    JSValue promise;
+} rejection;
+
 struct script_host {
     JSContext *ctx;
     uint64_t deadline;
     startup_config *config;
+    const startup_config *current;
+    startup_config *pending;
+    bool dirty, allow_reload, requested, reload, rejected;
     const script_io *io;
     listener *listeners;
+    script_timer *timers;
+    rejection *failures;
     int last_id;
 };
+
+void termole_discard_jobs(JSRuntime *rt);
+
+static void track_rejection(JSContext *ctx,JSValueConst promise,JSValueConst reason,
+                            int handled,void *opaque)
+{
+    (void)reason;
+    script_host *host=opaque;
+    if (!handled) {
+        rejection *item=js_malloc_rt(JS_GetRuntime(ctx),sizeof *item);
+        if (!item) { host->rejected=true; return; }
+        *item=(rejection){host->failures,JS_DupValue(ctx,promise)};
+        host->failures=item;
+        return;
+    }
+    for (rejection **slot=&host->failures;*slot;slot=&(*slot)->next) {
+        rejection *item=*slot;
+        if (JS_VALUE_GET_PTR(item->promise)!=JS_VALUE_GET_PTR(promise)) continue;
+        *slot=item->next;
+        JS_FreeValue(ctx,item->promise);
+        js_free(ctx,item);
+        return;
+    }
+}
+
+// Formatting an arbitrary thrown value must not call back into the script.
+static void report_error(JSContext *ctx,JSValue error,const char *phase)
+{
+    JSValue message=JS_UNDEFINED;
+    if (JS_IsString(error)) message=JS_DupValue(ctx,error);
+    else if (JS_IsError(ctx,error)) {
+        JSAtom key=JS_NewAtom(ctx,"message");
+        JSPropertyDescriptor desc;
+        int found=JS_GetOwnProperty(ctx,&desc,error,key);
+        JS_FreeAtom(ctx,key);
+        if (found>0) {
+            message=desc.value;
+            JS_FreeValue(ctx,desc.getter);
+            JS_FreeValue(ctx,desc.setter);
+        } else if (found<0) JS_FreeValue(ctx,JS_GetException(ctx));
+    }
+    const char *text=JS_IsString(message) ? JS_ToCString(ctx,message) : NULL;
+    fprintf(stderr,"termole: %s: %s\n",phase,text ? text : "evaluation failed");
+    if (text) JS_FreeCString(ctx,text);
+    JS_FreeValue(ctx,message);
+    JS_FreeValue(ctx,error);
+}
+
+static bool check_rejections(script_host *host)
+{
+    bool ok=!host->failures && !host->rejected;
+    host->rejected=false;
+    while (host->failures) {
+        rejection *item=host->failures;
+        host->failures=item->next;
+        if (!host->failures) report_error(host->ctx,JS_PromiseResult(host->ctx,item->promise),"unhandled rejection");
+        JS_FreeValue(host->ctx,item->promise);
+        js_free(host->ctx,item);
+    }
+    return ok;
+}
+
+static void insert_timer(script_host *host,script_timer *timer)
+{
+    script_timer **slot=&host->timers;
+    while (*slot && (*slot)->due<=timer->due) slot=&(*slot)->next;
+    timer->next=*slot;
+    *slot=timer;
+}
+
+static JSValue schedule_timer(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int repeat)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (!argc || !JS_IsFunction(ctx,argv[0])) return JS_ThrowTypeError(ctx,"expected callback");
+    double ms=0;
+    if (argc>1 && (!JS_IsNumber(argv[1]) || JS_ToFloat64(ctx,&ms,argv[1])<0 ||
+                   !(ms>=0 && ms<=INT32_MAX))) return JS_ThrowRangeError(ctx,"invalid delay");
+    if (host->last_id==INT32_MAX) return JS_ThrowRangeError(ctx,"timer IDs exhausted");
+    script_timer *timer=js_malloc(ctx,sizeof *timer);
+    if (!timer) return JS_EXCEPTION;
+    int delay=(int)ms;
+    *timer=(script_timer){NULL,now_ms()+delay,++host->last_id,repeat ? (delay ? delay : 1) : 0,
+                          JS_DupValue(ctx,argv[0])};
+    insert_timer(host,timer);
+    return JS_NewInt32(ctx,timer->id);
+}
+
+static JSValue cancel_timer(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    double id;
+    if (!argc || !JS_IsNumber(argv[0]) || JS_ToFloat64(ctx,&id,argv[0])<0 ||
+        !(id>=1 && id<=INT32_MAX) || (int)id!=id) return JS_UNDEFINED;
+    for (script_timer **slot=&host->timers;*slot;slot=&(*slot)->next) {
+        script_timer *timer=*slot;
+        if (timer->id!=id) continue;
+        *slot=timer->next;
+        JS_FreeValue(ctx,timer->callback);
+        js_free(ctx,timer);
+        break;
+    }
+    return JS_UNDEFINED;
+}
+
+static JSValue request_reload(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    (void)argv;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (argc || !host->allow_reload) return JS_ThrowTypeError(ctx,"reload requires a non-reload callback");
+    host->requested=true;
+    return JS_UNDEFINED;
+}
+
+void script_bind(script_host *host,const startup_config *current)
+{
+    if (host) host->current=current;
+}
+
+int script_wait(script_host *host,int maximum)
+{
+    if (!host) return maximum;
+    if (host->pending || host->reload) return 0;
+    if (!host->timers) return maximum;
+    uint64_t now=now_ms();
+    if (host->timers->due<=now) return 0;
+    uint64_t remaining=host->timers->due-now;
+    return remaining<(uint64_t)maximum ? (int)remaining : maximum;
+}
+
+enum script_update script_take(script_host *host,startup_config *next)
+{
+    if (!host) return SCRIPT_NONE;
+    if (host->reload) {
+        host->reload=false;
+        return SCRIPT_RELOAD;
+    }
+    if (!host->pending) return SCRIPT_NONE;
+    *next=*host->pending;
+    free(host->pending);
+    host->pending=NULL;
+    return SCRIPT_SETTINGS;
+}
 
 static JSValue listen_event(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
 {
@@ -181,7 +343,25 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
 {
     (void)receiver;
     script_host *host=JS_GetContextOpaque(ctx);
+    if (!host->config && host->io && host->current) {
+        host->config=malloc(sizeof *host->config);
+        if (!host->config) return JS_ThrowOutOfMemory(ctx);
+        *host->config=host->pending ? *host->pending : *host->current;
+    }
     if (!host->config) return JS_ThrowTypeError(ctx,"configuration is inactive");
+    if (argc==2 && JS_IsString(argv[0]) && JS_IsNumber(argv[1])) {
+        size_t length;
+        const char *key=JS_ToCStringLen(ctx,&length,argv[0]);
+        if (!key) return JS_EXCEPTION;
+        bool multiplier=length==strlen("scrollback.multiplier") && !strcmp(key,"scrollback.multiplier");
+        JS_FreeCString(ctx,key);
+        double value;
+        if (!multiplier || JS_ToFloat64(ctx,&value,argv[1])<0 || !(value>=0 && value<=1000))
+            return JS_ThrowTypeError(ctx,"invalid numeric configuration option");
+        host->config->scroll_multiplier=(float)value;
+        host->dirty=true;
+        return JS_UNDEFINED;
+    }
     if (argc == 2 && JS_IsString(argv[0]) && JS_IsBool(argv[1])) {
         size_t length;
         const char *key = JS_ToCStringLen(ctx,&length,argv[0]);
@@ -191,6 +371,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         if (!blink) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
         startup_config *cfg = host->config;
         cfg->style.blink = JS_ToBool(ctx,argv[1]);
+        host->dirty=true;
         return JS_UNDEFINED;
     }
     if (argc != 2 || !JS_IsString(argv[0]) || !JS_IsString(argv[1]))
@@ -215,6 +396,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     JS_FreeCString(ctx, value);
     if (!ok) return JS_ThrowTypeError(ctx, "invalid or unsupported configuration option");
     *config = next;
+    host->dirty=true;
     return JS_UNDEFINED;
 }
 
@@ -222,10 +404,18 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
 {
     JSRuntime *rt = JS_GetRuntime(ctx);
     JSValue global = JS_GetGlobalObject(ctx);
+    if (JS_SetPropertyStr(ctx,global,"setTimeout",JS_NewCFunctionMagic(ctx,schedule_timer,"setTimeout",2,JS_CFUNC_generic_magic,0))<0 ||
+        JS_SetPropertyStr(ctx,global,"setInterval",JS_NewCFunctionMagic(ctx,schedule_timer,"setInterval",2,JS_CFUNC_generic_magic,1))<0 ||
+        JS_SetPropertyStr(ctx,global,"clearTimeout",JS_NewCFunction(ctx,cancel_timer,"clearTimeout",1))<0 ||
+        JS_SetPropertyStr(ctx,global,"clearInterval",JS_NewCFunction(ctx,cancel_timer,"clearInterval",1))<0) {
+        JS_FreeValue(ctx,global);
+        return false;
+    }
     JSValue api = JS_NewObject(ctx);
     bool ok = !JS_IsException(api) && JS_SetPropertyStr(ctx, api, "set",
         JS_NewCFunction(ctx, set_option, "set", 2)) >= 0;
     if (ok) ok=JS_SetPropertyStr(ctx,api,"on",JS_NewCFunction(ctx,listen_event,"on",2))>=0 &&
+        JS_SetPropertyStr(ctx,api,"reload",JS_NewCFunction(ctx,request_reload,"reload",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"off",JS_NewCFunction(ctx,unlisten,"off",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
@@ -249,12 +439,9 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     }
     if (JS_IsException(result) || pending < 0 ||
         JS_PromiseState(ctx, result) == JS_PROMISE_REJECTED) {
-        JSValue exception = pending < 0 ? JS_GetException(job_ctx) :
+        JSValue exception = pending < 0 ? JS_GetException(job_ctx ? job_ctx : ctx) :
             JS_IsException(result) ? JS_GetException(ctx) : JS_PromiseResult(ctx, result);
-        const char *message = JS_ToCString(ctx, exception);
-        fprintf(stderr, "termole: startup script: %s\n", message ? message : "evaluation failed");
-        if (message) JS_FreeCString(ctx, message);
-        JS_FreeValue(ctx, exception);
+        report_error(ctx,exception,"startup script");
         ok = false;
     } else if (JS_PromiseState(ctx, result) == JS_PROMISE_PENDING) {
         fputs("termole: unresolved startup promise\n", stderr);
@@ -269,6 +456,14 @@ void script_close(script_host *host)
     if (!host) return;
     JSContext *ctx=host->ctx;
     JSRuntime *rt=JS_GetRuntime(ctx);
+    JS_SetHostPromiseRejectionTracker(rt,NULL,NULL);
+    free(host->pending);
+    while (host->timers) {
+        script_timer *timer=host->timers;
+        host->timers=timer->next;
+        JS_FreeValue(ctx,timer->callback);
+        js_free(ctx,timer);
+    }
     while (host->listeners) {
         listener *entry=host->listeners;
         host->listeners=entry->next;
@@ -280,50 +475,90 @@ void script_close(script_host *host)
     free(host);
 }
 
-static void report_exception(JSContext *ctx,JSValue error)
+static void invoke(script_host *host,const script_io *io,JSValue callback,
+                   const char *event,int cols,int rows)
 {
-    const char *message=JS_ToCString(ctx,error);
-    fprintf(stderr,"termole: script callback: %s\n",message ? message : "failed");
-    if (message) JS_FreeCString(ctx,message);
-    JS_FreeValue(ctx,error);
-}
-
-void script_emit(script_host *host,const script_io *io,const char *event,int cols,int rows)
-{
-    if (!host || !host->listeners) return;
     JSContext *ctx=host->ctx;
     JSRuntime *rt=JS_GetRuntime(ctx);
     host->io=io;
     host->deadline=now_ms()+1000;
-    // Callbacks may remove themselves and other listeners, or append new ones.
-    int last=0,limit=host->last_id;
-    while (last<limit && now_ms()<host->deadline) {
-        listener *entry=host->listeners;
-        while (entry && (entry->id<=last || strcmp(entry->event,event))) entry=entry->next;
-        if (!entry || entry->id>limit) break;
-        last=entry->id;
-        JSValue callback=JS_DupValue(ctx,entry->callback);
+    host->dirty=host->requested=false;
+    host->allow_reload=!event || strcmp(event,"reload");
+    JSValue result=JS_EXCEPTION;
+    if (!event) result=JS_Call(ctx,callback,JS_UNDEFINED,0,NULL);
+    else {
         JSValue arg=JS_NewObject(ctx);
-        JSValue result=JS_EXCEPTION;
         if (!JS_IsException(arg) &&
             JS_DefinePropertyValueStr(ctx,arg,"type",JS_NewString(ctx,event),JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"cols",JS_NewInt32(ctx,cols),JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"rows",JS_NewInt32(ctx,rows),JS_PROP_C_W_E)>=0)
             result=JS_Call(ctx,callback,JS_UNDEFINED,1,&arg);
         JS_FreeValue(ctx,arg);
-        JS_FreeValue(ctx,callback);
-        if (JS_IsException(result)) report_exception(ctx,JS_GetException(ctx));
-        JSContext *job=ctx;
-        while (now_ms()<host->deadline) {
-            int pending=JS_ExecutePendingJob(rt,&job);
-            if (!pending) break;
-            if (pending<0) report_exception(job,JS_GetException(job));
-        }
-        if (!JS_IsException(result) && JS_PromiseState(ctx,result)==JS_PROMISE_REJECTED)
-            report_exception(ctx,JS_PromiseResult(ctx,result));
-        JS_FreeValue(ctx,result);
     }
+    bool ok=!JS_IsException(result);
+    if (!ok) report_error(ctx,JS_GetException(ctx),"script callback");
+    JS_FreeValue(ctx,result);
+    JSContext *job=ctx;
+    while (now_ms()<host->deadline) {
+        int pending=JS_ExecutePendingJob(rt,&job);
+        if (!pending) break;
+        if (pending<0) {
+            ok=false;
+            if (job) report_error(job,JS_GetException(job),"script job");
+        }
+    }
+    if (now_ms()>=host->deadline) {
+        termole_discard_jobs(rt);
+        fputs("termole: script callback timed out\n",stderr);
+        ok=false;
+    }
+    if (!check_rejections(host)) ok=false;
+    host->allow_reload=false;
     host->io=NULL;
+    if (ok && host->requested) {
+        free(host->pending);
+        host->pending=NULL;
+        host->reload=true;
+    } else if (ok && host->dirty && !host->reload && config_valid_shortcuts(host->config)) {
+        free(host->pending);
+        host->pending=host->config;
+        host->config=NULL;
+    }
+    free(host->config);
+    host->config=NULL;
+}
+
+void script_tick(script_host *host,const script_io *io)
+{
+    if (!host || !host->timers || host->pending || host->reload) return;
+    uint64_t now=now_ms();
+    script_timer *timer=host->timers;
+    if (timer->due>now) return;
+    host->timers=timer->next;
+    JSValue callback=timer->callback;
+    if (timer->period) {
+        callback=JS_DupValue(host->ctx,callback);
+        timer->due=now+timer->period;
+        insert_timer(host,timer);
+    } else js_free(host->ctx,timer);
+    invoke(host,io,callback,NULL,0,0);
+    JS_FreeValue(host->ctx,callback);
+}
+
+void script_emit(script_host *host,const script_io *io,const char *event,int cols,int rows)
+{
+    if (!host || !host->listeners) return;
+    // Listeners can remove themselves and append new ones during dispatch.
+    int last=0,limit=host->last_id;
+    while (last<limit) {
+        listener *entry=host->listeners;
+        while (entry && (entry->id<=last || strcmp(entry->event,event))) entry=entry->next;
+        if (!entry || entry->id>limit) break;
+        last=entry->id;
+        JSValue callback=JS_DupValue(host->ctx,entry->callback);
+        invoke(host,io,callback,event,cols,rows);
+        JS_FreeValue(host->ctx,callback);
+    }
 }
 
 bool config_script(const config_char *path, startup_config *out)
@@ -357,7 +592,9 @@ bool script_load(const config_char *path, startup_config *out,script_host **keep
         JS_SetContextOpaque(ctx,host);
         JS_SetRuntimeOpaque(rt,&host->deadline);
         JS_SetInterruptHandler(rt,interrupt_eval,&host->deadline);
+        JS_SetHostPromiseRejectionTracker(rt,track_rejection,host);
         ok=evaluate(ctx,source,length,name);
+        if (!check_rejections(host)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;
         else script_close(host);
