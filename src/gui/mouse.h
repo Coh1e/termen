@@ -2,6 +2,20 @@
 #include <termole/core.h>
 #include <string.h>
 
+/* Keep the farther endpoint fixed. A tie keeps the earlier cell. */
+static inline int64_t selection_far(int64_t a, int64_t b, int64_t target)
+{
+    int64_t lo = a < b ? a : b, hi = a < b ? b : a;
+    return target - lo < hi - target ? hi : lo;
+}
+
+static inline int64_t selection_pivot(int64_t a, int64_t b, int64_t target, int columns, int block)
+{
+    if (!block) return selection_far(a,b,target);
+    return selection_far(a/columns,b/columns,target/columns)*columns +
+           selection_far(a%columns,b%columns,target%columns);
+}
+
 typedef struct mouse_capture {
     unsigned char buttons[5];
     unsigned count;

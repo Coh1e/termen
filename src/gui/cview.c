@@ -771,9 +771,33 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                     mouse_hold(&view->held,b);
                     SetCapture(window);
                 } else if (b == 1) paste_clipboard(view);
+                else if (b == 2 && !view->held.count) {
+                    sync_document(view);
+                    if (!view->selection_active || !view->columns ||
+                        (view->selection_block && (wparam & MK_CONTROL))) return 0;
+                    int row,col;
+                    document_cell_at(view,lparam,&row,&col);
+                    const int cols=view->columns;
+                    const int64_t pivot=selection_pivot(
+                        (int64_t)view->selection_anchor_row*cols+view->selection_anchor_column,
+                        (int64_t)view->selection_focus_row*cols+view->selection_focus_column,
+                        (int64_t)row*cols+col,cols,view->selection_block);
+                    view->selection_anchor_row=(int)(pivot/cols);
+                    view->selection_anchor_column=(int)(pivot%cols);
+                    view->selection_drag=MK_RBUTTON;
+                    extend_drag(view,lparam);
+                    SetCapture(window);
+                    InvalidateRect(window,NULL,FALSE);
+                }
             } else if (mouse_release(&view->held,b)) {
                 send_mouse(view,b,TERMOLE_MOUSE_RELEASE,wparam,lparam);
                 if (!view->held.count && !view->selection_drag) ReleaseCapture();
+            } else if (b==2 && view->selection_drag==MK_RBUTTON) {
+                sync_document(view);
+                if (view->selection_drag) extend_drag(view,lparam);
+                view->selection_drag=0;
+                if (!view->held.count) ReleaseCapture();
+                InvalidateRect(window,NULL,FALSE);
             }
         }
         return message == WM_XBUTTONDOWN || message == WM_XBUTTONUP;
@@ -795,7 +819,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                turns the captured anchor into an active selection. */
             view->selection_active = 0;
             view->selection_block = !!(wparam & MK_CONTROL);
-            view->selection_drag = 1;
+            view->selection_drag = MK_LBUTTON;
             SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
         }
@@ -805,7 +829,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (view->selection_drag) sync_document(view);
             if (!view->selection_drag && (view->held.count || !(wparam & MK_SHIFT))) {
                 send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
-            } else if (view->selection_drag && (wparam & MK_LBUTTON) != 0) {
+            } else if (view->selection_drag && (wparam & view->selection_drag) != 0) {
                 extend_drag(view, lparam);
                 InvalidateRect(window, NULL, FALSE);
             }
@@ -816,12 +840,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (view->selection_drag) sync_document(view);
             if (mouse_release(&view->held,0)) {
                 send_mouse(view,0,TERMOLE_MOUSE_RELEASE,wparam,lparam);
-            } else if (view->selection_drag) {
+            } else if (view->selection_drag == MK_LBUTTON) {
                 extend_drag(view, lparam);
                 view->selection_drag = 0;
                 InvalidateRect(window, NULL, FALSE);
             }
-            if (!view->held.count) ReleaseCapture();
+            if (!view->held.count && !view->selection_drag) ReleaseCapture();
         }
         return 0;
     case WM_MOUSEWHEEL:

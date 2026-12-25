@@ -49,6 +49,47 @@ int main()
         }
         termole_vt_free(vt);
     }
+    {
+        termole_vt *vt=nullptr;
+        auto send=[&](std::string_view s) {
+            check(termole_vt_feed(vt,s.data(),s.size())==TERMOLE_CORE_OK,"extension input");
+        };
+        auto selected=[&]() {
+            char buf[128]; size_t n=0;
+            if (termole_vt_selected_text(vt,buf,sizeof buf,&n)!=TERMOLE_CORE_OK) return std::string{};
+            return std::string(buf,n);
+        };
+        if (termole_vt_create(10,3,&vt)!=TERMOLE_CORE_OK) return 1;
+        send("012345\r\nabcdef\r\nABCDEF");
+        check(termole_vt_drag(vt,2,0,TERMOLE_DRAG_EXTEND)==TERMOLE_CORE_INVALID_STATE,"no range");
+        termole_vt_drag(vt,0,1,TERMOLE_DRAG_BLOCK);
+        termole_vt_drag(vt,1,3,TERMOLE_DRAG_UPDATE);
+        check(termole_vt_drag(vt,2,0,TERMOLE_DRAG_EXTEND_CELL)==TERMOLE_CORE_INVALID_STATE &&
+              selected()=="123\nbcd","forced cell leaves block intact");
+        termole_vt_drag(vt,2,0,TERMOLE_DRAG_EXTEND);
+        check(selected()=="0123\nabcd\nABCD","nearest block corner");
+        send("\033c");
+        check(termole_vt_drag(vt,2,0,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_INVALID_STATE,"reset pivot");
+        termole_vt_free(vt);
+        if (termole_vt_create(12,2,&vt)!=TERMOLE_CORE_OK) return 1;
+        send("ab中文cd");
+        termole_vt_select(vt,0,1,0,4);
+        termole_vt_drag(vt,0,0,TERMOLE_DRAG_EXTEND);
+        termole_vt_drag(vt,0,6,TERMOLE_DRAG_UPDATE);
+        check(selected()=="文c","cross wide pivot");
+        termole_vt_free(vt);
+        if (termole_vt_create(20,2,&vt)!=TERMOLE_CORE_OK) return 1;
+        send("one two three\r\nfour five");
+        termole_vt_select(vt,0,4,0,12);
+        termole_vt_drag(vt,0,5,TERMOLE_DRAG_EXTEND_CELL);
+        check(selected()=="wo three","adjust nearer endpoint");
+        send("\r\nsix");
+        termole_vt_drag(vt,0,2,TERMOLE_DRAG_UPDATE);
+        check(selected()=="e\nfou","cross pivot after scroll");
+        termole_vt_drag(vt,0,0,TERMOLE_DRAG_END);
+        check(termole_vt_drag(vt,0,4,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_INVALID_STATE,"end pivot");
+        termole_vt_free(vt);
+    }
     static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);
     {
         termole_vt *vt=nullptr;

@@ -258,7 +258,15 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     int cols=vt->screen.columns(),rows=vt->screen.rows();
     int64_t point=(int64_t(vt->viewport_row())+std::clamp(row,0,rows-1))*cols+std::clamp(col,0,cols-1);
-    if (begin) {
+    if (begin==TERMOLE_DRAG_END) {
+        vt->anchor=-1;
+    } else if (begin==TERMOLE_DRAG_EXTEND || begin==TERMOLE_DRAG_EXTEND_CELL) {
+        vt->anchor=-1;
+        if (vt->first<0 || (vt->block && begin==TERMOLE_DRAG_EXTEND_CELL))
+            return TERMOLE_CORE_INVALID_STATE;
+        vt->anchor=selection_pivot(vt->first,vt->last,point,cols,vt->block);
+        select_range(vt,vt->anchor,point);
+    } else if (begin) {
         if (begin==TERMOLE_DRAG_BLOCK && (row<0 || row>=rows || col<0 || col>=cols))
             return TERMOLE_CORE_INVALID_ARGUMENT;
         vt->block=begin==TERMOLE_DRAG_BLOCK;

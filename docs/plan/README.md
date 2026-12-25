@@ -83,7 +83,7 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
-Windows 35/35、Linux 35/35。reflow 验证拖选锚点跟随文档、反向、越界和切屏取消。Windows 修复选区从宽字符后半格开始时的高亮。software 核对被选中的隐藏字符及装饰，OSC 66 仍待验证。X11 增加左键拖选、Shift 本地选择、PRIMARY 及 Ctrl+Shift+C 复制到 CLIPBOARD，单击不选中。x11_selection 在私有 Xvfb 从“中”的后半格反选，独立客户端读到“中B”。启用鼠标跟踪后 Shift 拖选得到“A中”，粘贴回 PTY 的剪贴板仍为“中B”。6696 字节跨块 INCR 测试覆盖接收方提前退出及再次读取，连续通过十轮，见 build/x11-selection-repeat.log。UTF-8 选区上限 16 MiB，同时最多 4 个分块接收窗口，10 秒无进展释放。Ctrl+左键矩形拖选已通过 Windows、Linux 各 35/35。reflow 复用 v0.2.9 的 6×4 输入，四角拖选均保留软换行、中文宽字和 11 格高亮。windows_reload 反向跨行检查矩形内外像素，x11_selection 读回三行 PRIMARY。自动滚动、多击和右键扩展仍待对齐。
+Windows 35/35、Linux 35/35。reflow 验证拖选锚点跟随文档、反向、越界和切屏取消。Windows 修复选区从宽字符后半格开始时的高亮。software 核对被选中的隐藏字符及装饰，OSC 66 仍待验证。X11 增加左键拖选、Shift 本地选择、PRIMARY 及 Ctrl+Shift+C 复制到 CLIPBOARD，单击不选中。x11_selection 在私有 Xvfb 从“中”的后半格反选，独立客户端读到“中B”。启用鼠标跟踪后 Shift 拖选得到“A中”，粘贴回 PTY 的剪贴板仍为“中B”。6696 字节跨块 INCR 测试覆盖接收方提前退出及再次读取，连续通过十轮，见 build/x11-selection-repeat.log。UTF-8 选区上限 16 MiB，同时最多 4 个分块接收窗口，10 秒无进展释放。Ctrl+左键矩形拖选已通过 Windows、Linux 各 35/35。reflow 复用 v0.2.9 的 6×4 输入，四角拖选均保留软换行、中文宽字和 11 格高亮。windows_reload 反向跨行检查矩形内外像素，x11_selection 读回三行 PRIMARY。右键扩展后两端各 35/35。reflow 核验跨宽字反向、滚屏、矩形固定角和 RIS 取消，windows_reload 检查 3×4 像素采样点，x11_selection 读回扩展后的三行。自动滚动、多击、词和行级扩展及多键同时拖选仍待对齐。
 
 - [ ] 单双三击、拖选反向与跨行、自动滚动、软换行、宽字符、鼠标协议、Shift 本地选择、滚轮精度、多行确认及延迟剪贴板。保留真实交互和像素证据。
 - [ ] 正则、智能大小写、导航高亮、URL、提示符导航、历史容量和指示器。

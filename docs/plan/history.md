@@ -452,9 +452,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | 待映射 | 未测 |
 | src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | 待映射 | 未测 |
 | src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | 待映射 | 未测 |
-| src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | 待映射 | 未测 |
-| src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | 待映射 | 未测 |
-| src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | 待映射 | 未测 |
+| src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | reflow | 双端字符扩展、跨行反向、结束通过，缺选词起点 |
+| src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | reflow | 双端跨过宽字后保留文c |
+| src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | reflow、windows_reload、x11_selection | 双端矩形调整、拒绝强制字符模式、RIS 取消通过 |
 | src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | reflow、windows_reload、x11_selection | 双端四角、11 格、软换行、宽字与越界保留通过 |
 | src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |

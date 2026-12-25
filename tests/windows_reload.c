@@ -151,6 +151,16 @@ static int history_probe(HWND view)
             ok=0;
         }
     }
+    SendMessageW(view,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(1,2*ch+1));
+    SendMessageW(view,WM_RBUTTONUP,0,MAKELPARAM(1,2*ch+1));
+    SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+    for (int y=0;y<3;++y) for (int x=0;x<4;++x) {
+        COLORREF expected=x<3 ? RGB(38,91,152) : RGB(25+y,80,90);
+        if (GetPixel(copy,x*cw+1,y*ch+1)!=expected) {
+            fprintf(stderr,"extension mismatch at %d,%d\n",x,y);
+            ok=0;
+        }
+    }
     SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(1,1));
     SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(1,1));
     SelectObject(copy,old);

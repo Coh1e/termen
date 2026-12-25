@@ -469,7 +469,7 @@ int main(int argc, char **argv)
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
-    bool dragging=false;
+    unsigned dragging=0;
     selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
@@ -584,15 +584,22 @@ int main(int argc, char **argv)
                 unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
                                   raw <= 7 ? raw + 60 : raw + 120;
                 bool owned = release && mouse_release(&capture,button);
-                bool begin=!motion && !release && raw==Button1 && !capture.count &&
+                bool begin=!motion && !release && (raw==Button1 || raw==Button3) && !capture.count &&
                     ((state & ShiftMask) || !posix_modes(v).mouse_tracking);
-                if (begin || (dragging && (motion || (release && raw==Button1)))) {
+                if (begin || (dragging && (motion || (release && raw==dragging)))) {
                     int x=(motion ? e.xmotion.x : e.xbutton.x)-f.font.style.pad_x;
                     int y=(motion ? e.xmotion.y : e.xbutton.y)-f.font.style.pad_y;
-                    bool valid=posix_drag(v,y/f.font.height,x/f.font.width,
-                        begin && (state & ControlMask) ? TERMOLE_DRAG_BLOCK : begin);
-                    dragging=valid && !release;
-                    if (valid && release) publish_selection(d,win,v,&primary,e.xbutton.time);
+                    int action=TERMOLE_DRAG_UPDATE;
+                    if (begin && raw==Button3)
+                        action=(state & ControlMask) ? TERMOLE_DRAG_EXTEND_CELL : TERMOLE_DRAG_EXTEND;
+                    else if (begin) action=(state & ControlMask) ? TERMOLE_DRAG_BLOCK : TERMOLE_DRAG_BEGIN;
+                    bool valid=posix_drag(v,y/f.font.height,x/f.font.width,action);
+                    if (!valid || release) dragging=0;
+                    else if (begin) dragging=raw;
+                    if (valid && release) {
+                        posix_drag(v,0,0,TERMOLE_DRAG_END);
+                        publish_selection(d,win,v,&primary,e.xbutton.time);
+                    }
                     continue;
                 }
                 if (raw <= 9 && (owned || (!release && (!(state & ShiftMask) || capture.count)))) {

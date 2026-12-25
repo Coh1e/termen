@@ -190,6 +190,15 @@ int main(void)
     XFlush(d);
     if (!selected(d,win,3*cw+1,0xaabbcc) || !selected(d,win,1,0x28323c) ||
         !clipboard_text(d,win,XA_PRIMARY,"bcd\nhiJ\n中a文")) return 20;
+    block.xbutton.button=Button3;
+    block.xbutton.x=1;
+    block.xbutton.y=1;
+    block.xbutton.type=ButtonPress;
+    XSendEvent(d,win,False,ButtonPressMask,&block);
+    block.xbutton.type=ButtonRelease;
+    XSendEvent(d,win,False,ButtonReleaseMask,&block);
+    XFlush(d);
+    if (!selected(d,win,1,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"abcd\nghiJ\n中a文")) return 21;
     printf("\033[H\033[2J\033[48;2;21;31;41m");
     for (int i=0;i<93*24;++i) printf("€");
     printf("\033[0m\033]117\a");
