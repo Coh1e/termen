@@ -36,15 +36,28 @@ int main(int argc, char **argv)
         if (tcgetattr(0, &mode)) return 8;
         cfmakeraw(&mode);
         if (tcsetattr(0, TCSANOW, &mode)) return 9;
-        static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p";
+        static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l";
         if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =
             "\033[1;7R\033[?2027;1$y"
             "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
-            "\033[1;5D\033[Z\033OH\033OF\033OA\033x.";
+            "\033[1;5D\033[Z\033OH\033OF\033OA\033x\033Or\033Ok\033OM\r.";
         for (size_t i = 0; i < sizeof expected - 1; ++i) {
             char ch;
             if (read(0, &ch, 1) != 1 || ch != expected[i]) return (int)i + 100;
+        }
+        const char *commands[] = {
+            "\033[>4;2m\033]2;extended\a", "\033[>4n\033[?1036l\033]2;high-bit\a",
+            "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a"
+        };
+        const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a"};
+        for (int i = 0; i < 4; ++i) {
+            size_t size = strlen(commands[i]);
+            if (write(1, commands[i], size) != (ssize_t)size) return 11;
+            for (const char *p = responses[i]; *p; ++p) {
+                char ch;
+                if (read(0, &ch, 1) != 1 || ch != *p) return 12 + i;
+            }
         }
         return 37;
     }
@@ -87,8 +100,28 @@ int main(int argc, char **argv)
         send_key(d, win, XK_End, 0);
         send_key(d, win, XK_Up, 0);
         send_key(d, win, XK_x, Mod1Mask);
+        send_key(d, win, XK_KP_2, Mod2Mask);
+        send_key(d, win, XK_KP_Add, 0);
+        send_key(d, win, XK_KP_Enter, 0);
+        send_key(d, win, XK_Return, 0);
         send_key(d, win, XK_period, 0);
         XFlush(d);
+        const char *stages[] = {"extended", "high-bit", "plain", "escape"};
+        for (int i = 0; i < 4; ++i) {
+            int ready = 0;
+            for (int j = 0; j < 40 && !ready; ++j) {
+                delay();
+                char *name = NULL;
+                if (XFetchName(d, win, &name)) {
+                    ready = !strcmp(name, stages[i]);
+                    XFree(name);
+                }
+            }
+            if (!ready) break;
+            send_key(d, win, XK_a, i == 0 ? ControlMask : Mod1Mask);
+            if (!i) send_key(d, win, XK_Tab, ControlMask);
+            XFlush(d);
+        }
     } else if (win) {
         /* Seed an isolated interactive history. Only a successful reverse
            search can return the sentinel exit status. */

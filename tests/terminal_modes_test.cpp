@@ -173,5 +173,36 @@ int main()
     reply(expected);
     feed("\033[?6l\033[10;40H\033[6\030\033[9n\033[6n\033[5n");
     reply("\033[10;40R\033[0n");
+    feed("\033c\033=\033[?66$p\033[?1035$p\033[?1035l\033[?66;1035s\033>\033[?66$p");
+    reply("\033[?66;1$y\033[?1035;1$y\033[?66;2$y");
+    feed("\033[?1035h\033[?66;1035r");
+    check(t.application_keypad() && !t.num_lock_override(), "restore keypad and NumLock modes");
+    feed("\033c");
+    check(!t.application_keypad() && t.num_lock_override(), "keypad defaults on RIS");
+    for (std::string resource : {"0","00","1","2","0;0","65540;1","9999999999999;0"}) {
+        feed("\033[>4;2m\033[>" + resource + "m\033[?4m");
+        reply("\033[>4;2m");
+        check(t.modify_other_keys() == 2, "independent modifyOtherKeys");
+    }
+    for (std::string reset : {"m","4m","4n","4;1m"}) {
+        feed("\033[>4;2m\033[>" + reset);
+        check(t.modify_other_keys() != 2, "modifyOtherKeys reset");
+    }
+    feed("a");
+    check(!t.snapshot().cells[0].attributes, "keyboard resources do not set SGR");
+    feed("\033[>4;2m\033c\033[?4m");
+    reply("\033[>4;1m");
+    termole::Terminal other(20, 3);
+    check(t.meta_mode() == 0, "default Alt escape");
+    feed("\033[?1036l\033[?1034;1036s");
+    check(t.meta_mode() == 1, "Alt sets high bit");
+    feed("\033[?1034;1036l\033[?1034$p\033[?1036$p");
+    check(t.meta_mode() == 2, "plain Alt");
+    reply("\033[?1034;2$y\033[?1036;2$y");
+    feed("\033[?1036;1034r\033[?1034$p\033[?1036$p");
+    reply("\033[?1034;1$y\033[?1036;2$y");
+    check(t.meta_mode() == 1 && other.meta_mode() == 0, "session-local Alt restore");
+    feed("\033[?1034l\033c\033[?1034$p\033[?1036$p");
+    reply("\033[?1034;1$y\033[?1036;1$y");
     return failures != 0;
 }

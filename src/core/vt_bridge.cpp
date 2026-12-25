@@ -80,7 +80,8 @@ termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out) {
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     auto& s = vt->screen;
     *out = {s.mouse_mode(), s.sgr_mouse(), s.bracketed_paste(), s.application_cursor(),
-            s.alternate_screen(), !s.ime_enabled()};
+            s.alternate_screen(), !s.ime_enabled(), s.application_keypad(),
+            s.num_lock_override(), s.backspace_bs(), s.modify_other_keys(), s.meta_mode()};
     return TERMOLE_CORE_OK;
 }
 

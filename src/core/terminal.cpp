@@ -106,6 +106,11 @@ void Terminal::reset()
     sgr_mouse_ = false;
     bracketed_paste_ = false;
     application_cursor_ = false;
+    application_keypad_ = false;
+    num_lock_override_ = true;
+    backspace_bs_ = false;
+    modify_other_keys_ = 1;
+    meta_high_bit_ = meta_escape_ = true;
     ime_enabled_ = true;
     insert_mode_ = false;
     saved_modes_.clear();
@@ -309,6 +314,8 @@ void Terminal::handle_escape(char32_t codepoint)
 
     state_ = State::Ground;
     switch (codepoint) {
+    case U'=': application_keypad_ = true; break;
+    case U'>': application_keypad_ = false; break;
     case U'7':
         save_cursor();
         break;
@@ -454,6 +461,21 @@ void Terminal::set_scroll_region(int top, int bottom)
 
 void Terminal::dispatch_csi(char32_t final)
 {
+    if (private_marker_ == U'>' && (final == U'm' || final == U'n')) {
+        if (params_.empty() || param(0, -1) == 4) {
+            const int value = final == U'm' ? param(1, 1) : 1;
+            if (value >= 0 && value <= 2) modify_other_keys_ = static_cast<uint8_t>(value);
+        }
+        return;
+    }
+    if (private_marker_ == U'?' && final == U'm') {
+        if (params_.size() == 1 && param(0, 0) == 4) {
+            char reply[16];
+            std::snprintf(reply, sizeof reply, "\033[>4;%um", static_cast<unsigned>(modify_other_keys_));
+            respond(reply);
+        }
+        return;
+    }
     if (private_marker_ == U'?' && (final == U's' || final == U'r')) {
         for (int mode : params_) {
             if (mode == 1048) {
@@ -1070,6 +1092,11 @@ int Terminal::private_status(int mode) const
     case 6: active = origin_mode_; break;
     case 7: active = auto_wrap_; break;
     case 25: active = cursor_visible_; break;
+    case 66: active = application_keypad_; break;
+    case 67: active = backspace_bs_; break;
+    case 1034: active = meta_high_bit_; break;
+    case 1035: active = num_lock_override_; break;
+    case 1036: active = meta_escape_; break;
     case 47: case 1047: case 1049: active = alternate_; break;
     case 1000: active = mouse_mode_ == 1; break;
     case 1001: return 4; // Highlight tracking is permanently reset.
@@ -1099,6 +1126,11 @@ void Terminal::set_private_mode(int mode, bool enabled)
         if (!enabled) wrap_pending_ = false;
         break;
     case 25: cursor_visible_ = enabled; break;
+    case 66: application_keypad_ = enabled; break;
+    case 67: backspace_bs_ = enabled; break;
+    case 1034: meta_high_bit_ = enabled; break;
+    case 1035: num_lock_override_ = enabled; break;
+    case 1036: meta_escape_ = enabled; break;
     case 47: case 1047: case 1049: {
         if (alternate_ == enabled) return;
         const auto col = cursor_column_, row = cursor_row_;

@@ -86,6 +86,11 @@ public:
     [[nodiscard]] bool sgr_mouse() const noexcept { return sgr_mouse_; }
     [[nodiscard]] bool bracketed_paste() const noexcept { return bracketed_paste_; }
     [[nodiscard]] bool ime_enabled() const noexcept { return ime_enabled_; }
+    bool application_keypad() const noexcept { return application_keypad_; }
+    bool num_lock_override() const noexcept { return num_lock_override_; }
+    bool backspace_bs() const noexcept { return backspace_bs_; }
+    uint8_t meta_mode() const noexcept { return meta_escape_ ? 0 : meta_high_bit_ ? 1 : 2; }
+    uint8_t modify_other_keys() const noexcept { return modify_other_keys_; }
     [[nodiscard]] bool application_cursor() const noexcept { return application_cursor_; }
 
     void set_response_handler(std::function<void(std::string_view)> handler)
@@ -173,6 +178,11 @@ private:
     bool sgr_mouse_ = false;
     bool bracketed_paste_ = false;
     bool application_cursor_ = false;
+    bool application_keypad_ = false;
+    bool num_lock_override_ = true;
+    bool backspace_bs_ = false;
+    uint8_t modify_other_keys_ = 1;
+    bool meta_high_bit_ = true, meta_escape_ = true;
     bool ime_enabled_ = true;
     bool insert_mode_ = false;
     bool params_overflow_ = false;

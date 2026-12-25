@@ -296,7 +296,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | 待映射 | 未测 |
 | src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | 待映射 | 未测 |
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | 待映射 | 未测 |
-| src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 部分覆盖，应用小键盘待测 |
+| src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | 待映射 | 未测 |
@@ -470,10 +470,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | 待映射 | 未测 |
 | src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | 待映射 | 未测 |
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | 待映射 | 未测 |
-| src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | 待映射 | 未测 |
-| src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | 待映射 | 未测 |
-| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | 待映射 | 未测 |
-| src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | 待映射 | 未测 |
+| src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
+| src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
+| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | keyboard、control_keys、x11_keys | 第二级字节通过，Kitty 优先级及无效输入待测 |
+| src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | terminal_modes、x11_keys | 通过 |
 | src/vt.zig:9254 | keyboard protocol query replies | 通过 | 待映射 | 未测 |
 | src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | 待映射 | 未测 |
 | src/vt.zig:9282 | synchronized output ends on reset, resize, explicit release or timeout | 通过 | 待映射 | 未测 |

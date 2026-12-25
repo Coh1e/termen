@@ -7,7 +7,7 @@ static int failures;
 static void check(int key, unsigned mods, int app, const char *expected)
 {
     char out[16];
-    size_t n = encode_special_key(key, mods, app, out, sizeof out);
+    size_t n = encode_special_key(key, mods, (termole_modes){.application_cursor = app}, 0, out, sizeof out);
     if (n != strlen(expected) || memcmp(out, expected, n)) {
         fprintf(stderr, "key=%d mods=%u app=%d failed (%zu bytes)\n", key, mods, app, n);
         ++failures;
@@ -44,6 +44,44 @@ int main(void)
         check(SK_F1 + 2, 15, app, "\033[1;16R");
         check(SK_NONE, 0, app, "");
     }
-    if (encode_special_key(SK_F12, 0, 0, expected, 1)) return 1;
+    if (encode_special_key(SK_F12, 0, (termole_modes){0}, 0, expected, 1)) return 1;
+    termole_modes modes = {.application_keypad = 1, .num_lock_override = 1};
+    char out[24];
+    for (int k = SK_KP_0; k <= SK_KP_ENTER; ++k) {
+        snprintf(expected, sizeof expected, "\033O%c", "pqrstuvwxyjklmnoM"[k-SK_KP_0]);
+        if (encode_special_key(k, 0, modes, 0, out, sizeof out) != 3 ||
+            memcmp(expected, out, 3)) ++failures;
+        if (k != SK_KP_ENTER && encode_special_key(k, 0, modes, 1, out, sizeof out)) ++failures;
+    }
+    if (encode_special_key(SK_KP_DIVIDE, 7, modes, 0, out, sizeof out) != 4 ||
+        memcmp(out, "\033O8o", 4)) ++failures;
+    modes.num_lock_override = 0;
+    if (encode_special_key(SK_KP_ENTER, 0, modes, 1, out, sizeof out) != 3 ||
+        memcmp(out, "\033OM", 3)) ++failures;
+    check(SK_ENTER, 0, 0, "\r");
+    check(SK_BACKSPACE, KM_CTRL, 0, "\b");
+    check(SK_BACKSPACE, KM_CTRL | KM_ALT, 0, "\033\b");
+    check(SK_KP_0 + 2, 0, 0, "");
+    for (int level = 1; level <= 2; ++level) {
+        modes.modify_other_keys = level;
+        for (int bits = 0; bits < 16; ++bits) {
+            if (!bits) strcpy(expected, "\t");
+            else if (level == 1 && bits == 1) strcpy(expected, "\033[Z");
+            else if (level == 1 && bits == 2) strcpy(expected, "\033\t");
+            else snprintf(expected, sizeof expected, "\033[27;%d;9~", bits+1);
+            size_t n = encode_special_key(SK_TAB, bits, modes, 0, out, sizeof out);
+            if (n != strlen(expected) || memcmp(out, expected, n)) ++failures;
+        }
+    }
+    const struct { uint32_t cp; unsigned mods; const char *expected; } texts[] = {
+        {'a', KM_CTRL, "\033[27;5;97~"}, {'A', KM_SHIFT, "\033[27;2;65~"},
+        {'!', KM_SHIFT, ""}, {0xd6, KM_SHIFT, ""}, {'!', KM_ALT|KM_SHIFT, "\033[27;4;33~"},
+        {'a', KM_SUPER, "\033[27;9;97~"}, {0x1f642, KM_CTRL, "\033[27;5;128578~"}
+    };
+    for (size_t i = 0; i < sizeof texts/sizeof texts[0]; ++i) {
+        size_t n = encode_modified_text(texts[i].cp, texts[i].mods, modes, out, sizeof out);
+        if (n != strlen(texts[i].expected) || memcmp(out, texts[i].expected, n)) ++failures;
+    }
+    if (encode_modified_text('a', KM_CTRL, modes, out, 1)) ++failures;
     return failures != 0;
 }

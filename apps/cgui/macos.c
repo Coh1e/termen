@@ -129,6 +129,23 @@ static void keypress(posix_view *v, id event)
 {
     int code;
     switch (SEND(unsigned short)(event, SEL_OF("keyCode"))) {
+    case 82: code = SK_KP_0 + 0; break;
+    case 83: code = SK_KP_0 + 1; break;
+    case 84: code = SK_KP_0 + 2; break;
+    case 85: code = SK_KP_0 + 3; break;
+    case 86: code = SK_KP_0 + 4; break;
+    case 87: code = SK_KP_0 + 5; break;
+    case 88: code = SK_KP_0 + 6; break;
+    case 89: code = SK_KP_0 + 7; break;
+    case 91: code = SK_KP_0 + 8; break;
+    case 92: code = SK_KP_0 + 9; break;
+    case 65: code = SK_KP_DECIMAL; break;
+    case 67: code = SK_KP_MULTIPLY; break;
+    case 69: code = SK_KP_ADD; break;
+    case 75: code = SK_KP_DIVIDE; break;
+    case 76: code = SK_KP_ENTER; break;
+    case 78: code = SK_KP_SUBTRACT; break;
+    case 81: code = SK_KP_EQUAL; break;
     case 126: code = SK_UP; break;
     case 125: code = SK_DOWN; break;
     case 124: code = SK_RIGHT; break;
@@ -168,7 +185,12 @@ static void keypress(posix_view *v, id event)
     if (flags & (1ul << 19)) mods |= KM_ALT;
     if (flags & (1ul << 20)) mods |= KM_SUPER;
     char bytes[16];
-    size_t n = encode_special_key(code, mods, posix_modes(v).application_cursor, bytes, sizeof bytes);
+    size_t n = encode_special_key(code, mods, posix_modes(v), 0, bytes, sizeof bytes);
+    if (!n && code >= SK_KP_0) {
+        const char *seq = SEND(const char *)(GET(event, "characters"), SEL_OF("UTF8String"));
+        if (seq) posix_send(v, seq, strlen(seq));
+        return;
+    }
     if (n) posix_send(v, bytes, n);
 }
 

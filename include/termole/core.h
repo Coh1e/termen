@@ -96,6 +96,11 @@ typedef struct termole_modes {
     uint8_t application_cursor;
     uint8_t alternate_screen;
     uint8_t ime_disabled;
+    uint8_t application_keypad;
+    uint8_t num_lock_override;
+    uint8_t backspace_bs;
+    uint8_t modify_other_keys;
+    uint8_t meta_mode; /* 0 escape prefix, 1 high bit on ASCII, 2 plain */
 } termole_modes;
 
 typedef struct termole_vt_callbacks {

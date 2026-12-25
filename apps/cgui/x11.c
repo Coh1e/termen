@@ -3,8 +3,10 @@
 #include "cli.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include "core/utf8_encode.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include "ft_font.h"
 #include <locale.h>
@@ -23,23 +25,27 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
     if (status == XBufferOverflow) return;
     int code = SK_NONE;
     switch (key) {
-    case XK_Up: code = SK_UP; break;
-    case XK_Down: code = SK_DOWN; break;
-    case XK_Right: code = SK_RIGHT; break;
-    case XK_Left: code = SK_LEFT; break;
+    case XK_KP_Enter: code = SK_KP_ENTER; break;
+    case XK_KP_Equal: code = SK_KP_EQUAL; break;
+    case XK_KP_Up: case XK_Up: code = SK_UP; break;
+    case XK_KP_Down: case XK_Down: code = SK_DOWN; break;
+    case XK_KP_Right: case XK_Right: code = SK_RIGHT; break;
+    case XK_KP_Left: case XK_Left: code = SK_LEFT; break;
     case XK_KP_Begin: code = SK_CENTER; break;
-    case XK_End: code = SK_END; break;
-    case XK_Home: code = SK_HOME; break;
-    case XK_Insert: code = SK_INSERT; break;
-    case XK_Delete: code = SK_DELETE; break;
-    case XK_Page_Up: code = SK_PAGE_UP; break;
-    case XK_Page_Down: code = SK_PAGE_DOWN; break;
+    case XK_KP_End: case XK_End: code = SK_END; break;
+    case XK_KP_Home: case XK_Home: code = SK_HOME; break;
+    case XK_KP_Insert: case XK_Insert: code = SK_INSERT; break;
+    case XK_KP_Delete: case XK_Delete: code = SK_DELETE; break;
+    case XK_KP_Page_Up: case XK_Page_Up: code = SK_PAGE_UP; break;
+    case XK_KP_Page_Down: case XK_Page_Down: code = SK_PAGE_DOWN; break;
     case XK_Tab: code = SK_TAB; break;
     case XK_Return: code = SK_ENTER; break;
     case XK_BackSpace: code = SK_BACKSPACE; break;
     case XK_Escape: code = SK_ESCAPE; break;
     case XK_ISO_Left_Tab: code = SK_TAB; break;
     default:
+        if (key >= XK_KP_0 && key <= XK_KP_9) code = SK_KP_0 + (int)(key - XK_KP_0);
+        if (key >= XK_KP_Multiply && key <= XK_KP_Divide) code = SK_KP_MULTIPLY + (int)(key - XK_KP_Multiply);
         if (key >= XK_F1 && key <= XK_F24) code = SK_F1 + (int)(key - XK_F1);
     }
     unsigned mods = 0;
@@ -47,9 +53,20 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
     if (event->state & ControlMask) mods |= KM_CTRL;
     if (event->state & Mod1Mask) mods |= KM_ALT;
     if (event->state & Mod4Mask) mods |= KM_SUPER;
+    termole_modes modes = posix_modes(v);
+    size_t encoded = 0;
     if (code) {
-        n = (int)encode_special_key(code, mods, posix_modes(v).application_cursor, bytes, sizeof bytes);
-    } else if (n > 0 && (mods & KM_ALT)) {
+        unsigned num_lock = XkbKeysymToModifiers(event->display, XK_Num_Lock);
+        encoded = encode_special_key(code, mods, modes, event->state & num_lock, bytes, sizeof bytes);
+    } else if (mods && modes.modify_other_keys == 2) {
+        uint32_t cp = key <= 0xff ? (uint32_t)key :
+            (key & 0xff000000) == 0x01000000 ? (uint32_t)(key & 0xffffff) : 0;
+        encoded = encode_modified_text(cp, mods, modes, bytes, sizeof bytes);
+    }
+    if (encoded) n = (int)encoded;
+    else if (n == 1 && (mods & KM_ALT) && modes.meta_mode == 1 && (unsigned char)bytes[0] < 128) {
+        n = (int)termole_utf8_encode((unsigned char)bytes[0] | 128, bytes);
+    } else if (n > 0 && (mods & KM_ALT) && !modes.meta_mode) {
         char prefixed[sizeof bytes + 1] = {27};
         memcpy(prefixed + 1, bytes, (size_t)n);
         posix_send(v, prefixed, (size_t)n + 1);

@@ -32,6 +32,8 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options);
+/* Call before TranslateMessage. A nonzero result consumes the entire message. */
+int termole_cview_filter_key(termole_cview *view, const MSG *msg);
 void termole_cview_destroy(termole_cview* view);
 HWND termole_cview_hwnd(const termole_cview* view);/* Selects a document range (0 = oldest scrollback row). */
 void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t start_column,

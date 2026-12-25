@@ -201,6 +201,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if ((message.message == WM_KEYDOWN || message.message == WM_LBUTTONDOWN ||
              message.message == WM_LBUTTONUP || message.message == WM_MOUSEMOVE) && message.hwnd == window &&
             options->session.tui && g_view) message.hwnd = termole_cview_hwnd(g_view);
+        if (termole_cview_filter_key(g_view, &message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }

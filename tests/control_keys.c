@@ -8,12 +8,12 @@ static int child(void)
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written;
-    const char pos[] = "\033[3;4HX\033[?25l";
+    const char pos[] = "\033[?66h\033[?1035l\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r\rxx\xd83d\xde00!"
         L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
-        L"\033[1;5D\033[Z\033x.";
+        L"\033[1;5D\033[Z\033x\033Or\033Or\033Ok\033OM\r.";
     wchar_t units[ARRAYSIZE(expected) - 1];
     for (DWORD i = 0; i < ARRAYSIZE(units);) {
         DWORD n;
@@ -22,6 +22,14 @@ static int child(void)
     }
     for (size_t i = 0; i < ARRAYSIZE(units); ++i)
         if (units[i] != expected[i]) return (int)((i+1)*65536 + units[i]);
+    const char protocol[] = "\033[>4;2m";
+    if (!WriteFile(out, protocol, sizeof protocol - 1, &written, NULL)) return 6;
+    static const wchar_t modified[] = L"\033[27;5;97~\033[27;5;9~!";
+    for (size_t i = 0; i < ARRAYSIZE(modified) - 1; ++i) {
+        wchar_t ch;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != modified[i]) return (int)i + 7;
+    }
     return 0;
 }
 
@@ -133,8 +141,36 @@ int main(int argc, char **argv)
     TranslateMessage(&alt);
     DispatchMessageW(&alt);
     while (PeekMessageW(&alt, hwnd, WM_SYSCHAR, WM_SYSCHAR, PM_REMOVE)) DispatchMessageW(&alt);
+    keys[VK_MENU] = 0;
+    keys[VK_NUMLOCK] = 1;
+    SetKeyboardState(keys);
+    const int keypad[] = {VK_NUMPAD2, VK_ADD, VK_RETURN, VK_RETURN};
+    for (int i = 0; i < 4; ++i) {
+        MSG key = {hwnd, WM_KEYDOWN, keypad[i], (i == 0 ? 2 : 1) |
+            (MapVirtualKeyW(keypad[i], MAPVK_VK_TO_VSC) << 16) | (i == 2 ? 1L << 24 : 0)};
+        if (!termole_cview_filter_key(view, &key)) {
+            TranslateMessage(&key);
+            DispatchMessageW(&key);
+            while (PeekMessageW(&key, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&key);
+        }
+    }
     SetKeyboardState(original);
     SendMessageW(hwnd, WM_CHAR, '.', 1);
+    termole_modes modes = {0};
+    for (int i = 0; i < 100 && modes.modify_other_keys != 2; ++i) {
+        Sleep(10);
+        termole_session_get_modes(s, &modes);
+    }
+    keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys);
+    MSG ctrl_a = {hwnd, WM_KEYDOWN, 'A', (MapVirtualKeyW('A', MAPVK_VK_TO_VSC) << 16) | 1};
+    if (!termole_cview_filter_key(view, &ctrl_a)) {
+        fprintf(stderr, "Ctrl+A not encoded at modifyOtherKeys level %d\n", modes.modify_other_keys);
+        valid = 0;
+    }
+    SendMessageW(hwnd, WM_KEYDOWN, VK_TAB, 1);
+    SetKeyboardState(original);
+    SendMessageW(hwnd, WM_CHAR, '!', 1);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);

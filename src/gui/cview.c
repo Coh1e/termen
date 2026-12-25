@@ -71,7 +71,54 @@ static void send_utf16_unit(termole_cview* view, uint32_t unit)
     else send_codepoint(view, unit >= 0xdc00 && unit <= 0xdfff ? 0xfffd : unit);
 }
 
-static int send_key(termole_cview* view, WPARAM key)
+static unsigned key_modifiers(void)
+{
+    unsigned mods = 0;
+    if (GetKeyState(VK_SHIFT) & 0x8000) mods |= KM_SHIFT;
+    if (GetKeyState(VK_CONTROL) & 0x8000) mods |= KM_CTRL;
+    if (GetKeyState(VK_MENU) & 0x8000) mods |= KM_ALT;
+    if ((GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000) mods |= KM_SUPER;
+    return mods;
+}
+
+/* Consume printable keypad and protocol keys before TranslateMessage can
+   enqueue another WM_CHAR. Ordinary text (including AltGr) stays with Windows. */
+int termole_cview_filter_key(termole_cview *view, const MSG *msg)
+{
+    if (!view || msg->hwnd != view->window || view->composing ||
+        (msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
+    WPARAM key = msg->wParam;
+    int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
+    unsigned mods = key_modifiers();
+    if (!numeric && (!mods || key == VK_PROCESSKEY || (GetKeyState(VK_RMENU) & 0x8000))) return 0;
+    termole_modes modes = {0};
+    (void)termole_session_get_modes(view->session, &modes);
+    char bytes[24];
+    size_t n = 0;
+    if (numeric) {
+        n = encode_special_key(SK_KP_0 + (int)(key - VK_NUMPAD0), mods, modes,
+                               GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
+    } else if (modes.modify_other_keys == 2) {
+        BYTE state[256];
+        WCHAR units[4];
+        if (!GetKeyboardState(state)) return 0;
+        state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
+        state[VK_MENU] = state[VK_LMENU] = state[VK_RMENU] = 0;
+        int len = ToUnicodeEx((UINT)key, (msg->lParam >> 16) & 255, state, units, 4,
+                              4, GetKeyboardLayout(0));
+        uint32_t cp = 0;
+        if (len == 1) cp = units[0];
+        else if (len == 2 && IS_HIGH_SURROGATE(units[0]) && IS_LOW_SURROGATE(units[1]))
+            cp = 0x10000 + ((units[0] - 0xd800) << 10) + units[1] - 0xdc00;
+        n = encode_modified_text(cp, mods, modes, bytes, sizeof bytes);
+    }
+    if (!n) return 0;
+    UINT repeat = LOWORD(msg->lParam);
+    do { (void)termole_session_write(view->session, bytes, n); } while (repeat > 1 && --repeat);
+    return 1;
+}
+
+static int send_key(termole_cview* view, WPARAM key, LPARAM flags)
 {
     int code;
     switch (key) {
@@ -87,22 +134,18 @@ static int send_key(termole_cview* view, WPARAM key)
     case VK_PRIOR: code = SK_PAGE_UP; break;
     case VK_NEXT: code = SK_PAGE_DOWN; break;
     case VK_TAB: code = SK_TAB; break;
-    case VK_RETURN: code = SK_ENTER; break;
+    case VK_RETURN: code = (flags & (1L << 24)) ? SK_KP_ENTER : SK_ENTER; break;
     case VK_BACK: code = SK_BACKSPACE; break;
     case VK_ESCAPE: code = SK_ESCAPE; break;
     default:
         if (key < VK_F1 || key > VK_F24) return 0;
         code = SK_F1 + (int)key - VK_F1;
     }
-    unsigned mods = 0;
-    if (GetKeyState(VK_SHIFT) & 0x8000) mods |= KM_SHIFT;
-    if (GetKeyState(VK_CONTROL) & 0x8000) mods |= KM_CTRL;
-    if (GetKeyState(VK_MENU) & 0x8000) mods |= KM_ALT;
-    if ((GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000) mods |= KM_SUPER;
+    unsigned mods = key_modifiers();
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
     char bytes[16];
-    size_t n = encode_special_key(code, mods, modes.application_cursor, bytes, sizeof bytes);
+    size_t n = encode_special_key(code, mods, modes, GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
     if (n) (void)termole_session_write(view->session, bytes, n);
     return n != 0;
 }
@@ -538,7 +581,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
 
             UINT repeat = LOWORD(lparam);
             do {
-                if (!send_key(view, wparam) && message == WM_SYSKEYDOWN)
+                if (!send_key(view, wparam, lparam) && message == WM_SYSKEYDOWN)
                     return DefWindowProcW(window, message, wparam, lparam);
             } while (repeat > 1 && --repeat);
         }
@@ -563,11 +606,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (!view || wparam == VK_SPACE || !(lparam & (1L << 29)))
             return DefWindowProcW(window, message, wparam, lparam);
         if (wparam >= 0x20) {
+            termole_modes modes = {0};
+            (void)termole_session_get_modes(view->session, &modes);
             UINT repeat = LOWORD(lparam);
             do {
-                if (!(view->high_surrogate && wparam >= 0xdc00 && wparam <= 0xdfff))
+                if (!modes.meta_mode && !(view->high_surrogate && wparam >= 0xdc00 && wparam <= 0xdfff))
                     send_codepoint(view, 27);
-                send_utf16_unit(view, (uint32_t)wparam);
+                uint32_t unit = (uint32_t)wparam;
+                if (modes.meta_mode == 1 && unit < 128) unit |= 128;
+                send_utf16_unit(view, unit);
             } while (repeat > 1 && --repeat);
         }
         return 0;
