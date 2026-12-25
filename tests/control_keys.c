@@ -94,6 +94,10 @@ static int clipboard_probe(termole_cview *view,int w)
     for (int i = 0; i < 2; ++i) {
         if (i) keys[VK_CONTROL] = 0;
         SetKeyboardState(keys);
+        if (!i) {
+            MSG reload={hwnd,WM_KEYDOWN,VK_F5,1};
+            if (termole_cview_filter_key(view,&reload)) ok=0;
+        }
         MSG key = {hwnd, WM_KEYDOWN, i ? VK_INSERT : 'V', 1};
         if (!termole_cview_filter_key(view, &key)) ok = 0;
         key.lParam |= 1L << 30;

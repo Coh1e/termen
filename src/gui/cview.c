@@ -127,6 +127,7 @@ static void perform_shortcut(termole_cview* view,unsigned action)
     if (action==TERMOLE_SHORTCUT_COPY) copy_selection(view);
     else if (action==TERMOLE_SHORTCUT_PRIMARY) paste_primary(view);
     else if (action==TERMOLE_SHORTCUT_PASTE) paste_clipboard(view);
+    else if (action!=ACTION_NOOP) PostMessageW(view->window,TERMOLE_CVIEW_ACTION,action,0);
 }
 
 static uint32_t layout_char(const MSG *msg, BYTE state[256])
@@ -1135,6 +1136,8 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     termole_cview* view = calloc(1, sizeof(*view));
     if (!view) return TERMOLE_STATUS_OUT_OF_MEMORY;
     view->session = session;
+    /* An embedded view has no configuration file until the host installs its bindings. */
+    view->shortcuts.replaced=ACTION_RELOAD;
     view->selection_target=TERMOLE_SELECTION_PRIMARY;
     view->scroll_multiplier = 3;
     view->tui = options && options->tui;

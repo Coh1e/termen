@@ -307,14 +307,14 @@ int main(int argc, char **argv)
                         (int)(rect.size.height - 1 - pt.y - font.font.style.pad_y) / font.font.height);
             }
             if (SEND(unsigned long)(event, SEL_OF("type")) == 10 && !(flags & (1UL << 20))) {
-                const unsigned long ctrl_shift = (1UL << 17) | (1UL << 18);
                 static const unsigned short function_codes[] = {122,120,99,118,96,97,98,100,101,109,103,111};
                 enum config_action action = ACTION_NONE;
-                if (!(flags & (ctrl_shift | (1UL << 19))))
-                    for (int i=0; i<12; ++i)
-                        if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
-                            action = options.config.function_keys[i];
-                if (action) {
+                unsigned mods=((flags & (1UL<<17)) ? 1 : 0) | ((flags & (1UL<<18)) ? 4 : 0) |
+                              ((flags & (1UL<<19)) ? 2 : 0);
+                for (int i=0;i<12;++i)
+                    if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
+                        action=termole_shortcut(&options.config.shortcuts,112+i,mods);
+                if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
                     if (action == ACTION_QUIT) break;
                     if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                         font.font.style = options.config.style;
@@ -324,7 +324,7 @@ int main(int argc, char **argv)
                         font.font.background = options.config.background;
                         reloaded = true;
                     }
-                } else if ((flags & ctrl_shift) == ctrl_shift && SEND(unsigned short)(event, SEL_OF("keyCode")) == 96) {
+                } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
                     startup_config next;
                     mac_font candidate = {0};
                     if (config_prepare(options.path, options.script, &options.config, &next) &&

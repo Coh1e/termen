@@ -17,9 +17,6 @@ typedef struct {
     termole_style style;
 } theme_colors;
 
-enum config_action { ACTION_NONE, ACTION_THEME_TOGGLE, ACTION_THEME_DARK, ACTION_THEME_LIGHT,
-                     ACTION_NOOP, ACTION_QUIT };
-
 typedef struct {
     termole_selection_target selection_target;
     bool has_word_delimiters;
@@ -32,7 +29,6 @@ typedef struct {
     termole_style style;
     theme_colors inactive;
     bool light, initial_light;
-    unsigned char function_keys[12];
     termole_shortcuts shortcuts;
     uint32_t scrollback_lines;
     float scroll_multiplier;

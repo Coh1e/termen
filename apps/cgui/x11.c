@@ -540,6 +540,7 @@ int main(int argc, char **argv)
                 dirty = true;
                 continue;
             }
+            bool reload_requested=false;
             if (e.type == KeyPress || e.type == KeyRelease) {
                 unsigned k = e.xkey.keycode & 255;
                 if (e.type == KeyRelease && consumed[k]) {
@@ -561,23 +562,6 @@ int main(int argc, char **argv)
                     continue;
                 }
                 unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
-                if (e.type == KeyPress && !mask && sym >= XK_F1 && sym <= XK_F12) {
-                    enum config_action action = options.config.function_keys[sym-XK_F1];
-                    if (action) {
-                        consumed[k] = 1;
-                        if (action == ACTION_QUIT) goto done;
-                        if (config_theme_action(&options.config,action)) {
-                            f.font.style = options.config.style;
-                            posix_set_colors(v,config_colors(&options.config));
-                            posix_set_light_theme(v, options.config.light);
-                            f.font.foreground = options.config.foreground;
-                            f.font.background = options.config.background;
-                            XSetWindowBackground(d,win,f.font.background);
-                            dirty = true;
-                        }
-                        continue;
-                    }
-                }
                 if (e.type==KeyPress && !(e.xkey.state & Mod5Mask)) {
                     KeySym binding=sym;
                     if (sym>=XK_KP_Space && sym<=XK_KP_Equal) {
@@ -590,10 +574,22 @@ int main(int argc, char **argv)
                     unsigned action=termole_shortcut(&options.config.shortcuts,key,mods);
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
+                        if (action==ACTION_QUIT) goto done;
                         if (action==TERMOLE_SHORTCUT_COPY)
                             publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
-                        else selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
-                        continue;
+                        else if (action==TERMOLE_SHORTCUT_PRIMARY || action==TERMOLE_SHORTCUT_PASTE)
+                            selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
+                        else if (config_theme_action(&options.config,action)) {
+                            f.font.style=options.config.style;
+                            posix_set_colors(v,config_colors(&options.config));
+                            posix_set_light_theme(v,options.config.light);
+                            f.font.foreground=options.config.foreground;
+                            f.font.background=options.config.background;
+                            XSetWindowBackground(d,win,f.font.background);
+                            dirty=true;
+                        }
+                        if (action!=ACTION_RELOAD) continue;
+                        reload_requested=true;
                     }
                 }
             }
@@ -676,8 +672,7 @@ int main(int argc, char **argv)
                 selection_start(d, &request, XA_PRIMARY, e.xbutton.time);
                 continue;
             }
-            if (e.type == KeyPress && (e.xkey.state & ControlMask) &&
-                (e.xkey.state & ShiftMask) && XLookupKeysym(&e.xkey, 0) == XK_F5) {
+            if (reload_requested) {
                 startup_config next;
                 if (!config_prepare(options.path, options.script, &options.config, &next)) continue;
                 typeface candidate = {0};

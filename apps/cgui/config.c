@@ -196,7 +196,7 @@ unsigned config_key(const char *name,unsigned *mods)
     return 0;
 }
 
-static bool bind_clipboard(termole_shortcuts *keys,unsigned action,const char *s)
+static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s)
 {
     termole_shortcuts next=*keys;
     next.replaced|=action;
@@ -241,8 +241,7 @@ static bool valid_shortcuts(const startup_config *cfg)
         if (k>=TERMOLE_KEYPAD_BASE && k<TERMOLE_COMMAND_BASE && !cfg->shortcuts.assigned[m][k]) continue;
         unsigned a=termole_shortcut(&cfg->shortcuts,k,m);
         if (!a) continue;
-        if ((a & (a-1)) || (!m && k>=112 && k<=123 && cfg->function_keys[k-112]) ||
-            (m==5 && k==116)) {
+        if (a & (a-1)) {
             fputs("termole: conflicting key bindings\n",stderr);
             return false;
         }
@@ -252,23 +251,15 @@ static bool valid_shortcuts(const startup_config *cfg)
 
 static bool bind_function(startup_config *cfg, const char *key, const char *s)
 {
-    if (!strcmp(key,"clipboard-copy")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_COPY,s);
-    if (!strcmp(key,"clipboard-paste")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_PASTE,s);
-    if (!strcmp(key,"primary-paste")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_PRIMARY,s);
-    const char *names[] = {"", "color-theme-toggle", "color-theme-switch-dark",
-                           "color-theme-switch-light", "noop", "quit"};
-    unsigned action = 1;
-    while (action <= ACTION_QUIT && strcmp(key, names[action])) ++action;
-    if (action > ACTION_QUIT) return false;
-    unsigned n = 0;
-    if (strcmp(s,"none")) {
-        if (*s++ != 'F' || !number(&s,&n) || *s || n < 1 || n > 12) return false;
-        if (cfg->function_keys[n-1] && cfg->function_keys[n-1] != action) return false;
-    }
-    for (int i=0; i<12; ++i)
-        if (cfg->function_keys[i] == action) cfg->function_keys[i] = ACTION_NONE;
-    if (n) cfg->function_keys[n-1] = (unsigned char)action;
-    return true;
+    static const struct { const char *key; unsigned action; } bindings[]={
+        {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
+        {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
+        {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
+        {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD}
+    };
+    for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
+        if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s);
+    return false;
 }
 
 static bool import_path(startup_config *out, const char *text);

@@ -5,6 +5,23 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(termole_shortcut(&cfg.shortcuts,116,5)==ACTION_RELOAD);
+    CHECK(!config_read_text("[key-bindings]\nquit='Shift+Control+F5'",&cfg));
+    CHECK(config_read_text("[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\n"
+        "quit='Alt+q'\nnoop='Control+F5'\nreload-config='Control+Shift+F6'\n"
+        "color-theme-switch-dark='KP_Enter'\ncolor-theme-switch-light='Alt+question'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'T',5)==ACTION_THEME_TOGGLE &&
+          termole_shortcut(&cfg.shortcuts,119,0)==ACTION_THEME_TOGGLE &&
+          termole_shortcut(&cfg.shortcuts,'Q',2)==ACTION_QUIT &&
+          termole_shortcut(&cfg.shortcuts,116,4)==ACTION_NOOP &&
+          termole_shortcut(&cfg.shortcuts,117,5)==ACTION_RELOAD &&
+          !termole_shortcut(&cfg.shortcuts,116,5) &&
+          termole_shortcut(&cfg.shortcuts,TERMOLE_KEYPAD_BASE+13,0)==ACTION_THEME_DARK &&
+          termole_shortcut(&cfg.shortcuts,191,3)==ACTION_THEME_LIGHT);
+    CHECK(config_read_text("[key-bindings]\nreload-config='none'\nnoop='Control+Shift+F5'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,116,5)==ACTION_NOOP);
+    CHECK(!config_read_text("[key-bindings]\nnoop='Control+Shift+c'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nquit='Control+Shift+v'",&cfg));
     unsigned mods=0;
     for (unsigned i=1;i<=14;++i) {
         char bank[16],function[16];
@@ -125,11 +142,11 @@ int main(void)
         "[key-bindings]\ncolor-theme-toggle='F8'\nquit='F9'\nnoop='F10'\n"
         "[cursor]\nstyle='beam'\nblink=true",&cfg));
     CHECK(cfg.light && cfg.background == 0xffffff && cfg.style.palette[1] == 0x7700);
-    CHECK(cfg.function_keys[8] == ACTION_QUIT && cfg.function_keys[9] == ACTION_NOOP);
-    CHECK(config_theme_action(&cfg,cfg.function_keys[7]) && !cfg.light);
+    CHECK(termole_shortcut(&cfg.shortcuts,120,0) == ACTION_QUIT && termole_shortcut(&cfg.shortcuts,121,0) == ACTION_NOOP);
+    CHECK(config_theme_action(&cfg,termole_shortcut(&cfg.shortcuts,119,0)) && !cfg.light);
     CHECK(cfg.background == 0x1122 && cfg.style.palette[1] == 0xff0000);
     CHECK(cfg.style.cursor_shape == 1 && cfg.style.blink);
-    CHECK(config_theme_action(&cfg,cfg.function_keys[7]) && cfg.light && cfg.initial_light);
+    CHECK(config_theme_action(&cfg,termole_shortcut(&cfg.shortcuts,119,0)) && cfg.light && cfg.initial_light);
     CHECK(!config_read_text("[main]\ninitial-color-theme='other'",&cfg));
     CHECK(!config_read_text("[colors-light]\nbackground='abc'",&cfg));
     CHECK(!config_read_text("[key-bindings]\ncolor-theme-toggle='F8'\nquit='F8'",&cfg));

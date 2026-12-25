@@ -20,7 +20,7 @@ static int save(const char *path, const char *text)
     return fclose(file) == 0 && written >= 0;
 }
 
-static int reload(Display *d, Window win)
+static int reload(Display *d, Window win,KeySym key)
 {
     XEvent e = {0};
     e.xkey.type = KeyPress;
@@ -28,9 +28,11 @@ static int reload(Display *d, Window win)
     e.xkey.root = DefaultRootWindow(d);
     e.xkey.display = d;
     e.xkey.state = ControlMask | ShiftMask;
-    e.xkey.keycode = XKeysymToKeycode(d, XK_F5);
+    e.xkey.keycode = XKeysymToKeycode(d,key);
     e.xkey.same_screen = True;
     int sent = XSendEvent(d, win, False, KeyPressMask, &e);
+    e.xkey.type=KeyRelease;
+    sent=sent && XSendEvent(d,win,False,KeyReleaseMask,&e);
     XFlush(d);
     return sent;
 }
@@ -225,7 +227,9 @@ static int wheel_probe(Display *d, Window win)
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
-    toggle.xkey.keycode=XKeysymToKeycode(d,XK_F8);
+    toggle.xkey.state=ControlMask|ShiftMask;
+    toggle.xkey.keycode=XKeysymToKeycode(d,XK_t);
+    XSendEvent(d,win,False,KeyPressMask,&toggle);
     XSendEvent(d,win,False,KeyPressMask,&toggle);
     toggle.xkey.type=KeyRelease;
     XSendEvent(d,win,False,KeyReleaseMask,&toggle);
@@ -237,7 +241,7 @@ static int wheel_probe(Display *d, Window win)
         "[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
     const char *expected[] = {"\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
-        if (i && (!save("wheel.toml",settings[i]) || !reload(d,win))) return 18;
+        if (i && (!save("wheel.toml",settings[i]) || !reload(d,win,i==1 ? XK_F6 : XK_F5))) return 18;
         if (i<=1) {
             int painted=0;
             XFlush(d);
@@ -303,7 +307,7 @@ static int probe(int wheel)
                                   "termole.set('colors.background','123456');")) return 6;
         } else if (!save("theme.js", "termole.set('main.title','Broken');throw Error('bad theme');"))
             return 7;
-        if (!reload(d, win)) return 8;
+        if (!reload(d,win,XK_F5)) return 8;
     }
     /* The resize is queued after the second reload. A repaint at the new
        width confirms that the terminal event loop has resumed. */
@@ -335,7 +339,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","termole.set('cursor.blink',false);")) return 42;
     pid_t child = fork();
     if (child == 0) {

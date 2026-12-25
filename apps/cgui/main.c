@@ -42,8 +42,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         if (g_view) SetFocus(termole_cview_hwnd(g_view));
         return 0;
     case WM_APPCOMMAND:
-        if (g_view && (GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_COPY ||
-                       GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_PASTE))
+        if (g_view && GET_APPCOMMAND_LPARAM(lparam)>0 &&
+            GET_APPCOMMAND_LPARAM(lparam)<=APPCOMMAND_MEDIA_CHANNEL_DOWN)
             return SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
         return DefWindowProcW(window, message, wparam, lparam);
     case WM_PRINTCLIENT:
@@ -174,7 +174,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
-    bool local_function[12] = {0};
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         if (message.message == WM_TIMER && message.hwnd == window) {
@@ -192,31 +191,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (changed && !current.locked_title)
                 SetWindowTextW(window, dynamic_title[0] ? dynamic_title : initial_title);
         }
-        enum config_action action = ACTION_NONE;
-        if (message.wParam >= VK_F1 && message.wParam <= VK_F12) {
-            unsigned key = (unsigned)message.wParam - VK_F1;
-            if ((message.message == WM_KEYUP || message.message == WM_SYSKEYUP) && local_function[key]) {
-                local_function[key] = false;
-                continue;
-            }
-            if (message.message == WM_KEYDOWN && !termole_cview_paste_pending(g_view) &&
-                !((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) | GetKeyState(VK_MENU) |
-                   GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000))
-                action = current.function_keys[key];
-            if (action) {
-                local_function[key] = true;
-                if (message.lParam & (1L << 30)) continue;
-                if (action == ACTION_NOOP) continue;
-                if (action == ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
-            }
-        }
-        if (action || (!termole_cview_paste_pending(g_view) && message.message == WM_KEYDOWN &&
-            message.wParam == VK_F5 && (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000))) {
-            if (message.lParam & (1L << 30)) continue;
+        if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
+            enum config_action action=(enum config_action)message.wParam;
+            if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             startup_config next;
-            if (action) {
-                next = current;
-                config_theme_action(&next,action);
+            if (action!=ACTION_RELOAD) {
+                next=current;
+                if (!config_theme_action(&next,action)) continue;
             } else if (!config_prepare(options->path, options->script, &current, &next)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
@@ -240,7 +221,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             termole_session_set_colors(g_session,config_colors(&next));
             termole_session_set_light_theme(g_session,next.light);
-            if (action) {
+            if (action!=ACTION_RELOAD) {
                 current = next;
                 continue;
             }

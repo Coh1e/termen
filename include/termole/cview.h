@@ -10,6 +10,8 @@ extern "C" {
 #endif
 
 typedef struct termole_cview termole_cview;
+/* Application shortcuts are posted to the view for the host message loop. */
+#define TERMOLE_CVIEW_ACTION (WM_APP + 0x341)
 
 typedef struct termole_cview_options {
     size_t size;

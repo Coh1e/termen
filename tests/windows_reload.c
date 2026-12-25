@@ -18,7 +18,7 @@ static const struct {
     COLORREF background;
 } steps[] = {
     {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
-     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
+     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
@@ -393,12 +393,13 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         goto fail;
     }
     if (!stage && !switched) {
-        BYTE clear[256]={0};
-        SetKeyboardState(clear);
+        BYTE chord[256]={0};
+        chord[VK_CONTROL]=chord[VK_SHIFT]=0x80;
+        SetKeyboardState(chord);
         switched=1;
-        PostMessageW(view,WM_KEYDOWN,VK_F8,1);
-        PostMessageW(view,WM_KEYDOWN,VK_F8,1L << 30);
-        PostMessageW(view,WM_KEYUP,VK_F8,1L << 30);
+        PostMessageW(view,WM_KEYDOWN,'T',1);
+        PostMessageW(view,WM_KEYDOWN,'T',(1L << 30)|1);
+        PostMessageW(view,WM_KEYUP,'T',1L << 30);
         return;
     }
     SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);
@@ -409,7 +410,13 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     }
     BYTE keys[256]={0};
     keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
-    if (!save() || !SetKeyboardState(keys) || !PostMessageW(view,WM_KEYDOWN,VK_F5,1)) goto fail;
+    if (!save() || !SetKeyboardState(keys)) goto fail;
+    if (stage==1) {
+        PostMessageW(view,WM_KEYDOWN,VK_F5,1);
+        PostMessageW(view,WM_KEYUP,VK_F5,1L<<30);
+    }
+    WPARAM reload=stage==1 ? VK_F6 : VK_F5;
+    if (!PostMessageW(view,WM_KEYDOWN,reload,1) || !PostMessageW(view,WM_KEYUP,reload,1L<<30)) goto fail;
     return;
 fail:
     failed=1;
