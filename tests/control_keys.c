@@ -279,7 +279,7 @@ static int child(void)
         if (!WriteFile(out, seq, (DWORD)strlen(seq), &written, NULL)) return 204;
         wchar_t ch;
         DWORD n;
-        const wchar_t *expected = i ? L"#" : L"\033[A\033[A\033[A\033[B\033[B\033[B\033[A\033[B\033[B#";
+        const wchar_t *expected = i ? L"#" : L"\033[5;2~\033[A\033[A\033[A\033[B\033[B\033[B\033[A\033[B\033[B#";
         for (; *expected; ++expected) {
             if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *expected) return 205 + ch;
         }
@@ -527,6 +527,19 @@ int main(int argc, char **argv)
         termole_free(selected);
         if (!i) {
             termole_cview_set_selection(view,0,0,0,2);
+            BYTE shift[256]={0};
+            shift[VK_SHIFT]=0x80;
+            SetKeyboardState(shift);
+            MSG page={hwnd,WM_KEYDOWN,VK_PRIOR,(1L<<24)|1};
+            if (termole_cview_filter_key(view,&page)) valid=0;
+            else DispatchMessageW(&page);
+            shift[VK_CONTROL]=0x80;
+            SetKeyboardState(shift);
+            page.wParam='Z';
+            if (termole_cview_filter_key(view,&page)) valid=0;
+            page.wParam='X';
+            if (termole_cview_filter_key(view,&page)) valid=0;
+            SetKeyboardState(original);
             for (int part = 0; part < 4; ++part)
                 SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA/4),0);
             SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA),0);

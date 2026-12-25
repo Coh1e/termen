@@ -265,6 +265,12 @@ bool NativeSession::unit_range(int64_t anchor, int64_t tip, int unit, int64_t* f
     return termole_vt_unit_range(vt_,anchor,tip,unit,first,last)==TERMOLE_CORE_OK;
 }
 
+int NativeSession::prompt_offset(int offset,int direction) const
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_prompt_offset(vt_,offset,direction);
+}
+
 termole_document_state NativeSession::document_state() const
 {
     std::lock_guard lock(mutex_);

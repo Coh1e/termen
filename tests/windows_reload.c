@@ -63,7 +63,7 @@ static int child(void)
     int len=0;
     for (int i=1;i<=28;++i)
         len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
-                      i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
+                      i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : i==4 ? "\033]133;A\a" : "",i+20,i);
     len+=snprintf(history+len,sizeof history-len,"\033[6;1H\033[2K" GESTURE_FIRST
                   "\033[7;1H\033[2K" GESTURE_SECOND "\033]2;HistoryReady\a");
     wchar_t ack;
@@ -210,6 +210,19 @@ static int history_probe(HWND view)
         if (!termole_cview_filter_key(cv,&msg)) ok=0;
         SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
         if (GetPixel(copy,1,1)!=RGB((i ? 25 : 23),80,90)) ok=0;
+    }
+    shift[VK_CONTROL]=0x80;
+    SetKeyboardState(shift);
+    for (int i=0;i<2;++i) {
+        MSG msg={view,WM_KEYDOWN,i ? 'X' : 'Z',1};
+        if (!termole_cview_filter_key(cv,&msg)) ok=0;
+        msg.message=WM_KEYUP;
+        if (!termole_cview_filter_key(cv,&msg)) ok=0;
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        if (GetPixel(copy,1,1)!=RGB((i ? 25 : 24),80,90)) {
+            fprintf(stderr,"prompt step %d top=%lu\n",i,(unsigned long)GetRValue(GetPixel(copy,1,1)));
+            ok=0;
+        }
     }
     SetKeyboardState(saved);
     if (!gesture_probe(view,cw,ch)) ok=0;

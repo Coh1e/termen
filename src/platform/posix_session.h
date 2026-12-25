@@ -56,6 +56,7 @@ public:
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);
     void set_alternate_scroll(bool enabled);
+    void scroll_prompt(int direction);
     void scroll(int lines, bool wheel=true);
     bool drag(int row,int col,int begin);
     char *selected_text(size_t *length) const;

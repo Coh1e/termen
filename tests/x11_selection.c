@@ -375,9 +375,13 @@ int main(int argc,char **argv)
     pointer(d,win,10*cw,ButtonPress,0);
     pointer(d,win,10*cw,ButtonRelease,0);
     printf("\033[H\033[2J");
-    for (int i=0;i<29;++i) printf("%s\033[48;2;%d;80;90m%02d",i ? "\r\n" : "",20+i,i);
+    for (int i=0;i<29;++i) printf("%s%s\033[48;2;%d;80;90m%02d",i ? "\r\n" : "",i==1 ? "\033]133;A\a" : "",20+i,i);
     fflush(stdout);
     if (!selected(d,win,1,0x16505a)) return 31;
+    shortcut(d,win,XK_z);
+    if (!selected(d,win,1,0x15505a)) return 37;
+    shortcut(d,win,XK_x);
+    if (!selected(d,win,1,0x16505a)) return 38;
     shortcut(d,win,XK_Page_Up);
     if (!selected(d,win,1,0x14505a)) return 35;
     shortcut(d,win,XK_Page_Down);

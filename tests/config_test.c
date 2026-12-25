@@ -5,6 +5,13 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(termole_shortcut(&cfg.shortcuts,'Z',5)==ACTION_PROMPT_PREV);
+    CHECK(termole_shortcut(&cfg.shortcuts,'X',5)==ACTION_PROMPT_NEXT);
+    CHECK(config_read_text("[key-bindings]\nprompt-prev='F11'\nprompt-next='F12'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,'Z',5) && !termole_shortcut(&cfg.shortcuts,'X',5));
+    CHECK(termole_shortcut(&cfg.shortcuts,122,0)==ACTION_PROMPT_PREV);
+    CHECK(termole_shortcut(&cfg.shortcuts,123,0)==ACTION_PROMPT_NEXT);
+    cfg=(startup_config){0};
     CHECK(!config_read_text("[key-bindings]\nnoop='Shift+Page_Up'",&cfg));
     CHECK(config_read_text("[key-bindings]\nscrollback-up-page='none'\nscrollback-down-page='F1'\n"
         "scrollback-up-line='F2'\nscrollback-down-line='F3'\nscrollback-up-half-page='F4'\n"

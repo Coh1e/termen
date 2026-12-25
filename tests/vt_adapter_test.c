@@ -86,6 +86,30 @@ int main(void)
     }
     termole_vt_free(vt);
 
+    /* window.zig:10749. Continuation and command markers are not prompts. */
+    check(termole_vt_create(20,4,&vt)==TERMOLE_CORE_OK,"prompt grid");
+    const char prompts[]="\033]133;A\aa\r\nb\r\n\033]133;A\ac\r\n\033]133;P;k=c\ad\r\n"
+        "\033]133;B\ae\r\n\033]133;C\af\r\ng\r\n\033]133;D\a\033]133;A\ah";
+    for (size_t i=0;i<sizeof prompts-1;++i)
+        check(termole_vt_feed(vt,prompts+i,1)==TERMOLE_CORE_OK,"fragmented OSC 133");
+    const int directions[]={1,-1,-1,-1,1,1,1};
+    for (int i=0;i<7;++i) {
+        const termole_frame *visible=NULL;
+        char top[8]={0};
+        check(termole_vt_scroll_prompt(vt,directions[i])==TERMOLE_CORE_OK,"prompt action");
+        if (termole_vt_frame(vt,&visible)==TERMOLE_CORE_OK && visible && visible->cells)
+            cell_text(visible,0,0,top,sizeof top);
+        check(top[0]=="ecaacee"[i],"prompt boundary");
+    }
+    const char alt_prompt[]="\033[?1049h\033]133;A\a\033[?1049l";
+    termole_vt_feed(vt,alt_prompt,sizeof alt_prompt-1);
+    check(termole_vt_prompt_offset(vt,0,-1)==2,"restore primary prompts");
+    termole_vt_resize(vt,10,4);
+    check(termole_vt_prompt_offset(vt,0,-1)==2,"reflow primary prompts");
+    termole_vt_feed(vt,"\033[3J",4);
+    check(termole_vt_prompt_offset(vt,0,-1)==0,"evict prompts");
+    termole_vt_free(vt);
+
     /* Text and style. */
     vt = NULL;
     check(termole_vt_create(20, 4, &vt) == TERMOLE_CORE_OK, "create 20x4");

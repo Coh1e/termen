@@ -220,6 +220,16 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
     });
 }
 
+int termole_vt_prompt_offset(termole_vt* vt, int offset, int direction) {
+    return vt ? vt->screen.prompt_offset(offset,direction) : 0;
+}
+
+termole_core_status termole_vt_scroll_prompt(termole_vt* vt, int direction) {
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    vt->offset = vt->screen.prompt_offset(vt->offset,direction);
+    return TERMOLE_CORE_OK;
+}
+
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     vt->offset = static_cast<int>(std::clamp<int64_t>(

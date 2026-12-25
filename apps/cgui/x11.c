@@ -572,11 +572,14 @@ int main(int argc, char **argv)
                         (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
                     unsigned key=config_key(XKeysymToString(binding),&mods);
                     unsigned action=termole_shortcut(&options.config.shortcuts,key,mods);
+                    if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
                         if (action==ACTION_QUIT) goto done;
                         int delta=termole_scroll_delta(action,rows);
-                        if (delta) posix_scroll_history(v,delta);
+                        if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
+                            posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);
+                        else if (delta) posix_scroll_history(v,delta);
                         else if (action>=TERMOLE_TEXT_ACTION) {
                             unsigned length=0;
                             const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);

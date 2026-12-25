@@ -238,6 +238,12 @@ char *PosixSession::selected_text(size_t *length) const
     return text;
 }
 
+void PosixSession::scroll_prompt(int direction)
+{
+    std::lock_guard lock(mutex_);
+    if (termole_vt_scroll_prompt(vt_,direction)==TERMOLE_CORE_OK) ++revision_;
+}
+
 void PosixSession::scroll(int lines, bool wheel)
 {
     std::lock_guard lock(mutex_);
@@ -405,6 +411,11 @@ char *posix_selected_text(posix_view *v,size_t *length)
 {
     return v->app ? nullptr : v->session->selected_text(length);
 }
+
+void posix_scroll_prompt(posix_view *v, int direction)
+try {
+    if (!v->app) v->session->scroll_prompt(direction);
+} catch (...) {}
 
 void posix_scroll_history(posix_view *v, int lines)
 try {

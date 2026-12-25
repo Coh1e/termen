@@ -76,6 +76,7 @@ public:
     Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit = 1000);
 
     bool alternate_screen() const noexcept { return alternate_; }
+    int prompt_offset(int offset, int direction) const;
     uint16_t document_wrap(int row) const;
     [[nodiscard]] const Cell& document_cell(int row, int column) const;
     void reset();
@@ -219,10 +220,12 @@ private:
     struct HistoryRow {
         std::vector<Cell> cells;
         uint16_t wrapped = 0;
+        bool prompt = false;
     };
     size_t history_limit_;
     std::deque<HistoryRow> scrollback_;
     uint64_t generation_ = 0, evicted_ = 0;
+    std::vector<uint8_t> prompts_, primary_prompts_;
     std::vector<uint16_t> wraps_, primary_wraps_;
     bool primary_pending_ = false;
     std::vector<Cell> primary_cells_;

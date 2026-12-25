@@ -309,6 +309,16 @@ termole_status TERMOLE_CALL termole_session_focus(termole_session* session, int 
     });
 }
 
+termole_status TERMOLE_CALL termole_session_prompt_offset(termole_session* session, int offset, int direction, int* out)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation || !out)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid prompt offset arguments");
+        *out = session->implementation->prompt_offset(offset,direction);
+        return TERMOLE_STATUS_OK;
+    });
+}
+
 termole_status TERMOLE_CALL termole_session_document_state(termole_session* session,
                                                            termole_document_state* out)
 {

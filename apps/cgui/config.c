@@ -335,7 +335,8 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"scrollback-up-line",ACTION_SCROLL_UP_LINE},
         {"scrollback-down-line",ACTION_SCROLL_DOWN_LINE},
         {"scrollback-home",ACTION_SCROLL_HOME},
-        {"scrollback-end",ACTION_SCROLL_END}
+        {"scrollback-end",ACTION_SCROLL_END},
+        {"prompt-prev",ACTION_PROMPT_PREV},{"prompt-next",ACTION_PROMPT_NEXT}
     };
     for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
         if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s,NULL);

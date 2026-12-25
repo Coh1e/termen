@@ -127,7 +127,12 @@ static void sync_document(termole_cview* view);
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (delta) {
+    if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT) {
+        sync_document(view);
+        (void)termole_session_prompt_offset(view->session,view->scroll_offset,
+            action==ACTION_PROMPT_PREV ? -1 : 1,&view->scroll_offset);
+        InvalidateRect(view->window,NULL,FALSE);
+    } else if (delta) {
         sync_document(view);
         int64_t offset=(int64_t)view->scroll_offset-delta;
         view->scroll_offset=offset<0 ? 0 : offset>view->document.history ? (int)view->document.history : (int)offset;
@@ -187,14 +192,15 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    termole_modes modes = {0};
+    (void)termole_session_get_modes(view->session, &modes);
     unsigned shortcut=termole_shortcut(&view->shortcuts,identity,mods);
+    if (modes.alternate_screen && termole_history_action(shortcut)) shortcut=0;
     if (!up && shortcut && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000))) {
         view->local_keys[identity] = 1;
         if (!(msg->lParam & (1L << 30))) perform_shortcut(view,shortcut);
         return 1;
     }
-    termole_modes modes = {0};
-    (void)termole_session_get_modes(view->session, &modes);
     char bytes[64];
     size_t n = 0;
     int code = special_code(key, msg->lParam, modes.kitty_flags);
@@ -1056,6 +1062,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
             unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),key_modifiers()) : 0;
+            termole_modes current={0};
+            if (termole_history_action(shortcut) &&
+                termole_session_get_modes(view->session,&current)==TERMOLE_STATUS_OK && current.alternate_screen)
+                shortcut=0;
             if (shortcut) {
                 if (!(lparam & (1L << 30))) perform_shortcut(view,shortcut);
                 return 0;

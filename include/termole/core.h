@@ -210,6 +210,9 @@ termole_core_status termole_vt_title(termole_vt* vt, char* buffer, size_t capaci
                                      size_t* out_len);
 
 /* Scrolls the viewport: negative moves up (older rows), positive moves down. */
+/* Prompt navigation uses offsets measured from the live viewport. */
+int termole_vt_prompt_offset(termole_vt* vt, int offset, int direction);
+termole_core_status termole_vt_scroll_prompt(termole_vt* vt, int direction);
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 
 /* Selects a range in active-screen cell coordinates (viewport rows). */

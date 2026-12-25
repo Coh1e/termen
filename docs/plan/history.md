@@ -581,7 +581,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
-| src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
 | src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | 待映射 | 未测 |
 | src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | 待映射 | 未测 |
 | src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |

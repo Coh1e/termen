@@ -47,7 +47,7 @@ uint32_t color_rgb(uint32_t color)
 
 Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
-      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), wraps_(rows_), scroll_bottom_(rows_ - 1)
+      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), prompts_(rows_), wraps_(rows_), scroll_bottom_(rows_ - 1)
 {
     set_colors({nullptr,kDefaultForeground,kDefaultBackground});
     // Document rows use signed 32-bit coordinates, including the live grid.
@@ -76,7 +76,9 @@ void Terminal::reset()
     cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
     ++generation_;
     scrollback_.clear();
+    prompts_.assign(rows_, 0);
     wraps_.assign(rows_, 0);
+    primary_prompts_.clear();
     primary_wraps_.clear();
     primary_pending_ = false;
     primary_cells_.clear();
@@ -147,6 +149,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
     // Repack the primary screen and its history as one stream of logical
     // lines. The alternate screen stays a fixed grid for full-screen apps.
     const auto& source = alternate_ ? primary_cells_ : cells_;
+    auto& marks = alternate_ ? primary_prompts_ : prompts_;
     const auto& breaks = alternate_ ? primary_wraps_ : wraps_;
     auto& cx = alternate_ ? primary_cursor_column_ : cursor_column_;
     auto& cy = alternate_ ? primary_cursor_row_ : cursor_row_;
@@ -156,7 +159,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
                c.attributes || c.protected_cell || c.link;
     };
     int last = rows_ - 1;
-    while (last > cy && !breaks[last-1]) {
+    while (last > cy && !breaks[last-1] && !marks[last]) {
         auto start = source.begin() + static_cast<size_t>(last) * columns_;
         if (std::any_of(start, start + columns_, occupied)) break;
         --last;
@@ -175,16 +178,18 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
             --cursor_line;
         }
     };
-    auto append = [&](const Cell* src, int length, int wrap, bool cursor) {
+    auto append = [&](const Cell* src, int length, int wrap, bool cursor, bool prompt) {
         if (wrap) length = wrap;
         else while (length && !occupied(src[length-1])) --length;
         int anchor = cursor ? cx + (pending ? 1 : 0) : -1;
         if (anchor > length) length = anchor;
+        if (prompt && !length) current.prompt = true;
         for (int i = 0; i < length; ++i) {
             const Cell& c = src[i];
             if (c.continuation) continue;
             const bool wide = c.width == 2 && columns > 1;
             if (current.cells.size() + (wide ? 2 : 1) > columns) finish(true);
+            if (prompt && !i) current.prompt = true;
             if (i == anchor || (c.width == 2 && i + 1 == anchor)) {
                 cursor_line = static_cast<int>(output.size());
                 cursor_x = static_cast<int>(current.cells.size()) + (wide && i != anchor);
@@ -208,16 +213,19 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         if (!wrap) finish(false);
     };
     for (const auto& line : scrollback_)
-        append(line.cells.data(), static_cast<int>(line.cells.size()), line.wrapped, false);
+        append(line.cells.data(), static_cast<int>(line.cells.size()), line.wrapped, false, line.prompt);
     for (int row = 0; row <= last; ++row)
-        append(source.data() + static_cast<size_t>(row) * columns_, columns_, breaks[row], row == cy);
+        append(source.data() + static_cast<size_t>(row) * columns_, columns_, breaks[row], row == cy, marks[row]);
     if (!current.cells.empty()) finish(false);
 
     std::vector<Cell> replacement(static_cast<size_t>(columns) * rows);
+    marks.assign(rows,0);
+    if (alternate_) prompts_.resize(rows);
     std::vector<uint16_t> new_wraps(rows);
     const int first = std::max(0, static_cast<int>(output.size()) - rows);
     for (size_t i = first; i < output.size(); ++i) {
         auto& line = output[i];
+        marks[i-first] = line.prompt;
         new_wraps[i-first] = line.wrapped;
         std::move(line.cells.begin(), line.cells.end(), replacement.begin() + (i-first)*columns);
     }
@@ -583,8 +591,10 @@ void Terminal::enter_alternate_screen()
     if (alternate_) return;
     ++generation_;
     primary_cells_ = cells_;
+    primary_prompts_ = prompts_;
     primary_wraps_ = wraps_;
     primary_pending_ = wrap_pending_;
+    prompts_.assign(rows_, 0);
     wraps_.assign(rows_, 0);
     primary_cursor_column_ = cursor_column_;
     primary_cursor_row_ = cursor_row_;
@@ -610,6 +620,7 @@ void Terminal::leave_alternate_screen()
     if (!alternate_) return;
     ++generation_;
     cells_ = std::move(primary_cells_);
+    prompts_ = std::move(primary_prompts_);
     wraps_ = std::move(primary_wraps_);
     primary_cells_.clear();
     alternate_ = false;
@@ -1131,7 +1142,9 @@ void Terminal::dispatch_osc(bool bell)
         reset_osc();
         return;
     }
-    if (!osc_overflow_ && osc_payload_.starts_with(U"4;")) {
+    if (!osc_overflow_ && (osc_payload_ == U"133;A" || osc_payload_.starts_with(U"133;A;"))) {
+        if (!alternate_) prompts_[cursor_row_] = 1;
+    } else if (!osc_overflow_ && osc_payload_.starts_with(U"4;")) {
         palette_command(std::u32string_view(osc_payload_).substr(2),false,bell);
     } else if (!osc_overflow_ && (osc_payload_ == U"104" || osc_payload_.starts_with(U"104;"))) {
         palette_command(std::u32string_view(osc_payload_).substr(3),true,bell);
@@ -1449,6 +1462,14 @@ void Terminal::reverse_index()
 
 void Terminal::shift_wraps(int first, int count, bool down)
 {
+    auto p = prompts_.begin() + first, limit = prompts_.begin() + scroll_bottom_ + 1;
+    if (down) {
+        std::move_backward(p, limit-count, limit);
+        std::fill_n(p, count, 0);
+    } else {
+        std::move(p+count, limit, p);
+        std::fill(limit-count, limit, 0);
+    }
     auto start = wraps_.begin() + first, end = wraps_.begin() + scroll_bottom_ + 1;
     if (first) wraps_[first - 1] = 0;
     if (down) {
@@ -1486,7 +1507,7 @@ void Terminal::scroll_up(int lines)
                     c.link || !c.combining.empty() || c.underline_color != kColorDefault) break;
                 --end;
             }
-            scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row]});
+            scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row], prompts_[row]!=0});
         }
         while (scrollback_.size() > history_limit_) {
             ++evicted_;
@@ -1550,6 +1571,9 @@ void Terminal::erase_in_display(int mode)
         return;
     }
     if (mode < 0 || mode > 2) return;
+    if (mode == 0) std::fill(prompts_.begin()+cursor_row_+(cursor_column_!=0), prompts_.end(), 0);
+    else if (mode == 1) std::fill_n(prompts_.begin(), cursor_row_+(cursor_column_+1==columns_), 0);
+    else std::fill(prompts_.begin(), prompts_.end(), 0);
     if (mode == 0) std::fill(wraps_.begin() + cursor_row_, wraps_.end(), 0);
     else if (mode == 1) std::fill_n(wraps_.begin(), cursor_row_ + (cursor_column_ + 1 == columns_), 0);
     else std::fill(wraps_.begin(), wraps_.end(), 0);
@@ -1570,6 +1594,8 @@ void Terminal::erase_in_display(int mode)
 
 void Terminal::erase_in_line(int mode)
 {
+    if (mode==2 || (mode==0 && !cursor_column_) || (mode==1 && cursor_column_+1==columns_))
+        prompts_[cursor_row_] = 0;
     if (mode != 1 || cursor_column_ + 1 == columns_) wraps_[cursor_row_] = 0;
     if (mode == 0) {
         for (uint16_t column = cursor_column_; column < columns_; ++column) at(column, cursor_row_) = blank();
@@ -1894,6 +1920,17 @@ Snapshot Terminal::snapshot(int scroll_offset) const
     result.cursor_row = cursor_row_;
     result.cursor_visible = offset == 0 ? cursor_visible_ : false;
     return result;
+}
+
+int Terminal::prompt_offset(int offset, int direction) const
+{
+    const int history = static_cast<int>(scrollback_line_count());
+    offset = std::clamp(offset, 0, history);
+    if (!direction || alternate_) return offset;
+    const int step = direction < 0 ? -1 : 1;
+    for (int row = history-offset+step; row >= 0 && row < history; row += step)
+        if (scrollback_[row].prompt) return history-row;
+    return step > 0 ? 0 : offset;
 }
 
 uint16_t Terminal::document_wrap(int row) const

@@ -135,7 +135,7 @@ static int wheel_probe(Display *d, Window win)
 {
     struct termios mode;
     if (tcgetattr(0,&mode)) return 15;
-    mode.c_lflag &= ~(ECHO | ICANON);
+    mode.c_lflag &= ~(ECHO | ICANON | ISIG); /* Read Ctrl+Z instead of suspending the probe. */
     mode.c_cc[VMIN] = 1;
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
@@ -224,6 +224,26 @@ static int wheel_probe(Display *d, Window win)
     printf("\033[2;1H\033[42m \033[0m\033[H\033]4;2;#11ff33\a\033]12;#cc33dd\a");
     fflush(stdout);
     if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 78;
+    XEvent page={0};
+    page.xkey.window=win;
+    page.xkey.state=ShiftMask;
+    page.xkey.keycode=XKeysymToKeycode(d,XK_Page_Up);
+    page.xkey.type=KeyPress;
+    XSendEvent(d,win,False,KeyPressMask,&page);
+    page.xkey.type=KeyRelease;
+    XSendEvent(d,win,False,KeyReleaseMask,&page);
+    XFlush(d);
+    if (!expect_reply("\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[5;2~")) return 81;
+    page.xkey.state=ControlMask|ShiftMask;
+    for (int i=0;i<2;++i) {
+        page.xkey.keycode=XKeysymToKeycode(d,i ? XK_x : XK_z);
+        page.xkey.type=KeyPress;
+        XSendEvent(d,win,False,KeyPressMask,&page);
+        page.xkey.type=KeyRelease;
+        XSendEvent(d,win,False,KeyReleaseMask,&page);
+    }
+    XFlush(d);
+    if (!expect_reply("\032\030")) return 82;
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
@@ -239,7 +259,7 @@ static int wheel_probe(Display *d, Window win)
         "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
         "[scrollback]\nmultiplier=0\n[cursor]\nunfocused-style='hollow'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
         "[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
-    const char *expected[] = {"\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
+    const char *expected[] = {"\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
         if (i && (!save("wheel.toml",settings[i]) || !reload(d,win,i==1 ? XK_F6 : XK_F5))) return 18;
         if (i<=1) {

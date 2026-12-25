@@ -14,7 +14,8 @@ enum config_action {
     ACTION_SCROLL_UP_LINE=8192,
     ACTION_SCROLL_DOWN_LINE=16384,
     ACTION_SCROLL_HOME=32768,
-    ACTION_SCROLL_END=65536
+    ACTION_SCROLL_END=65536,
+    ACTION_PROMPT_PREV=131072, ACTION_PROMPT_NEXT=262144
 };
 enum { TERMOLE_KEYPAD_BASE=256, TERMOLE_COMMAND_BASE=304, TERMOLE_SHORTCUT_COUNT=357,
        TERMOLE_COMMAND_COPY=TERMOLE_COMMAND_BASE+36, TERMOLE_COMMAND_PASTE=TERMOLE_COMMAND_BASE+38 };
@@ -30,6 +31,11 @@ typedef struct termole_shortcuts {
     uint32_t assigned[16][TERMOLE_SHORTCUT_COUNT];
     uint32_t replaced;
 } termole_shortcuts;
+
+static inline int termole_history_action(unsigned action)
+{
+    return action>=ACTION_SCROLL_UP_PAGE && action<=ACTION_PROMPT_NEXT;
+}
 
 /* Positive deltas move toward the live prompt. */
 static inline int termole_scroll_delta(unsigned action,int rows)
@@ -62,6 +68,8 @@ static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsign
         action|=ACTION_RELOAD;
     if (mods==1 && key==33 && !(keys->replaced & ACTION_SCROLL_UP_PAGE)) action|=ACTION_SCROLL_UP_PAGE;
     if (mods==1 && key==34 && !(keys->replaced & ACTION_SCROLL_DOWN_PAGE)) action|=ACTION_SCROLL_DOWN_PAGE;
+    if (mods==5 && key=='Z' && !(keys->replaced & ACTION_PROMPT_PREV)) action|=ACTION_PROMPT_PREV;
+    if (mods==5 && key=='X' && !(keys->replaced & ACTION_PROMPT_NEXT)) action|=ACTION_PROMPT_NEXT;
     return action;
 }
 
