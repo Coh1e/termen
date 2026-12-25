@@ -60,6 +60,8 @@ public:
     void scroll_prompt(int direction);
     void scroll(int lines, bool wheel=true);
     bool drag(int row,int col,int begin);
+    bool select_visible(const int *coords,bool block);
+    char *snapshot_text(bool document, bool output, size_t *length) const;
     char *selected_text(size_t *length) const;
     bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);

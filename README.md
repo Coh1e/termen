@@ -107,6 +107,22 @@ termole.set("colors.background", "101820");
 
 可用 `termole -c termole.toml --script init.js -e PROGRAM` 组合两种配置。用 `termole --licenses` 查看随程序分发的许可。
 
+### 当前窗口的脚本回调
+
+在启动脚本中用 `termole.on(name, callback)` 监听 `ready`、`reload`、`focus`、`blur` 或 `resize`。用 `termole.off(id)` 注销返回的监听器编号。回调参数有 `type`、`cols`、`rows`。成功重载后，新脚本接收 `reload`。启动脚本顶层只能注册监听器和设置配置，会话读写要放在回调里。
+
+- `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
+- `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
+- `termole.send(data)` 向当前程序写入字符串、ArrayBuffer 或 TypedArray。字符串按 UTF-8 编码，保留内嵌的空字节。二进制视图只发送视图范围内的数据。
+
+下面的脚本在窗口失焦时保存一份视口文本，回到窗口时注销监听器。
+
+~~~js
+let snapshot;
+const id = termole.on("blur", () => { snapshot = termole.text(); });
+termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
+~~~
+
 ### 本地模块和手动重载
 
 启动脚本可通过 `import "./theme.js"` 或 `await import("../theme.js")` 加载可信本地模块。路径相对于发起导入的文件。每个文件上限 1 MiB。每次启动或重载都会创建新的脚本环境，同一次加载中的相同模块只执行一次。

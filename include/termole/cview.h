@@ -47,8 +47,10 @@ void termole_cview_destroy(termole_cview* view);
 HWND termole_cview_hwnd(const termole_cview* view);/* Selects a document range (0 = oldest scrollback row). */
 void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t start_column,
                                  int32_t end_row, int32_t end_column);
+int termole_cview_select_visible(termole_cview* view, const int *coords, int block);
 void termole_cview_clear_selection(termole_cview* view);
 
+int termole_cview_scroll_offset(termole_cview* view);
 /* Selected UTF-8 text; library allocated, free with termole_free(). */
 termole_status termole_cview_get_selection_text(termole_cview* view, char** out_text,
                                                 size_t* out_size);

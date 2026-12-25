@@ -18,6 +18,7 @@ typedef struct termole_cgui_options {
     uint32_t font_size;
     uint32_t theme;
     startup_config config;
+    script_host **host;
     const wchar_t *path, *script;
 } termole_cgui_options;
 

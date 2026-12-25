@@ -17,6 +17,8 @@ void posix_set_alternate_scroll(posix_view *view, bool enabled);
 bool posix_report_mouse(posix_view *view, const termole_mouse_event *event);
 bool posix_drag(posix_view *view, int row, int col, int begin);
 /* Caller owns the returned UTF-8 selection and releases it with free(). */
+bool posix_select_visible(posix_view *view,const int *coords,bool block);
+char *posix_snapshot_text(posix_view *view,bool document,bool output,size_t *length);
 char *posix_selected_text(posix_view *view,size_t *length);
 void posix_scroll_prompt(posix_view *view, int direction);
 void posix_scroll_history(posix_view *view, int lines);

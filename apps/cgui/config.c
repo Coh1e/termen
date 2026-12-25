@@ -872,14 +872,26 @@ bool config_load(const config_char *path, startup_config *out)
 bool config_prepare(const config_char *path, const config_char *script,
                     const startup_config *previous, startup_config *next)
 {
+    return config_prepare_live(path,script,previous,next,NULL);
+}
+
+bool config_prepare_live(const config_char *path, const config_char *script,
+                         const startup_config *previous, startup_config *next, script_host **host)
+{
     startup_config candidate;
     if (!config_load(path, &candidate)) return false;
     if (previous && previous->file_loaded && !candidate.file_loaded) {
         fputs("termole: configuration disappeared, keeping previous settings\n", stderr);
         return false;
     }
-    if (script && !config_script(script, &candidate)) return false;
-    if (!valid_shortcuts(&candidate)) return false;
+    script_host *loaded=NULL;
+    if (script && !script_load(script,&candidate,&loaded)) return false;
+    if (!valid_shortcuts(&candidate)) {
+        script_close(loaded);
+        return false;
+    }
+    if (host) *host=loaded;
+    else script_close(loaded);
     if (previous && previous->initial_light == candidate.initial_light)
         config_set_theme(&candidate, previous->light);
     *next = candidate;

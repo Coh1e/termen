@@ -2043,6 +2043,13 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
 
 std::string Terminal::text(int offset) const
 {
+    if (offset==-1 && scrollback_line_count()) {
+        auto history=scrollback_text();
+        auto visible=text(0);
+        if (!visible.empty() && !scrollback_.back().wrapped) history.push_back('\n');
+        history+=visible;
+        return history;
+    }
     std::vector<std::string> rows;
     rows.reserve(rows_);
     int last_content_row = -1;

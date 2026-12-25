@@ -214,9 +214,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | 待映射 | 未测 |
 | src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | 待映射 | 未测 |
 | src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | 待映射 | 未测 |
-| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | 待映射 | 未测 |
+| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | 待映射 | 未测 |
-| src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | 待映射 | 未测 |
+| src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | session_script | 双端监听器异常隔离、派发中注销和新增通过，尺寸事件合并待补 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | 待映射 | 未测 |
 | src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | 待映射 | 未测 |
 | src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |

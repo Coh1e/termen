@@ -1,0 +1,61 @@
+function check(condition) {
+    if (!condition) throw Error("session callback contract");
+}
+function rejects(fn) {
+    try { fn(); } catch { return; }
+    throw Error("invalid input accepted");
+}
+rejects(() => termole.text());
+rejects(() => termole.send("early"));
+rejects(() => termole.select());
+rejects(() => termole.off(0.5));
+rejects(() => termole.on("not-an-event", () => {}));
+
+const first = termole.on("ready", e => {
+    termole.off(first);
+    termole.off(skip);
+    termole.on("ready", () => termole.send("later"));
+    throw Error("intentional listener failure");
+});
+const skip = termole.on("ready", () => termole.send("skipped"));
+const main = termole.on("ready", async e => {
+    termole.off(main);
+    await 0;
+    check(e.type === "ready" && e.cols === 20 && e.rows === 2);
+    check(termole.text() === "hello 世界\nlast");
+    check(termole.text("visible") === termole.text());
+    check(termole.text("scrollback") === "history\nhello 世界\nlast");
+    check(termole.text("command-output") === null && termole.text("selected") === null);
+    rejects(() => termole.text("visible\0"));
+    rejects(() => termole.text("unknown"));
+    termole.select(4,0,0,0);
+    for (const n of [-1,20,0.5,NaN,65536]) rejects(() => termole.select(0,0,n,0));
+    check(termole.text("selected") === "hello");
+    termole.send(termole.text("selected") + "\0世界\r");
+    const bytes = Uint8Array.of(1,0,255,128,2);
+    termole.send(bytes.subarray(1,4));
+    termole.send(Uint8Array.of(27,91,65).buffer);
+    termole.send(new Uint16Array([0,0x1234,0]).subarray(1,2));
+    const buffer = new ArrayBuffer(4,{maxByteLength:10});
+    const tracking = new Uint16Array(buffer,2), fixed = new Uint16Array(buffer,2,1);
+    buffer.resize(7);
+    tracking.set([0x2211,0x4433]);
+    termole.send(tracking);
+    termole.send(fixed);
+    buffer.resize(2);
+    termole.send(tracking);
+    rejects(() => termole.send(fixed));
+    bytes.fill(0);
+    termole.send(new ArrayBuffer(0));
+    termole.send("🙂");
+    termole.send(Uint8Array.of(0xed,0xa0,0x80));
+    bytes.buffer.transferToFixedLength();
+    for (const bad of [null,7,{},[1,2],bytes,bytes.buffer,"\ud800","a\udfff","\ud800x"])
+        rejects(() => termole.send(bad));
+    termole.selectBlock(2,1,1,0);
+    check(termole.text("selected") === "el\nas");
+    termole.select();
+    check(termole.text("selected") === null);
+    termole.send("done");
+});
+termole.on("reload", () => termole.send(termole.text("command-output")));

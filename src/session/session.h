@@ -60,7 +60,7 @@ public:
     void set_width(termole_width_policy policy);
     void view_notify(HWND window, view_notification action);
     [[nodiscard]] std::pair<uint16_t, uint16_t> size() const;
-    [[nodiscard]] std::string screen_text() const;
+    [[nodiscard]] std::string screen_text(int offset=0) const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column, bool block = false) const;
     [[nodiscard]] std::string command_output() const;

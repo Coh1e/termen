@@ -216,6 +216,8 @@ termole_core_status termole_vt_scroll_prompt(termole_vt* vt, int direction);
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 
 /* Selects a range in active-screen cell coordinates (viewport rows). */
+termole_core_status termole_vt_select_range(termole_vt* vt, int32_t r, int32_t c,
+                                             int32_t end_r, int32_t end_c, int block);
 termole_core_status termole_vt_select(termole_vt* vt, int32_t start_row, int32_t start_column,
                                       int32_t end_row, int32_t end_column);
 
@@ -244,6 +246,8 @@ termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t
 
 /* Copies the terminal as plain text (formatter, trailing whitespace trimmed).
  * Returns OUT_OF_SPACE with the required capacity when the buffer is too small. */
+/* offset -1 selects the complete document. Nonnegative offsets select a viewport. */
+termole_core_status termole_vt_text_at(termole_vt* vt, int offset, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_text(termole_vt* vt, char* buffer, size_t capacity,
                                     size_t* out_len);
 

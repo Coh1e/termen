@@ -18,6 +18,7 @@ typedef char cli_char;
 
 typedef struct {
     startup_config config;
+    script_host *host;
     const cli_char *path, *script;
     tui_options tui;
     bool borderless, share;
@@ -98,7 +99,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->path = path;
     options->script = script;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
-    if (!config_prepare(path, script, NULL, &options->config)) return check_config ? 230 : 2;
+    if (!config_prepare_live(path, script, NULL, &options->config, check_config ? NULL : &options->host)) return check_config ? 230 : 2;
     if (grid) {
         char text[32];
         size_t n = 0;
@@ -120,9 +121,13 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 #endif
     }
     if (check_config) return 0;
-    if (!share_prepare(options->share, options->pipe_io)) return 1;
+    if (!share_prepare(options->share, options->pipe_io)) {
+        script_close(options->host);
+        return 1;
+    }
     return -1;
 invalid:
+    script_close(options->host);
     fputs(usage, stderr);
     return 2;
 }

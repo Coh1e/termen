@@ -71,7 +71,7 @@ Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏�
 - [ ] 对照 221 个 Zig VT 测试及旧 C 测试，覆盖 UTF-8、C0/C1、ESC/CSI/OSC/DCS、光标、换行、制表、编辑、边距、主备屏、DEC、SGR、颜色、宽字符、重排和历史。
 - [ ] 设备应答、鼠标、括号粘贴、焦点、同步输出、标题、链接、剪贴板、通知、OSC 133、Sixel、非法和截断输入、资源限制。流式用例按切分位置验证屏幕、属性、光标、模式、历史、应答和图文位置。
 
-新增 `command_output`，逐字节输入旧版 vt.zig:8173–8208、8392–8495 的命令输出案例。验证 C 到 D 或下一主提示符之间的文本、右边界、软换行、重排、覆盖、历史淘汰、主备屏隔离和重置。Windows `control_keys` 与 Linux `posix_interactive_contract` 通过真实子进程写入并覆盖 SESSION-OUT，分别从 Session 取回原值。Windows 36/36、Linux 40/40（`build/theme-{win,linux}.xml`）。脚本事件、QuickJS 读取和 pipe-command-output 尚未验证。
+新增 `command_output`，逐字节输入旧版 vt.zig:8173–8208、8392–8495 的命令输出案例。验证 C 到 D 或下一主提示符之间的文本、右边界、软换行、重排、覆盖、历史淘汰、主备屏隔离和重置。Windows `control_keys` 与 Linux `posix_interactive_contract` 通过真实子进程写入并覆盖 SESSION-OUT，分别从 Session 取回原值。Windows 36/36、Linux 40/40（`build/theme-{win,linux}.xml`）。QuickJS 读取见下文，Shell 事件和 pipe-command-output 尚未验证。
 
 terminal_modes 逐字节复现了 10 项 Zig 测试，核对 47、1047、1049 共享屏幕状态，1048 保存顺序，主备屏独立光标，模式应答顺序，超长列表和 128 层标题栈。已验证 DEC 2027、组合 Emoji 分片、三种宽度算法及原点模式应答。x11_keys 通过真实 PTY 读取六列组合字符后的光标位置和模式报告。其他模式、图形和命令输出仍按历史映射逐项验收。
 
@@ -108,6 +108,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 ## QuickJS 和 TUI
 
 - [ ] 清点 JS API，验证配置和运行时、模块缓存与路径、定时器、事件、独立和管道 TUI、termole.run、超时异常与释放、重载监听器、确认交互及全部示例，复用外部 JS 和 PowerShell 用例。
+
+当前窗口保留显式启动脚本的 QuickJS 上下文。Windows 37/37、Linux 41/41（`build/theme-{win,linux}.xml`）。`session_script` 核对 ready 的尺寸、异常隔离、撤销监听器、可见文本与历史、普通和矩形选区、NUL、非法代理项和二进制视图。初测可变 ArrayBuffer 从 4 增至 7 字节后少发 33 44，恢复旧版 QuickJS 构建修正，通过增长、缩小和越界测试。`windows_reload`、`x11_wheel_reload` 在真实窗口重载回调里读取视口，反向框选 dir 后清空选区，再将 OSC 133 输出 X 或 Q 送回子进程。无效重载不应多发字节。当前仅本会话，跨会话寻址、事件队列、定时器、运行时配置写入与脚本主动重载仍待验证。
 
 ## Server 与 IPC
 

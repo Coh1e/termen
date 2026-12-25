@@ -13,6 +13,34 @@
 static termole_session* g_session;
 static termole_cview* g_view;
 
+static char *script_snapshot(void *view,enum script_text source,size_t *size)
+{
+    char *bytes=NULL;
+    termole_status status;
+    if (source==SCRIPT_SELECTED) status=termole_cview_get_selection_text(view,&bytes,size);
+    else if (source==SCRIPT_OUTPUT) status=termole_session_get_command_output(g_session,&bytes,size);
+    else status=termole_session_get_text_at(g_session,source==SCRIPT_SCROLLBACK ? -1 :
+        termole_cview_scroll_offset(view),&bytes,size);
+    return status==TERMOLE_STATUS_OK ? bytes : NULL;
+}
+
+static bool script_input(void *view,const char *data,size_t length)
+{
+    (void)view;
+    return termole_session_write(g_session,data,length)==TERMOLE_STATUS_OK;
+}
+
+static bool script_select(void *view,const int *coords,bool block)
+{
+    return termole_cview_select_visible(view,coords,block)!=0;
+}
+
+static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
+{
+    const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
+    script_emit(host,&io,event,cols,rows);
+}
+
 static void env_text(const wchar_t* name, wchar_t* out, size_t capacity)
 {
     if (!capacity) return;
@@ -170,6 +198,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         return 1;
     }
     if (show != SW_HIDE) SetFocus(termole_cview_hwnd(g_view));
+    script_host *host=options->host ? *options->host : NULL;
+    uint16_t cols=0,rows=0;
+    termole_session_get_size(g_session,&cols,&rows);
+    bool focused=GetFocus()==termole_cview_hwnd(g_view);
+    emit_window(host,"ready",cols,rows);
     startup_config current = options->config;
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
@@ -177,6 +210,17 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         if (message.message == WM_TIMER && message.hwnd == window) {
+            if (host) {
+                uint16_t c=0,r=0;
+                if (termole_session_get_size(g_session,&c,&r)==TERMOLE_STATUS_OK && (c!=cols || r!=rows)) {
+                    cols=c;
+                    rows=r;
+                    emit_window(host,"resize",cols,rows);
+                }
+                bool active=GetFocus()==termole_cview_hwnd(g_view);
+                if (active!=focused) emit_window(host,active ? "focus" : "blur",cols,rows);
+                focused=active;
+            }
             termole_event event = TERMOLE_EVENT_INIT;
             bool changed = false;
             while (termole_session_poll_event(g_session, &event) == TERMOLE_STATUS_OK) {
@@ -195,14 +239,17 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             enum config_action action=(enum config_action)message.wParam;
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             startup_config next;
+            script_host *replacement=NULL;
             if (action!=ACTION_RELOAD) {
                 next=current;
                 if (!config_theme_action(&next,action)) continue;
-            } else if (!config_prepare(options->path, options->script, &current, &next)) continue;
+            } else if (!config_prepare_live(options->path,options->script,&current,&next,&replacement)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
-                !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256))
+                !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256)) {
+                script_close(replacement);
                 continue;
+            }
             termole_cview_options style = TERMOLE_CVIEW_OPTIONS_INIT;
             style.theme = view_options.theme;
             style.font_family = new_font[0] ? new_font : (font[0] ? font : L"Consolas");
@@ -213,6 +260,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
             if (termole_cview_restyle(g_view, &style) != TERMOLE_STATUS_OK) {
+                script_close(replacement);
                 fputs("termole: could not reload font\n", stderr);
                 continue;
             }
@@ -235,6 +283,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_selection_target(g_view, next.selection_target);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;
+            script_close(host);
+            host=replacement;
+            if (options->host) *options->host=host;
+            termole_session_get_size(g_session,&cols,&rows);
+            emit_window(host,"reload",cols,rows);
             continue;
         }
         if ((message.message == WM_KEYDOWN || message.message == WM_LBUTTONDOWN ||
@@ -244,6 +297,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    if (!options->host) script_close(host);
     termole_cview_destroy(g_view);
     g_view = NULL;
     int32_t code = 1;
@@ -254,12 +308,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
 }
 
 
-int wmain(int argc, wchar_t** argv)
+static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
 {
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
-    cli_options cli = {0};
-    int status = parse_cli(argc, argv, &cli);
-    if (status >= 0) return status;
+    options.host=host;
     options.config = cli.config;
     options.borderless = cli.borderless;
     options.path = cli.path;
@@ -312,4 +364,14 @@ int wmain(int argc, wchar_t** argv)
     share_stop();
     if (shell_args) LocalFree(shell_args);
     return result;
+}
+
+int wmain(int argc,wchar_t **argv)
+{
+    cli_options cli={0};
+    int status=parse_cli(argc,argv,&cli);
+    if (status>=0) return status;
+    status=run_cli(argc,argv,cli,&cli.host);
+    script_close(cli.host);
+    return status;
 }

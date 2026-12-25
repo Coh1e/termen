@@ -57,7 +57,7 @@ The [source pins](third_party/libghostty-vt/SOURCE.txt) and licenses document a 
 - Version: 2026-06-04, MIT.
 - Source archive: [QuickJS upstream](https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz).
 - SHA-256: `b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a`.
-- The original archive and license are retained in `third_party/quickjs/2026-06-04/`. CMake verifies the local archive and statically links the engine. A runtime is created only for explicitly requested scripts. In the build directory, CMake adds checks for embedded NUL bytes in static and dynamic module specifiers before passing them to the C loader.
+- The original archive and license are retained in `third_party/quickjs/2026-06-04/`. CMake verifies the local archive and statically links the engine. A runtime is created only for explicitly requested scripts. In the build directory, CMake adds checks for embedded NUL bytes in static and dynamic module specifiers before passing them to the C loader. It also makes `JS_GetTypedArrayBuffer` report the current byte length of length-tracking views after an ArrayBuffer resize.
 
 ## Not bundled
 

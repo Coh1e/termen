@@ -1,0 +1,64 @@
+#include "config.h"
+#include <stdlib.h>
+#include <string.h>
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+
+static char *read_snapshot(void *vt,enum script_text source,size_t *size)
+{
+    char *data=malloc(256);
+    if (!data) return NULL;
+    termole_core_status status=source==SCRIPT_SELECTED ? termole_vt_selected_text(vt,data,256,size) :
+        source==SCRIPT_OUTPUT ? termole_vt_command_output(vt,data,256,size) :
+        termole_vt_text_at(vt,source==SCRIPT_SCROLLBACK ? -1 : 0,data,256,size);
+    if (status==TERMOLE_CORE_OK) return data;
+    free(data);
+    return NULL;
+}
+
+static char sent[256];
+static size_t used;
+static bool capture(void *vt,const char *bytes,size_t n)
+{
+    (void)vt;
+    if (n>sizeof sent-used) return false;
+    memcpy(sent+used,bytes,n);
+    used+=n;
+    return true;
+}
+
+static bool select_cells(void *vt,const int *coords,bool block)
+{
+    if (!coords) { termole_vt_clear_selection(vt); return true; }
+    return termole_vt_select_range(vt,coords[1],coords[0],coords[3],coords[2],block)==TERMOLE_CORE_OK;
+}
+
+int main(void)
+{
+    startup_config cfg={0};
+    script_host *host=NULL;
+    termole_vt *vt=NULL;
+#ifdef _WIN32
+    const config_char *path=L"session-script.js";
+#else
+    const config_char *path="session-script.js";
+#endif
+    CHECK(script_load(path,&cfg,&host));
+    CHECK(termole_vt_create(20,2,&vt)==TERMOLE_CORE_OK);
+    const script_io io={vt,read_snapshot,free,capture,select_cells};
+    const char text[]="history\r\nhello 世界\r\nlast";
+    CHECK(termole_vt_feed(vt,text,sizeof text-1)==TERMOLE_CORE_OK);
+    script_emit(host,&io,"ready",20,2);
+    script_emit(host,&io,"ready",20,2);
+    const char result[]="\r\n\033]133;C\aresult\033]133;D\a";
+    CHECK(termole_vt_feed(vt,result,sizeof result-1)==TERMOLE_CORE_OK);
+    script_emit(host,&io,"reload",20,2);
+    script_close(host);
+    termole_vt_free(vt);
+    const char expected[]="hello\0世界\r\0\xff\x80\033[A\x34\x12\x11\x22\x33\x44\x11\x22"
+                          "🙂\xed\xa0\x80" "donelaterresult";
+    if (used!=sizeof expected-1 || memcmp(sent,expected,used)) {
+        for (size_t i=0;i<used;++i) fprintf(stderr,"%02x ",(unsigned char)sent[i]);
+        return 1;
+    }
+    return 0;
+}

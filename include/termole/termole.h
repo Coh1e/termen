@@ -330,6 +330,8 @@ termole_session_poll_event(termole_session* session, termole_event* out_event);
    and trailing empty rows omitted. Library allocated; free with
    termole_free(). */
 TERMOLE_API termole_status TERMOLE_CALL
+termole_session_get_text_at(termole_session* session, int offset, char** out_text, size_t* out_size);
+TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_screen_text(termole_session* session, char** out_text, size_t* out_size);
 
 /* Current OSC window title as UTF-8. Library allocated. */

@@ -1,0 +1,26 @@
+#pragma once
+#include "host.h"
+#include "platform/posix_view.h"
+#include <stdlib.h>
+
+static char *script_snapshot(void *v,enum script_text source,size_t *size)
+{
+    if (source==SCRIPT_SELECTED) return posix_selected_text(v,size);
+    return posix_snapshot_text(v,source==SCRIPT_SCROLLBACK,source==SCRIPT_OUTPUT,size);
+}
+
+static bool script_input(void *v,const char *data,size_t size)
+{
+    return posix_send(v,data,size);
+}
+
+static bool script_select(void *v,const int *coords,bool block)
+{
+    return posix_select_visible(v,coords,block);
+}
+
+static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)
+{
+    const script_io io={v,script_snapshot,free,script_input,script_select};
+    script_emit(host,&io,name,cols,rows);
+}

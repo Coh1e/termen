@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "platform/posix_view.h"
 #include "cli.h"
+#include "posix_script.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
@@ -443,7 +444,7 @@ int main(int argc, char **argv)
     setlocale(LC_CTYPE, "");
     XSetLocaleModifiers("");
     Display *d = XOpenDisplay(NULL);
-    if (!d) { fputs("termole: cannot open X display\n", stderr); return 1; }
+    if (!d) { script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
     int screen = DefaultScreen(d), code = 1;
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
@@ -500,6 +501,7 @@ int main(int argc, char **argv)
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
+    posix_emit(options.host,v,"ready",cols,rows);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         for (int i=0;i<transfer_count;++i)
@@ -683,15 +685,18 @@ int main(int argc, char **argv)
             }
             if (reload_requested) {
                 startup_config next;
-                if (!config_prepare(options.path, options.script, &options.config, &next)) continue;
+                script_host *replacement=NULL;
+                if (!config_prepare_live(options.path,options.script,&options.config,&next,&replacement)) continue;
                 typeface candidate = {0};
                 if (!load_font(&candidate, &next)) {
+                    script_close(replacement);
                     release_font(&candidate);
                     fputs("termole: could not reload font\n", stderr);
                     continue;
                 }
                 int c = cells(w - 2 * candidate.font.style.pad_x, candidate.font.width), r = cells(h - 2 * candidate.font.style.pad_y, candidate.font.height);
                 if ((c != cols || r != rows) && !posix_resize(v, c, r)) {
+                    script_close(replacement);
                     release_font(&candidate);
                     continue;
                 }
@@ -711,6 +716,9 @@ int main(int argc, char **argv)
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);
                 options.config = next;
+                script_close(options.host);
+                options.host=replacement;
+                posix_emit(options.host,v,"reload",cols,rows);
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(d, win, shown_title);
@@ -739,7 +747,10 @@ int main(int argc, char **argv)
             if (e.type == FocusIn || e.type == FocusOut) {
                 if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
                     e.xfocus.detail == NotifyInferior) continue;
-                if (focused != (e.type == FocusIn)) posix_focus(v, e.type == FocusIn);
+                if (focused != (e.type == FocusIn)) {
+                    posix_focus(v,e.type==FocusIn);
+                    posix_emit(options.host,v,focused ? "blur" : "focus",cols,rows);
+                }
                 focused = e.type == FocusIn;
                 if (!focused) {
                     dragging=0;
@@ -758,7 +769,11 @@ int main(int argc, char **argv)
                 w = e.xconfigure.width;
                 h = e.xconfigure.height;
                 int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
-                if ((c != cols || r != rows) && posix_resize(v, c, r)) { cols = c; rows = r; }
+                if ((c != cols || r != rows) && posix_resize(v, c, r)) {
+                    cols=c;
+                    rows=r;
+                    posix_emit(options.host,v,"resize",cols,rows);
+                }
                 dirty = true;
             }
         }
@@ -834,6 +849,7 @@ done:
     if (im) XCloseIM(im);
     XDestroyWindow(d, win);
 cleanup:
+    script_close(options.host);
     release_font(&f);
     XCloseDisplay(d);
     return code;

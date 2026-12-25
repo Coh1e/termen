@@ -69,14 +69,14 @@ static int child(void)
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
-    const wchar_t *expect[] = {L"\033]11;rgb:2828/2c2c/3434\a\033[?997;1n?\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
+    const wchar_t *expect[] = {L"\033]11;rgb:2828/2c2c/3434\a\033[?997;1n?\033[?997;2n.",L"X\033[A.",L"\033[A\033[A.",L"X.",L"X\033[A\033[A."};
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
         for (const wchar_t *p=expect[i];*p;++p) {
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1HX\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C\aX\033]133;D\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
                 const wchar_t bound[]=L"中文\0\033[A";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
@@ -474,7 +474,20 @@ int main(int argc, char **argv)
     options.session.arguments=args;
     options.session.argument_count=1;
     int result=3;
-    if (save() && config_prepare(path,NULL,NULL,&options.config) && GetKeyboardState(saved)) {
+    wchar_t script_path[MAX_PATH];
+    if (!GetTempFileNameW(dir,L"tjs",0,script_path)) return 4;
+    FILE *script=_wfopen(script_path,L"wb");
+    if (!script) return 5;
+    fputs("termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
+          "const selected=termole.text('selected');termole.select();"
+          "if(e.type==='reload' && e.cols>0 && e.rows>0 && selected==='dir' && "
+          "termole.text().includes('dir/file:abc') && termole.text('selected')===null)"
+          "termole.send(termole.text('command-output'));else termole.send('!');});",script);
+    fclose(script);
+    script_host *host=NULL;
+    options.host=&host;
+    options.script=script_path;
+    if (save() && config_prepare_live(path,script_path,NULL,&options.config,&host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
             result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);
@@ -482,6 +495,8 @@ int main(int argc, char **argv)
             SetKeyboardState(saved);
         }
     }
+    script_close(host);
+    DeleteFileW(script_path);
     DeleteFileW(path);
     fprintf(stderr,"Windows reload stage=%d exit=%d failed=%d\n",stage,result,failed);
     return result || failed || stage != ARRAYSIZE(steps);

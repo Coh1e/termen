@@ -287,6 +287,10 @@ if(BUILD_TESTING)
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config)
   add_test(NAME config COMMAND config_test)
+  add_executable(session_script_test tests/session_script.c)
+  target_link_libraries(session_script_test PRIVATE termole_config termole_core)
+  add_test(NAME session_script COMMAND session_script_test)
+  set_tests_properties(session_script PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
   set_tests_properties(config PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" TIMEOUT 10)
 endif()
 
@@ -327,6 +331,16 @@ foreach(binding IN ITEMS cname filename)
         ${binding} = NULL;
     }" engine "${engine}")
 endforeach()
+# The C API otherwise reports the initial size of length-tracking views
+# after ArrayBuffer.resize(). Use the live count of complete elements.
+string(FIND "${engine}" "*pbyte_length = ta->length;" view_length)
+if(view_length EQUAL -1)
+  message(FATAL_ERROR "Review the QuickJS typed array length fix for this version")
+endif()
+string(REPLACE "*pbyte_length = ta->length;"
+  "*pbyte_length = ta->track_rab
+            ? (size_t)p->u.array.count << typed_array_size_log2(p->class_id)
+            : ta->length;" engine "${engine}")
 file(CONFIGURE OUTPUT "${quickjs_dir}/termole-quickjs.c" CONTENT "@engine@" @ONLY)
 add_library(termole_quickjs STATIC
   "${quickjs_dir}/termole-quickjs.c"

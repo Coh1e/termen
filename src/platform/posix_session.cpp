@@ -223,6 +223,45 @@ bool PosixSession::drag(int row,int col,int begin)
     return true;
 }
 
+static bool select_cells(termole_vt *vt,const int *coords,bool block)
+{
+    if (!coords) {
+        termole_vt_clear_selection(vt);
+        return true;
+    }
+    return termole_vt_select_range(vt,coords[1],coords[0],coords[3],coords[2],block)==TERMOLE_CORE_OK;
+}
+
+bool PosixSession::select_visible(const int *coords,bool block)
+{
+    std::lock_guard lock(mutex_);
+    if (!select_cells(vt_,coords,block)) return false;
+    ++revision_;
+    return true;
+}
+
+static char *snapshot_bytes(termole_vt *vt,bool document,bool output,size_t *length)
+{
+    auto read=[&](char *buffer,size_t capacity) {
+        if (output) return termole_vt_command_output(vt,buffer,capacity,length);
+        if (document) return termole_vt_text_at(vt,-1,buffer,capacity,length);
+        return termole_vt_text(vt,buffer,capacity,length);
+    };
+    if (read(nullptr,0)!=TERMOLE_CORE_OUT_OF_SPACE || *length>16*1024*1024) return nullptr;
+    char *data=static_cast<char *>(std::malloc(*length+1));
+    if (data && read(data,*length+1)!=TERMOLE_CORE_OK) {
+        std::free(data);
+        return nullptr;
+    }
+    return data;
+}
+
+char *PosixSession::snapshot_text(bool document,bool output,size_t *length) const
+{
+    std::lock_guard lock(mutex_);
+    return snapshot_bytes(vt_,document,output,length);
+}
+
 char *PosixSession::selected_text(size_t *length) const
 {
     std::lock_guard lock(mutex_);
@@ -418,9 +457,30 @@ bool posix_drag(posix_view *v,int row,int col,int begin)
     return !v->app && v->session->drag(row,col,begin);
 }
 
+bool posix_select_visible(posix_view *v,const int *coords,bool block)
+try {
+    if (!v->app) return v->session->select_visible(coords,block);
+    if (!termole::platform::select_cells(v->vt,coords,block)) return false;
+    v->drawn=~uint64_t(0);
+    return true;
+} catch (...) { return false; }
+
+char *posix_snapshot_text(posix_view *v,bool document,bool output,size_t *length)
+try {
+    return v->app ? termole::platform::snapshot_bytes(v->vt,document,output,length)
+                  : v->session->snapshot_text(document,output,length);
+} catch (...) { return nullptr; }
+
 char *posix_selected_text(posix_view *v,size_t *length)
 {
-    return v->app ? nullptr : v->session->selected_text(length);
+    if (!v->app) return v->session->selected_text(length);
+    if (termole_vt_selected_text(v->vt,nullptr,0,length)!=TERMOLE_CORE_OUT_OF_SPACE) return nullptr;
+    char *data=static_cast<char *>(std::malloc(*length+1));
+    if (data && termole_vt_selected_text(v->vt,data,*length+1,length)!=TERMOLE_CORE_OK) {
+        std::free(data);
+        return nullptr;
+    }
+    return data;
 }
 
 void posix_scroll_prompt(posix_view *v, int direction)

@@ -427,6 +427,11 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
 
 termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
                                       int32_t end_r, int32_t end_c) {
+    return termole_vt_select_range(vt,r,c,end_r,end_c,0);
+}
+
+termole_core_status termole_vt_select_range(termole_vt* vt, int32_t r, int32_t c,
+                                           int32_t end_r, int32_t end_c, int block) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     int cols = vt->screen.columns(), rows = vt->screen.rows();
     if (r < 0 || r >= rows || end_r < 0 || end_r >= rows ||
@@ -434,7 +439,7 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
         return TERMOLE_CORE_INVALID_ARGUMENT;
     const int64_t top = vt->viewport_row();
     vt->unit=0;
-    vt->block=false;
+    vt->block=block!=0;
     vt->anchor=-1;
     select_range(vt,(top+r)*cols+c,(top+end_r)*cols+end_c);
     return TERMOLE_CORE_OK;
@@ -499,6 +504,11 @@ termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size
 
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
     return copy_text(vt, buffer, capacity, length, [](auto& screen) { return screen.scrollback_text(); });
+}
+
+termole_core_status termole_vt_text_at(termole_vt* vt, int offset, char* buf, size_t cap, size_t* len) {
+    if (offset < -1) return TERMOLE_CORE_INVALID_ARGUMENT;
+    return copy_text(vt, buf, cap, len, [&](auto& screen) { return screen.text(offset); });
 }
 
 termole_core_status termole_vt_text(termole_vt* vt, char* buf, size_t cap, size_t* len) {

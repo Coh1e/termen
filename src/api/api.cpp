@@ -542,6 +542,16 @@ termole_status TERMOLE_CALL termole_session_poll_event(termole_session* session,
     });
 }
 
+termole_status TERMOLE_CALL termole_session_get_text_at(termole_session* session, int offset,
+                                                       char** out_text, size_t* out_size)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation || !out_text || offset < -1)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "invalid viewport arguments");
+        return copy_string(session->implementation->screen_text(offset),out_text,out_size);
+    });
+}
+
 termole_status TERMOLE_CALL termole_session_get_screen_text(termole_session* session, char** out_text,
                                                             size_t* out_size)
 {

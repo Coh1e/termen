@@ -1,0 +1,16 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct script_host script_host;
+enum script_text { SCRIPT_VISIBLE, SCRIPT_SCROLLBACK, SCRIPT_SELECTED, SCRIPT_OUTPUT };
+typedef struct script_io {
+    void *view;
+    char *(*read)(void *view, enum script_text source, size_t *length);
+    void (*release)(void *data);
+    bool (*send)(void *view, const char *bytes, size_t length);
+    bool (*select)(void *view, const int *coords, bool block);
+} script_io;
+
+void script_close(script_host *host);
+void script_emit(script_host *host, const script_io *io, const char *event, int cols, int rows);

@@ -1255,6 +1255,22 @@ void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t
     InvalidateRect(view->window, NULL, FALSE);
 }
 
+int termole_cview_select_visible(termole_cview* view, const int *coords, int block)
+{
+    if (!view) return 0;
+    if (!coords) {
+        termole_cview_clear_selection(view);
+        return 1;
+    }
+    sync_document(view);
+    for (int i=0;i<4;++i)
+        if (coords[i]<0 || coords[i]>=(i%2 ? view->document.rows : view->document.columns)) return 0;
+    int top=(int)view->document.history-view->scroll_offset;
+    termole_cview_set_selection(view,top+coords[1],coords[0],top+coords[3],coords[2]);
+    view->selection_block=!!block;
+    return 1;
+}
+
 void termole_cview_clear_selection(termole_cview* view)
 {
     if (!view) return;
@@ -1262,6 +1278,13 @@ void termole_cview_clear_selection(termole_cview* view)
     stop_edge_scroll(view);
     view->selection_drag = 0;
     InvalidateRect(view->window, NULL, FALSE);
+}
+
+int termole_cview_scroll_offset(termole_cview* view)
+{
+    if (!view) return 0;
+    sync_document(view);
+    return view->scroll_offset;
 }
 
 termole_status termole_cview_get_selection_text(termole_cview* view, char** out_text,

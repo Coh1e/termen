@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "posix_script.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
@@ -246,12 +247,13 @@ int main(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config));
-    if (!v) return 1;
+    if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
     if (!posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) {
         posix_close(v);
+        script_close(options.host);
         return 1;
     }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
@@ -278,6 +280,8 @@ int main(int argc, char **argv)
     SEND(void, id)(window, SEL_OF("makeKeyAndOrderFront:"), nil);
     SEND(void, BOOL)(app, SEL_OF("activateIgnoringOtherApps:"), YES);
     termole_frame frame = {0};
+    int grid_cols=options.config.columns, grid_rows=options.config.rows;
+    posix_emit(options.host,v,"ready",grid_cols,grid_rows);
     bool focused = false;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
@@ -339,7 +343,8 @@ int main(int argc, char **argv)
                 } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
                     startup_config next;
                     mac_font candidate = {0};
-                    if (config_prepare(options.path, options.script, &options.config, &next) &&
+                    script_host *replacement=NULL;
+                    if (config_prepare_live(options.path,options.script,&options.config,&next,&replacement) &&
                         load_font(&candidate, rgb, &next)) {
                         release_font(&font);
                         font = candidate;
@@ -355,23 +360,33 @@ int main(int argc, char **argv)
                         posix_set_colors(v,config_colors(&next));
                         posix_set_light_theme(v,next.light);
                         options.config = next;
+                        script_close(options.host);
+                        options.host=replacement;
+                        posix_emit(options.host,v,"reload",grid_cols,grid_rows);
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                         set_title(window, shown_title);
                         reloaded = true;
-                    } else release_font(&candidate);
+                    } else { script_close(replacement); release_font(&candidate); }
                 } else keypress(v, event);
             } else SEND(void, id)(app, SEL_OF("sendEvent:"), event);
         }
         CGRect bounds = view_bounds(view);
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));
         bool dirty = reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
-        if (active != focused) posix_focus(v, active);
+        if (active != focused) {
+            posix_focus(v,active);
+            posix_emit(options.host,v,active ? "focus" : "blur",grid_cols,grid_rows);
+        }
         focused = active;
         if (reloaded || !CGSizeEqualToSize(rect.size, bounds.size)) {
             rect = bounds;
             int cols = (int)fmin(1000, fmax(1, (bounds.size.width - 2 * font.font.style.pad_x) / font.font.width));
             int rows = (int)fmin(1000, fmax(1, (bounds.size.height - 2 * font.font.style.pad_y) / font.font.height));
-            posix_resize(v, cols, rows);
+            if (posix_resize(v,cols,rows) && (cols!=grid_cols || rows!=grid_rows)) {
+                grid_cols=cols;
+                grid_rows=rows;
+                posix_emit(options.host,v,"resize",cols,rows);
+            }
         }
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);
@@ -400,6 +415,7 @@ int main(int argc, char **argv)
     CALL(view, "release");
     CALL(window, "release");
 cleanup:
+    script_close(options.host);
     release_font(&font);
     if (rgb) CGColorSpaceRelease(rgb);
     CALL(pool, "drain");

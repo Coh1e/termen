@@ -566,11 +566,11 @@ std::pair<uint16_t, uint16_t> NativeSession::size() const
     return { state.columns, state.rows };
 }
 
-std::string NativeSession::screen_text() const
+std::string NativeSession::screen_text(int offset) const
 {
     std::lock_guard lock(mutex_);
     return read_text([&](char* data, size_t capacity, size_t* size) {
-        return termole_vt_text(vt_, data, capacity, size);
+        return termole_vt_text_at(vt_, offset, data, capacity, size);
     });
 }
 
