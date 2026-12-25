@@ -193,6 +193,13 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 203;
     }
+    for (int i = 0; i < 2; ++i) {
+        const char *seq = i ? "\033[?1049l" : "\033[?1049hALT";
+        if (!WriteFile(out, seq, (DWORD)strlen(seq), &written, NULL)) return 204;
+        wchar_t ch;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != '#') return 205;
+    }
     return 0;
 }
 
@@ -405,7 +412,25 @@ int main(int argc, char **argv)
     if (!termole_cview_filter_key(view,&choice)) valid = 0;
     choice.message = WM_KEYUP;
     if (!termole_cview_filter_key(view,&choice)) valid = 0;
+    termole_cview_set_selection(view,0,0,0,2);
     SendMessageW(hwnd, WM_CHAR, '!', 1);
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 100; ++j) {
+            Sleep(10);
+            termole_session_get_modes(s,&modes);
+            if (modes.alternate_screen == !i) break;
+        }
+        char *selected = NULL;
+        size_t length = 0;
+        if (modes.alternate_screen != !i ||
+            termole_cview_get_selection_text(view,&selected,&length) != TERMOLE_STATUS_INVALID_STATE) {
+            fprintf(stderr,"screen switch %d did not invalidate selection, alternate=%d\n",i,modes.alternate_screen);
+            valid = 0;
+        }
+        termole_free(selected);
+        if (!i) termole_cview_set_selection(view,0,0,0,2);
+        SendMessageW(hwnd, WM_CHAR, '#', 1);
+    }
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);

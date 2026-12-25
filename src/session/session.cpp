@@ -234,6 +234,14 @@ std::string NativeSession::scrollback_text() const
     });
 }
 
+termole_document_state NativeSession::document_state() const
+{
+    std::lock_guard lock(mutex_);
+    termole_document_state state{};
+    if (vt_) (void)termole_vt_document_state(vt_, &state);
+    return state;
+}
+
 size_t NativeSession::scrollback_line_count() const
 {
     std::lock_guard lock(mutex_);

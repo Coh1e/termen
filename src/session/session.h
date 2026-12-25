@@ -55,6 +55,7 @@ public:
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
                                              int end_column) const;
     [[nodiscard]] std::string scrollback_text() const;
+    [[nodiscard]] termole_document_state document_state() const;
     [[nodiscard]] size_t scrollback_line_count() const;
     [[nodiscard]] std::wstring title() const;
     [[nodiscard]] uint8_t mouse_mode() const;

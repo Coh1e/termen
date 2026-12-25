@@ -116,7 +116,14 @@ typedef struct termole_vt_callbacks {
 termole_core_status termole_vt_set_callbacks(termole_vt* vt,
                                              const termole_vt_callbacks* callbacks);
 
-/* Queries the terminal modes. */
+/* Document coordinates are valid within one generation. Evictions shift surviving rows up. */
+typedef struct termole_document_state {
+    uint64_t generation;
+    uint64_t evicted;
+    uint32_t history;
+} termole_document_state;
+termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
+
 /* Update host focus without scrolling. DEC 1004 reports use write_pty. */
 termole_core_status termole_vt_focus(termole_vt* vt, int gained);
 termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out_modes);

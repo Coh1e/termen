@@ -159,6 +159,21 @@ int main()
             check(termole_vt_selected_text(vt,text,sizeof text,&size) == TERMOLE_CORE_INVALID_STATE,"no stale selection on reentry");
         }
         send("\033cpast\r\nfirst\r\nlast");
+        termole_document_state before{}, during{}, after{};
+        termole_vt_document_state(vt,&before);
+        send("\033[?1049h\033[Halt");
+        termole_vt_scroll(vt,-500);
+        termole_vt_document_state(vt,&during);
+        check(before.history == 1 && during.history == 0 && before.generation != during.generation,
+              "alternate has independent document");
+        check(visible() == "alt","cannot scroll into primary history");
+        check(termole_vt_history_text(vt,text,sizeof text,&size) == TERMOLE_CORE_OK && !size,
+              "alternate history text empty");
+        send("\033[3J\033[?1049l");
+        termole_vt_document_state(vt,&after);
+        check(after.generation != before.generation && after.history == 1 &&
+              termole_vt_history_text(vt,text,sizeof text,&size) == TERMOLE_CORE_OK &&
+              std::string_view(text,size) == "past","alternate ED3 preserves primary history");
         termole_vt_select(vt,0,1,0,3);
         check(visible() == "first\nlast" && selected() == "irs","viewport coordinates");
         check(termole_vt_select(vt,0,0,0,12) == TERMOLE_CORE_INVALID_ARGUMENT,"reject invalid viewport column");

@@ -235,13 +235,16 @@ termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_focus(termole_session* session, int gained);
 
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_document_state(termole_session* session, termole_document_state* out);
+
 /* Terminal modes mirrored from the VT core. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_modes(termole_session* session, termole_modes* out_modes);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_width(termole_session* session, termole_width_policy policy);
-/* Copies the viewport snapshot in full-screen coordinates (0 = oldest
-   scrollback row). Call with cells = NULL to query out_required, then retry
+/* Copies the viewport snapshot at a scroll offset (0 = live grid,
+   positive values scroll back toward the oldest row). Call with cells = NULL to query out_required, then retry
    with capacity >= out_required. Returns INVALID_ARGUMENT when the buffer is
    too small; out_required is always set. */
 TERMOLE_API termole_status TERMOLE_CALL

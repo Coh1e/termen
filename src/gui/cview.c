@@ -30,6 +30,7 @@ struct termole_cview {
     size_t capacity;
     uint16_t columns;
     uint16_t rows;
+    termole_document_state document;
     int scroll_offset;
     int selection_active;
     int selection_drag;
@@ -448,8 +449,35 @@ static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, in
     *out_column = column < 0 ? 0 : column;
 }
 
+static void sync_document(termole_cview* view)
+{
+    termole_document_state next;
+    if (termole_session_document_state(view->session, &next) != TERMOLE_STATUS_OK) return;
+    const termole_document_state old = view->document;
+    view->document = next;
+    const uint64_t removed = next.evicted - old.evicted;
+    const bool changed = next.generation != old.generation;
+    if (changed) view->scroll_offset = 0;
+    if (view->scroll_offset > 0) {
+        const int top = (int)old.history - view->scroll_offset;
+        const int row = top <= 0 || removed >= (uint64_t)top ? 0 : top - (int)removed;
+        view->scroll_offset = row < (int)next.history ? (int)next.history - row : 0;
+    }
+    if (!view->selection_active) return;
+    if (changed || removed > (uint64_t)view->selection_anchor_row ||
+        removed > (uint64_t)view->selection_focus_row) {
+        view->selection_active = 0;
+        if (view->selection_drag && GetCapture() == view->window) ReleaseCapture();
+        view->selection_drag = 0;
+    } else {
+        view->selection_anchor_row -= (int)removed;
+        view->selection_focus_row -= (int)removed;
+    }
+}
+
 static void copy_selection(termole_cview* view)
 {
+    sync_document(view);
     if (!view->selection_active) return;
     char* text = NULL;
     size_t size = 0;
@@ -504,6 +532,7 @@ static void paint(termole_cview* view, HDC hdc)
     if (!GetClientRect(view->window, &client)) return;
     resize_grid(view, client.right - client.left, client.bottom - client.top);
 
+    sync_document(view);
     size_t required = 0;
     if (termole_session_snapshot(view->session, view->scroll_offset, NULL, 0, &required) != TERMOLE_STATUS_OK)
         return;
@@ -687,6 +716,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 SetCapture(window);
                 return 0;
             }
+            sync_document(view);
             document_cell_at(view, lparam, &view->selection_anchor_row,
                              &view->selection_anchor_column);
             view->selection_focus_row = view->selection_anchor_row;
@@ -699,6 +729,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_MOUSEMOVE:
         if (view) {
+            if (view->selection_drag) sync_document(view);
             if (view->mouse_reporting) {
                 if ((wparam & MK_LBUTTON) != 0) (void)send_mouse(view, 32, 0);
             } else if (view->selection_drag && (wparam & MK_LBUTTON) != 0) {
@@ -710,6 +741,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_LBUTTONUP:
         if (view) {
+            if (view->selection_drag) sync_document(view);
             if (view->mouse_reporting) {
                 (void)send_mouse(view, 0, 1);
                 view->mouse_reporting = 0;
@@ -727,6 +759,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (send_mouse(view, GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 64 : 65, 0)) return 0;
             size_t history = 0;
             (void)termole_session_get_scrollback_line_count(view->session, &history);
+            sync_document(view);
             const int steps = GET_WHEEL_DELTA_WPARAM(wparam) / WHEEL_DELTA;
             view->scroll_offset += steps * 3;
             if (view->scroll_offset < 0) view->scroll_offset = 0;
@@ -914,6 +947,7 @@ void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t
                                  int32_t end_row, int32_t end_column)
 {
     if (!view) return;
+    sync_document(view);
     view->selection_anchor_row = start_row;
     view->selection_anchor_column = start_column;
     view->selection_focus_row = end_row;
@@ -935,6 +969,7 @@ termole_status termole_cview_get_selection_text(termole_cview* view, char** out_
                                                 size_t* out_size)
 {
     if (!view || !out_text || !out_size) return TERMOLE_STATUS_INVALID_ARGUMENT;
+    sync_document(view);
     if (!view->selection_active) return TERMOLE_STATUS_INVALID_STATE;
     return termole_session_get_selection_text(view->session, view->selection_anchor_row,
                                               view->selection_anchor_column,

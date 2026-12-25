@@ -89,7 +89,7 @@ public:
                                              int end_column) const;
     [[nodiscard]] uint64_t screen_generation() const noexcept { return generation_; }
     [[nodiscard]] uint64_t evicted_lines() const noexcept { return evicted_; }
-    [[nodiscard]] size_t scrollback_line_count() const noexcept { return scrollback_.size(); }
+    [[nodiscard]] size_t scrollback_line_count() const noexcept { return alternate_ ? 0 : scrollback_.size(); }
     [[nodiscard]] const std::wstring& title() const noexcept { return title_; }
     [[nodiscard]] uint16_t columns() const noexcept { return columns_; }
     [[nodiscard]] uint16_t rows() const noexcept { return rows_; }

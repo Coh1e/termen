@@ -252,6 +252,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         wraps_ = std::move(new_wraps);
     }
     scrollback_ = std::move(output);
+    ++generation_;
     cx = static_cast<uint16_t>(cursor_x);
     cy = static_cast<uint16_t>(std::max(0, cursor_line - first));
     pending = cursor_pending;
@@ -1256,7 +1257,7 @@ void Terminal::erase_in_display(int mode)
             at(column, cursor_row_) = blank();
     } else {
         for (auto& cell : cells_) cell = blank();
-        if (mode == 3) {
+        if (mode == 3 && !alternate_) {
             evicted_ += scrollback_.size();
             scrollback_.clear();
         }
@@ -1522,7 +1523,7 @@ void Terminal::respond(std::string_view text)
 const Cell& Terminal::document_cell(int row, int column) const
 {
     static const Cell empty{};
-    int history = static_cast<int>(scrollback_.size());
+    int history = static_cast<int>(scrollback_line_count());
     if (row < 0 || column < 0 || column >= columns_ || row >= history + rows_) return empty;
     if (row < history) {
         const auto& line = scrollback_[row].cells;
@@ -1537,7 +1538,7 @@ Snapshot Terminal::snapshot(int scroll_offset) const
     result.columns = columns_;
     result.rows = rows_;
     result.cells.assign(static_cast<size_t>(columns_) * rows_, Cell{});
-    const int history = static_cast<int>(scrollback_.size());
+    const int history = static_cast<int>(scrollback_line_count());
     const int offset = std::clamp(scroll_offset, 0, history);
     const int first_row = history - offset;
     for (int row = 0; row < rows_; ++row) {
@@ -1554,15 +1555,15 @@ Snapshot Terminal::snapshot(int scroll_offset) const
 
 uint16_t Terminal::document_wrap(int row) const
 {
-    const int history = static_cast<int>(scrollback_.size());
-    if (row < history) return alternate_ && row + 1 == history ? 0 : scrollback_[row].wrapped;
+    const int history = static_cast<int>(scrollback_line_count());
+    if (row < history) return scrollback_[row].wrapped;
     return wraps_[row - history];
 }
 
 std::string Terminal::selection_text(int start_row, int start_column, int end_row,
                                      int end_column) const
 {
-    const int history = static_cast<int>(scrollback_.size());
+    const int history = static_cast<int>(scrollback_line_count());
     const int total_rows = history + rows_;
     int first_row = std::clamp(start_row, 0, total_rows - 1);
     int first_column = std::clamp(start_column, 0, columns_ - 1);
@@ -1599,7 +1600,7 @@ std::string Terminal::text(int offset) const
     rows.reserve(rows_);
     int last_content_row = -1;
 
-    const int history = static_cast<int>(scrollback_.size());
+    const int history = static_cast<int>(scrollback_line_count());
     const int top = history - std::clamp(offset, 0, history);
     for (uint16_t row = 0; row < rows_; ++row) {
         const int absolute = top + row;
@@ -1625,7 +1626,7 @@ std::string Terminal::text(int offset) const
 std::string Terminal::scrollback_text() const
 {
     std::string result;
-    for (size_t index = 0; index < scrollback_.size(); ++index) {
+    for (size_t index = 0; index < scrollback_line_count(); ++index) {
         if (index && !scrollback_[index - 1].wrapped) result.push_back('\n');
         const auto& row = scrollback_[index];
         result += line_text(row.cells.data(), row.wrapped ? row.wrapped : row.cells.size(), !row.wrapped);

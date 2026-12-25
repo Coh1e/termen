@@ -161,6 +161,13 @@ termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines) {
     return TERMOLE_CORE_OK;
 }
 
+termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out) {
+    if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
+    const auto& s = vt->screen;
+    *out = {s.screen_generation(), s.evicted_lines(), static_cast<uint32_t>(s.scrollback_line_count())};
+    return TERMOLE_CORE_OK;
+}
+
 termole_core_status termole_vt_history_rows(termole_vt* vt, uint32_t* out) {
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     *out = static_cast<uint32_t>(vt->screen.scrollback_line_count());
