@@ -169,7 +169,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (changed && !current.locked_title)
                 SetWindowTextW(window, dynamic_title[0] ? dynamic_title : initial_title);
         }
-        if (message.message == WM_KEYDOWN && message.wParam == VK_F5 &&
+        if (!termole_cview_paste_pending(g_view) && message.message == WM_KEYDOWN && message.wParam == VK_F5 &&
             (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000)) {
             if (message.lParam & (1L << 30)) continue;
             startup_config next;

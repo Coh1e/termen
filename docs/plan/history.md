@@ -445,7 +445,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8579 | OSC 52 multiple targets | 通过 | 待映射 | 未测 |
 | src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | 待映射 | 未测 |
 | src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | 待映射 | 未测 |
-| src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | 待映射 | 未测 |
+| src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | paste、control_keys、x11_keys | 双平台原断言通过，Windows 快照和 Xvfb 选择区已检查 PTY 字节 |
 | src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | 待映射 | 未测 |
 | src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | 待映射 | 未测 |

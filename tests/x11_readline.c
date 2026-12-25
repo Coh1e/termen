@@ -3,6 +3,7 @@
 #include <string.h>
 #include <termios.h>
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <signal.h>
@@ -33,6 +34,59 @@ static int send_event(Display *display, Window target, KeySym symbol, unsigned s
 static int send_key(Display *display, Window target, KeySym symbol, unsigned state)
 {
     return send_event(display, target, symbol, state, KeyPress);
+}
+
+/* Own selections only on the private Xvfb display created for this test. */
+static void paste_probe(Display *d, Window win)
+{
+    if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return;
+    Window owner = XCreateSimpleWindow(d, DefaultRootWindow(d),0,0,1,1,0,0,0);
+    Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
+    Atom utf8 = XInternAtom(d, "UTF8_STRING", False);
+    const char *texts[] = {"cancel\n","x\r\ny\033[201~","中文","!"};
+    for (int i = 0; i < 4; ++i) {
+        Atom selection = i < 2 ? clipboard : XA_PRIMARY;
+        XSetSelectionOwner(d, selection, owner, CurrentTime);
+        if (i < 3) {
+            KeySym key = i < 2 ? XK_v : XK_Insert;
+            unsigned state = ShiftMask | (i < 2 ? ControlMask : 0);
+            send_key(d, win, key, state);
+            send_event(d, win, key, state, KeyRelease);
+        } else {
+            XEvent click = {0};
+            click.xbutton.type = ButtonPress;
+            click.xbutton.window = win;
+            click.xbutton.button = Button2;
+            XSendEvent(d, win, False, ButtonPressMask, &click);
+        }
+        XFlush(d);
+        XEvent request;
+        int ready = 0;
+        for (int j = 0; j < 40 && !ready; ++j) {
+            delay();
+            ready = XCheckTypedEvent(d, SelectionRequest, &request);
+        }
+        if (!ready || request.xselectionrequest.selection != selection ||
+            request.xselectionrequest.target != utf8) break;
+        Atom property = request.xselectionrequest.property;
+        XChangeProperty(d, win, property, utf8, 8, PropModeReplace,
+                        (const unsigned char *)texts[i], (int)strlen(texts[i]));
+        XEvent reply = {0};
+        reply.xselection = (XSelectionEvent){.type=SelectionNotify, .requestor=win,
+            .selection=selection, .target=utf8, .property=property, .time=request.xselectionrequest.time};
+        XSendEvent(d, win, False, 0, &reply);
+        XFlush(d);
+        for (int j = 0; j < 5; ++j) delay();
+        if (i == 1) {
+            send_key(d,win,XK_Tab,0);
+            send_event(d,win,XK_Tab,0,KeyRelease);
+        }
+        if (i < 2) {
+            send_key(d,win,XK_Return,0);
+            send_event(d,win,XK_Return,0,KeyRelease);
+        }
+    }
+    XDestroyWindow(d,owner);
 }
 
 int main(int argc, char **argv)
@@ -74,12 +128,14 @@ int main(int argc, char **argv)
             "\033[>4;2m\033]2;extended\a", "\033[>4n\033[?1036l\033]2;high-bit\a",
             "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a",
             "\033[>4;2m\033[>31u\033]2;kitty\a",
-            "\033[<u\033[?1l\033]2;reset\a"
+            "\033[<u\033[?1l\033]2;reset\a",
+            "\033[?2004h\033]2;paste\a"
         };
         const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a",
                                    "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"
-                                   "\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u", "\033[A"};
-        for (int i = 0; i < 6; ++i) {
+                                   "\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u", "\033[A",
+                                   "\033[200~x\ny[201~\033[201~\033[200~中文\033[201~\033[200~!\033[201~"};
+        for (int i = 0; i < 7; ++i) {
             size_t size = strlen(commands[i]);
             if (write(1, commands[i], size) != (ssize_t)size) return 11;
             for (const char *p = responses[i]; *p; ++p) {
@@ -162,8 +218,8 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Return, 0);
         send_key(d, win, XK_period, 0);
         XFlush(d);
-        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset"};
-        for (int i = 0; i < 6; ++i) {
+        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset", "paste"};
+        for (int i = 0; i < 7; ++i) {
             int ready = 0;
             for (int j = 0; j < 40 && !ready; ++j) {
                 delay();
@@ -174,7 +230,8 @@ int main(int argc, char **argv)
                 }
             }
             if (!ready) break;
-            if (i == 5) send_key(d, win, XK_Up, 0);
+            if (i == 6) paste_probe(d,win);
+            else if (i == 5) send_key(d, win, XK_Up, 0);
             else if (i == 4) {
                 send_key(d, win, XK_b, ControlMask);
                 send_key(d, win, XK_b, ControlMask);

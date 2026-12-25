@@ -3,6 +3,9 @@
 
 #include "gui/gdi_render.h"
 #include "gui/keyboard.h"
+#include "gui/paste.h"
+#include <limits.h>
+#include <wchar.h>
 #include <windowsx.h>
 #include <imm.h>
 
@@ -35,6 +38,8 @@ struct termole_cview {
     uint16_t high_surrogate;
     HIMC detached_ime;
     int composing;
+    paste_prompt paste;
+    unsigned char local_keys[256];
     termole_style style;
     termole_cview_options logical;
     wchar_t family[256];
@@ -82,6 +87,13 @@ static unsigned key_modifiers(void)
 }
 
 static int special_code(WPARAM key, LPARAM flags, int kitty);
+static void paste_key(termole_cview *view, WPARAM key);
+static void paste_clipboard(termole_cview *view);
+
+int termole_cview_paste_pending(const termole_cview *view)
+{
+    return view && view->paste.text;
+}
 
 static uint32_t layout_char(const MSG *msg, BYTE state[256])
 {
@@ -101,10 +113,27 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int up = msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP;
     if (!view || msg->hwnd != view->window || view->composing ||
         (!up && msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
+    if (msg->wParam < 256 && view->local_keys[msg->wParam]) {
+        if (up || !(msg->lParam & (1L << 30))) view->local_keys[msg->wParam] = 0;
+        if (up || (msg->lParam & (1L << 30))) return 1;
+    }
+    if (view->paste.text) {
+        if (msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F4) return 0;
+        if (!up && !(msg->lParam & (1L << 30))) {
+            if (msg->wParam < 256) view->local_keys[msg->wParam] = 1;
+            paste_key(view, msg->wParam);
+        }
+        return 1;
+    }
     WPARAM key = msg->wParam;
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
-    if (key == VK_PROCESSKEY || (key == VK_INSERT && (mods & KM_SHIFT))) return 0;
+    if (key == VK_PROCESSKEY) return 0;
+    if (!up && ((key == VK_INSERT && mods == KM_SHIFT) || (key == 'V' && mods == (KM_CTRL | KM_SHIFT)))) {
+        view->local_keys[key] = 1;
+        if (!(msg->lParam & (1L << 30))) paste_clipboard(view);
+        return 1;
+    }
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
     char bytes[64];
@@ -284,35 +313,80 @@ static void commit_ime(termole_cview* view, LPARAM flags)
     }
     ImmReleaseContext(view->window, context);
 }
+static void finish_paste(termole_cview *view, bool confirmed)
+{
+    paste_prompt *p = &view->paste;
+    termole_modes modes = {0};
+    char *out = malloc(p->size + 12);
+    size_t written = 0;
+    if (out && termole_session_get_modes(view->session, &modes) == TERMOLE_STATUS_OK) {
+        enum paste_result result = paste_encode(p->text, p->size, modes.bracketed_paste,
+                                                confirmed, out, p->size + 12, &written);
+        if (result == PASTE_CONFIRM) {
+            free(out);
+            InvalidateRect(view->window, NULL, FALSE);
+            return;
+        }
+        if (result == PASTE_READY && written)
+            (void)termole_session_write(view->session, out, written);
+    }
+    free(out);
+    paste_clear(p);
+    InvalidateRect(view->window, NULL, FALSE);
+}
+
+void termole_cview_paste_text(termole_cview *view, const char *text, size_t size)
+{
+    if (!view || !text || !size || size > SIZE_MAX - 12 || view->paste.text) return;
+    view->paste.text = malloc(size);
+    if (!view->paste.text) return;
+    memcpy(view->paste.text, text, size);
+    view->paste.size = size;
+    finish_paste(view, false);
+}
+
 static void paste_clipboard(termole_cview* view)
 {
     if (!OpenClipboard(view->window)) return;
     HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    char *utf8 = NULL;
+    int bytes = 0;
     if (data) {
-        const wchar_t* text = (const wchar_t*)GlobalLock(data);
+        size_t limit = GlobalSize(data) / sizeof(wchar_t);
+        const wchar_t *text = GlobalLock(data);
         if (text) {
-            const int bytes = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
-            if (bytes > 1) {
-                char* utf8 = (char*)malloc((size_t)bytes);
-                if (utf8) {
-                    WideCharToMultiByte(CP_UTF8, 0, text, -1, utf8, bytes, NULL, NULL);
-                    termole_modes modes;
-                    const int bracketed =
-                        termole_session_get_modes(view->session, &modes) == TERMOLE_STATUS_OK &&
-                        modes.bracketed_paste != 0;
-                    if (bracketed)
-                        (void)termole_session_write(view->session, "\x1b[200~", 6);
-                    (void)termole_session_write(view->session, utf8, (size_t)bytes - 1);
-                    if (bracketed)
-                        (void)termole_session_write(view->session, "\x1b[201~", 6);
-                    free(utf8);
-                }
+            const wchar_t *end = wmemchr(text, 0, limit);
+            if (end && end > text && end - text <= INT_MAX) {
+                int length = (int)(end - text);
+                bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, length, NULL, 0, NULL, NULL);
+                if (bytes > 0 && (utf8 = malloc((size_t)bytes)))
+                    bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, length, utf8, bytes, NULL, NULL);
             }
             GlobalUnlock(data);
         }
     }
     CloseClipboard();
+    if (bytes > 0) termole_cview_paste_text(view, utf8, (size_t)bytes);
+    free(utf8);
 }
+
+static void paste_key(termole_cview *view, WPARAM key)
+{
+    paste_prompt *p = &view->paste;
+    switch (key) {
+    case VK_TAB: case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
+        p->accept = !p->accept;
+        break;
+    case VK_NEXT: case VK_HOME: paste_page(p, key == VK_NEXT); break;
+    case VK_RETURN:
+        if (p->accept && p->button >= 10 && view->rows >= 3) { finish_paste(view, true); return; }
+        paste_clear(p);
+        break;
+    case VK_ESCAPE: paste_clear(p); break;
+    }
+    InvalidateRect(view->window, NULL, FALSE);
+}
+
 static int send_mouse(termole_cview* view, int button, int release)
 {
     termole_modes modes;
@@ -482,6 +556,7 @@ static void paint(termole_cview* view, HDC hdc)
         DWORD period = view->style.blink_ms ? view->style.blink_ms : 500;
         if (((GetTickCount() - view->cursor_tick) / period) & 1) frame.cursor_visible = 0;
     }
+    paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, 1, client.right, client.bottom);
     ++view->paint_count;
 }
@@ -511,6 +586,20 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
+    if (view && view->paste.text) {
+        if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
+        if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;
+        if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
+            if (message == WM_LBUTTONDOWN) {
+                int hit = paste_click(&view->paste,
+                    (GET_X_LPARAM(lparam) - view->style.pad_x) / termole_gdi_cell_width(view->renderer),
+                    (GET_Y_LPARAM(lparam) - view->style.pad_y) / termole_gdi_cell_height(view->renderer));
+                if (hit > 0 && view->rows >= 3) finish_paste(view, true);
+                else if (hit < 0) paste_key(view, VK_ESCAPE);
+            }
+            return 0;
+        }
+    }
     if (view && view->tui && message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
         POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         const char *type = NULL;
@@ -563,6 +652,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         EndPaint(window, &state);
         return 0;
     }
+    case WM_MBUTTONDOWN:
+        if (view && ((wparam & MK_SHIFT) || !send_mouse(view, 1, 0))) paste_clipboard(view);
+        return 0;
+    case WM_MBUTTONUP:
+        if (view && !(wparam & MK_SHIFT)) (void)send_mouse(view, 1, 1);
+        return 0;
     case WM_LBUTTONDOWN:
         SetFocus(window);
         if (view) {
@@ -623,6 +718,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) {
             view->composing = 0;
             view->shift_down = 0;
+            memset(view->local_keys, 0, sizeof view->local_keys);
             view->high_surrogate = 0;
         }
         return 0;
@@ -691,7 +787,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 if (view->selection_active) copy_selection(view);
                 else (void)termole_session_send_key(view->session, TERMOLE_KEY_CTRL_C);
             } else if (wparam == 0x16) {
-                paste_clipboard(view);
+                if (!(lparam & (1L << 30))) paste_clipboard(view);
             } else {
                 /* Ctrl+H/I/M/[ share character values with physical keys
                    already sent on keydown. Only suppress the physical keys. */
@@ -776,6 +872,7 @@ void termole_cview_destroy(termole_cview* view)
         DestroyWindow(view->window);
     }
     termole_gdi_destroy(view->renderer);
+    paste_clear(&view->paste);
     free(view->cells);
     free(view);
 }

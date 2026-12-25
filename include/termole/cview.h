@@ -32,6 +32,9 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options);
+/* Paste takes a UTF-8 snapshot. Multiline text opens a confirmation overlay. */
+int termole_cview_paste_pending(const termole_cview *view);
+void termole_cview_paste_text(termole_cview *view, const char *text, size_t size);
 /* Call before TranslateMessage. A nonzero result consumes the entire message. */
 int termole_cview_filter_key(termole_cview *view, const MSG *msg);
 void termole_cview_destroy(termole_cview* view);

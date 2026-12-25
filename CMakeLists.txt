@@ -19,6 +19,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 add_library(termole_core STATIC
   src/gui/software.c
   src/gui/keyboard.c
+  src/gui/paste.c
   src/core/cell.c
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
@@ -41,6 +42,10 @@ if(BUILD_TESTING)
   target_include_directories(unicode_test PRIVATE src)
   target_link_libraries(unicode_test PRIVATE termole_unicode)
   add_test(NAME unicode_c COMMAND unicode_test)
+  add_executable(paste_test tests/paste_test.c)
+  target_include_directories(paste_test PRIVATE src)
+  target_link_libraries(paste_test PRIVATE termole_core)
+  add_test(NAME paste COMMAND paste_test)
   add_executable(keyboard_test tests/keyboard_test.c)
   target_include_directories(keyboard_test PRIVATE src)
   target_link_libraries(keyboard_test PRIVATE termole_core)
@@ -177,7 +182,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(x11_readline PRIVATE X11::X11)
     add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --raw)
-    set_tests_properties(x11_keys PROPERTIES TIMEOUT 10)
+    set_tests_properties(x11_keys PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     find_program(SETXKBMAP setxkbmap)
     if(SETXKBMAP)
       add_test(NAME x11_layout COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -noreset"

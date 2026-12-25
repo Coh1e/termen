@@ -3,6 +3,8 @@
 #include "cli.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include "gui/paste.h"
+#include <X11/Xatom.h>
 #include "core/utf8_encode.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -16,6 +18,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
+{
+    size_t written;
+    char *out = malloc(p->size + 12);
+    if (out) {
+        enum paste_result result = paste_encode(p->text, p->size, posix_modes(view).bracketed_paste,
+                                                confirmed, out, p->size + 12, &written);
+        if (result == PASTE_READY && written) posix_send(view, out, written);
+        free(out);
+        if (result == PASTE_CONFIRM) return;
+    }
+    paste_clear(p);
+}
 
 static uint32_t key_scalar(KeySym key)
 {
@@ -200,6 +216,12 @@ int main(int argc, char **argv)
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
+    paste_prompt paste = {0};
+    Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
+    Atom utf8 = XInternAtom(d, "UTF8_STRING", False);
+    Atom property = XInternAtom(d, "TERMOLE_PASTE", False);
+    Atom requested = None;
+    unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
@@ -219,6 +241,78 @@ int main(int argc, char **argv)
             XNextEvent(d, &e);
             if (!ime_disabled && XFilterEvent(&e, None)) continue;
             if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
+            if (e.type == SelectionNotify && requested != None && e.xselection.selection == requested &&
+                e.xselection.requestor == win && e.xselection.target == utf8) {
+                requested = None;
+                if (e.xselection.property != property) continue;
+                Atom actual;
+                int format;
+                unsigned long size, remaining;
+                unsigned char *data = NULL;
+                if (XGetWindowProperty(d, win, property, 0, 4194304, True, utf8, &actual, &format,
+                                       &size, &remaining, &data) == Success && actual == utf8 &&
+                    format == 8 && !remaining && size && !paste.text) {
+                    paste.text = malloc(size);
+                    if (paste.text) {
+                        memcpy(paste.text, data, size);
+                        paste.size = size;
+                        deliver_paste(v, &paste, false);
+                        dirty = true;
+                    }
+                }
+                if (data) XFree(data);
+                XDeleteProperty(d, win, property);
+                continue;
+            }
+            if (e.type == KeyPress || e.type == KeyRelease) {
+                unsigned k = e.xkey.keycode & 255;
+                if (e.type == KeyRelease && consumed[k]) {
+                    consumed[k] = held[k] = 0;
+                    continue;
+                }
+                if (e.type == KeyPress && consumed[k]) continue;
+                KeySym sym = XLookupKeysym(&e.xkey, 0);
+                if (paste.text && e.type == KeyPress) {
+                    consumed[k] = 1;
+                    if (sym == XK_Escape) paste_clear(&paste);
+                    else if (sym == XK_Return || sym == XK_KP_Enter) {
+                        if (paste.accept && paste.button >= 10) deliver_paste(v, &paste, true);
+                        else paste_clear(&paste);
+                    } else if (sym == XK_Tab || sym == XK_Left || sym == XK_Right ||
+                               sym == XK_Up || sym == XK_Down) paste.accept = !paste.accept;
+                    else if (sym == XK_Next || sym == XK_Home) paste_page(&paste, sym == XK_Next);
+                    dirty = true;
+                    continue;
+                }
+                unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
+                if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
+                                          (sym == XK_Insert && mask == ShiftMask))) {
+                    consumed[k] = 1;
+                    if (!requested) {
+                        requested = sym == XK_v ? clipboard : XA_PRIMARY;
+                        XConvertSelection(d, requested, utf8, property, win, e.xkey.time);
+                    }
+                    continue;
+                }
+            }
+            if (paste.text && (e.type == ButtonPress || e.type == ButtonRelease || e.type == MotionNotify)) {
+                if (e.type == ButtonPress && e.xbutton.button == Button1) {
+                    int hit = paste_click(&paste, (e.xbutton.x - f.font.style.pad_x) / f.font.width,
+                                          (e.xbutton.y - f.font.style.pad_y) / f.font.height);
+                    if (hit > 0) deliver_paste(v, &paste, true);
+                    if (hit < 0) paste_clear(&paste);
+                    dirty = true;
+                }
+                continue;
+            }
+            if (e.type == ButtonPress && e.xbutton.button == Button2 && !options.tui.path &&
+                (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
+                if (!requested) {
+                    requested = XA_PRIMARY;
+                    XConvertSelection(d, requested, utf8, property, win, e.xbutton.time);
+                }
+                continue;
+            }
             if (e.type == KeyPress && (e.xkey.state & ControlMask) &&
                 (e.xkey.state & ShiftMask) && XLookupKeysym(&e.xkey, 0) == XK_F5) {
                 startup_config next;
@@ -269,7 +363,11 @@ int main(int argc, char **argv)
             }
             if (e.type == FocusIn || e.type == FocusOut) {
                 focused = e.type == FocusIn;
-                if (!focused) memset(held, 0, sizeof held);
+                if (!focused) {
+                    memset(held, 0, sizeof held);
+                    memset(consumed, 0, sizeof consumed);
+                    requested = None;
+                }
                 if (ic && focused && !ime_disabled) XSetICFocus(ic);
                 if (ic && !focused) XUnsetICFocus(ic);
                 dirty = true;
@@ -299,7 +397,17 @@ int main(int argc, char **argv)
                     (size_t)w * h > 64000000 || !(image->data = calloc(h, image->bytes_per_line)))
                     goto done;
             }
-            if (!termole_render((uint32_t *)image->data, w, h, &f.font, &frame, focused)) goto done;
+            termole_frame shown = frame;
+            if (paste.text) {
+                size_t bytes = (size_t)frame.columns * frame.rows * sizeof(termole_cell);
+                shown.cells = malloc(bytes);
+                if (!shown.cells) goto done;
+                memcpy(shown.cells, frame.cells, bytes);
+                paste_draw(&paste, &shown);
+            }
+            bool rendered = termole_render((uint32_t *)image->data, w, h, &f.font, &shown, focused);
+            if (shown.cells != frame.cells) free(shown.cells);
+            if (!rendered) goto done;
             XPutImage(d, win, DefaultGC(d, screen), image, 0, 0, 0, 0, w, h);
             XFlush(d);
             dirty = false;
@@ -309,6 +417,7 @@ int main(int argc, char **argv)
         poll(&fd, 1, 16);
     }
 done:
+    paste_clear(&paste);
     share_stop();
     posix_close(v);
     if (image) XDestroyImage(image);

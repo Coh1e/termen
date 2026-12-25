@@ -48,6 +48,13 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 201;
     }
+    const char bracket[] = "\033[?2004h";
+    if (!WriteFile(out, bracket, sizeof bracket - 1, &written, NULL)) return 202;
+    for (const wchar_t *p = L"\033[200~x\ny[201~\033[201~!"; *p; ++p) {
+        wchar_t ch;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 203;
+    }
     return 0;
 }
 
@@ -233,6 +240,29 @@ int main(int argc, char **argv)
     if (modes.kitty_flags || termole_cview_filter_key(view, &special)) valid = 0;
     else SendMessageW(hwnd, special.message, special.wParam, special.lParam);
     SetKeyboardState(original);
+    for (int i = 0; i < 100 && !modes.bracketed_paste; ++i) {
+        Sleep(10);
+        termole_session_get_modes(s, &modes);
+    }
+    termole_cview_paste_text(view, "cancel\n", 7);
+    if (!termole_cview_paste_pending(view)) valid = 0;
+    SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);
+    if (termole_cview_paste_pending(view)) valid = 0;
+    char paste[] = "x\r\ny\033[201~";
+    termole_cview_paste_text(view, paste, sizeof paste - 1);
+    paste[0] = 'z';
+    HDC preview = GetDC(hwnd);
+    SendMessageW(hwnd, WM_PRINTCLIENT, (WPARAM)preview, PRF_CLIENT);
+    ReleaseDC(hwnd, preview);
+    MSG choice = {hwnd, WM_KEYDOWN, VK_TAB, 1};
+    if (!termole_cview_filter_key(view,&choice)) valid = 0;
+    choice.wParam = VK_RETURN;
+    if (!termole_cview_filter_key(view,&choice) || termole_cview_paste_pending(view)) valid = 0;
+    choice.lParam |= 1L << 30;
+    if (!termole_cview_filter_key(view,&choice)) valid = 0;
+    choice.message = WM_KEYUP;
+    if (!termole_cview_filter_key(view,&choice)) valid = 0;
+    SendMessageW(hwnd, WM_CHAR, '!', 1);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);
