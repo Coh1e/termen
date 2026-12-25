@@ -125,17 +125,23 @@ void Terminal::reset()
     auto_wrap_ = true;
     wrap_pending_ = false;
     foreground_ = kColorDefault;
+    underline_color_ = kColorDefault;
     background_ = kColorDefault;
     attributes_ = 0;
+    link_.reset();
+    primary_link_.reset();
+    protected_ = primary_protected_ = false;
     saved_[0] = saved_[1] = {};
     state_ = State::Ground;
     params_.clear();
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    protection_param_ = false;
     mode_query_ = false;
+    colon_params_ = false;
     params_overflow_ = false;
-    osc_payload_.clear();
+    reset_osc();
     title_stack_.clear();
     change_title({});
     last_printed_ = U' ';
@@ -181,7 +187,7 @@ void Terminal::input(char32_t codepoint)
     if (codepoint < 0x20) join_next_ = false;
     if (codepoint == 0x18 || codepoint == 0x1a) {
         state_ = State::Ground;
-        osc_payload_.clear();
+        reset_osc();
         return;
     }
     if (codepoint == 0x7f) return;
@@ -197,7 +203,7 @@ void Terminal::input(char32_t codepoint)
         }
         if (codepoint == 0x9D) {
             state_ = State::OscString;
-            osc_payload_.clear();
+            reset_osc();
             return;
         }
         if (codepoint == 0x90 || codepoint == 0x98 || codepoint == 0x9E || codepoint == 0x9F) {
@@ -242,8 +248,8 @@ void Terminal::input(char32_t codepoint)
             state_ = State::Ground;
         } else if (codepoint == 0x1B) {
             state_ = State::OscEscape;
-        } else if (codepoint >= 0x20 && osc_payload_.size() < 512) {
-            osc_payload_.push_back(codepoint);
+        } else {
+            append_osc(codepoint);
         }
         return;
 
@@ -253,7 +259,7 @@ void Terminal::input(char32_t codepoint)
             state_ = State::Ground;
         } else {
             state_ = State::OscString;
-            if (codepoint >= 0x20 && osc_payload_.size() < 512) osc_payload_.push_back(codepoint);
+            append_osc(codepoint);
         }
         return;
 
@@ -275,7 +281,9 @@ void Terminal::start_csi()
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
+    protection_param_ = false;
     mode_query_ = false;
+    colon_params_ = false;
     params_overflow_ = false;
 }
 
@@ -302,7 +310,7 @@ void Terminal::handle_escape(char32_t codepoint)
     }
     if (codepoint == U']') {
         state_ = State::OscString;
-        osc_payload_.clear();
+        reset_osc();
         return;
     }
     if (codepoint == U'P' || codepoint == U'X' || codepoint == U'^' || codepoint == U'_') {
@@ -351,6 +359,15 @@ void Terminal::handle_csi(char32_t codepoint)
         state_ = State::Escape;
         return;
     }
+    if (protection_param_) {
+        if (codepoint == U'q' && params_.empty() && current_param_ <= 2) protected_ = current_param_ == 1;
+        state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
+    if (!private_marker_ && !mode_query_ && codepoint == U'"') {
+        protection_param_ = true;
+        return;
+    }
     if (mode_query_) {
         if (codepoint == U'p' && params_.empty() && have_current_param_) {
             const bool dec = private_marker_ == U'?';
@@ -360,6 +377,9 @@ void Terminal::handle_csi(char32_t codepoint)
             char buffer[32];
             std::snprintf(buffer, sizeof buffer, "\x1b[%s%d;%d$y", dec ? "?" : "", current_param_, status);
             respond(buffer);
+        } else if (!private_marker_ && !colon_params_) {
+            if (have_current_param_ || !params_.empty()) push_param();
+            if (!params_overflow_) edit_rectangle(codepoint);
         }
         state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
         return;
@@ -379,6 +399,7 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (codepoint == U';' || codepoint == U':') {
+        if (codepoint == U':') colon_params_ = true;
         push_param();
         return;
     }
@@ -418,6 +439,10 @@ void Terminal::enter_alternate_screen()
     primary_cursor_column_ = cursor_column_;
     primary_cursor_row_ = cursor_row_;
     primary_cursor_visible_ = cursor_visible_;
+    primary_link_ = std::move(link_);
+    primary_protected_ = protected_;
+    protected_ = false;
+    primary_underline_color_ = underline_color_;
     primary_foreground_ = foreground_;
     primary_background_ = background_;
     primary_attributes_ = attributes_;
@@ -439,6 +464,9 @@ void Terminal::leave_alternate_screen()
     cursor_column_ = std::min(primary_cursor_column_, static_cast<uint16_t>(columns_ - 1));
     cursor_row_ = std::min(primary_cursor_row_, static_cast<uint16_t>(rows_ - 1));
     cursor_visible_ = primary_cursor_visible_;
+    link_ = std::move(primary_link_);
+    protected_ = primary_protected_;
+    underline_color_ = primary_underline_color_;
     foreground_ = primary_foreground_;
     background_ = primary_background_;
     attributes_ = primary_attributes_;
@@ -593,10 +621,12 @@ void Terminal::dispatch_csi(char32_t final)
         break;
     }
     case U'J':
-        erase_in_display(param(0, 0));
+        if (private_marker_ == U'?') selective_erase(false, param(0, 0));
+        else erase_in_display(param(0, 0));
         break;
     case U'K':
-        erase_in_line(param(0, 0));
+        if (private_marker_ == U'?') selective_erase(true, param(0, 0));
+        else erase_in_line(param(0, 0));
         break;
     case U'L':
         insert_lines(std::max(1, param(0, 1)));
@@ -710,9 +740,45 @@ void Terminal::change_title(std::wstring title)
     if (on_title_) on_title_(title_);
 }
 
+void Terminal::reset_osc()
+{
+    osc_overflow_ = false;
+    if (osc_payload_.capacity() > 4096) std::u32string{}.swap(osc_payload_);
+    else osc_payload_.clear();
+}
+
+void Terminal::append_osc(char32_t cp)
+{
+    const bool link = osc_payload_.starts_with(U"8;");
+    if (cp < 32 || (cp >= 127 && cp < 160)) {
+        if (link) osc_overflow_ = true;
+        return;
+    }
+    if (osc_payload_.size() < (link ? 1024u * 1024 : 512u)) osc_payload_.push_back(cp);
+    else osc_overflow_ = true;
+}
+
 void Terminal::dispatch_osc()
 {
-    if (!osc_payload_.empty()) {
+    if (osc_payload_.starts_with(U"8;")) {
+        auto split = osc_payload_.find(U';', 2);
+        if (!osc_overflow_ && split != std::u32string::npos) {
+            auto next = std::make_shared<Hyperlink>();
+            std::u32string_view fields(osc_payload_.data() + 2, split - 2);
+            while (!fields.empty()) {
+                const auto end = fields.find(U':');
+                auto field = fields.substr(0, end);
+                if (field.starts_with(U"id=")) {
+                    for (auto cp : field.substr(3)) append_utf8(next->id, cp);
+                    break;
+                }
+                if (end == fields.npos) break;
+                fields.remove_prefix(end + 1);
+            }
+            for (size_t i = split + 1; i < osc_payload_.size(); ++i) append_utf8(next->uri, osc_payload_[i]);
+            link_ = next->uri.empty() ? nullptr : std::move(next);
+        }
+    } else if (!osc_payload_.empty()) {
         size_t separator = 0;
         while (separator < osc_payload_.size() && osc_payload_[separator] >= U'0' && osc_payload_[separator] <= U'9')
             ++separator;
@@ -737,7 +803,7 @@ void Terminal::dispatch_osc()
             }
         }
     }
-    osc_payload_.clear();
+    reset_osc();
 }
 
 void Terminal::execute_control(char32_t codepoint)
@@ -777,6 +843,87 @@ void Terminal::execute_control(char32_t codepoint)
         break;
     default:
         break;
+    }
+}
+
+void Terminal::edit_rectangle(char32_t op)
+{
+    const bool fill = op == U'x', copy = op == U'v', style = op == U'r' || op == U't';
+    const size_t count = params_.size();
+    if (fill) {
+        const int cp = param(0, 0);
+        if (count > 5 || !((cp >= 32 && cp < 126) || (cp >= 160 && cp <= 255))) return;
+    } else if (copy) {
+        if (count > 8 || param(4, 0) > 1 || param(7, 0) > 1) return;
+    } else if (style) {
+        if (count <= 4) return;
+    } else if (op != U'z' || count > 4) return;
+
+    // Convert one-based, inclusive parameters to a clipped half-open box.
+    const int origin = origin_mode_ ? scroll_top_ : 0;
+    const int rows = origin_mode_ ? scroll_bottom_ - origin + 1 : rows_;
+    const int top = std::max(0, param(fill, 1) - 1);
+    const int left = std::max(0, param(fill + 1, 1) - 1);
+    const int bottom = param(fill + 2, 0), right = param(fill + 3, 0);
+    const int y = copy ? std::max(0, param(5, 1) - 1) : top;
+    const int x = copy ? std::max(0, param(6, 1) - 1) : left;
+    const int height = std::min(rows - y, std::min(rows, bottom ? bottom : rows) - top);
+    const int width = std::min(columns_ - x, std::min<int>(columns_, right ? right : columns_) - left);
+    if (height <= 0 || width <= 0 || (copy && y == top && x == left)) return;
+
+    uint16_t set = 0, clear = 0;
+    if (style) {
+        for (size_t i = 4; i < count; ++i) {
+            int code = param(i, 0);
+            uint16_t bits = 0;
+            switch (code) {
+            case 0: bits = kAttrBold | kAttrUnderline | kAttrBlink | kAttrInverse; break;
+            case 1: case 22: bits = kAttrBold; break;
+            case 4: case 24: bits = kAttrUnderline; break;
+            case 5: case 25: bits = kAttrBlink; break;
+            case 7: case 27: bits = kAttrInverse; break;
+            default: continue;
+            }
+            if (op == U't') {
+                if (code < 20) set ^= bits;
+            } else {
+                clear |= bits;
+                if (!code || code >= 20) set &= ~bits;
+                else set |= bits;
+            }
+        }
+    }
+
+    // Snapshot one row before clearing its destination. Traverse downward
+    // copies in reverse so vertical overlap cannot corrupt later reads.
+    std::vector<Cell> line(copy ? width : 0);
+    for (int i = 0; i < height; ++i) {
+        int delta = y > top ? height - i - 1 : i;
+        int row = origin + y + delta;
+        if (copy) {
+            for (int j = 0; j < width; ++j) line[j] = at(left + j, origin + top + delta);
+            if (line.front().continuation) line.front() = blank();
+            if (line.back().width == 2) line.back() = blank();
+        }
+        if (!style) {
+            for (int j = 0; j < width; ++j) clear_cell(x + j, row);
+        }
+        for (int j = 0; j < width; ++j) {
+            auto& cell = at(x + j, row);
+            if (copy) cell = std::move(line[j]);
+            else if (fill) {
+                cell = Cell{static_cast<char32_t>(param(0, 0)), foreground_, background_, attributes_};
+                cell.underline_color = underline_color_;
+                cell.link = link_;
+                cell.protected_cell = protected_;
+            } else if (style) {
+                if ((!j && cell.continuation) || (j == width - 1 && cell.width == 2)) continue;
+                const auto old = cell.attributes;
+                cell.attributes = op == U't' ? old ^ set : (old & ~clear) | set;
+                if (!cell.character && !cell.continuation && old != cell.attributes)
+                    cell.character = U' ';
+            }
+        }
     }
 }
 
@@ -820,6 +967,9 @@ void Terminal::append_combining(char32_t codepoint)
         tail.foreground = cell.foreground;
         tail.background = cell.background;
         tail.attributes = cell.attributes;
+        tail.link = cell.link;
+        tail.protected_cell = cell.protected_cell;
+        tail.underline_color = cell.underline_color;
         cursor_column_ = static_cast<uint16_t>(std::min(column + 2, columns_ - 1));
         wrap_pending_ = auto_wrap_ && column + 2 >= columns_;
     }
@@ -870,6 +1020,9 @@ void Terminal::print(char32_t codepoint)
     clear_cell(cursor_column_, cursor_row_);
     Cell& cell = at(cursor_column_, cursor_row_);
     cell = Cell{ codepoint, foreground_, background_, attributes_ };
+    cell.underline_color = underline_color_;
+    cell.protected_cell = protected_;
+    cell.link = link_;
     cell.width = static_cast<uint8_t>(width);
     if (width == 2 && cursor_column_ + 1 < columns_) {
         Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + 1), cursor_row_);
@@ -877,7 +1030,10 @@ void Terminal::print(char32_t codepoint)
         continuation.continuation = true;
         continuation.background = background_;
         continuation.foreground = foreground_;
+        continuation.link = link_;
+        continuation.protected_cell = protected_;
         continuation.attributes = attributes_;
+        continuation.underline_color = underline_color_;
     }
     last_printed_ = codepoint;
 
@@ -963,6 +1119,17 @@ void Terminal::scroll_down(int lines)
         for (size_t index = region_begin; index < region_begin + static_cast<size_t>(lines) * stride;
              ++index)
             cells_[index] = blank();
+    }
+}
+
+void Terminal::selective_erase(bool line, int mode)
+{
+    if (mode < 0 || mode > 2) return;
+    const size_t cursor = static_cast<size_t>(cursor_row_) * columns_ + cursor_column_;
+    const size_t start = line ? cursor - cursor_column_ : 0;
+    const size_t end = line ? start + columns_ : cells_.size();
+    for (size_t i = mode == 0 ? cursor : start; i < (mode == 1 ? cursor + 1 : end); ++i) {
+        if (!cells_[i].protected_cell) clear_cell(i % columns_, i / columns_);
     }
 }
 
@@ -1059,6 +1226,7 @@ void Terminal::apply_sgr()
 {
     if (params_.empty()) {
         foreground_ = kColorDefault;
+        underline_color_ = kColorDefault;
         background_ = kColorDefault;
         attributes_ = 0;
         return;
@@ -1068,6 +1236,7 @@ void Terminal::apply_sgr()
         const int value = params_[index] < 0 ? 0 : params_[index];
         if (value == 0) {
             foreground_ = kColorDefault;
+            underline_color_ = kColorDefault;
             background_ = kColorDefault;
             attributes_ = 0;
         } else if (value == 1) {
@@ -1078,6 +1247,10 @@ void Terminal::apply_sgr()
             attributes_ |= kAttrItalic;
         } else if (value == 4 || value == 21) {
             attributes_ |= kAttrUnderline;
+        } else if (value == 5 || value == 6) {
+            attributes_ |= kAttrBlink;
+        } else if (value == 25) {
+            attributes_ &= static_cast<uint16_t>(~kAttrBlink);
         } else if (value == 7) {
             attributes_ |= kAttrInverse;
         } else if (value == 8) {
@@ -1104,22 +1277,22 @@ void Terminal::apply_sgr()
             foreground_ = palette_color(8 + value - 90);
         } else if (value >= 100 && value <= 107) {
             background_ = palette_color(8 + value - 100);
-        } else if (value == 38 || value == 48) {
-            const bool is_foreground = value == 38;
+        } else if (value == 59) {
+            underline_color_ = kColorDefault;
+        } else if (value == 38 || value == 48 || value == 58) {
+            auto& color = value == 38 ? foreground_ : value == 48 ? background_ : underline_color_;
             if (index + 1 < params_.size()) {
                 const int mode = params_[index + 1];
                 if (mode == 5 && index + 2 < params_.size()) {
                     const int palette = params_[index + 2];
                     index += 2;
-                    if (is_foreground) foreground_ = palette_color(palette);
-                    else background_ = palette_color(palette);
+                    color = palette_color(palette);
                 } else if (mode == 2 && index + 4 < params_.size()) {
                     const int red = params_[index + 2];
                     const int green = params_[index + 3];
                     const int blue = params_[index + 4];
                     index += 4;
-                    if (is_foreground) foreground_ = rgb_color(red, green, blue);
-                    else background_ = rgb_color(red, green, blue);
+                    color = rgb_color(red, green, blue);
                 }
             }
         }
@@ -1210,7 +1383,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
 
 void Terminal::save_cursor()
 {
-    saved_[alternate_] = {cursor_column_, cursor_row_, foreground_, background_, attributes_};
+    saved_[alternate_] = {cursor_column_, cursor_row_, foreground_, background_, attributes_, underline_color_};
 }
 
 void Terminal::restore_cursor()
@@ -1221,6 +1394,7 @@ void Terminal::restore_cursor()
     foreground_ = cursor.foreground;
     background_ = cursor.background;
     attributes_ = cursor.attributes;
+    underline_color_ = cursor.underline_color;
     wrap_pending_ = false;
 }
 

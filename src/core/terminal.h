@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -29,6 +30,11 @@ enum CellAttribute : uint16_t {
     kAttrDim = 1u << 3,
     kAttrItalic = 1u << 4,
     kAttrHidden = 1u << 5,
+    kAttrBlink = 1u << 7,
+};
+
+struct Hyperlink {
+    std::string id, uri;
 };
 
 struct Cell {
@@ -38,7 +44,10 @@ struct Cell {
     uint16_t attributes = 0;
     uint8_t width = 1;
     bool continuation = false;
+    bool protected_cell = false;
+    std::shared_ptr<const Hyperlink> link;
     std::u32string combining;
+    uint32_t underline_color = kColorDefault;
 };
 
 struct Snapshot {
@@ -129,8 +138,13 @@ private:
 
     void handle_escape(char32_t codepoint);
     void handle_csi(char32_t codepoint);
+    void edit_rectangle(char32_t op);
     void dispatch_csi(char32_t final);
     void dispatch_osc();
+    void append_osc(char32_t cp);
+    void reset_osc();
+    void selective_erase(bool line, int mode);
+    bool osc_overflow_ = false;
     void enter_alternate_screen();
     void leave_alternate_screen();
     void set_scroll_region(int top, int bottom);
@@ -196,13 +210,18 @@ private:
     bool insert_mode_ = false;
     bool params_overflow_ = false;
     std::map<int, bool> saved_modes_;
+    std::shared_ptr<const Hyperlink> link_, primary_link_;
+    bool protected_ = false, primary_protected_ = false;
+    bool protection_param_ = false;
     bool mode_query_ = false;
+    bool colon_params_ = false;
     uint16_t cursor_column_ = 0;
     uint16_t cursor_row_ = 0;
     bool cursor_visible_ = true;
     bool auto_wrap_ = true;
     bool wrap_pending_ = false;
 
+    uint32_t underline_color_ = kColorDefault, primary_underline_color_ = kColorDefault;
     uint32_t foreground_ = kColorDefault;
     uint32_t background_ = kColorDefault;
     uint16_t attributes_ = 0;
@@ -211,6 +230,7 @@ private:
         uint16_t column = 0, row = 0;
         uint32_t foreground = kColorDefault, background = kColorDefault;
         uint16_t attributes = 0;
+        uint32_t underline_color = kColorDefault;
     };
     SavedCursor saved_[2];
 

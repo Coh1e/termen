@@ -36,7 +36,8 @@ typedef enum termole_cell_attribute {
     TERMOLE_CELL_FAINT = 1u << 3,
     TERMOLE_CELL_ITALIC = 1u << 4,
     TERMOLE_CELL_INVISIBLE = 1u << 5,
-    TERMOLE_CELL_STRIKETHROUGH = 1u << 6
+    TERMOLE_CELL_STRIKETHROUGH = 1u << 6,
+    TERMOLE_CELL_BLINK = 1u << 7
 } termole_cell_attribute;
 
 #define TERMOLE_CELL_MAX_CODEPOINTS 8u

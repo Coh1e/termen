@@ -300,10 +300,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | 待映射 | 未测 |
-| src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | 待映射 | 未测 |
-| src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | 待映射 | 未测 |
-| src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | 待映射 | 未测 |
-| src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | 待映射 | 未测 |
+| src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，分配器释放待测 |
+| src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
+| src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
+| src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，窗口命中待测 |
 | src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | 待映射 | 未测 |
 | src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | 待映射 | 未测 |
 | src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | 待映射 | 未测 |
@@ -334,19 +334,19 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | 待映射 | 未测 |
-| src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | 待映射 | 未测 |
-| src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | 待映射 | 未测 |
-| src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | 待映射 | 未测 |
-| src/vt.zig:6569 | rectangle attribute edits preserve adjacent OSC 8 ids with the same URI | 通过 | 待映射 | 未测 |
-| src/vt.zig:6582 | rectangle attributes preserve links, protection and wrap across pen changes | 通过 | 待映射 | 未测 |
-| src/vt.zig:6599 | oversized unrelated OSC cannot disable rectangle editing | 通过 | 待映射 | 未测 |
-| src/vt.zig:6609 | DECCRA isolates copied text from active OSC 8 and DECSCA pens | 通过 | 待映射 | 未测 |
-| src/vt.zig:6628 | DECCRA copies overlapping rows and clips wide glyphs without changing cursor style | 通过 | 待映射 | 未测 |
-| src/vt.zig:6645 | DECCRA horizontal overlap, clipped target and unsupported page | 通过 | 待映射 | 未测 |
-| src/vt.zig:6654 | DECCARA and DECRARA style unwritten cells without overwriting wide halves | 通过 | 待映射 | 未测 |
-| src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | 待映射 | 未测 |
-| src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | 待映射 | 未测 |
-| src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | 待映射 | 未测 |
+| src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | rectangle | 双端边缘字符、样式及保存光标通过 |
+| src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | rectangle | 双端逐格和光标通过，软换行文本拼接待补 |
+| src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6569 | rectangle attribute edits preserve adjacent OSC 8 ids with the same URI | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6582 | rectangle attributes preserve links, protection and wrap across pen changes | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6599 | oversized unrelated OSC cannot disable rectangle editing | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6609 | DECCRA isolates copied text from active OSC 8 and DECSCA pens | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6628 | DECCRA copies overlapping rows and clips wide glyphs without changing cursor style | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6645 | DECCRA horizontal overlap, clipped target and unsupported page | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6654 | DECCARA and DECRARA style unwritten cells without overwriting wide halves | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | rectangle | 双端核心样式通过 |
+| src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | rectangle | 双端通过 |
+| src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | rectangle | 双端文本、边距、非法参数通过，Sixel 裁剪待补 |
 | src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
 | src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | 待映射 | 未测 |
