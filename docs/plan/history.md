@@ -289,14 +289,14 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | 待映射 | 未测 |
 | src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | 待映射 | 未测 |
 | src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | 待映射 | 未测 |
-| src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | 待映射 | 未测 |
-| src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | 待映射 | 未测 |
+| src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | keyboard | 编码通过，模式切换另测 |
+| src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | keyboard | 传统模式编码通过，Kitty 和释放待测 |
 | src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | 待映射 | 未测 |
 | src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | 待映射 | 未测 |
 | src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | 待映射 | 未测 |
 | src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | 待映射 | 未测 |
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | 待映射 | 未测 |
-| src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | 待映射 | 未测 |
+| src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 部分覆盖，应用小键盘待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | 待映射 | 未测 |

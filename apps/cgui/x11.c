@@ -2,6 +2,7 @@
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "gui/software.h"
+#include "gui/keyboard.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
@@ -86,24 +87,41 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
     int n = ic ? Xutf8LookupString(ic, event, bytes, sizeof(bytes), &key, &status)
                : XLookupString(event, bytes, sizeof(bytes), &key, NULL);
     if (status == XBufferOverflow) return;
-    const char *seq = NULL;
+    int code = SK_NONE;
     switch (key) {
-    case XK_Left: case XK_Right: case XK_Up: case XK_Down:
-        bytes[0] = 27;
-        bytes[1] = posix_modes(v).application_cursor ? 'O' : '[';
-        bytes[2] = key == XK_Up ? 'A' : key == XK_Down ? 'B' : key == XK_Right ? 'C' : 'D';
-        n = 3;
-        break;
-    case XK_BackSpace: seq = "\177"; break;
-    case XK_Delete: seq = "\033[3~"; break;
-    case XK_Home: seq = "\033[H"; break;
-    case XK_End: seq = "\033[F"; break;
-    case XK_Page_Up: seq = "\033[5~"; break;
-    case XK_Page_Down: seq = "\033[6~"; break;
-    case XK_ISO_Left_Tab: seq = "\033[Z"; break;
+    case XK_Up: code = SK_UP; break;
+    case XK_Down: code = SK_DOWN; break;
+    case XK_Right: code = SK_RIGHT; break;
+    case XK_Left: code = SK_LEFT; break;
+    case XK_KP_Begin: code = SK_CENTER; break;
+    case XK_End: code = SK_END; break;
+    case XK_Home: code = SK_HOME; break;
+    case XK_Insert: code = SK_INSERT; break;
+    case XK_Delete: code = SK_DELETE; break;
+    case XK_Page_Up: code = SK_PAGE_UP; break;
+    case XK_Page_Down: code = SK_PAGE_DOWN; break;
+    case XK_Tab: code = SK_TAB; break;
+    case XK_Return: code = SK_ENTER; break;
+    case XK_BackSpace: code = SK_BACKSPACE; break;
+    case XK_Escape: code = SK_ESCAPE; break;
+    case XK_ISO_Left_Tab: code = SK_TAB; break;
+    default:
+        if (key >= XK_F1 && key <= XK_F24) code = SK_F1 + (int)(key - XK_F1);
     }
-    if (seq) posix_send(v, seq, strlen(seq));
-    else if (n > 0) posix_send(v, bytes, (size_t)n);
+    unsigned mods = 0;
+    if (event->state & ShiftMask || key == XK_ISO_Left_Tab) mods |= KM_SHIFT;
+    if (event->state & ControlMask) mods |= KM_CTRL;
+    if (event->state & Mod1Mask) mods |= KM_ALT;
+    if (event->state & Mod4Mask) mods |= KM_SUPER;
+    if (code) {
+        n = (int)encode_special_key(code, mods, posix_modes(v).application_cursor, bytes, sizeof bytes);
+    } else if (n > 0 && (mods & KM_ALT)) {
+        char prefixed[sizeof bytes + 1] = {27};
+        memcpy(prefixed + 1, bytes, (size_t)n);
+        posix_send(v, prefixed, (size_t)n + 1);
+        return;
+    }
+    if (n > 0) posix_send(v, bytes, (size_t)n);
 }
 
 static int cells(int pixels, int advance)

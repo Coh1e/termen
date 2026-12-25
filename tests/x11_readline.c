@@ -1,4 +1,7 @@
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#include <string.h>
+#include <termios.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <signal.h>
@@ -28,13 +31,33 @@ static int send_key(Display *display, Window target, KeySym symbol, unsigned sta
 
 int main(int argc, char **argv)
 {
+    if (argc == 1) {
+        struct termios mode;
+        if (tcgetattr(0, &mode)) return 8;
+        cfmakeraw(&mode);
+        if (tcsetattr(0, TCSANOW, &mode)) return 9;
+        if (write(1, "\033[?1h", 5) != 5) return 10;
+        static const char expected[] =
+            "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
+            "\033[1;5D\033[Z\033OH\033OF\033OA\033x.";
+        for (size_t i = 0; i < sizeof expected - 1; ++i) {
+            char ch;
+            if (read(0, &ch, 1) != 1 || ch != expected[i]) return (int)i + 100;
+        }
+        return 37;
+    }
     if (argc != 4) return 1;
+    int raw = !strcmp(argv[3], "--raw");
     char dir[] = "/tmp/termole-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
     pid_t child = fork();
     if (child == 0) {
         if (chdir(dir) || setenv("HOME", dir, 1) || setenv("HISTFILE", "/dev/null", 1) ||
             setenv("INPUTRC", "/dev/null", 1) || setenv("PS1", "Ready> ", 1)) _exit(126);
+        if (raw) {
+            execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
+            _exit(127);
+        }
         execl(argv[1], argv[1], "-c", argv[2], "-e", argv[3], "--noprofile", "--norc", "-i",
               (char *)NULL);
         _exit(127);
@@ -53,7 +76,18 @@ int main(int argc, char **argv)
             }
         }
     }
-    if (win) {
+    if (win && raw) {
+        for (int i = 0; i < 15; ++i) delay();
+        for (int key = XK_F1; key <= XK_F12; ++key) send_key(d, win, key, 0);
+        send_key(d, win, XK_Left, ControlMask);
+        send_key(d, win, XK_Tab, ShiftMask);
+        send_key(d, win, XK_Home, 0);
+        send_key(d, win, XK_End, 0);
+        send_key(d, win, XK_Up, 0);
+        send_key(d, win, XK_x, Mod1Mask);
+        send_key(d, win, XK_period, 0);
+        XFlush(d);
+    } else if (win) {
         /* Seed an isolated interactive history. Only a successful reverse
            search can return the sentinel exit status. */
         for (int i = 0; i < 15; ++i) delay();
@@ -81,6 +115,6 @@ int main(int argc, char **argv)
     if (d) XCloseDisplay(d);
     rmdir(dir);
     if (done == child && WIFEXITED(status) && WEXITSTATUS(status) == 37) return 0;
-    fprintf(stderr, "Readline reverse search failed (wait status %d)\n", status);
+    fprintf(stderr, "%s failed (wait status %d)\n", raw ? "PTY keys" : "Readline reverse search", status);
     return 4;
 }

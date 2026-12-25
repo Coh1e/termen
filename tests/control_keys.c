@@ -5,7 +5,9 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
-    static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r\rxx\xd83d\xde00!";
+    static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r\rxx\xd83d\xde00!"
+        L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
+        L"\033[1;5D\033[Z\033x.";
     wchar_t units[ARRAYSIZE(expected) - 1];
     for (DWORD i = 0; i < ARRAYSIZE(units);) {
         DWORD n;
@@ -48,11 +50,28 @@ int main(int argc, char **argv)
         DispatchMessageW(&msg);
         while (PeekMessageW(&msg, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&msg);
     }
-    SetKeyboardState(original);
     SendMessageW(hwnd, WM_CHAR, 'x', 2);
     SendMessageW(hwnd, WM_CHAR, 0xd83d, 1);
     SendMessageW(hwnd, WM_CHAR, 0xde00, 1);
     SendMessageW(hwnd, WM_CHAR, '!', 1);
+    for (int vk = VK_F1; vk <= VK_F12; ++vk)
+        SendMessageW(hwnd, vk == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, vk, 1);
+    keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys);
+    SendMessageW(hwnd, WM_KEYDOWN, VK_LEFT, 1);
+    keys[VK_CONTROL] = 0;
+    keys[VK_SHIFT] = 0x80;
+    SetKeyboardState(keys);
+    SendMessageW(hwnd, WM_KEYDOWN, VK_TAB, 1);
+    keys[VK_SHIFT] = 0;
+    keys[VK_MENU] = 0x80;
+    SetKeyboardState(keys);
+    MSG alt = {hwnd, WM_SYSKEYDOWN, 'X', (1L << 29) | (MapVirtualKeyW('X', MAPVK_VK_TO_VSC) << 16) | 1};
+    TranslateMessage(&alt);
+    DispatchMessageW(&alt);
+    while (PeekMessageW(&alt, hwnd, WM_SYSCHAR, WM_SYSCHAR, PM_REMOVE)) DispatchMessageW(&alt);
+    SetKeyboardState(original);
+    SendMessageW(hwnd, WM_CHAR, '.', 1);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);

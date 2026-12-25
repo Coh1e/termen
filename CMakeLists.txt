@@ -18,6 +18,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 
 add_library(termole_core STATIC
   src/gui/software.c
+  src/gui/keyboard.c
   src/core/cell.c
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
@@ -38,6 +39,10 @@ if(BUILD_TESTING)
   target_include_directories(unicode_test PRIVATE src)
   target_link_libraries(unicode_test PRIVATE termole_unicode)
   add_test(NAME unicode_c COMMAND unicode_test)
+  add_executable(keyboard_test tests/keyboard_test.c)
+  target_include_directories(keyboard_test PRIVATE src)
+  target_link_libraries(keyboard_test PRIVATE termole_core)
+  add_test(NAME keyboard COMMAND keyboard_test)
   add_executable(software_test tests/software_test.c)
   target_include_directories(software_test PRIVATE src)
   target_link_libraries(software_test PRIVATE termole_core)
@@ -151,10 +156,13 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/before-script.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
+    add_executable(x11_readline tests/x11_readline.c)
+    target_link_libraries(x11_readline PRIVATE X11::X11)
+    add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
+      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --raw)
+    set_tests_properties(x11_keys PROPERTIES TIMEOUT 10)
     find_program(BASH_PROGRAM bash)
     if(BASH_PROGRAM)
-      add_executable(x11_readline tests/x11_readline.c)
-      target_link_libraries(x11_readline PRIVATE X11::X11)
       add_test(NAME x11_readline COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
         $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" "${BASH_PROGRAM}")
       set_tests_properties(x11_readline PROPERTIES TIMEOUT 10)

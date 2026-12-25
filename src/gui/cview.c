@@ -2,6 +2,7 @@
 #include "core/utf8_encode.h"
 
 #include "gui/gdi_render.h"
+#include "gui/keyboard.h"
 #include <windowsx.h>
 #include <imm.h>
 
@@ -68,27 +69,40 @@ static void send_utf16_unit(termole_cview* view, uint32_t unit)
     else send_codepoint(view, unit >= 0xdc00 && unit <= 0xdfff ? 0xfffd : unit);
 }
 
-static void send_key(termole_cview* view, WPARAM key)
+static int send_key(termole_cview* view, WPARAM key)
 {
-    termole_key translated = 0;
+    int code;
     switch (key) {
-    case VK_RETURN: translated = TERMOLE_KEY_ENTER; break;
-    case VK_TAB: translated = TERMOLE_KEY_TAB; break;
-    case VK_BACK: translated = TERMOLE_KEY_BACKSPACE; break;
-    case VK_ESCAPE: translated = TERMOLE_KEY_ESCAPE; break;
-    case VK_UP: translated = TERMOLE_KEY_ARROW_UP; break;
-    case VK_DOWN: translated = TERMOLE_KEY_ARROW_DOWN; break;
-    case VK_LEFT: translated = TERMOLE_KEY_ARROW_LEFT; break;
-    case VK_RIGHT: translated = TERMOLE_KEY_ARROW_RIGHT; break;
-    case VK_HOME: translated = TERMOLE_KEY_HOME; break;
-    case VK_END: translated = TERMOLE_KEY_END; break;
-    case VK_DELETE: translated = TERMOLE_KEY_DELETE; break;
-    case VK_INSERT: translated = TERMOLE_KEY_INSERT; break;
-    case VK_PRIOR: translated = TERMOLE_KEY_PAGE_UP; break;
-    case VK_NEXT: translated = TERMOLE_KEY_PAGE_DOWN; break;
-    default: return;
+    case VK_UP: code = SK_UP; break;
+    case VK_DOWN: code = SK_DOWN; break;
+    case VK_RIGHT: code = SK_RIGHT; break;
+    case VK_LEFT: code = SK_LEFT; break;
+    case VK_CLEAR: code = SK_CENTER; break;
+    case VK_END: code = SK_END; break;
+    case VK_HOME: code = SK_HOME; break;
+    case VK_INSERT: code = SK_INSERT; break;
+    case VK_DELETE: code = SK_DELETE; break;
+    case VK_PRIOR: code = SK_PAGE_UP; break;
+    case VK_NEXT: code = SK_PAGE_DOWN; break;
+    case VK_TAB: code = SK_TAB; break;
+    case VK_RETURN: code = SK_ENTER; break;
+    case VK_BACK: code = SK_BACKSPACE; break;
+    case VK_ESCAPE: code = SK_ESCAPE; break;
+    default:
+        if (key < VK_F1 || key > VK_F24) return 0;
+        code = SK_F1 + (int)key - VK_F1;
     }
-    (void)termole_session_send_key(view->session, translated);
+    unsigned mods = 0;
+    if (GetKeyState(VK_SHIFT) & 0x8000) mods |= KM_SHIFT;
+    if (GetKeyState(VK_CONTROL) & 0x8000) mods |= KM_CTRL;
+    if (GetKeyState(VK_MENU) & 0x8000) mods |= KM_ALT;
+    if ((GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000) mods |= KM_SUPER;
+    termole_modes modes = {0};
+    (void)termole_session_get_modes(view->session, &modes);
+    char bytes[16];
+    size_t n = encode_special_key(code, mods, modes.application_cursor, bytes, sizeof bytes);
+    if (n) (void)termole_session_write(view->session, bytes, n);
+    return n != 0;
 }
 
 static void position_ime(termole_cview* view)
@@ -473,6 +487,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_KEYUP:
         if (view && wparam == VK_SHIFT) view->shift_down = 0;
         return 0;
+    case WM_SYSKEYDOWN:
+        if (!view || (wparam == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)))
+            return DefWindowProcW(window, message, wparam, lparam);
+        if (wparam != VK_F10 && !(GetKeyState(VK_MENU) & 0x8000))
+            return DefWindowProcW(window, message, wparam, lparam);
+        /* fall through */
     case WM_KEYDOWN:
         if (view) {
             if (wparam == VK_SHIFT) view->shift_down = 1;
@@ -483,7 +503,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             }
 
             UINT repeat = LOWORD(lparam);
-            do { send_key(view, wparam); } while (repeat > 1 && --repeat);
+            do {
+                if (!send_key(view, wparam) && message == WM_SYSKEYDOWN)
+                    return DefWindowProcW(window, message, wparam, lparam);
+            } while (repeat > 1 && --repeat);
         }
         return 0;
     case WM_IME_STARTCOMPOSITION:
@@ -496,6 +519,19 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return 0;
     case WM_IME_ENDCOMPOSITION:
+        return 0;
+    case WM_SYSCHAR:
+        /* Preserve the system menu and leave non-Alt system input alone. */
+        if (!view || wparam == VK_SPACE || !(lparam & (1L << 29)))
+            return DefWindowProcW(window, message, wparam, lparam);
+        if (wparam >= 0x20) {
+            UINT repeat = LOWORD(lparam);
+            do {
+                if (!(view->high_surrogate && wparam >= 0xdc00 && wparam <= 0xdfff))
+                    send_codepoint(view, 27);
+                send_utf16_unit(view, (uint32_t)wparam);
+            } while (repeat > 1 && --repeat);
+        }
         return 0;
     case WM_CHAR:
         if (view) {

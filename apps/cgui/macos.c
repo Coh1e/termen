@@ -1,5 +1,6 @@
 #include "cli.h"
 #include "gui/software.h"
+#include "gui/keyboard.h"
 #include "platform/posix_view.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -91,21 +92,49 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
 
 static void keypress(posix_view *v, id event)
 {
-    const char *seq = NULL;
+    int code;
     switch (SEND(unsigned short)(event, SEL_OF("keyCode"))) {
-    case 123: seq = posix_modes(v).application_cursor ? "\033OD" : "\033[D"; break;
-    case 124: seq = posix_modes(v).application_cursor ? "\033OC" : "\033[C"; break;
-    case 125: seq = posix_modes(v).application_cursor ? "\033OB" : "\033[B"; break;
-    case 126: seq = posix_modes(v).application_cursor ? "\033OA" : "\033[A"; break;
-    case 117: seq = "\033[3~"; break;
-    case 115: seq = "\033[H"; break;
-    case 119: seq = "\033[F"; break;
-    case 116: seq = "\033[5~"; break;
-    case 121: seq = "\033[6~"; break;
-    default:
-        seq = SEND(const char *)(GET(event, "characters"), SEL_OF("UTF8String"));
+    case 126: code = SK_UP; break;
+    case 125: code = SK_DOWN; break;
+    case 124: code = SK_RIGHT; break;
+    case 123: code = SK_LEFT; break;
+    case 119: code = SK_END; break;
+    case 115: code = SK_HOME; break;
+    case 114: code = SK_INSERT; break;
+    case 117: code = SK_DELETE; break;
+    case 116: code = SK_PAGE_UP; break;
+    case 121: code = SK_PAGE_DOWN; break;
+    case 48: code = SK_TAB; break;
+    case 36: code = SK_ENTER; break;
+    case 51: code = SK_BACKSPACE; break;
+    case 53: code = SK_ESCAPE; break;
+    case 122: code = SK_F1 + 0; break;
+    case 120: code = SK_F1 + 1; break;
+    case 99: code = SK_F1 + 2; break;
+    case 118: code = SK_F1 + 3; break;
+    case 96: code = SK_F1 + 4; break;
+    case 97: code = SK_F1 + 5; break;
+    case 98: code = SK_F1 + 6; break;
+    case 100: code = SK_F1 + 7; break;
+    case 101: code = SK_F1 + 8; break;
+    case 109: code = SK_F1 + 9; break;
+    case 103: code = SK_F1 + 10; break;
+    case 111: code = SK_F1 + 11; break;
+    default: {
+        const char *seq = SEND(const char *)(GET(event, "characters"), SEL_OF("UTF8String"));
+        if (seq) posix_send(v, seq, strlen(seq));
+        return;
     }
-    if (seq) posix_send(v, seq, strlen(seq));
+    }
+    unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
+    unsigned mods = 0;
+    if (flags & (1ul << 17)) mods |= KM_SHIFT;
+    if (flags & (1ul << 18)) mods |= KM_CTRL;
+    if (flags & (1ul << 19)) mods |= KM_ALT;
+    if (flags & (1ul << 20)) mods |= KM_SUPER;
+    char bytes[16];
+    size_t n = encode_special_key(code, mods, posix_modes(v).application_cursor, bytes, sizeof bytes);
+    if (n) posix_send(v, bytes, n);
 }
 
 static bool paint(id view, mac_font *f, CGColorSpaceRef rgb, termole_frame *frame,
