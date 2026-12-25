@@ -579,13 +579,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (e.type==KeyPress && !(e.xkey.state & Mod5Mask)) {
-                    unsigned key=sym==XK_Insert ? 45 : sym==XF86XK_Copy ? TERMOLE_COMMAND_COPY :
-                        sym==XF86XK_Paste ? TERMOLE_COMMAND_PASTE :
-                        sym>=XK_F1 && sym<=XK_F12 ? (unsigned)(112+sym-XK_F1) :
-                        sym>=XK_a && sym<=XK_z ? (unsigned)('A'+sym-XK_a) :
-                        sym>=XK_0 && sym<=XK_9 ? (unsigned)sym : 0;
+                    KeySym binding=sym;
+                    if (sym>=XK_KP_Space && sym<=XK_KP_Equal) {
+                        unsigned used;
+                        XkbLookupKeySym(d,e.xkey.keycode,e.xkey.state,&used,&binding);
+                    }
                     unsigned mods=(mask & ControlMask ? KM_CTRL : 0) | (mask & ShiftMask ? KM_SHIFT : 0) |
                         (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
+                    unsigned key=config_key(XKeysymToString(binding),&mods);
                     unsigned action=termole_shortcut(&options.config.shortcuts,key,mods);
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;

@@ -62,6 +62,7 @@ void config_set_theme(startup_config *cfg, bool light);
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);
 bool config_load(const config_char *path, startup_config *out);
+unsigned config_key(const char *name,unsigned *mods);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool config_script(const config_char *path, startup_config *out);
 bool config_prepare(const config_char *path, const config_char *script,

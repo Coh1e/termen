@@ -58,7 +58,7 @@ struct termole_cview {
     HIMC detached_ime;
     int composing;
     paste_prompt paste;
-    unsigned char local_keys[256];
+    unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
     termole_cview_options logical;
     wchar_t family[256];
@@ -140,6 +140,16 @@ static uint32_t layout_char(const MSG *msg, BYTE state[256])
     return 0;
 }
 
+static unsigned shortcut_key(WPARAM key,LPARAM flags)
+{
+    if (key>255) return 0;
+    bool extended=(flags & (1L<<24))!=0;
+    bool navigation=key==VK_CLEAR || (key>=VK_PRIOR && key<=VK_DOWN) ||
+        key==VK_INSERT || key==VK_DELETE;
+    bool keypad=key==VK_RETURN ? extended : navigation && !extended && (flags & 0xff0000);
+    return (unsigned)key+(keypad ? TERMOLE_KEYPAD_BASE : 0);
+}
+
 /* Consume printable keypad and protocol keys before TranslateMessage can
    enqueue another WM_CHAR. Ordinary text (including AltGr) stays with Windows. */
 int termole_cview_filter_key(termole_cview *view, const MSG *msg)
@@ -147,14 +157,15 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int up = msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP;
     if (!view || msg->hwnd != view->window || view->composing ||
         (!up && msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
-    if (msg->wParam < 256 && view->local_keys[msg->wParam]) {
-        if (up || !(msg->lParam & (1L << 30))) view->local_keys[msg->wParam] = 0;
+    unsigned identity=shortcut_key(msg->wParam,msg->lParam);
+    if (identity && view->local_keys[identity]) {
+        if (up || !(msg->lParam & (1L << 30))) view->local_keys[identity] = 0;
         if (up || (msg->lParam & (1L << 30))) return 1;
     }
     if (view->paste.text) {
         if (msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F4) return 0;
         if (!up && !(msg->lParam & (1L << 30))) {
-            if (msg->wParam < 256) view->local_keys[msg->wParam] = 1;
+            if (msg->wParam < 256) view->local_keys[identity] = 1;
             paste_key(view, msg->wParam);
         }
         return 1;
@@ -163,10 +174,9 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
-    unsigned shortcut=key>=VK_INSERT && key<128 ?
-        termole_shortcut(&view->shortcuts,(unsigned)key,mods) : 0;
+    unsigned shortcut=termole_shortcut(&view->shortcuts,identity,mods);
     if (!up && shortcut && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000))) {
-        view->local_keys[key] = 1;
+        view->local_keys[identity] = 1;
         if (!(msg->lParam & (1L << 30))) perform_shortcut(view,shortcut);
         return 1;
     }
@@ -736,14 +746,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     if (message==WM_XBUTTONDBLCLK) message=WM_XBUTTONDOWN;
     if (view && message == WM_APPCOMMAND) {
         int command = GET_APPCOMMAND_LPARAM(lparam);
-        if (command == APPCOMMAND_COPY || command == APPCOMMAND_PASTE) {
+        if (command>0 && command<=APPCOMMAND_MEDIA_CHANNEL_DOWN) {
+            unsigned identity=command<=APPCOMMAND_LAUNCH_APP2 ? VK_BROWSER_BACK+command-1 :
+                command==APPCOMMAND_MEDIA_PLAY ? VK_MEDIA_PLAY_PAUSE : TERMOLE_COMMAND_BASE+command;
             if (GetFocus() != window) return FALSE;
             if (view->paste.text) return TRUE;
             unsigned flags=GET_KEYSTATE_LPARAM(lparam);
             unsigned mods=(key_modifiers() & (KM_ALT|KM_SUPER)) |
                 ((flags & MK_CONTROL) ? KM_CTRL : 0) | ((flags & MK_SHIFT) ? KM_SHIFT : 0);
-            unsigned action=termole_shortcut(&view->shortcuts,command==APPCOMMAND_COPY ?
-                TERMOLE_COMMAND_COPY : TERMOLE_COMMAND_PASTE,mods);
+            unsigned action=termole_shortcut(&view->shortcuts,identity,mods);
             if (!action) return FALSE;
             perform_shortcut(view,action);
             return TRUE;
@@ -1031,7 +1042,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 return DefWindowProcW(window, message, wparam, lparam);
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
-            unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,VK_INSERT,key_modifiers()) : 0;
+            unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),key_modifiers()) : 0;
             if (shortcut) {
                 if (!(lparam & (1L << 30))) perform_shortcut(view,shortcut);
                 return 0;

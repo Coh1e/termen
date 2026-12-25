@@ -119,8 +119,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
-| src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | 待映射 | 未测 |
-| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | 待映射 | 未测 |
+| src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
+| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份通过，搜索与文本操作待补 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
 | src/config.zig:345 | padding syntax | 未测 | 待映射 | 未测 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 未测 | 待映射 | 未测 |
@@ -523,7 +523,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
-| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，重映射与系统剪贴板未测 |
+| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |

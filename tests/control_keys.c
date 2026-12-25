@@ -116,18 +116,33 @@ static int clipboard_probe(termole_cview *view,int w)
     if (termole_cview_filter_key(view,&insert)) ok=0;
     else DispatchMessageW(&insert);
     shortcuts.replaced=0;
+    shortcuts.assigned[0][VK_RETURN]=TERMOLE_SHORTCUT_PASTE;
+    shortcuts.assigned[0][TERMOLE_KEYPAD_BASE+VK_RETURN]=TERMOLE_SHORTCUT_PRIMARY;
+    shortcuts.assigned[1][VK_OEM_2]=TERMOLE_SHORTCUT_PRIMARY;
+    shortcuts.assigned[0][VK_F24]=TERMOLE_SHORTCUT_PRIMARY;
+    shortcuts.assigned[0][VK_MEDIA_NEXT_TRACK]=TERMOLE_SHORTCUT_PRIMARY;
     termole_cview_set_shortcuts(view,&shortcuts);
-    keys[VK_SHIFT] = 0;
-    SetKeyboardState(keys);
+    const UINT bound[]={VK_OEM_2,VK_RETURN,VK_RETURN,VK_F24};
+    for (int i=0;i<4;++i) {
+        keys[VK_SHIFT]=i==0 ? 0x80 : 0;
+        SetKeyboardState(keys);
+        MSG key={hwnd,WM_KEYDOWN,bound[i],i==2 ? (1L<<24)|1 : 1};
+        if (!termole_cview_filter_key(view,&key)) ok=0;
+        key.message=WM_KEYUP;
+        if (!termole_cview_filter_key(view,&key)) ok=0;
+    }
+    if (!SendMessageW(hwnd,WM_APPCOMMAND,(WPARAM)hwnd,(LPARAM)APPCOMMAND_MEDIA_NEXTTRACK<<16)) ok=0;
+    shortcuts=(termole_shortcuts){0};
+    termole_cview_set_shortcuts(view,&shortcuts);
     SendMessageW(hwnd, WM_MBUTTONDOWN, MK_MBUTTON, 0);
     SendMessageW(hwnd, WM_MBUTTONUP, 0, 0);
-    if (reads != 4) fprintf(stderr,"unexpected reads %d\n",reads);
-    if (reads != 4 || !seed_clipboard(L"cancel\r\n")) ok = 0;
+    if (reads != 5) fprintf(stderr,"unexpected reads %d\n",reads);
+    if (reads != 5 || !seed_clipboard(L"cancel\r\n")) ok = 0;
     SendMessageW(hwnd, WM_CHAR, 0x16, 1);
     if (!termole_cview_paste_pending(view)) ok = 0;
     SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste);
     SendMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 1);
-    if (reads != 5 || termole_cview_paste_pending(view)) ok = 0;
+    if (reads != 6 || termole_cview_paste_pending(view)) ok = 0;
     termole_cview_set_selection(view, 2, 3, 2, 3);
     SendMessageW(hwnd, WM_CHAR, 3, 1);
     const wchar_t *copied = block ? GlobalLock(block) : NULL;
@@ -234,7 +249,9 @@ static int child(void)
     }
     for (int i = 0; i < 14; ++i) {
         if (i==4) {
-            for (const wchar_t *p=L"\033[200~中文🙂\033[201~\033[2;2~";*p;++p) {
+            for (const wchar_t *p=L"\033[200~中文🙂\033[201~\033[2;2~"
+                    L"\033[200~primary\033[201~\033[200~中文🙂\033[201~"
+                    L"\033[200~primary\033[201~\033[200~primary\033[201~\033[200~primary\033[201~";*p;++p) {
                 wchar_t ch=0;
                 DWORD n;
                 if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=*p) return 5000+ch;

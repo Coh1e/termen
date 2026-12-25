@@ -127,11 +127,80 @@ bool config_theme_action(startup_config *cfg, enum config_action action)
     return true;
 }
 
+unsigned config_key(const char *name,unsigned *mods)
+{
+    static const struct { const char *name; unsigned key; } names[]={
+        {"BACKSPACE",8},{"TAB",9},{"RETURN",13},{"ESCAPE",27},{"SPACE",32},
+        {"PAUSE",19},{"CAPS_LOCK",20},{"PRINT",44},{"MENU",93},{"NUM_LOCK",144},{"SCROLL_LOCK",145},
+        {"QUOTELEFT",192},{"QUOTERIGHT",222},{"SEMICOLON",186},{"EQUAL",187},{"COMMA",188},
+        {"MINUS",189},{"PERIOD",190},{"SLASH",191},{"GRAVE",192},{"BRACKETLEFT",219},
+        {"BACKSLASH",220},{"BRACKETRIGHT",221},{"APOSTROPHE",222},
+        {"XF86BACK",166},{"XF86FORWARD",167},{"XF86REFRESH",168},{"XF86STOP",169},
+        {"XF86SEARCH",170},{"XF86FAVORITES",171},{"XF86HOMEPAGE",172},{"XF86AUDIOMUTE",173},
+        {"XF86AUDIOLOWERVOLUME",174},{"XF86AUDIORAISEVOLUME",175},{"XF86AUDIONEXT",176},
+        {"XF86AUDIOPREV",177},{"XF86AUDIOSTOP",178},{"XF86AUDIOPLAY",179},{"XF86AUDIOPLAYPAUSE",179},
+        {"XF86MAIL",180},{"XF86AUDIOMEDIA",181},{"XF86LAUNCH1",182},{"XF86LAUNCH2",183}
+    };
+    static const struct { const char *name; unsigned id; } commands[]={
+        {"XF86AUDIOMICMUTE",24},{"HELP",27},{"FIND",28},{"XF86NEW",29},{"XF86OPEN",30},
+        {"XF86CLOSE",31},{"XF86SAVE",32},{"XF86PRINT",33},{"UNDO",34},{"REDO",35},
+        {"XF86COPY",36},{"XF86CUT",37},{"XF86PASTE",38},{"XF86REPLY",39},{"XF86MAILFORWARD",40},
+        {"XF86SEND",41},{"XF86AUDIOPAUSE",47},{"XF86AUDIORECORD",48},{"XF86AUDIOFORWARD",49},
+        {"XF86AUDIOREWIND",50},{"XF86CHANNELUP",51},{"XF86CHANNELDOWN",52}
+    };
+    static const struct { const char *name; unsigned key; } shifted[]={
+        {"ISO_LEFT_TAB",9},{"COLON",186},{"PLUS",187},{"LESS",188},{"UNDERSCORE",189},
+        {"GREATER",190},{"QUESTION",191},{"ASCIITILDE",192},{"BRACELEFT",219},{"BAR",220},
+        {"BRACERIGHT",221},{"QUOTEDBL",222},{"EXCLAM",'1'},{"AT",'2'},{"NUMBERSIGN",'3'},
+        {"DOLLAR",'4'},{"PERCENT",'5'},{"ASCIICIRCUM",'6'},{"AMPERSAND",'7'},{"ASTERISK",'8'},
+        {"PARENLEFT",'9'},{"PARENRIGHT",'0'}
+    };
+    static const struct { const char *name; unsigned key; } navigation[]={
+        {"PRIOR",33},{"PAGE_UP",33},{"NEXT",34},{"PAGE_DOWN",34},{"END",35},{"HOME",36},
+        {"LEFT",37},{"UP",38},{"RIGHT",39},{"DOWN",40},{"INSERT",45},{"DELETE",46}
+    };
+    char upper[40];
+    if (!name || !*name || strlen(name)>=sizeof upper) return 0;
+    for (size_t i=0;;++i) {
+        upper[i]=name[i]>='a' && name[i]<='z' ? name[i]-32 : name[i];
+        if (!name[i]) break;
+    }
+    bool keypad=!strncmp(upper,"KP_",3);
+    const char *s=upper+(keypad ? 3 : 0);
+    for (size_t i=0;i<sizeof navigation/sizeof *navigation;++i)
+        if (!strcmp(s,navigation[i].name)) return navigation[i].key+(keypad ? TERMOLE_KEYPAD_BASE : 0);
+    if (keypad) {
+        static const char *ops[]={"MULTIPLY","ADD","SEPARATOR","SUBTRACT","DECIMAL","DIVIDE"};
+        if (*s>='0' && *s<='9' && !s[1]) return 96+*s-'0';
+        if (!strcmp(s,"ENTER")) return TERMOLE_KEYPAD_BASE+13;
+        if (!strcmp(s,"BEGIN")) return TERMOLE_KEYPAD_BASE+12;
+        for (unsigned i=0;i<6;++i) if (!strcmp(s,ops[i])) return 106+i;
+        return 0;
+    }
+    if (!s[1] && ((*s>='A' && *s<='Z') || (*s>='0' && *s<='9'))) return (unsigned)*s;
+    if ((*s=='F' || *s=='L' || *s=='R') && s[1]>='0' && s[1]<='9') {
+        const char *p=s+1;
+        unsigned n;
+        if (strlen(s)>3 || (*s!='F' && *p=='0') || !number(&p,&n) || *p) return 0;
+        if (*s=='F' && n<=24) return 111+n;
+        if (*s=='L' && n<=10) return 121+n;
+        if (*s=='R' && n<=4) return 131+n;
+        return 0;
+    }
+    for (size_t i=0;i<sizeof names/sizeof *names;++i)
+        if (!strcmp(s,names[i].name)) return names[i].key;
+    for (size_t i=0;i<sizeof shifted/sizeof *shifted;++i)
+        if (!strcmp(s,shifted[i].name)) { *mods|=1; return shifted[i].key; }
+    for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+        if (!strcmp(s,commands[i].name)) return TERMOLE_COMMAND_BASE+commands[i].id;
+    return 0;
+}
+
 static bool bind_clipboard(termole_shortcuts *keys,unsigned action,const char *s)
 {
     termole_shortcuts next=*keys;
     next.replaced|=action;
-    for (int m=0;m<16;++m) for (int k=0;k<128;++k) next.assigned[m][k]&=~action;
+    for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) next.assigned[m][k]&=~action;
     bool any=false;
     if (!strcmp(s,"none")) { *keys=next; return true; }
     while (*s) {
@@ -156,17 +225,8 @@ static bool bind_clipboard(termole_shortcuts *keys,unsigned action,const char *s
             mods|=bit;
             part=plus+1;
         }
-        if (!strcmp(part,"INSERT")) key=45;
-        else if (!strcmp(part,"XF86COPY")) key=TERMOLE_COMMAND_COPY;
-        else if (!strcmp(part,"XF86PASTE")) key=TERMOLE_COMMAND_PASTE;
-        else if (*part && !part[1] && ((*part>='A' && *part<='Z') || (*part>='0' && *part<='9')))
-            key=(unsigned)*part;
-        else if (*part=='F') {
-            const char *digits=part+1;
-            unsigned n;
-            if (!number(&digits,&n) || *digits || n>12 || (n==4 && (mods&2))) return false;
-            key=111+n;
-        } else return false;
+        key=config_key(part,&mods);
+        if (!key || ((mods&2) && (key==115 || key==9 || key==27))) return false;
         if (next.assigned[mods][key]&action) return false;
         next.assigned[mods][key]|=action;
         any=true;
@@ -177,7 +237,8 @@ static bool bind_clipboard(termole_shortcuts *keys,unsigned action,const char *s
 
 static bool valid_shortcuts(const startup_config *cfg)
 {
-    for (unsigned m=0;m<16;++m) for (unsigned k=0;k<128;++k) {
+    for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
+        if (k>=TERMOLE_KEYPAD_BASE && k<TERMOLE_COMMAND_BASE && !cfg->shortcuts.assigned[m][k]) continue;
         unsigned a=termole_shortcut(&cfg->shortcuts,k,m);
         if (!a) continue;
         if ((a & (a-1)) || (!m && k>=112 && k<=123 && cfg->function_keys[k-112]) ||

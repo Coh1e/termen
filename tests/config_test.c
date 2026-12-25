@@ -5,6 +5,41 @@
 int main(void)
 {
     startup_config cfg = {0};
+    unsigned mods=0;
+    for (unsigned i=1;i<=14;++i) {
+        char bank[16],function[16];
+        snprintf(bank,sizeof bank,"%c%u",i<=10 ? 'L' : 'R',i<=10 ? i : i-10);
+        snprintf(function,sizeof function,"F%u",i+10);
+        CHECK(config_key(bank,&mods)==111+i+10 && config_key(bank,&mods)==config_key(function,&mods));
+    }
+    const char *invalid_keys[]={"L0","L01","L11","R0","R5","F25","KP_10","KP_Q","KP_"};
+    for (size_t i=0;i<sizeof invalid_keys/sizeof *invalid_keys;++i) CHECK(!config_key(invalid_keys[i],&mods));
+    CHECK(config_key("quoteleft",&mods)==config_key("grave",&mods));
+    CHECK(config_key("quoteright",&mods)==config_key("apostrophe",&mods));
+    CHECK(config_key("XF86AudioNext",&mods)==176);
+    CHECK(config_key("XF86AudioPlay",&mods)==config_key("XF86AudioPlayPause",&mods));
+    CHECK(config_key("Prior",&mods)==33 && config_key("Page_Up",&mods)==33);
+    CHECK(config_key("Next",&mods)==34 && config_key("Page_Down",&mods)==34);
+    CHECK(config_key("KP_Prior",&mods)==TERMOLE_KEYPAD_BASE+33 && config_key("KP_Page_Up",&mods)==TERMOLE_KEYPAD_BASE+33);
+    CHECK(config_key("KP_Next",&mods)==TERMOLE_KEYPAD_BASE+34 && config_key("KP_Page_Down",&mods)==TERMOLE_KEYPAD_BASE+34);
+    const char *aliases[]={"colon","plus","less","underscore","greater","question","asciitilde",
+        "braceleft","bar","braceright","quotedbl","exclam","at","numbersign","dollar","percent",
+        "asciicircum","ampersand","asterisk","parenleft","parenright","ISO_Left_Tab"};
+    const unsigned keys[]={186,187,188,189,190,191,192,219,220,221,222,'1','2','3','4','5','6','7','8','9','0',9};
+    for (size_t i=0;i<sizeof keys/sizeof *keys;++i) {
+        mods=4;
+        CHECK(config_key(aliases[i],&mods)==keys[i] && mods==5);
+    }
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Alt+ISO_Left_Tab'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Control+F24 Control+R4'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Control+colon Control+Shift+semicolon'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Control+question Control+Shift+slash'",&cfg));
+    CHECK(config_read_text("[key-bindings]\nclipboard-copy='Return KP_Left KP_Decimal'\nclipboard-paste='KP_Enter Left period'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,13,0)==TERMOLE_SHORTCUT_COPY &&
+          termole_shortcut(&cfg.shortcuts,TERMOLE_KEYPAD_BASE+13,0)==TERMOLE_SHORTCUT_PASTE);
+    CHECK(termole_shortcut(&cfg.shortcuts,37,0)==TERMOLE_SHORTCUT_PASTE &&
+          termole_shortcut(&cfg.shortcuts,TERMOLE_KEYPAD_BASE+37,0)==TERMOLE_SHORTCUT_COPY);
+    CHECK(termole_shortcut(&cfg.shortcuts,TERMOLE_KEYPAD_BASE+45,1)==TERMOLE_SHORTCUT_PRIMARY);
     CHECK(termole_shortcut(&cfg.shortcuts,45,1)==TERMOLE_SHORTCUT_PRIMARY);
     CHECK(config_read_text("[main]\nselection-target='both'\n[key-bindings]\nclipboard-paste='Control+Shift+v Shift+Insert'",&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,45,1)==TERMOLE_SHORTCUT_PASTE &&
