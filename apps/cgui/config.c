@@ -10,6 +10,7 @@
 #include <string.h>
 
 static const startup_config defaults = {
+    .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
 };
@@ -196,7 +197,7 @@ static bool legacy_key(const char *section, const char *key)
         "main.font-size-adjustment",
         "cursor.unfocused-style",
         "mouse.hide-when-typing",
-        "scrollback.lines", "scrollback.multiplier", "scrollback.indicator-position",
+        "scrollback.lines", "scrollback.indicator-position",
         "scrollback.indicator-format", "key-bindings.color-theme-toggle",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match",
         "colors.scrollback-indicator"
@@ -356,6 +357,17 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "scrollback") && !strcmp(key, "multiplier")) {
+                    double n = val.type == TOML_INT64 ? (double)val.u.int64 :
+                               val.type == TOML_FP64 ? val.u.fp64 : -1;
+                    if (n >= 0 && n <= 1000) {
+                        next.scroll_multiplier = (float)n;
+                        continue;
+                    }
+                    fprintf(stderr, "termole: scrollback.multiplier must be a number from 0 to 1000\n");
+                    ok = false;
+                    break;
+                }
                 if (!strcmp(section, "mouse") && !strcmp(key, "alternate-scroll-mode") && val.type == TOML_BOOLEAN) {
                     next.disable_alternate_scroll = !val.u.boolean;
                     continue;

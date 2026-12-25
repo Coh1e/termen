@@ -5,6 +5,16 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[scrollback]", &cfg) && cfg.scroll_multiplier == 3);
+    CHECK(config_read_text("[scrollback]\nmultiplier=0", &cfg) && cfg.scroll_multiplier == 0);
+    CHECK(config_read_text("[scrollback]\nmultiplier=1000", &cfg) && cfg.scroll_multiplier == 1000);
+    CHECK(config_read_text("[scrollback]\nmultiplier=1.5", &cfg) && cfg.scroll_multiplier == 1.5);
+    const char *invalid[] = {"-1","1000.01","inf","nan","true","'2'"};
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        char snippet[80];
+        snprintf(snippet,sizeof snippet,"[scrollback]\nmultiplier=%s",invalid[i]);
+        CHECK(!config_read_text(snippet,&cfg) && cfg.scroll_multiplier == 1.5);
+    }
     CHECK(config_read_text("[mouse]", &cfg) && !cfg.disable_alternate_scroll);
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=false", &cfg) && cfg.disable_alternate_scroll);
     CHECK(!config_read_text("[mouse]\nalternate-scroll-mode=1", &cfg) && cfg.disable_alternate_scroll);

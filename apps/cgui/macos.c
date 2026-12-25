@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include "gui/wheel.h"
 #include <string.h>
 #include "platform/posix_view.h"
 #include <CoreFoundation/CoreFoundation.h>
@@ -243,6 +244,7 @@ int main(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll);
     if (!v) return 1;
+    wheel_state wheel = {0};
     if (!share_listen()) { posix_close(v); return 1; }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
     id app = GET(CLASS("NSApplication"), "sharedApplication");
@@ -281,7 +283,11 @@ int main(int argc, char **argv)
             unsigned long kind = SEND(unsigned long)(event, SEL_OF("type"));
             if (kind == 22 && !options.tui.path && !posix_modes(v).mouse_tracking) {
                 double dy = SEND(double)(event, SEL_OF("scrollingDeltaY"));
-                if (dy) posix_scroll(v, dy > 0 ? -3 : 3);
+                if (dy) {
+                    int lines = wheel_accumulate(&wheel, posix_modes(v).alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,
+                        (unsigned)flags, dy > 0 ? -120 : 120, options.config.scroll_multiplier);
+                    if (lines) posix_scroll(v, lines);
+                }
             }
             if (options.tui.path && ((kind >= 1 && kind <= 7) || kind == 22)) {
                 const char *types[] = {"", "down", "up", "rightDown", "rightUp", "move", "move", "move"};
@@ -306,6 +312,7 @@ int main(int argc, char **argv)
                             posix_set_width(v, next.width_policy);
                         if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                             posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
+                        if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                         set_title(window, shown_title);

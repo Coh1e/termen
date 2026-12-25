@@ -218,7 +218,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(x11_reload PRIVATE X11::X11)
     add_test(NAME x11_reload_window COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
-    set_tests_properties(x11_pixels x11_locked_title x11_script x11_reload_window PROPERTIES TIMEOUT 10)
+    add_test(NAME x11_wheel_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
+      $<TARGET_FILE:termole> wheel)
+    set_tests_properties(x11_pixels x11_locked_title x11_script x11_reload_window x11_wheel_reload PROPERTIES TIMEOUT 10)
   endif()
 endif()
 

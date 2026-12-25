@@ -59,7 +59,7 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 - [ ] 单双三击、拖选反向与跨行、自动滚动、软换行、宽字符、鼠标协议、Shift 本地选择、滚轮精度、多行确认及延迟剪贴板。保留真实交互和像素证据。
 - [ ] 正则、智能大小写、导航高亮、URL、提示符导航、历史容量和指示器。
 
-已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。尚需实际 TOML 热重载端到端验证、滚动倍率、鼠标跟踪及高精度滚轮跨模式切换验证。
+已补 mouse.alternate-scroll-mode，默认开启，支持布尔值、重载和 RIS 恢复。terminal_modes 验证 DEC 1007 查询和动态覆盖。Windows control_keys 经 ConPTY 验证四次 1/4 刻度上滚、一次下滚及关闭模式后的输入。Xvfb x11_keys 实测普通下箭头、应用上箭头及禁用后无字节。posix_interactive_contract 在两行视口验证上滚三行、隐藏光标、回底恢复。Windows 29/29、Linux 31/31 通过。后续 Windows 29/29、Linux 32/32。keyboard 复现 Zig 12 步滚轮余量测试，config 覆盖 scrollback.multiplier 的 0 至 1000、非有限数和错误类型。x11_wheel_reload 以独立 TOML 启动禁用备屏滚动，Ctrl+Shift+F5 启用并设为 1.5，非法重载保留倍率与余量，再验证倍率 0 和 2 的子进程字节。Windows control_keys 验证 1.5 倍和 Shift 切换。Windows 实际配置重载、完整鼠标跟踪和水平滚轮仍需验收。
 
 ## CLI、PTY、Session 与 Pipe
 

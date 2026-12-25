@@ -558,7 +558,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | 待映射 | 未测 |
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | 待映射 | 未测 |
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | 待映射 | 未测 |
-| src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | 待映射 | 未测 |
+| src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | 待映射 | 未测 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
@@ -576,7 +576,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | 待映射 | 未测 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | 待映射 | 未测 |
-| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | 待映射 | 未测 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 备屏倍率和余量通过，主屏窗口、水平滚轮及跟踪待补 |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |

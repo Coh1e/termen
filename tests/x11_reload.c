@@ -8,6 +8,7 @@
 #include <sys/wait.h>
 #include <sys/ioctl.h>
 #include <time.h>
+#include <termios.h>
 #include <unistd.h>
 
 static int save(const char *path, const char *text)
@@ -54,7 +55,52 @@ static int matches(Display *d, Window win, const char *expected, unsigned long b
     return red > 40 && background > 50;
 }
 
-static int probe(void)
+static int wheel_probe(Display *d, Window win)
+{
+    struct termios mode;
+    if (tcgetattr(0,&mode)) return 15;
+    mode.c_lflag &= ~(ECHO | ICANON);
+    mode.c_cc[VMIN] = 1;
+    mode.c_cc[VTIME] = 0;
+    if (tcsetattr(0,TCSANOW,&mode)) return 16;
+    printf("\033[?1049h\033]2;ready\a");
+    fflush(stdout);
+    int ready = 0;
+    for (int i = 0; i < 100 && !ready; ++i) {
+        char *title = NULL;
+        if (XFetchName(d,win,&title)) {
+            ready = !strcmp(title,"ready");
+            XFree(title);
+        }
+        nanosleep(&(struct timespec){0,10000000},NULL);
+    }
+    if (!ready) return 17;
+    const char *settings[] = {NULL,
+        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true",
+        "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
+        "[scrollback]\nmultiplier=0",
+        "[scrollback]\nmultiplier=2"};
+    const char *expected[] = {".","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
+    for (int i = 0; i < 5; ++i) {
+        if (i && (!save("wheel.toml",settings[i]) || !reload(d,win))) return 18;
+        XEvent event = {0};
+        event.xbutton.type = ButtonPress;
+        event.xbutton.window = win;
+        event.xbutton.button = Button4;
+        XSendEvent(d,win,False,ButtonPressMask,&event);
+        event.xkey.type = KeyPress;
+        event.xkey.keycode = XKeysymToKeycode(d,XK_period);
+        XSendEvent(d,win,False,KeyPressMask,&event);
+        XFlush(d);
+        for (const char *p = expected[i]; *p; ++p) {
+            char byte;
+            if (read(0,&byte,1) != 1 || byte != *p) return 20 + i;
+        }
+    }
+    return 0;
+}
+
+static int probe(int wheel)
 {
     Display *d = XOpenDisplay(NULL);
     if (!d) return 2;
@@ -63,6 +109,7 @@ static int probe(void)
     if (!XQueryTree(d, root, &root, &parent, &children, &count) || count != 1) return 3;
     Window win = children[0];
     XFree(children);
+    if (wheel) return wheel_probe(d,win);
     printf("\033[2J\033[H\033[41m    \033[0m");
     fflush(stdout);
     for (int pass = 0; pass < 2; ++pass) {
@@ -101,19 +148,24 @@ static int probe(void)
 
 int main(int argc, char **argv)
 {
-    if (argc == 1) return probe();
+    if (argc == 1) return probe(0);
+    if (argc == 2 && !strcmp(argv[1],"wheel-child")) return probe(1);
+    int wheel = argc == 3 && !strcmp(argv[2],"wheel");
     char folder[] = "/tmp/termole-reload-XXXXXX";
     if (!mkdtemp(folder) || chdir(folder)) return 11;
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
+    if (wheel && !save("wheel.toml","[mouse]\nalternate-scroll-mode=false")) return 19;
     pid_t child = fork();
     if (child == 0) {
-        execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
+        if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-e",argv[0],"wheel-child",(char *)NULL);
+        else execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
         _exit(127);
     }
     int status;
     int ok = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status);
+    if (wheel) unlink("wheel.toml");
     unlink("app.js");
     unlink("theme.js");
     if (chdir("/")) return 14;

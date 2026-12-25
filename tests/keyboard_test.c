@@ -1,4 +1,5 @@
 #include "gui/keyboard.h"
+#include "gui/wheel.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -16,6 +17,22 @@ static void check(int key, unsigned mods, int app, const char *expected)
 
 int main(void)
 {
+    wheel_state wheel = {0};
+    const struct { enum wheel_target target; unsigned mods; int delta; float scale; int expected; } cases[] = {
+        {WHEEL_PRIMARY,0,39,3,0}, {WHEEL_PRIMARY,0,1,3,1},
+        {WHEEL_PRIMARY,0,-95,3,-2}, {WHEEL_PRIMARY,0,15,3,0},
+        {WHEEL_PRIMARY,0,120,1.5f,1}, {WHEEL_PRIMARY,0,120,1.5f,2},
+        {WHEEL_ALTERNATE,0,39,3,0}, {WHEEL_TRACKING,0,119,1,0},
+        {WHEEL_BINDING,KM_CTRL,119,1,0}, {WHEEL_BINDING,0,1,1,0},
+        {WHEEL_PRIMARY,0,120,0,0}, {WHEEL_PRIMARY,0,-32768,1000,-273066}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        if (wheel_accumulate(&wheel,cases[i].target,cases[i].mods,cases[i].delta,cases[i].scale)
+            != cases[i].expected) {
+            fprintf(stderr,"wheel step %zu failed\n",i);
+            ++failures;
+        }
+    }
     const char *normal[] = {"OP","OQ","OR","OS","[15~","[17~","[18~","[19~","[20~","[21~","[23~","[24~"};
     const char *shift[] = {"[1;2P","[1;2Q","[1;2R","[1;2S","[15;2~","[17;2~",
                            "[18;2~","[19;2~","[20;2~","[21;2~","[23;2~","[24;2~"};

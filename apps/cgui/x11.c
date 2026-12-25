@@ -3,6 +3,7 @@
 #include "cli.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include "gui/wheel.h"
 #include "gui/paste.h"
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
@@ -311,6 +312,7 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll);
+    wheel_state wheel = {0};
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
@@ -381,7 +383,11 @@ int main(int argc, char **argv)
             if (e.type == ButtonPress && !options.tui.path &&
                 (e.xbutton.button == Button4 || e.xbutton.button == Button5) &&
                 (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
-                posix_scroll(v, e.xbutton.button == Button4 ? -3 : 3);
+                termole_modes modes = posix_modes(v);
+                int lines = wheel_accumulate(&wheel, modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,
+                    e.xbutton.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask),
+                    e.xbutton.button == Button4 ? -120 : 120, options.config.scroll_multiplier);
+                if (lines) posix_scroll(v, lines);
                 continue;
             }
             if (e.type == ButtonPress && e.xbutton.button == Button2 && !options.tui.path &&
@@ -413,6 +419,7 @@ int main(int argc, char **argv)
                     posix_set_width(v, next.width_policy);
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
+                if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));

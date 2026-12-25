@@ -3,6 +3,7 @@
 
 #include "gui/gdi_render.h"
 #include "gui/keyboard.h"
+#include "gui/wheel.h"
 #include "gui/paste.h"
 #include "gui/win_clipboard.h"
 #include <limits.h>
@@ -31,7 +32,8 @@ struct termole_cview {
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
-    int wheel_delta;
+    wheel_state wheel;
+    float scroll_multiplier;
     int scroll_offset;
     int selection_active;
     int selection_drag;
@@ -422,7 +424,7 @@ static int send_mouse(termole_cview* view, int button, int release)
         length = snprintf(bytes, sizeof(bytes), "\x1b[<%d;%d;%d%c", code, column, row,
                           release ? 'm' : 'M');
     } else {
-        if (code > 63 || column > 223 || row > 223) return 0;
+        if (code > 223 || column > 223 || row > 223) return 0;
         bytes[0] = 0x1b;
         bytes[1] = '[';
         bytes[2] = 'M';
@@ -458,7 +460,10 @@ static void sync_document(termole_cview* view)
     view->document = next;
     const uint64_t removed = next.evicted - old.evicted;
     const bool changed = next.generation != old.generation;
-    if (changed) view->scroll_offset = view->wheel_delta = 0;
+    if (changed) {
+        view->scroll_offset = 0;
+        view->wheel = (wheel_state){0};
+    }
     if (view->scroll_offset > 0) {
         const int top = (int)old.history - view->scroll_offset;
         const int row = top <= 0 || removed >= (uint64_t)top ? 0 : top - (int)removed;
@@ -758,13 +763,18 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_MOUSEWHEEL:
         if (view) {
             sync_document(view);
-            if (!(wparam & MK_SHIFT) && send_mouse(view, GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 64 : 65, 0)) {
-                view->wheel_delta = 0;
+            termole_modes modes = {0};
+            if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return 0;
+            unsigned mods = (unsigned)wparam & (MK_SHIFT | MK_CONTROL);
+            if (GetKeyState(VK_MENU) & 0x8000) mods |= 0x100;
+            enum wheel_target target = modes.mouse_tracking && !(mods & MK_SHIFT) ? WHEEL_TRACKING :
+                                       modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY;
+            const int lines = wheel_accumulate(&view->wheel, target, mods, GET_WHEEL_DELTA_WPARAM(wparam),
+                                               target == WHEEL_TRACKING ? 1 : view->scroll_multiplier);
+            if (target == WHEEL_TRACKING) {
+                for (int n = abs(lines); n; --n) send_mouse(view, lines > 0 ? 64 : 65, 0);
                 return 0;
             }
-            view->wheel_delta += GET_WHEEL_DELTA_WPARAM(wparam) * 3;
-            const int lines = view->wheel_delta / WHEEL_DELTA;
-            view->wheel_delta %= WHEEL_DELTA;
             if (!lines || termole_session_alternate_scroll(view->session, -lines)) return 0;
             size_t history = view->document.history;
             view->scroll_offset += lines;
@@ -894,6 +904,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     termole_cview* view = calloc(1, sizeof(*view));
     if (!view) return TERMOLE_STATUS_OUT_OF_MEMORY;
     view->session = session;
+    view->scroll_multiplier = 3;
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
     UINT dpi = GetDpiForWindow(parent);
@@ -947,6 +958,14 @@ void termole_cview_destroy(termole_cview* view)
 HWND termole_cview_hwnd(const termole_cview* view)
 {
     return view ? view->window : NULL;
+}
+
+void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier)
+{
+    if (view && multiplier >= 0 && multiplier <= 1000 && view->scroll_multiplier != multiplier) {
+        view->scroll_multiplier = multiplier;
+        view->wheel = (wheel_state){0};
+    }
 }
 
 void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t start_column,

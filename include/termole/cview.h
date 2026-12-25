@@ -31,6 +31,7 @@ typedef struct termole_cview_options {
 termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);
+void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier);
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options);
 /* Paste takes a UTF-8 snapshot. Multiline text opens a confirmation overlay. */
 int termole_cview_paste_pending(const termole_cview *view);

@@ -142,6 +142,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
 
     RECT client;
     GetClientRect(window, &client);
+    termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
     MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
     if (!share_listen()) {
         termole_cview_destroy(g_view);
@@ -206,6 +207,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 termole_session_set_width(g_session, next.width_policy);
             if (current.disable_alternate_scroll != next.disable_alternate_scroll)
                 termole_session_set_alternate_scroll(g_session, !next.disable_alternate_scroll);
+            termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;
             continue;
         }
