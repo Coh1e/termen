@@ -109,6 +109,7 @@ void Terminal::reset()
     application_keypad_ = false;
     num_lock_override_ = true;
     backspace_bs_ = false;
+    for (auto& keyboard : keyboard_) keyboard = {};
     modify_other_keys_ = 1;
     meta_high_bit_ = meta_escape_ = true;
     ime_enabled_ = true;
@@ -461,6 +462,36 @@ void Terminal::set_scroll_region(int top, int bottom)
 
 void Terminal::dispatch_csi(char32_t final)
 {
+    if (private_marker_ && final == U'u') {
+        auto& keyboard = keyboard_[alternate_];
+        auto& saved = keyboard.saved;
+        const auto flags = static_cast<uint8_t>(param(0, 0) & 31);
+        if (private_marker_ == U'?' && params_.empty()) {
+            respond("\033[?" + std::to_string(keyboard.flags) + "u");
+        } else if (private_marker_ == U'>' && params_.size() <= 1) {
+            if (saved.size() == 16) saved.erase(saved.begin());
+            saved.push_back(keyboard.flags);
+            keyboard.flags = flags;
+        } else if (private_marker_ == U'<' && params_.size() <= 1) {
+            const size_t count = std::max(1, param(0, 1));
+            keyboard.flags = count > saved.size() ? 0 : saved[saved.size() - count];
+            saved.resize(count > saved.size() ? 0 : saved.size() - count);
+        } else if (private_marker_ == U'=' && params_.size() <= 2) {
+            switch (param(1, 1)) {
+            case 1: keyboard.flags = flags; break;
+            case 2: keyboard.flags |= flags; break;
+            case 3: keyboard.flags &= ~flags; break;
+            }
+        }
+        return;
+    }
+    if (private_marker_ == U'>' && final == U'q' && param(0, 0) == 0) {
+        char identity[64];
+        std::snprintf(identity, sizeof identity, "\033P>|Termole(%d.%d.%d)\033\\",
+                      TERMOLE_MAJOR, TERMOLE_MINOR, TERMOLE_PATCH);
+        respond(identity);
+        return;
+    }
     if (private_marker_ == U'>' && (final == U'm' || final == U'n')) {
         if (params_.empty() || param(0, -1) == 4) {
             const int value = final == U'm' ? param(1, 1) : 1;
@@ -469,7 +500,10 @@ void Terminal::dispatch_csi(char32_t final)
         return;
     }
     if (private_marker_ == U'?' && final == U'm') {
-        if (params_.size() == 1 && param(0, 0) == 4) {
+        if (params_.size() == 1 && param(0, -1) >= 0 && param(0, -1) <= 2) {
+            const int resource = param(0, 0);
+            respond("\033[>" + std::to_string(resource) + (resource ? ";1m" : ";0m"));
+        } else if (params_.size() == 1 && param(0, 0) == 4) {
             char reply[16];
             std::snprintf(reply, sizeof reply, "\033[>4;%um", static_cast<unsigned>(modify_other_keys_));
             respond(reply);

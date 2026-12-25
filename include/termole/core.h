@@ -101,6 +101,7 @@ typedef struct termole_modes {
     uint8_t backspace_bs;
     uint8_t modify_other_keys;
     uint8_t meta_mode; /* 0 escape prefix, 1 high bit on ASCII, 2 plain */
+    uint8_t kitty_flags;
 } termole_modes;
 
 typedef struct termole_vt_callbacks {

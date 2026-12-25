@@ -474,7 +474,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
 | src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | keyboard、control_keys、x11_keys | 第二级字节通过，Kitty 优先级及无效输入待测 |
 | src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | terminal_modes、x11_keys | 通过 |
-| src/vt.zig:9254 | keyboard protocol query replies | 通过 | 待映射 | 未测 |
+| src/vt.zig:9254 | keyboard protocol query replies | 通过 | terminal_modes | Windows、Linux 逐字节应答通过，版本号取当前构建 |
 | src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | 待映射 | 未测 |
 | src/vt.zig:9282 | synchronized output ends on reset, resize, explicit release or timeout | 通过 | 待映射 | 未测 |
 | src/vt.zig:9303 | window reports distinguish client grid and monitor across splits, moves and RIS | 通过 | 待映射 | 未测 |

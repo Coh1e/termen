@@ -90,6 +90,7 @@ public:
     bool num_lock_override() const noexcept { return num_lock_override_; }
     bool backspace_bs() const noexcept { return backspace_bs_; }
     uint8_t meta_mode() const noexcept { return meta_escape_ ? 0 : meta_high_bit_ ? 1 : 2; }
+    uint8_t kitty_flags() const noexcept { return keyboard_[alternate_].flags; }
     uint8_t modify_other_keys() const noexcept { return modify_other_keys_; }
     [[nodiscard]] bool application_cursor() const noexcept { return application_cursor_; }
 
@@ -181,6 +182,10 @@ private:
     bool application_keypad_ = false;
     bool num_lock_override_ = true;
     bool backspace_bs_ = false;
+    struct KeyboardState {
+        uint8_t flags = 0;
+        std::vector<uint8_t> saved;
+    } keyboard_[2];
     uint8_t modify_other_keys_ = 1;
     bool meta_high_bit_ = true, meta_escape_ = true;
     bool ime_enabled_ = true;
