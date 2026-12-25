@@ -46,6 +46,7 @@ public:
     std::string text() const;
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
+    void focus(bool gained);
     termole_modes modes() const;
     void set_width(termole_width_policy policy);
     bool running() const;
@@ -60,7 +61,6 @@ private:
 
     std::unique_ptr<Pty> pty_;
     termole_vt* vt_ = nullptr;
-    std::string replies_;
     mutable std::mutex mutex_;
     std::thread reader_, writer_;
     std::mutex input_mutex_;

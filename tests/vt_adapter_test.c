@@ -223,6 +223,72 @@ int main(void)
               "RIS restores IME");
     }
 
+    /* Focus reports must not scroll a reader back to live output. */
+    termole_vt *focus = NULL;
+    check(termole_vt_create(10,2,&focus) == TERMOLE_CORE_OK, "focus VT");
+    cb.length = 0;
+    termole_vt_set_callbacks(focus, &callbacks);
+    termole_vt_focus(focus, 1);
+    check(!cb.length, "no unsolicited focus report");
+    const char *enable = "old\r\nnew\r\nlast\033[?1004h";
+    termole_vt_feed(focus, enable, strlen(enable));
+    check(cb.length == 3 && !memcmp(cb.buffer,"\033[I",3), "initial focus");
+    termole_vt_scroll(focus, -1);
+    termole_vt_focus(focus, 0);
+    termole_vt_focus(focus, 1);
+    termole_vt_frame(focus, &frame);
+    for (int i = 0; i < 20; ++i) {
+        unsigned expected = "old       new       "[i];
+        unsigned cp = frame->cells[i].codepoint_count ? frame->cells[i].codepoints[0] : ' ';
+        check(cp == expected, "focus preserves visible history");
+    }
+    termole_vt_feed(focus,"\033[?1004l",8);
+    termole_vt_focus(focus, 0);
+    check(cb.length == 9 && !memcmp(cb.buffer,"\033[I\033[O\033[I",9), "disable focus reports");
+    cb.length = 0;
+    const char *restore = "\033[?1004;2004h\033[?1004s\033[?1004l\033[?1004r";
+    for (; *restore; ++restore) termole_vt_feed(focus,restore,1);
+    termole_vt_focus(focus, 1);
+    const char *restart = "\033c\033[?1004h\033[?1004h\033[?1004$p";
+    termole_vt_feed(focus,restart,strlen(restart));
+    const char *reports = "\033[O\033[O\033[I\033[I\033[I\033[?1004;1$y";
+    check(cb.length == strlen(reports) && !memcmp(cb.buffer,reports,cb.length), "focus restore, RIS and query");
+    const char *mute = "\033[?1004;1042;2004l";
+    cb.bells = 0;
+    cb.length = 0;
+    for (size_t i = 0; i <= strlen(mute); ++i) {
+        termole_vt_feed(focus, "\033[?1042h", 8);
+        termole_vt_feed(focus, mute, i);
+        termole_vt_feed(focus, mute + i, strlen(mute) - i);
+        termole_vt_feed(focus, "\a", 1);
+        check(!cb.bells && !cb.length, "combined DEC 1042 reset at every split");
+    }
+    const char *ring = "\033[?1042s\033[?1042h\a\033[?1042r\a\033]777;notify;title;body\a"
+                       "\033[?1042$p\033[?1042h\033[?1042$p\033[?1042l"
+                       "\033[?10420h\033[1042h\033[?1042:1h\a";
+    for (; *ring; ++ring) termole_vt_feed(focus, ring, 1);
+    const char *bell_reports = "\033[?1042;2$y\033[?1042;1$y";
+    check(cb.bells == 1 && cb.length == strlen(bell_reports) &&
+          !memcmp(cb.buffer,bell_reports,cb.length), "BEL gates and status follow stream order");
+    termole_vt_feed(focus, "\033c\a", 3);
+    check(cb.bells == 2, "RIS unmutes BEL");
+    const char *actions[] = {"h", "l", "l\033[?1042s\033[?1042h\033[?1042r",
+                             "h\033[?1042s\033[?1042l\033[?1042r"};
+    for (int i = 0; i < 4; ++i) {
+        char stream[96], expected[32];
+        termole_vt_feed(focus, "\033c", 2);
+        termole_vt_focus(focus, i < 2);
+        cb.bells = 0;
+        cb.length = 0;
+        int enabled = i == 0 || i == 3;
+        snprintf(stream,sizeof stream,"\033[?1004h\033[?1042%s\033[?1042$p\a",actions[i]);
+        snprintf(expected,sizeof expected,"\033[%c\033[?1042;%d$y",i < 2 ? 'I' : 'O',enabled ? 1 : 2);
+        termole_vt_feed(focus, stream, strlen(stream));
+        check(cb.bells == enabled && cb.length == strlen(expected) &&
+              !memcmp(expected,cb.buffer,cb.length), "initial focus before bell status");
+    }
+    termole_vt_free(focus);
+
     /* Full-screen cell access and scrollback row count. */
     termole_vt_free(vt);
     vt = NULL;

@@ -232,6 +232,9 @@ termole_session_send_key(termole_session* session, termole_key key);
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16_t* out_rows);
 
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_focus(termole_session* session, int gained);
+
 /* Terminal modes mirrored from the VT core. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_modes(termole_session* session, termole_modes* out_modes);

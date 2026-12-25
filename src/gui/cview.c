@@ -734,8 +734,16 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             InvalidateRect(window, NULL, FALSE);
         }
         return 0;
+    case WM_SETFOCUS:
+        if (view) {
+            termole_session_focus(view->session, 1);
+            InvalidateRect(window, NULL, FALSE);
+        }
+        return 0;
     case WM_KILLFOCUS:
         if (view) {
+            termole_session_focus(view->session, 0);
+            InvalidateRect(window, NULL, FALSE);
             view->composing = 0;
             view->shift_down = 0;
             memset(view->local_keys, 0, sizeof view->local_keys);

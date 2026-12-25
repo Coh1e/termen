@@ -38,6 +38,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         if (limits->ptMaxTrackSize.y < 16384) limits->ptMaxTrackSize.y = 16384;
         return 0;
     }
+    case WM_SETFOCUS:
+        if (g_view) SetFocus(termole_cview_hwnd(g_view));
+        return 0;
     case WM_APPCOMMAND:
         if (g_view && (GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_COPY ||
                        GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_PASTE))

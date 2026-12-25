@@ -84,6 +84,7 @@ public:
     [[nodiscard]] uint16_t rows() const noexcept { return rows_; }
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
     [[nodiscard]] bool sgr_mouse() const noexcept { return sgr_mouse_; }
+    void focus(bool gained);
     [[nodiscard]] bool bracketed_paste() const noexcept { return bracketed_paste_; }
     [[nodiscard]] bool ime_enabled() const noexcept { return ime_enabled_; }
     bool application_keypad() const noexcept { return application_keypad_; }
@@ -177,6 +178,9 @@ private:
     bool origin_mode_ = false;
     uint8_t mouse_mode_ = 0;
     bool sgr_mouse_ = false;
+    bool focused_ = false;
+    bool report_focus_ = false;
+    bool bell_enabled_ = true;
     bool bracketed_paste_ = false;
     bool application_cursor_ = false;
     bool application_keypad_ = false;

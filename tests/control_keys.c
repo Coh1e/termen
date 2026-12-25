@@ -173,8 +173,13 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 201;
     }
-    const char bracket[] = "\033[>4n\033[?2004h";
+    const char bracket[] = "\033[>4n\033[?1004h\033[?2004h";
     if (!WriteFile(out, bracket, sizeof bracket - 1, &written, NULL)) return 202;
+    for (const wchar_t *p = L"\033[O\033[I"; *p; ++p) {
+        wchar_t ch = 0;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 1000 + ch;
+    }
     for (int i = 0; i < 5; ++i) {
         const wchar_t *expected_clip = L"\033[200~中文🙂\033[201~";
         for (const wchar_t *p = expected_clip; *p; ++p) {
@@ -183,7 +188,7 @@ static int child(void)
             if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return (int)((i * 100 + p - expected_clip + 1) * 65536 + ch);
         }
     }
-    for (const wchar_t *p = L"\033[200~x\ny[201~\033[201~!"; *p; ++p) {
+    for (const wchar_t *p = L"\033[O\033[200~x\ny[201~\033[201~!"; *p; ++p) {
         wchar_t ch;
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 203;

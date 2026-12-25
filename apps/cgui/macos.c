@@ -310,6 +310,7 @@ int main(int argc, char **argv)
         CGRect bounds = view_bounds(view);
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));
         bool dirty = reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
+        if (active != focused) posix_focus(v, active);
         focused = active;
         if (reloaded || !CGSizeEqualToSize(rect.size, bounds.size)) {
             rect = bounds;

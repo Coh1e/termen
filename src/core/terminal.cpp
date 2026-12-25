@@ -104,6 +104,8 @@ void Terminal::reset()
     origin_mode_ = false;
     mouse_mode_ = 0;
     sgr_mouse_ = false;
+    report_focus_ = false;
+    bell_enabled_ = true;
     bracketed_paste_ = false;
     application_cursor_ = false;
     application_keypad_ = false;
@@ -460,6 +462,12 @@ void Terminal::set_scroll_region(int top, int bottom)
     wrap_pending_ = false;
 }
 
+void Terminal::focus(bool gained)
+{
+    focused_ = gained;
+    if (report_focus_) respond(gained ? "\033[I" : "\033[O");
+}
+
 void Terminal::dispatch_csi(char32_t final)
 {
     if (private_marker_ && final == U'u') {
@@ -736,7 +744,7 @@ void Terminal::execute_control(char32_t codepoint)
 {
     switch (codepoint) {
     case 0x07: // BEL
-        if (on_bell_) on_bell_();
+        if (bell_enabled_ && on_bell_) on_bell_();
         break;
     case 0x08: // BS
         wrap_pending_ = false;
@@ -1137,6 +1145,8 @@ int Terminal::private_status(int mode) const
     case 1002: active = mouse_mode_ == 2; break;
     case 1003: active = mouse_mode_ == 3; break;
     case 1006: active = sgr_mouse_; break;
+    case 1042: active = bell_enabled_; break;
+    case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
     case 2027: active = grapheme_; break;
     case 737769: active = ime_enabled_; break;
@@ -1187,6 +1197,11 @@ void Terminal::set_private_mode(int mode, bool enabled)
         break;
     }
     case 1006: sgr_mouse_ = enabled; break;
+    case 1042: bell_enabled_ = enabled; break;
+    case 1004:
+        report_focus_ = enabled;
+        if (enabled) focus(focused_);
+        break;
     case 2004: bracketed_paste_ = enabled; break;
     case 2027: grapheme_ = enabled; join_next_ = false; break;
     case 737769: ime_enabled_ = enabled; break;

@@ -15,6 +15,7 @@ bool posix_send(posix_view *view, const char *bytes, size_t size);
 bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows);
 bool posix_running(posix_view *view);
 int posix_wait(posix_view *view);
+void posix_focus(posix_view *view, bool gained);
 termole_modes posix_modes(posix_view *view);
 /* The frame is borrowed until the next refresh or close. */
 bool posix_refresh(posix_view *view, termole_frame *frame);

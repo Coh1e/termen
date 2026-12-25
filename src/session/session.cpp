@@ -455,6 +455,12 @@ void NativeSession::set_width(termole_width_policy policy)
     termole_vt_set_width(vt_, policy);
 }
 
+void NativeSession::focus(bool gained)
+{
+    std::lock_guard lock(mutex_);
+    if (vt_) (void)termole_vt_focus(vt_, gained);
+}
+
 termole_modes NativeSession::modes() const
 {
     std::lock_guard lock(mutex_);

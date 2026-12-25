@@ -76,6 +76,11 @@ termole_core_status termole_vt_set_callbacks(termole_vt* vt, const termole_vt_ca
     return TERMOLE_CORE_OK;
 }
 
+termole_core_status termole_vt_focus(termole_vt* vt, int gained) {
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    return checked([&] { vt->screen.focus(gained != 0); });
+}
+
 termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out) {
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     auto& s = vt->screen;

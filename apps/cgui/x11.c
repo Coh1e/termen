@@ -431,6 +431,9 @@ int main(int argc, char **argv)
                 if (type) posix_mouse(v, type, (e.xbutton.x - f.font.style.pad_x) / f.font.width, (e.xbutton.y - f.font.style.pad_y) / f.font.height);
             }
             if (e.type == FocusIn || e.type == FocusOut) {
+                if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
+                    e.xfocus.detail == NotifyInferior) continue;
+                if (focused != (e.type == FocusIn)) posix_focus(v, e.type == FocusIn);
                 focused = e.type == FocusIn;
                 if (!focused) {
                     memset(held, 0, sizeof held);

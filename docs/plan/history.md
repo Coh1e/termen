@@ -239,7 +239,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:625 | input writer owns bytes, preserves order and cancels a stalled pipe | 通过 | 待映射 | 未测 |
 | src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | 待映射 | 未测 |
 | src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | 待映射 | 未测 |
-| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | 待映射 | 未测 |
+| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 核心四种组合通过，系统 ConPTY 先应答 1042 状态 0，端到端未对齐 |
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | 待映射 | 未测 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | 待映射 | 未测 |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |
@@ -353,7 +353,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
-| src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | vt_adapter | 双端 BEL、查询与切分通过，OSC 777 通知待补 |
 | src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | 待映射 | 未测 |
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | 待映射 | 未测 |
 | src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | 待映射 | 未测 |
@@ -393,7 +393,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | terminal_modes | 标题及复位通过，跨会话和命令输出待测 |
 | src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | 待映射 | 未测 |
 | src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | 待映射 | 未测 |
-| src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | 待映射 | 未测 |
+| src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | vt_adapter、control_keys、x11_layout | 双端通过，逐格核对历史视口和焦点字节 |
 | src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | 待映射 | 未测 |
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | 待映射 | 未测 |

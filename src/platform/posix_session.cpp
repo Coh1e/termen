@@ -21,7 +21,10 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
     const termole_vt_callbacks callbacks = {
         session.get(), [](void *ctx, const void *data, size_t size) {
             auto *s = static_cast<PosixSession *>(ctx);
-            s->replies_.append(static_cast<const char *>(data), size);
+            // Queue while holding the VT lock so UI focus reports and reader
+            // replies preserve their order. Only the writer touches the PTY.
+            std::string error;
+            (void)s->write({static_cast<const char *>(data), size}, error);
         }, nullptr, nullptr
     };
     termole_vt_set_callbacks(session->vt_, &callbacks);
@@ -45,19 +48,9 @@ void PosixSession::read_loop()
     for (;;) {
         const ssize_t read = pty_ ? pty_->read(buffer, sizeof(buffer)) : 0;
         if (read <= 0) break;
-        std::string replies;
-        {
-            std::lock_guard lock(mutex_);
-            if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
-            replies.swap(replies_);
-            ++revision_;
-        }
-        // Serialize replies with user input without blocking the output reader.
-        if (!replies.empty()) {
-            std::string error;
-            // Never terminate a running shell if the input queue is saturated.
-            (void)write(replies, error);
-        }
+        std::lock_guard lock(mutex_);
+        if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
+        ++revision_;
     }
     cancel_writes();
     const int code = pty_ ? pty_->wait() : -1;
@@ -153,6 +146,12 @@ void PosixSession::set_width(termole_width_policy policy)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_width(vt_, policy);
+}
+
+void PosixSession::focus(bool gained)
+{
+    std::lock_guard lock(mutex_);
+    (void)termole_vt_focus(vt_, gained);
 }
 
 termole_modes PosixSession::modes() const
@@ -259,6 +258,11 @@ void posix_close(posix_view *v) { delete v; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
 int posix_wait(posix_view *v) { return v->app ? v->code : v->session->wait(); }
+void posix_focus(posix_view *v, bool gained)
+try {
+    if (!v->app) v->session->focus(gained);
+} catch (...) {}
+
 termole_modes posix_modes(posix_view *v) { return v->app ? termole_modes{} : v->session->modes(); }
 
 bool posix_send(posix_view *v, const char *data, size_t len)

@@ -233,6 +233,16 @@ void TERMOLE_CALL termole_session_set_width(termole_session* session, termole_wi
     if (session && session->implementation) session->implementation->set_width(policy);
 }
 
+termole_status TERMOLE_CALL termole_session_focus(termole_session* session, int gained)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "session is null");
+        session->implementation->focus(gained != 0);
+        return TERMOLE_STATUS_OK;
+    });
+}
+
 termole_status TERMOLE_CALL termole_session_get_modes(termole_session* session,
                                                       termole_modes* out_modes)
 {

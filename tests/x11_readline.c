@@ -136,9 +136,9 @@ int main(int argc, char **argv)
         cfmakeraw(&mode);
         if (tcsetattr(0, TCSANOW, &mode)) return 9;
         if (layout) {
-            static const char enable[] = "\033[>31u\033]2;layout-ready\a";
+            static const char enable[] = "\033[?1004h\033[>31u\033]2;layout-ready\a";
             if (write(1, enable, sizeof enable - 1) != sizeof enable - 1) return 10;
-            static const char sequence[] = "\033[1092::97;;1092u\033[1092::97;1:3u"
+            static const char sequence[] = "\033[O\033[I\033[O\033[I\033[1092::97;;1092u\033[1092::97;1:3u"
                 "\033[1092:1060:97;2;1060u\033[1092:1060:97;2:3u\033[97;;97u";
             for (size_t i = 0; i < sizeof sequence - 1; ++i) {
                 char ch;
@@ -233,6 +233,9 @@ int main(int argc, char **argv)
             XFree(name);
             if (ready) break;
         }
+        XSetInputFocus(d,win,RevertToParent,CurrentTime);
+        XSetInputFocus(d,DefaultRootWindow(d),RevertToParent,CurrentTime);
+        XSetInputFocus(d,win,RevertToParent,CurrentTime);
         unsigned ru = XkbBuildCoreState(0, 1);
         send_key(d, win, XK_a, ru);
         send_event(d, win, XK_a, ru, KeyRelease);

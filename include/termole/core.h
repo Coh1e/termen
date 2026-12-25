@@ -116,6 +116,8 @@ termole_core_status termole_vt_set_callbacks(termole_vt* vt,
                                              const termole_vt_callbacks* callbacks);
 
 /* Queries the terminal modes. */
+/* Update host focus without scrolling. DEC 1004 reports use write_pty. */
+termole_core_status termole_vt_focus(termole_vt* vt, int gained);
 termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out_modes);
 
 /* Copies the OSC 0/2 title as UTF-8. Returns OUT_OF_SPACE with required size. */
