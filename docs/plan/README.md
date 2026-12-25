@@ -62,9 +62,9 @@ Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Sego
 
 Windows 单击空白处曾留下默认选区色 #264f78，已按 Zig 的拖选行为改为跨格后才激活选区。windows_reload 以隐藏窗口检查单击、拖选、取消的像素。实际 TOML 启动 CMD、Clink 和 fastfetch，限定 80×24 并隔离 Clink 状态，点击前后 #282c34、拖选 #5a6374、取消后 #282c34。原截图的具体操作未知。
 
-光标回归在 Windows 32/32、Linux 33/33 中通过。terminal_modes 验证 DEC 12、应用覆盖、复位、DECRQSS 字节，software 验证失焦形状和持续输出重启闪烁计时。windows_reload 在 WM_PRINTCLIENT 检查配置竖线，x11_wheel_reload 用 XGetImage 检查应用指定竖线，两端均为白色 1px，邻列 #282c34。X11 子进程在 QuickJS 关闭闪烁后收到稳定方块报告 2，应用覆盖后收到竖线报告 6。默认 1.5 磅在 192 DPI 下换算为 4px，显式像素不缩放。Windows 32/32、Linux 33/33，日志 build/theme-{win,linux}.xml。Windows 隐藏窗口以 SetFocus 和 WM_PRINTCLIENT 检查 unchanged，300ms 周期下 328ms 采到隐藏，子进程更新第二行并恢复原光标位置后 16ms 采到显示。Xvfb 使用 None 清空焦点，PointerRoot 可能仍指向终端。两端验证失焦 350ms 保持显示和重新聚焦可见。x11_wheel_reload 连续通过三次。仍需对照其他失焦样式。
+光标回归在 Windows 32/32、Linux 33/33 中通过。terminal_modes 验证 DEC 12、应用覆盖、复位、DECRQSS 字节，software 验证失焦形状和持续输出重启闪烁计时。windows_reload 在 WM_PRINTCLIENT 检查配置竖线，x11_wheel_reload 用 XGetImage 检查应用指定竖线，两端均为白色 1px，邻列 #282c34。X11 子进程在 QuickJS 关闭闪烁后收到稳定方块报告 2，应用覆盖后收到竖线报告 6。默认 1.5 磅在 192 DPI 下换算为 4px，显式像素不缩放。Windows 32/32、Linux 33/33，日志 build/theme-{win,linux}.xml。Windows 隐藏窗口以 SetFocus 和 WM_PRINTCLIENT 检查 unchanged，300ms 周期下 328ms 采到隐藏，子进程更新第二行并恢复原光标位置后 16ms 采到显示。Xvfb 使用 None 清空焦点，PointerRoot 可能仍指向终端。两端验证失焦 350ms 保持显示和重新聚焦可见。x11_wheel_reload 连续通过三次。两端重载后分别检查默认空心、显式 hollow、none 和非法配置回滚，聚焦、失焦、恢复时采样左边、顶边和内部像素。
 
-Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏与历史、独立的 500ms 文本闪烁及输出不重启文本计时。config 验证主题隔离、dim0–7、混色方向、粗体提亮和强度边界。dim-amount 为 0 或 1 时停用文本闪烁。Xvfb 实测闪烁删除线从 #78a0c9 到 #506a86 再恢复。Windows 原生窗口的文本像素和滚出视口后的计时仍需实测。
+Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏与历史、独立的 500ms 文本闪烁及输出不重启文本计时。config 验证主题隔离、dim0–7、混色方向、粗体提亮和强度边界。dim-amount 为 0 或 1 时停用文本闪烁。Xvfb 实测闪烁删除线从 #78a0c9 到 #506a86 再恢复。windows_reload 和 x11_wheel_reload 在真实 PTY 的第 3 行输出闪烁下划线，两次从历史回到视口均在约 100ms 内先观察到 #78a0c9，再观察到 #506a86，排除沿用滚出前的暗相位。
 
 ## VT 核心
 
@@ -73,7 +73,7 @@ Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏�
 
 terminal_modes 逐字节复现了 10 项 Zig 测试，核对 47、1047、1049 共享屏幕状态，1048 保存顺序，主备屏独立光标，模式应答顺序，超长列表和 128 层标题栈。已验证 DEC 2027、组合 Emoji 分片、三种宽度算法及原点模式应答。x11_keys 通过真实 PTY 读取六列组合字符后的光标位置和模式报告。其他模式、图形和命令输出仍按历史映射逐项验收。
 
-rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA、DECRARA、选择性擦除、宽字符、重叠复制、原点边距、待换行与保存光标。OSC 8 的链接和 ID 随单元格保存，已测至 65537 字节，单包暂限 1048576 个码点。Sixel 裁剪、下划线颜色与 Windows 文本闪烁的实际显示、链接窗口命中及资源压力仍待验收。
+rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA、DECRARA、选择性擦除、宽字符、重叠复制、原点边距、待换行与保存光标。OSC 8 的链接和 ID 随单元格保存，已测至 65537 字节，单包暂限 1048576 个码点。Sixel 裁剪、下划线独立颜色、链接窗口命中及资源压力仍待验收。
 
 本轮 Windows CTest 29/29、Linux CTest 31/31 通过，仅计当前测试。reflow 覆盖软换行与硬换行、缩放时历史与主屏重排、宽字符和链接、滚动后选区跟随原文、切换主备屏清除选区。C 接口在尺寸变化时清除选区，备屏不暴露主屏历史，备屏 ED3 不删除主屏记录。Windows control_keys 通过真实 ConPTY 进入和退出 1049，核对两次切屏后窗口选区均失效。持续输出时的滚动定位、历史淘汰及拖选仍需窗口实测。
 
@@ -110,6 +110,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
 ## 性能、稳定性和发布
+
+Windows t21_idle_paint 对照 v0.1.1，窗口失焦并稳定 1.5 秒后采样 5 秒。修复前 paint_count 从 32 到 139，修复后从 2 到 2，输出 T21-LATENCY 后再次绘制。窗口定时检查只查文档状态、尺寸和闪烁相位，仍保留 33ms 轮询。此项只证明空闲绘制次数和输出唤醒，CPU 与输入延迟需另测。Windows 33/33、Linux 33/33，见 build/theme-{win,linux}.xml。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

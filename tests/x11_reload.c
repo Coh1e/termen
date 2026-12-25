@@ -69,9 +69,9 @@ static int await_beam(Display *d, Window win, int visible, int attempts)
     return 0;
 }
 
-static int wait_text(Display *d, Window win, unsigned long rgb)
+static int wait_text(Display *d, Window win, unsigned long rgb, int attempts)
 {
-    for (int i=0;i<90;++i) {
+    for (int i=0;i<attempts;++i) {
         nanosleep(&(struct timespec){0,10000000},NULL);
         XImage *image=XGetImage(d,win,0,0,1,64,AllPlanes,ZPixmap);
         if (!image) return 0;
@@ -79,6 +79,24 @@ static int wait_text(Display *d, Window win, unsigned long rgb)
         for (int y=0;y<64;++y) if (XGetPixel(image,0,y)==rgb) found=1;
         XDestroyImage(image);
         if (found) return 1;
+    }
+    return 0;
+}
+
+static int check_shape(Display *d,Window win,int stage,int focused)
+{
+    XSetInputFocus(d,focused ? win : None,RevertToParent,CurrentTime);
+    XSync(d,False);
+    for (int j=0;j<80;++j) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        XImage *im=XGetImage(d,win,0,0,3,3,AllPlanes,ZPixmap);
+        if (!im) return 0;
+        unsigned long bg=0x123456, fg=0xffffff;
+        int ok=XGetPixel(im,2,2)==bg &&
+            XGetPixel(im,0,2)==(!focused && stage==4 ? bg : fg) &&
+            XGetPixel(im,2,0)==(!focused && stage!=4 ? fg : bg);
+        XDestroyImage(im);
+        if (ok) return 1;
     }
     return 0;
 }
@@ -92,15 +110,16 @@ static int wheel_probe(Display *d, Window win)
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
     for (int i=1;i<=28;++i)
-        printf("%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",i+20,i);
+        printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
+               i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
     fflush(stdout);
-    const int top[]={5,3,5};
-    for (int step=0;step<3;++step) {
+    const int top[]={5,3,5,3,5};
+    for (int step=0;step<5;++step) {
         if (step) {
             XEvent wheel={0};
             wheel.xbutton.type=ButtonPress;
             wheel.xbutton.window=win;
-            wheel.xbutton.button=step==1 ? Button4 : Button5;
+            wheel.xbutton.button=step%2 ? Button4 : Button5;
             XSendEvent(d,win,False,ButtonPressMask,&wheel);
             XFlush(d);
         }
@@ -120,7 +139,8 @@ static int wheel_probe(Display *d, Window win)
         int visible=0;
         for (int y=0;y<attr.height;++y) if (XGetPixel(strip,0,y)==0xff00ff) visible=1;
         XDestroyImage(strip);
-        if (visible != (step==1)) return 46+step;
+        if (visible != (step%2)) return 46+step;
+        if (step%2 && (!wait_text(d,win,0x78a0c9,10) || !wait_text(d,win,0x506a86,90))) return 54+step;
     }
     printf("\033[?1049h\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
     fflush(stdout);
@@ -153,8 +173,8 @@ static int wheel_probe(Display *d, Window win)
     if (!await_beam(d,win,1,1) || !await_beam(d,win,0,100)) return 47;
     printf("\033[6 q\033[H\033[5;9;38;2;120;160;201m \033[0m");
     fflush(stdout);
-    if (!wait_text(d,win,0x78a0c9) || !wait_text(d,win,0x506a86) ||
-        !wait_text(d,win,0x78a0c9)) return 48;
+    if (!wait_text(d,win,0x78a0c9,90) || !wait_text(d,win,0x506a86,90) ||
+        !wait_text(d,win,0x78a0c9,90)) return 48;
     printf("\033[H\033[2K");
     fflush(stdout);
     XEvent toggle={0};
@@ -166,10 +186,10 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&toggle);
     XFlush(d);
     const char *settings[] = {NULL,
-        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true\n[colors-light]\nbackground='123456'",
+        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
         "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
-        "[scrollback]\nmultiplier=0",
-        "[scrollback]\nmultiplier=2"};
+        "[scrollback]\nmultiplier=0\n[cursor]\nunfocused-style='hollow'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
+        "[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
     const char *expected[] = {"\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
         if (i && (!save("wheel.toml",settings[i]) || !reload(d,win))) return 18;
@@ -185,6 +205,8 @@ static int wheel_probe(Display *d, Window win)
             }
             if (!painted) return 32+i;
         }
+        if (i && (!check_shape(d,win,i,1) || !check_shape(d,win,i,0) ||
+                  !check_shape(d,win,i,1))) return 60+i;
         XEvent event = {0};
         event.xbutton.type = ButtonPress;
         event.xbutton.window = win;

@@ -29,7 +29,35 @@ static void pump(void)
     }
 }
 
-int main(void)
+static void idle_paint(termole_session *session, termole_cview *view)
+{
+    SetFocus(NULL);
+    ULONGLONG start=GetTickCount64();
+    while (GetTickCount64()-start<1500) { pump(); Sleep(10); }
+    uint64_t before=termole_cview_paint_count(view);
+    start=GetTickCount64();
+    while (GetTickCount64()-start<5000) { pump(); Sleep(10); }
+    uint64_t after=termole_cview_paint_count(view);
+    printf("idle repaint count %llu -> %llu\n",(unsigned long long)before,(unsigned long long)after);
+    check(before && after==before,"t21 idle paint count stable for five seconds");
+    const char command[]="echo T21-LATENCY\r";
+    check(termole_session_write(session,command,sizeof command-1)==TERMOLE_STATUS_OK,"write marker");
+    int seen=0;
+    start=GetTickCount64();
+    while (!seen && GetTickCount64()-start<5000) {
+        char *text=NULL;
+        size_t len=0;
+        if (termole_session_get_screen_text(session,&text,&len)==TERMOLE_STATUS_OK)
+            seen=text && strstr(text,"T21-LATENCY")!=NULL;
+        termole_free(text);
+        Sleep(10);
+    }
+    Sleep(200);
+    pump();
+    check(seen && termole_cview_paint_count(view)>after,"output restarts painting");
+}
+
+int main(int argc,char **argv)
 {
     WNDCLASSEXW window_class;
     memset(&window_class, 0, sizeof(window_class));
@@ -58,6 +86,13 @@ int main(void)
           "C view created");
     if (view) {
         ShowWindow(termole_cview_hwnd(view), SW_SHOW);
+        if (argc==2 && !strcmp(argv[1],"idle")) {
+            idle_paint(session,view);
+            termole_cview_destroy(view);
+            termole_session_destroy(session);
+            DestroyWindow(parent);
+            return failures!=0;
+        }
         (void)termole_session_write(session, "echo C-VIEW-MARKER\r\n", 20);
         InvalidateRect(termole_cview_hwnd(view), NULL, TRUE);
         RedrawWindow(termole_cview_hwnd(view), NULL, NULL,

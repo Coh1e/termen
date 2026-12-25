@@ -507,11 +507,8 @@ std::string NativeSession::selection_text(int start_row, int start_column, int e
 
 std::pair<uint16_t, uint16_t> NativeSession::size() const
 {
-    std::lock_guard lock(mutex_);
-    if (!vt_) return { 0, 0 };
-    const termole_frame* frame = nullptr;
-    if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return { 0, 0 };
-    return { frame->columns, frame->rows };
+    const auto state = document_state();
+    return { state.columns, state.rows };
 }
 
 std::string NativeSession::screen_text() const

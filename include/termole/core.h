@@ -156,6 +156,7 @@ typedef struct termole_document_state {
     uint32_t history;
     uint64_t output_serial;
     uint8_t cursor_code;
+    uint16_t columns, rows;
 } termole_document_state;
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
 

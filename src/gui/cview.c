@@ -53,6 +53,8 @@ struct termole_cview {
     cursor_timer timer;
     text_timer text;
     DWORD last_resize_tick;
+    bool resize_pending, painted_cursor_visible;
+    uint16_t painted_columns, painted_rows;
     int selection_anchor_row;
     int selection_anchor_column;
     int selection_focus_row;
@@ -514,13 +516,37 @@ static void resize_grid(termole_cview* view, int width, int height)
     if (columns > TERMOLE_CVIEW_MAX_COLUMNS) columns = TERMOLE_CVIEW_MAX_COLUMNS;
     if (rows < TERMOLE_CVIEW_MIN_ROWS) rows = TERMOLE_CVIEW_MIN_ROWS;
     if (rows > TERMOLE_CVIEW_MAX_ROWS) rows = TERMOLE_CVIEW_MAX_ROWS;
+    view->resize_pending = false;
     if (columns == view->columns && rows == view->rows) return;
     const DWORD now = GetTickCount();
-    if (view->last_resize_tick != 0 && now - view->last_resize_tick < 80) return;
+    if (view->last_resize_tick != 0 && now - view->last_resize_tick < 80) {
+        view->resize_pending = true;
+        return;
+    }
     view->last_resize_tick = now;
     view->columns = (uint16_t)columns;
     view->rows = (uint16_t)rows;
     (void)termole_session_resize(view->session, view->columns, view->rows);
+}
+
+/* Compare against the last painted frame. Input can sync the document
+   before WM_PAINT, and a timer tick must not consume an unpainted phase. */
+static bool repaint_due(const termole_cview *view)
+{
+    if (!view->paint_count || view->resize_pending) return true;
+    termole_document_state next;
+    if (termole_session_document_state(view->session,&next)!=TERMOLE_STATUS_OK) return false;
+    if (next.output_serial!=view->timer.serial) return true;
+    if (next.columns!=view->painted_columns || next.rows!=view->painted_rows) return true;
+    uint64_t now=GetTickCount64();
+    termole_frame frame={0};
+    frame.cursor_visible=view->painted_cursor_visible;
+    frame.cursor_code=next.cursor_code;
+    frame.output_serial=next.output_serial;
+    cursor_timer cursor=view->timer;
+    text_timer text=view->text;
+    return cursor_update(&cursor,&frame,&view->style,GetFocus()==view->window,now) ||
+           text_update(&text,&frame,view->style.dim_amount,false,now);
 }
 
 static void paint(termole_cview* view, HDC hdc)
@@ -547,6 +573,10 @@ static void paint(termole_cview* view, HDC hdc)
     uint16_t session_columns = view->columns;
     uint16_t session_rows = view->rows;
     (void)termole_session_get_size(view->session, &session_columns, &session_rows);
+    if ((size_t)session_columns * session_rows != required) {
+        InvalidateRect(view->window,NULL,FALSE);
+        return;
+    }
     termole_frame frame;
     memset(&frame, 0, sizeof(frame));
     frame.columns = session_columns;
@@ -587,6 +617,9 @@ static void paint(termole_cview* view, HDC hdc)
     frame.output_serial = view->document.output_serial;
     frame.cursor_code = view->document.cursor_code;
     cursor_update(&view->timer,&frame,&view->style,focused,GetTickCount64());
+    view->painted_columns = frame.columns;
+    view->painted_rows = frame.rows;
+    view->painted_cursor_visible = frame.cursor_visible;
     if (view->timer.hidden) frame.cursor_visible = 0;
     text_update(&view->text,&frame,view->style.dim_amount,true,GetTickCount64());
     frame.text_dim = view->text.dim;
@@ -686,7 +719,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_TIMER:
         if (view && view->session) {
             sync_ime(view);
-            InvalidateRect(window, NULL, FALSE);
+            if (repaint_due(view)) InvalidateRect(window, NULL, FALSE);
         }
         return 0;
     case WM_PRINTCLIENT:

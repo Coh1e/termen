@@ -40,7 +40,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:346 | t17_wrap | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:352 | t01_app_window | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:359 | t20_soak | 失败 | 待映射 | 未测 |
-| tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | t21_idle_paint | Windows 5 秒空闲零重绘，输出唤醒通过 |
 | tests/CMakeLists.txt:369 | t02_cli_args | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:378 | t02_cli_help | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:385 | t02_cli_error | 通过 | 待映射 | 未测 |
@@ -536,10 +536,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
-| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | reflow、software | 部分，窗口滚动待测 |
+| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
-| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | unchanged 通过，默认、hollow、none 待验 |
+| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 未测 | 待映射 | 未测 |

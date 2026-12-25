@@ -17,14 +17,14 @@ static const struct {
     {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
-    {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
-     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\nregular1='b02c49'\nselection-background='5a6374'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
     {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
      "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
-    {"[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
      L"Zero", RGB(52,86,120)},
-    {"[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
      L"Final", RGB(101,67,33)}
 };
 
@@ -46,8 +46,8 @@ static int child(void)
     char history[2048];
     int len=0;
     for (int i=1;i<=28;++i)
-        len+=snprintf(history+len,sizeof history-len,"%s\033[48;2;%d;80;90m    \033[0m%d",
-                      i==1 ? "\033[H" : "\r\n",i+20,i);
+        len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
+                      i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
     len+=snprintf(history+len,sizeof history-len,"\033]2;HistoryReady\a");
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
@@ -81,6 +81,19 @@ static BOOL CALLBACK locate(HWND h, LPARAM unused)
     return TRUE;
 }
 
+static int text_phase(HWND view,HDC copy,int height,COLORREF expected,int timeout)
+{
+    ULONGLONG start=GetTickCount64();
+    do {
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        for (int y=0;y<height;++y)
+            if (GetPixel(copy,1,y)==expected) return 1;
+        Sleep(15);
+    } while (GetTickCount64()-start<(ULONGLONG)timeout);
+    fprintf(stderr,"missing text phase %lx\n",(unsigned long)expected);
+    return 0;
+}
+
 static int history_probe(HWND view)
 {
     RECT r;
@@ -89,9 +102,9 @@ static int history_probe(HWND view)
     HBITMAP image=CreateCompatibleBitmap(dc,r.right,r.bottom);
     HGDIOBJ old=SelectObject(copy,image);
     int ok=1;
-    const int delta[]={0,39,1,120,-120};
-    const int row[]={5,5,4,3,5};
-    for (int i=0;i<5;++i) {
+    const int delta[]={0,39,1,120,-120,120,-120};
+    const int row[]={5,5,4,3,5,3,5};
+    for (int i=0;i<7;++i) {
         if (delta[i]) SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,delta[i]),0);
         SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
         int indicator_y=-1;
@@ -102,6 +115,10 @@ static int history_probe(HWND view)
             (row[i]==4 && indicator_y<r.bottom/3)) {
             fprintf(stderr,"indicator step %d y=%d\n",i,indicator_y);
             ok=0;
+        }
+        if (row[i]==3) {
+            if (!text_phase(view,copy,r.bottom/24,RGB(120,160,201),100) ||
+                !text_phase(view,copy,r.bottom/24,RGB(80,106,134),850)) ok=0;
         }
         COLORREF pixel=GetPixel(copy,1,1);
         if (pixel!=RGB(row[i]+20,80,90)) {
@@ -181,6 +198,24 @@ static COLORREF corner(HWND view, int toggled)
         }
         fprintf(stderr,"stage %d indexed color=%lx run=%d\n",stage,(unsigned long)GetPixel(copy,0,1),width);
         if (width < 4 || (stage && width <= original_width)) failed = 1;
+    }
+    if (stage) {
+        SetFocus(view);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        int x=0;
+        while (x<r.right && GetPixel(copy,x,2)!=RGB(255,255,255)) ++x;
+        for (int pass=0;pass<3;++pass) {
+            SetFocus(pass==1 ? NULL : view);
+            SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+            COLORREF bg=steps[stage].background, fg=RGB(255,255,255);
+            COLORREF left=GetPixel(copy,x,2), top=GetPixel(copy,x+2,0), center=GetPixel(copy,x+2,2);
+            if ((GetFocus()==view)!=(pass!=1) || center!=bg ||
+                left!=(pass==1 && stage==4 ? bg : fg) || top!=(pass==1 && stage!=4 ? fg : bg)) {
+                fprintf(stderr,"cursor stage=%d pass=%d x=%d left=%lx top=%lx center=%lx\n",
+                        stage,pass,x,(unsigned long)left,(unsigned long)top,(unsigned long)center);
+                failed=1;
+            }
+        }
     }
     if (!toggled && stage <= 2) {
         int x = r.right / 2, y = r.bottom / 2;

@@ -207,7 +207,7 @@ termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_s
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     const auto& s = vt->screen;
     *out = {s.screen_generation(), s.evicted_lines(), static_cast<uint32_t>(s.scrollback_line_count()),
-            vt->output_serial, s.cursor_code()};
+            vt->output_serial, s.cursor_code(), s.columns(), s.rows()};
     return TERMOLE_CORE_OK;
 }
 
