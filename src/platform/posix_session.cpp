@@ -25,6 +25,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         }, nullptr, nullptr
     };
     termole_vt_set_callbacks(session->vt_, &callbacks);
+    session->writer_ = std::thread([raw = session.get()] { raw->write_loop(); });
     session->reader_ = std::thread([raw = session.get()] { raw->read_loop(); });
     return session;
 }
@@ -51,12 +52,14 @@ void PosixSession::read_loop()
             replies.swap(replies_);
             ++revision_;
         }
-        // PTY writes may block, so never hold the frame lock across one.
+        // Serialize replies with user input without blocking the output reader.
         if (!replies.empty()) {
             std::string error;
-            if (!write(replies, error)) break;
+            // Never terminate a running shell if the input queue is saturated.
+            (void)write(replies, error);
         }
     }
+    cancel_writes();
     const int code = pty_ ? pty_->wait() : -1;
     std::lock_guard lock(mutex_);
     exit_code_ = code;
@@ -66,13 +69,49 @@ void PosixSession::read_loop()
 bool PosixSession::write(std::string_view bytes, std::string& error)
 {
     if (bytes.empty()) return true;
-    if (!pty_) { error = "PTY is closed"; return false; }
-    const ssize_t written = pty_->write(bytes.data(), bytes.size());
-    if (written < 0 || static_cast<size_t>(written) != bytes.size()) {
-        error = "PTY write failed";
+    constexpr size_t max_queue = 32 * 1024 * 1024;
+    std::lock_guard lock(input_mutex_);
+    if (input_closed_) { error = "PTY is closed"; return false; }
+    if (bytes.size() > max_queue - queued_bytes_) {
+        error = "PTY input queue is full";
         return false;
     }
+    pending_input_.append(bytes);
+    queued_bytes_ += bytes.size();
+    input_ready_.notify_one();
     return true;
+}
+
+void PosixSession::cancel_writes()
+{
+    std::lock_guard lock(input_mutex_);
+    input_closed_ = true;
+    pending_input_.clear();
+    input_ready_.notify_one();
+}
+
+void PosixSession::write_loop()
+{
+    std::string batch;
+    for (;;) {
+        {
+            std::unique_lock lock(input_mutex_);
+            input_ready_.wait(lock, [this] { return input_closed_ || !pending_input_.empty(); });
+            if (input_closed_) return;
+            batch.swap(pending_input_);
+        }
+        const auto sent = pty_->write(batch.data(), batch.size());
+        if (sent < 0 || static_cast<size_t>(sent) != batch.size()) {
+            cancel_writes();
+            return;
+        }
+        {
+            std::lock_guard lock(input_mutex_);
+            queued_bytes_ -= batch.size();
+        }
+        if (batch.capacity() > 65536) std::string{}.swap(batch);
+        else batch.clear();
+    }
 }
 
 bool PosixSession::resize(unsigned short columns, unsigned short rows, std::string& error)
@@ -154,7 +193,9 @@ int PosixSession::wait()
 
 void PosixSession::stop()
 {
+    cancel_writes();
     if (pty_) pty_->close();
+    if (writer_.joinable()) writer_.join();
     if (reader_.joinable()) reader_.join();
 }
 

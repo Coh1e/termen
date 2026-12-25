@@ -60,7 +60,12 @@ public:
         argv.push_back(nullptr);
         const PosixPtyOptions request{argv.data(), options.working_directory.c_str(),
             options.columns, options.rows, options.pipe_io, options.pipe_error};
-        if (spawn_posix_pty(&request, &pty_)) return true;
+        if (spawn_posix_pty(&request, &pty_)) {
+            int flags = ::fcntl(pty_.master, F_GETFL);
+            if (flags >= 0 && ::fcntl(pty_.master, F_SETFL, flags | O_NONBLOCK) == 0) return true;
+            error = std::string("fcntl PTY: ") + std::strerror(errno);
+            return false;
+        }
         error = std::string("spawn PTY: ") + std::strerror(errno);
         return false;
     }
@@ -74,15 +79,25 @@ public:
             if (ready <= 0) return -1;
             if (sources[0].revents) return 0;
             const auto bytes = ::read(pty_.master, buffer, capacity);
-            if (bytes < 0 && errno == EINTR) continue;
+            if (bytes < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             return bytes < 0 && errno == EIO ? 0 : bytes;
         }
         return 0;
     }
     ssize_t write(const void* data, size_t size) override
     {
-        if (closed_.load()) return -1;
-        return ::write(pty_.master, data, size);
+        size_t done = 0;
+        while (done < size && !closed_.load()) {
+            pollfd sources[]{ { cancel_[0], POLLIN, 0 }, { pty_.master, POLLOUT, 0 } };
+            int ready = ::poll(sources, 2, -1);
+            if (ready < 0 && errno == EINTR) continue;
+            if (ready <= 0 || sources[0].revents || !(sources[1].revents & POLLOUT)) break;
+            const auto n = ::write(pty_.master, static_cast<const char *>(data) + done, size - done);
+            if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            if (n <= 0) break;
+            done += static_cast<size_t>(n);
+        }
+        return done || !size ? static_cast<ssize_t>(done) : -1;
     }
     bool resize(unsigned short columns, unsigned short rows, std::string& error) override
     {

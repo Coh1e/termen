@@ -36,6 +36,36 @@ static int send_key(Display *display, Window target, KeySym symbol, unsigned sta
     return send_event(display, target, symbol, state, KeyPress);
 }
 
+enum { bulk_size = 1024 * 1024 };
+static unsigned char pattern(size_t offset)
+{
+    return (unsigned char)"a中文b"[offset % 8];
+}
+
+static int incr_chunks(Display *d, Window target, Atom prop, Atom utf8)
+{
+    /* Odd chunk boundaries deliberately split UTF-8 code points. */
+    unsigned char chunk[65533];
+    for (size_t offset = 0; ; ) {
+        XEvent event;
+        int ready = 0;
+        for (int j = 0; j < 50 && !ready; ++j) {
+            delay();
+            while (XCheckWindowEvent(d,target,PropertyChangeMask,&event))
+                if (event.type == PropertyNotify && event.xproperty.atom == prop &&
+                    event.xproperty.state == PropertyDelete) ready = 1;
+        }
+        if (!ready) return 0;
+        size_t size = bulk_size - offset;
+        if (size > sizeof chunk) size = sizeof chunk;
+        for (size_t k = 0; k < size; ++k) chunk[k] = pattern(offset + k);
+        XChangeProperty(d,target,prop,utf8,8,PropModeReplace,chunk,(int)size);
+        XFlush(d);
+        if (!size) return 1;
+        offset += size;
+    }
+}
+
 /* Own selections only on the private Xvfb display created for this test. */
 static void paste_probe(Display *d, Window win)
 {
@@ -44,12 +74,12 @@ static void paste_probe(Display *d, Window win)
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     Atom utf8 = XInternAtom(d, "UTF8_STRING", False);
     const char *texts[] = {"cancel\n","x\r\ny\033[201~","中文","!"};
-    for (int i = 0; i < 4; ++i) {
-        Atom selection = i < 2 ? clipboard : XA_PRIMARY;
+    for (int i = 0; i < 6; ++i) {
+        Atom selection = i < 2 || i >= 4 ? clipboard : XA_PRIMARY;
         XSetSelectionOwner(d, selection, owner, CurrentTime);
-        if (i < 3) {
-            KeySym key = i < 2 ? XK_v : XK_Insert;
-            unsigned state = ShiftMask | (i < 2 ? ControlMask : 0);
+        if (i != 3) {
+            KeySym key = i == 2 ? XK_Insert : XK_v;
+            unsigned state = ShiftMask | (i == 2 ? 0 : ControlMask);
             send_key(d, win, key, state);
             send_event(d, win, key, state, KeyRelease);
         } else {
@@ -69,13 +99,20 @@ static void paste_probe(Display *d, Window win)
         if (!ready || request.xselectionrequest.selection != selection ||
             request.xselectionrequest.target != utf8) break;
         Atom property = request.xselectionrequest.property;
-        XChangeProperty(d, win, property, utf8, 8, PropModeReplace,
+        Window target = request.xselectionrequest.requestor;
+        if (i >= 4) {
+            unsigned long hint = i == 4 ? 16777217UL : bulk_size;
+            XSelectInput(d,target,PropertyChangeMask);
+            XChangeProperty(d,target,property,XInternAtom(d,"INCR",False),32,PropModeReplace,
+                            (const unsigned char *)&hint,1);
+        } else XChangeProperty(d, target, property, utf8, 8, PropModeReplace,
                         (const unsigned char *)texts[i], (int)strlen(texts[i]));
         XEvent reply = {0};
-        reply.xselection = (XSelectionEvent){.type=SelectionNotify, .requestor=win,
+        reply.xselection = (XSelectionEvent){.type=SelectionNotify, .requestor=target,
             .selection=selection, .target=utf8, .property=property, .time=request.xselectionrequest.time};
-        XSendEvent(d, win, False, 0, &reply);
+        XSendEvent(d, target, False, 0, &reply);
         XFlush(d);
+        if (i == 5 && !incr_chunks(d,target,property,utf8)) break;
         for (int j = 0; j < 5; ++j) delay();
         if (i == 1) {
             send_key(d,win,XK_Tab,0);
@@ -141,6 +178,17 @@ int main(int argc, char **argv)
             for (const char *p = responses[i]; *p; ++p) {
                 char ch;
                 if (read(0, &ch, 1) != 1 || ch != *p) return 12 + i;
+            }
+        }
+        unsigned char bytes[8192];
+        for (size_t pos = 0; pos < bulk_size + 12;) {
+            ssize_t n = read(0,bytes,sizeof bytes);
+            if (n < 1) return 23;
+            for (ssize_t j = 0; j < n; ++j, ++pos) {
+                if (pos >= bulk_size + 12) return 24;
+                unsigned char expected_byte = pos < 6 ? "\033[200~"[pos] :
+                    pos < bulk_size + 6 ? pattern(pos - 6) : "\033[201~"[pos - bulk_size - 6];
+                if (bytes[j] != expected_byte) return 25;
             }
         }
         return 37;

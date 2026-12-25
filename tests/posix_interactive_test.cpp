@@ -69,8 +69,9 @@ int main()
 
     check(session->write("exit 7\r\n", error), "write exit to posix session");
     check(session->wait() == 7, "interactive shell exit code");
+    check(!session->write("late input", error), "reject a write after shell exit");
 
-    options.arguments = { "/bin/sh", "-c", "trap '' HUP; printf 'SESSION-ACTIVE'; sleep 60" };
+    options.arguments = { "/bin/sh", "-c", "trap '' HUP; stty raw -echo; printf 'SESSION-ACTIVE'; sleep 60" };
     auto active = PosixSession::create(options, error);
     check(active != nullptr, "create a session while testing shutdown");
     if (active) {
@@ -82,9 +83,15 @@ int main()
         check(active->text().find("SESSION-ACTIVE") != std::string::npos,
               "the child is running before the session is closed");
         const auto started = std::chrono::steady_clock::now();
+        check(active->write(std::string(1024 * 1024, 'x'), error), "queue paste while child does not read");
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        check(active->running(), "blocked input leaves window responsive");
+        check(!active->write(std::string(32 * 1024 * 1024, 'y'), error),
+              "reject a whole input batch when the queue is saturated");
+        check(active->running(), "queue saturation does not kill the child");
         active.reset();
         check(std::chrono::steady_clock::now() - started < std::chrono::seconds(2),
-              "destroy cancels the reader and reaps a running shell promptly");
+              "destroy cancels the reader and blocked writer and reaps a running shell promptly");
     }
 
     if (failures != 0) {

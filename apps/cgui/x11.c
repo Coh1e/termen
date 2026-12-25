@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
 {
@@ -26,11 +27,104 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
     if (out) {
         enum paste_result result = paste_encode(p->text, p->size, posix_modes(view).bracketed_paste,
                                                 confirmed, out, p->size + 12, &written);
-        if (result == PASTE_READY && written) posix_send(view, out, written);
+        if (result == PASTE_READY && written && !posix_send(view, out, written))
+            fputs("termole: PTY rejected paste input\n", stderr);
         free(out);
         if (result == PASTE_CONFIRM) return;
     }
     paste_clear(p);
+}
+
+/* A separate requestor prevents a late selection reply from completing a
+   newer paste. INCR chunks are opaque bytes until the zero-length terminator. */
+typedef struct {
+    Window window;
+    Atom selection, property, utf8, incr;
+    bool streaming;
+    char *bytes;
+    size_t used, capacity;
+    time_t last;
+} selection_reader;
+
+enum { selection_limit = 16 * 1024 * 1024 };
+
+static time_t monotonic_seconds(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec;
+}
+
+static void selection_cancel(Display *d, selection_reader *s)
+{
+    if (s->window) XDestroyWindow(d, s->window);
+    free(s->bytes);
+    *s = (selection_reader){0};
+}
+
+static void selection_start(Display *d, selection_reader *s, Atom source, Time when)
+{
+    if (s->window) return;
+    s->window = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0);
+    s->selection = source;
+    s->property = XInternAtom(d, "TERMOLE_PASTE", False);
+    s->utf8 = XInternAtom(d, "UTF8_STRING", False);
+    s->incr = XInternAtom(d, "INCR", False);
+    s->last = monotonic_seconds();
+    XSelectInput(d, s->window, PropertyChangeMask);
+    XConvertSelection(d, source, s->utf8, s->property, s->window, when);
+}
+
+static bool selection_read(Display *d, selection_reader *s, XEvent *e, paste_prompt *p)
+{
+    if (!s->window) return false;
+    if (s->streaming) {
+        if (e->type != PropertyNotify || e->xproperty.window != s->window ||
+            e->xproperty.atom != s->property || e->xproperty.state != PropertyNewValue) return false;
+    } else {
+        if (e->type != SelectionNotify || e->xselection.requestor != s->window ||
+            e->xselection.target != s->utf8 || e->xselection.selection != s->selection) return false;
+        if (e->xselection.property != s->property) { selection_cancel(d,s); return false; }
+    }
+    Atom type;
+    int format;
+    unsigned long count, after;
+    unsigned char *data = NULL;
+    bool ready = false;
+    if (XGetWindowProperty(d, s->window, s->property, 0, selection_limit / 4, True,
+                           AnyPropertyType, &type, &format, &count, &after, &data) != Success ||
+        after || p->text) goto end;
+    if (!s->streaming && type == s->incr && format == 32 && count == 1) {
+        if (*(unsigned long *)data > selection_limit) goto end;
+        s->streaming = true;
+    } else {
+        if (type != s->utf8 || format != 8 || count > selection_limit - s->used) goto end;
+        if (s->used + count > s->capacity) {
+            size_t capacity = s->capacity ? s->capacity : 4096;
+            while (capacity < s->used + count) capacity *= 2;
+            char *next = realloc(s->bytes, capacity);
+            if (!next) goto end;
+            s->bytes = next;
+            s->capacity = capacity;
+        }
+        if (count) memcpy(s->bytes + s->used, data, count);
+        s->used += count;
+        if (!s->streaming || !count) {
+            p->text = s->bytes;
+            p->size = s->used;
+            s->bytes = NULL;
+            ready = p->size != 0;
+            goto end;
+        }
+    }
+    s->last = monotonic_seconds();
+    XFree(data);
+    XFlush(d);
+    return false;
+end:
+    if (data) XFree(data);
+    selection_cancel(d,s);
+    return ready;
 }
 
 static uint32_t key_scalar(KeySym key)
@@ -218,15 +312,14 @@ int main(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
-    Atom utf8 = XInternAtom(d, "UTF8_STRING", False);
-    Atom property = XInternAtom(d, "TERMOLE_PASTE", False);
-    Atom requested = None;
+    selection_reader request = {0};
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !share_listen()) goto done;
     while (v) {
+        if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
         bool disabled = posix_modes(v).ime_disabled != 0;
         if (ic && disabled != ime_disabled) {
             if (disabled) {
@@ -241,27 +334,9 @@ int main(int argc, char **argv)
             XNextEvent(d, &e);
             if (!ime_disabled && XFilterEvent(&e, None)) continue;
             if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
-            if (e.type == SelectionNotify && requested != None && e.xselection.selection == requested &&
-                e.xselection.requestor == win && e.xselection.target == utf8) {
-                requested = None;
-                if (e.xselection.property != property) continue;
-                Atom actual;
-                int format;
-                unsigned long size, remaining;
-                unsigned char *data = NULL;
-                if (XGetWindowProperty(d, win, property, 0, 4194304, True, utf8, &actual, &format,
-                                       &size, &remaining, &data) == Success && actual == utf8 &&
-                    format == 8 && !remaining && size && !paste.text) {
-                    paste.text = malloc(size);
-                    if (paste.text) {
-                        memcpy(paste.text, data, size);
-                        paste.size = size;
-                        deliver_paste(v, &paste, false);
-                        dirty = true;
-                    }
-                }
-                if (data) XFree(data);
-                XDeleteProperty(d, win, property);
+            if (selection_read(d, &request, &e, &paste)) {
+                deliver_paste(v, &paste, false);
+                dirty = true;
                 continue;
             }
             if (e.type == KeyPress || e.type == KeyRelease) {
@@ -288,10 +363,7 @@ int main(int argc, char **argv)
                 if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
                                           (sym == XK_Insert && mask == ShiftMask))) {
                     consumed[k] = 1;
-                    if (!requested) {
-                        requested = sym == XK_v ? clipboard : XA_PRIMARY;
-                        XConvertSelection(d, requested, utf8, property, win, e.xkey.time);
-                    }
+                    selection_start(d, &request, sym == XK_v ? clipboard : XA_PRIMARY, e.xkey.time);
                     continue;
                 }
             }
@@ -307,10 +379,7 @@ int main(int argc, char **argv)
             }
             if (e.type == ButtonPress && e.xbutton.button == Button2 && !options.tui.path &&
                 (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
-                if (!requested) {
-                    requested = XA_PRIMARY;
-                    XConvertSelection(d, requested, utf8, property, win, e.xbutton.time);
-                }
+                selection_start(d, &request, XA_PRIMARY, e.xbutton.time);
                 continue;
             }
             if (e.type == KeyPress && (e.xkey.state & ControlMask) &&
@@ -366,7 +435,7 @@ int main(int argc, char **argv)
                 if (!focused) {
                     memset(held, 0, sizeof held);
                     memset(consumed, 0, sizeof consumed);
-                    requested = None;
+                    selection_cancel(d, &request);
                 }
                 if (ic && focused && !ime_disabled) XSetICFocus(ic);
                 if (ic && !focused) XUnsetICFocus(ic);
@@ -417,6 +486,7 @@ int main(int argc, char **argv)
         poll(&fd, 1, 16);
     }
 done:
+    selection_cancel(d, &request);
     paste_clear(&paste);
     share_stop();
     posix_close(v);

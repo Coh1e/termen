@@ -5,6 +5,7 @@
 #include "core/frame.h"
 #include "platform/pty.h"
 
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -39,6 +40,7 @@ public:
     PosixSession(const PosixSession&) = delete;
     PosixSession& operator=(const PosixSession&) = delete;
 
+    // Success means the complete input was queued, not that the child read it.
     bool write(std::string_view bytes, std::string& error);
     bool resize(unsigned short columns, unsigned short rows, std::string& error);
     std::string text() const;
@@ -52,13 +54,20 @@ public:
 private:
     PosixSession() = default;
     void read_loop();
+    void write_loop();
+    void cancel_writes();
     void stop();
 
     std::unique_ptr<Pty> pty_;
     termole_vt* vt_ = nullptr;
     std::string replies_;
     mutable std::mutex mutex_;
-    std::thread reader_;
+    std::thread reader_, writer_;
+    std::mutex input_mutex_;
+    std::condition_variable input_ready_;
+    std::string pending_input_;
+    size_t queued_bytes_ = 0;
+    bool input_closed_ = false;
     bool stopped_ = false;
     int exit_code_ = -1;
     uint64_t revision_ = 1;
