@@ -10,7 +10,29 @@ int main(void)
                     "[colors-dark]\nbackground='000000'\n[cursor]\nblink=true", &cfg));
     CHECK(!strcmp(cfg.shell, "test-shell --example") && !strcmp(cfg.family, "Mono"));
     CHECK(cfg.pixels == 20 && cfg.background == 0xf0f0f0);
+    CHECK(cfg.style.blink);
+    /* v0.2.9 config.zig:2047, aliases and numeric slots share validation. */
+    CHECK(config_read_text("[colors]\nregular0='123456'\nbright7='ff0000'\n255='002233'\n"
+                           "selection-background='987654'", &cfg));
+    CHECK(cfg.style.palette[0] == 0x123456 && cfg.style.palette[15] == 0xff0000);
+    CHECK(cfg.style.palette[255] == 0x002233 && cfg.style.selection_bg == 0x987654);
+    CHECK(cfg.style.palette_mask[7] == 0x80000000u);
+    CHECK(config_assign(&cfg, "colors", "15", "00ff00") && cfg.style.palette[15] == 0x00ff00);
+    CHECK(!config_read_text("[colors]\n256='010203'", &cfg));
+    CHECK(!config_read_text("[colors]\nregular8='010203'", &cfg));
+    CHECK(config_read_text("[main]\npad='8x8'\n[cursor]\nstyle='beam'\nbeam-thickness='1px'\n"
+                           "blink=true\nblink-rate=600\n[colors-dark]\nregular0='000000'\n"
+                           "bright4='61afef'\ncursor='282c34 ffffff'\nselection-background='5a6374'\n"
+                           "[colors-light]\nbright4='123456'", &cfg));
+    CHECK(cfg.style.palette_mask[0] == 0x1001 && cfg.style.palette[12] == 0x61afef);
+    CHECK(cfg.style.cursor_shape == 1 && cfg.style.beam == 1 && cfg.style.blink_ms == 600);
+    CHECK(cfg.style.has_cursor && cfg.style.cursor_color == 0xffffff && cfg.style.cursor_text == 0x282c34);
+    CHECK(cfg.style.pad_x == 8 && cfg.style.pad_y == 8 && cfg.style.selection_bg == 0x5a6374);
+    CHECK(!config_read_text("[colors]\nregular0='xyzxyz'", &cfg));
+    CHECK(!config_read_text("[main]\npad='2x-1'", &cfg));
+    CHECK(!config_read_text("[cursor]\nblink='false'", &cfg));
     CHECK(config_read_text("", &cfg));
+    CHECK(!cfg.style.palette_mask[0] && !cfg.style.pad_x && !cfg.style.blink);
     CHECK(cfg.columns == 80 && cfg.rows == 24 && !cfg.has_size);
     CHECK(config_read_text("[main]\ntitle='中文'\ninitial-window-size-chars='93x27'\n"
                     "font='Test Font:size=15'\n[colors]\nforeground='#abcdef'\nbackground='000000'", &cfg));

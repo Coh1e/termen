@@ -19,8 +19,10 @@ Cell cell_from_c(const termole_cell& in)
     out.continuation = in.continuation != 0;
     for (uint8_t index = 1; index < in.codepoint_count; ++index)
         out.combining.push_back(static_cast<char32_t>(in.codepoints[index]));
-    out.foreground = in.foreground_is_default ? kColorDefault : in.foreground;
-    out.background = in.background_is_default ? kColorDefault : in.background;
+    out.foreground = in.foreground_is_default ? kColorDefault :
+        in.foreground_slot ? kIndexedColor + in.foreground_slot - 1 : in.foreground;
+    out.background = in.background_is_default ? kColorDefault :
+        in.background_slot ? kIndexedColor + in.background_slot - 1 : in.background;
     out.attributes = in.attributes;
     return out;
 }

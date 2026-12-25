@@ -34,5 +34,18 @@ int main(void)
     frame.cursor_visible = 1;
     CHECK(termole_render(pixels, 6, 4, &font, &frame, true));
     CHECK(pixels[6] == 0xff0000 && pixels[7] == 0x264f78);
+    font.style = (termole_style){.pad_x = 1, .pad_y = 1, .palette_mask = {1 << 4},
+        .palette = {[4] = 0x61afef}, .cursor_shape = 1, .beam = 1, .has_cursor = 1,
+        .cursor_color = 0xffffff};
+    uint32_t padded[8 * 6];
+    cells[0].foreground_slot = 5;
+    cells[0].selected = 0;
+    cells[0].attributes = 0;
+    CHECK(termole_render(padded, 8, 6, &font, &frame, true));
+    CHECK(padded[0] == 0 && padded[9] == 0xffffff && padded[12] == 0x61afef);
+    CHECK(padded[33] == 0xffffff && padded[34] == 0 && padded[47] == 0);
+    font.style.palette[4] = 0x123456;
+    CHECK(termole_render(padded, 8, 6, &font, &frame, false));
+    CHECK(padded[9] == 0x123456);
     return 0;
 }

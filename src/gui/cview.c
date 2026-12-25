@@ -31,6 +31,12 @@ struct termole_cview {
     int mouse_reporting;
     int tui;
     int shift_down;
+    uint16_t high_surrogate;
+    termole_style style;
+    termole_cview_options logical;
+    wchar_t family[256];
+    DWORD cursor_tick;
+    uint16_t last_column, last_row;
     DWORD last_resize_tick;
     int selection_anchor_row;
     int selection_anchor_column;
@@ -45,6 +51,21 @@ static void send_codepoint(termole_cview* view, uint32_t codepoint)
     char bytes[4];
     const size_t length = termole_utf8_encode(codepoint, bytes);
     (void)termole_session_write(view->session, bytes, length);
+}
+
+static void send_utf16_unit(termole_cview* view, uint32_t unit)
+{
+    if (view->high_surrogate) {
+        uint32_t high = view->high_surrogate;
+        view->high_surrogate = 0;
+        if (unit >= 0xdc00 && unit <= 0xdfff) {
+            send_codepoint(view, 0x10000 + ((high - 0xd800) << 10) + unit - 0xdc00);
+            return;
+        }
+        send_codepoint(view, 0xfffd);
+    }
+    if (unit >= 0xd800 && unit <= 0xdbff) view->high_surrogate = (uint16_t)unit;
+    else send_codepoint(view, unit >= 0xdc00 && unit <= 0xdfff ? 0xfffd : unit);
 }
 
 static void send_key(termole_cview* view, WPARAM key)
@@ -145,8 +166,8 @@ static int send_mouse(termole_cview* view, int button, int release)
 
     POINT point;
     if (!GetCursorPos(&point) || !ScreenToClient(view->window, &point)) return 0;
-    int column = (int)(point.x / termole_gdi_cell_width(view->renderer)) + 1;
-    int row = (int)(point.y / termole_gdi_cell_height(view->renderer)) + 1;
+    int column = (int)((point.x - view->style.pad_x) / termole_gdi_cell_width(view->renderer)) + 1;
+    int row = (int)((point.y - view->style.pad_y) / termole_gdi_cell_height(view->renderer)) + 1;
     if (column < 1) column = 1;
     if (row < 1) row = 1;
     if (column > view->columns) column = view->columns;
@@ -180,8 +201,8 @@ static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, in
 {
     size_t history = 0;
     (void)termole_session_get_scrollback_line_count(view->session, &history);
-    const int column = (int)(GET_X_LPARAM(point) / termole_gdi_cell_width(view->renderer));
-    const int row = (int)(GET_Y_LPARAM(point) / termole_gdi_cell_height(view->renderer));
+    const int column = (int)((GET_X_LPARAM(point) - view->style.pad_x) / termole_gdi_cell_width(view->renderer));
+    const int row = (int)((GET_Y_LPARAM(point) - view->style.pad_y) / termole_gdi_cell_height(view->renderer));
     const int viewport_rows = view->rows > 0 ? view->rows : 1;
     int document_row = (int)history - view->scroll_offset + (row < 0 ? 0 : row);
     if (document_row < 0) document_row = 0;
@@ -223,6 +244,8 @@ static void copy_selection(termole_cview* view)
 static void resize_grid(termole_cview* view, int width, int height)
 {
     if (!view->renderer || width <= 0 || height <= 0) return;
+    width -= 2 * view->style.pad_x;
+    height -= 2 * view->style.pad_y;
     int columns = (int)(width / termole_gdi_cell_width(view->renderer));
     int rows = (int)(height / termole_gdi_cell_height(view->renderer));
     if (columns < TERMOLE_CVIEW_MIN_COLUMNS) columns = TERMOLE_CVIEW_MIN_COLUMNS;
@@ -295,8 +318,38 @@ static void paint(termole_cview* view, HDC hdc)
     frame.cursor_column = cursor_column;
     frame.cursor_row = cursor_row;
     frame.cursor_visible = (uint8_t)(view->scroll_offset == 0 && cursor_visible);
+    if (view->last_column != cursor_column || view->last_row != cursor_row) {
+        view->last_column = cursor_column;
+        view->last_row = cursor_row;
+        view->cursor_tick = GetTickCount();
+    }
+    if (view->style.blink && GetFocus() == view->window) {
+        DWORD period = view->style.blink_ms ? view->style.blink_ms : 500;
+        if (((GetTickCount() - view->cursor_tick) / period) & 1) frame.cursor_visible = 0;
+    }
     termole_gdi_paint(view->renderer, hdc, &frame, 1);
     ++view->paint_count;
+}
+
+static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi)
+{
+    const wchar_t *family = options->font_family ? options->font_family : L"Consolas";
+    if (wcslen(family) >= sizeof(view->family) / sizeof(*view->family)) return false;
+    int size = options->font_size > 0 ? options->font_size : 20;
+    termole_gdi_renderer *next = termole_gdi_create(family, MulDiv(size, dpi, 96), options->theme);
+    if (!next) return false;
+    view->logical = *options;
+    if (family != view->family) wcscpy(view->family, family);
+    view->logical.font_family = view->family;
+    view->style = options->style;
+    view->style.pad_x = (uint16_t)MulDiv(options->style.pad_x, dpi, 96);
+    view->style.pad_y = (uint16_t)MulDiv(options->style.pad_y, dpi, 96);
+    termole_gdi_style(next, &view->style);
+    termole_gdi_colors(next, options->foreground, options->background);
+    termole_gdi_destroy(view->renderer);
+    view->renderer = next;
+    view->last_resize_tick = 0;
+    return true;
 }
 
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
@@ -317,8 +370,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             break;
         }
         if (type) termole_session_mouse(view->session, type,
-            (int)(pt.x / termole_gdi_cell_width(view->renderer)),
-            (int)(pt.y / termole_gdi_cell_height(view->renderer)));
+            (int)((pt.x - view->style.pad_x) / termole_gdi_cell_width(view->renderer)),
+            (int)((pt.y - view->style.pad_y) / termole_gdi_cell_height(view->renderer)));
         return 0;
     }
     switch (message) {
@@ -329,6 +382,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) view->window = window;
         return TRUE;
     }
+    case WM_DPICHANGED_AFTERPARENT:
+        if (view && apply_style(view, &view->logical, GetDpiForWindow(window)))
+            InvalidateRect(window, NULL, FALSE);
+        return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
@@ -394,7 +451,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             }
             ReleaseCapture();
         }
-        return 0;    case WM_MOUSEWHEEL:
+        return 0;
+    case WM_MOUSEWHEEL:
         if (view) {
             if (send_mouse(view, GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 64 : 65, 0)) return 0;
             size_t history = 0;
@@ -405,26 +463,27 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if ((size_t)view->scroll_offset > history) view->scroll_offset = (int)history;
             InvalidateRect(window, NULL, FALSE);
         }
-        return 0;    case WM_KEYUP:
+        return 0;
+    case WM_KILLFOCUS:
+        if (view) {
+            view->shift_down = 0;
+            view->high_surrogate = 0;
+        }
+        return 0;
+    case WM_KEYUP:
         if (view && wparam == VK_SHIFT) view->shift_down = 0;
         return 0;
     case WM_KEYDOWN:
         if (view) {
             if (wparam == VK_SHIFT) view->shift_down = 1;
-            if (wparam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
-                paste_clipboard(view);
-                return 0;
-            }
+
             if (wparam == VK_INSERT && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
                 paste_clipboard(view);
                 return 0;
             }
-            if (wparam == 'C' && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
-                if (view->selection_active) copy_selection(view);
-                else (void)termole_session_send_key(view->session, TERMOLE_KEY_CTRL_C);
-                return 0;
-            }
-            send_key(view, wparam);
+
+            UINT repeat = LOWORD(lparam);
+            do { send_key(view, wparam); } while (repeat > 1 && --repeat);
         }
         return 0;
     case WM_IME_STARTCOMPOSITION:
@@ -437,19 +496,22 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return 0;
     case WM_IME_ENDCOMPOSITION:
-        return 0;    case WM_CHAR:
+        return 0;
+    case WM_CHAR:
         if (view) {
             if (wparam == 0x03) {
                 if (view->selection_active) copy_selection(view);
                 else (void)termole_session_send_key(view->session, TERMOLE_KEY_CTRL_C);
             } else if (wparam == 0x16) {
                 paste_clipboard(view);
-            } else if (wparam == 0x0D && !view->tui) {
-                (void)termole_session_send_key(view->session, TERMOLE_KEY_ENTER);
-            } else if (wparam == 0x08 && !view->tui) {
-                (void)termole_session_send_key(view->session, TERMOLE_KEY_BACKSPACE);
-            } else if (wparam >= 0x20 && wparam != 0x7F) {
-                send_codepoint(view, (uint32_t)wparam);
+            } else {
+                /* Ctrl+H/I/M/[ share character values with physical keys
+                   already sent on keydown. Only suppress the physical keys. */
+                UINT key = MapVirtualKeyW((lparam >> 16) & 0xff, MAPVK_VSC_TO_VK);
+                if (key == VK_BACK || key == VK_TAB || key == VK_RETURN || key == VK_ESCAPE)
+                    return 0;
+                UINT repeat = LOWORD(lparam);
+                do { send_utf16_unit(view, (uint32_t)wparam); } while (repeat > 1 && --repeat);
             }
         }
         return 0;
@@ -482,22 +544,21 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     if (!view) return TERMOLE_STATUS_OUT_OF_MEMORY;
     view->session = session;
     view->tui = options && options->tui;
-    const wchar_t* font = options && options->font_family ? options->font_family : L"Consolas";
-    const int size = options && options->font_size > 0 ? options->font_size : 20;
-    const int theme = options ? options->theme : 0;
-    view->renderer = termole_gdi_create(font, size, theme);
-    if (!view->renderer) {
+    termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
+    UINT dpi = GetDpiForWindow(parent);
+    if (!apply_style(view, options ? options : &defaults, dpi)) {
         free(view);
         return TERMOLE_STATUS_OUT_OF_MEMORY;
     }
 
     if (options) {
-        termole_gdi_colors(view->renderer, options->foreground, options->background);
         if (options->columns && options->rows) {
             RECT rect = {0, 0, options->columns * (int)termole_gdi_cell_width(view->renderer),
                          options->rows * (int)termole_gdi_cell_height(view->renderer)};
-            if (AdjustWindowRectEx(&rect, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
-                                   (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE)))
+            rect.right += 2 * view->style.pad_x;
+            rect.bottom += 2 * view->style.pad_y;
+            if (AdjustWindowRectExForDpi(&rect, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
+                                   (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE), dpi))
                 SetWindowPos(parent, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
                              SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
@@ -574,13 +635,8 @@ uint64_t termole_cview_paint_count(const termole_cview* view)
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options)
 {
     if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
-    termole_gdi_renderer *next = termole_gdi_create(options->font_family, options->font_size,
-                                                    options->theme);
-    if (!next) return TERMOLE_STATUS_OUT_OF_MEMORY;
-    termole_gdi_colors(next, options->foreground, options->background);
-    termole_gdi_destroy(view->renderer);
-    view->renderer = next;
-    view->last_resize_tick = 0;
+    if (!apply_style(view, options, GetDpiForWindow(view->window)))
+        return TERMOLE_STATUS_OUT_OF_MEMORY;
     InvalidateRect(view->window, NULL, TRUE);
     return TERMOLE_STATUS_OK;
 }

@@ -31,6 +31,12 @@ static int env_int(const wchar_t* name, int fallback)
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
+    case WM_DPICHANGED: {
+        const RECT *target = (const RECT *)lparam;
+        SetWindowPos(window, NULL, target->left, target->top, target->right - target->left,
+                     target->bottom - target->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
     case WM_SIZE:
         if (g_view) {
             RECT client;
@@ -103,6 +109,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         wcscmp(theme, L"light") == 0;
     view_options.columns = options->config.has_size ? session_options.columns : 0;
     view_options.rows = options->config.has_size ? session_options.rows : 0;
+    view_options.style = options->config.style;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
     if (termole_cview_create(window, g_session, &view_options, &g_view) != TERMOLE_STATUS_OK) {
@@ -146,6 +153,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_family = new_font[0] ? new_font : (font[0] ? font : L"Consolas");
             style.font_size = next.pixels ? (int)next.pixels :
                 (fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
+            style.style = next.style;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
             if (termole_cview_restyle(g_view, &style) != TERMOLE_STATUS_OK) {

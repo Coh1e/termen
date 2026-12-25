@@ -1,5 +1,9 @@
 #include <limits.h>
 #include "config.h"
+#include "modules.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include <tomlc17.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -45,14 +49,87 @@ static bool parse_font(startup_config *c, const char *text)
     return c->pixels >= 6 && c->pixels <= 96;
 }
 
+static bool rgb_value(const char *s, uint32_t *value)
+{
+    if (*s == '#') ++s;
+    if (strlen(s) != 6 || strspn(s, "0123456789abcdefABCDEF") != 6) return false;
+    *value = (uint32_t)strtoul(s, NULL, 16);
+    return true;
+}
+
+static bool dimension(const char **text, uint16_t *out)
+{
+    if (**text < '0' || **text > '9') return false;
+    unsigned n = 0;
+    do {
+        n = n * 10 + (unsigned)(*(*text)++ - '0');
+        if (n > 1000) return false;
+    } while (**text >= '0' && **text <= '9');
+    *out = (uint16_t)n;
+    return true;
+}
+
+static bool import_path(startup_config *out, const char *text);
+
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
-
-
+    termole_style *style = &c->style;
+    if (!strcmp(section, "cursor")) {
+        if (!strcmp(key, "style")) {
+            if (!strcmp(s, "beam")) style->cursor_shape = 1;
+            else if (!strcmp(s, "underline")) style->cursor_shape = 2;
+            else if (!strcmp(s, "block")) style->cursor_shape = 3;
+            else return false;
+            return true;
+        }
+        if (!strcmp(key, "beam-thickness")) {
+            unsigned n;
+            if (!number(&s, &n) || n > 96 || strcmp(s, "px")) return false;
+            style->beam = (uint8_t)n;
+            return true;
+        }
+        return false;
+    }
     if (!strcmp(section, "colors")) {
-        if (*s == '#') ++s;
-        if (strlen(s) != 6 || strspn(s, "0123456789abcdefABCDEF") != 6) return false;
-        uint32_t rgb = (uint32_t)strtoul(s, NULL, 16);
+        uint32_t rgb;
+        if (!strcmp(key, "cursor")) {
+            const char *sep = strchr(s, ' ');
+            char text[8];
+            if (!sep || (size_t)(sep - s) >= sizeof text) return false;
+            memcpy(text, s, sep - s);
+            text[sep - s] = 0;
+            if (!rgb_value(text, &rgb) || !rgb_value(sep + 1, &style->cursor_color)) return false;
+            style->cursor_text = rgb;
+            style->has_cursor = true;
+            return true;
+        }
+        if (!rgb_value(s, &rgb)) return false;
+        if (!strcmp(key, "selection-background")) {
+            style->selection_bg = rgb;
+            style->has_selection_bg = true;
+            return true;
+        }
+        if (!strcmp(key, "selection-foreground")) {
+            style->selection_fg = rgb;
+            style->has_selection_fg = true;
+            return true;
+        }
+        bool bright = !strncmp(key, "bright", 6);
+        if (bright || !strncmp(key, "regular", 7) || (*key >= '0' && *key <= '9')) {
+            unsigned slot;
+            if (*key >= '0' && *key <= '9') {
+                uint16_t n;
+                if (!dimension(&key, &n) || *key || n > 255) return false;
+                slot = n;
+            } else {
+                const char *digit = key + (bright ? 6 : 7);
+                if (*digit < '0' || *digit > '7' || digit[1]) return false;
+                slot = *digit - '0' + (bright ? 8 : 0);
+            }
+            style->palette[slot] = rgb;
+            style->palette_mask[slot/32] |= 1u << (slot%32);
+            return true;
+        }
         if (!strcmp(key, "foreground")) {
             c->foreground = rgb;
             c->has_foreground = true;
@@ -63,6 +140,10 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         return true;
     }
     if (strcmp(section, "main")) return false;
+    if (!strcmp(key, "include")) return import_path(c, s);
+    if (!strcmp(key, "pad"))
+        return dimension(&s, &style->pad_x) && *s++ == 'x' &&
+               dimension(&s, &style->pad_y) && !*s;
     if (!strcmp(key, "font")) return parse_font(c, s);
     if (!strcmp(key, "shell")) {
         if (!*s || strlen(s) >= sizeof(c->shell)) return false;
@@ -91,95 +172,19 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
-        "main.font-size-adjustment", "main.pad", "main.locked-title",
-        "cursor.style", "cursor.beam-thickness", "cursor.unfocused-style",
-        "cursor.blink", "cursor.blink-rate", "mouse.hide-when-typing",
+        "main.font-size-adjustment", "main.locked-title",
+        "cursor.unfocused-style",
+        "mouse.hide-when-typing",
         "scrollback.lines", "scrollback.multiplier", "scrollback.indicator-position",
         "scrollback.indicator-format", "key-bindings.color-theme-toggle",
-        "colors.cursor", "colors.selection-background", "colors.selection-foreground",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match",
         "colors.scrollback-indicator"
     };
-    if (!strcmp(section, "colors")) {
-        const char *digit = !strncmp(key, "regular", 7) ? key+7 :
-                            !strncmp(key, "bright", 6) ? key+6 : NULL;
-        if (digit && *digit >= '0' && *digit <= '7' && !digit[1]) return true;
-    }
     char name[96];
     if (snprintf(name, sizeof(name), "%s.%s", section, key) >= (int)sizeof(name)) return false;
     for (size_t i = 0; i < sizeof(keys)/sizeof(keys[0]); ++i)
         if (!strcmp(keys[i], name)) return true;
     return false;
-}
-
-static bool apply_config(toml_result_t result, bool read_ok, startup_config *out)
-{
-    startup_config next = defaults;
-
-    bool ok = result.ok && read_ok;
-    if (!ok) fprintf(stderr, "termole: TOML: %s\n", result.ok ? "read error" : result.errmsg);
-    toml_datum_t root = result.toptab;
-    bool ignored = false;
-    const char *theme = "colors-dark";
-    if (ok) {
-        toml_datum_t choice = toml_seek(root, "main.initial-color-theme");
-        if (choice.type != TOML_UNKNOWN) {
-            if (choice.type != TOML_STRING || strlen(choice.u.s) != (size_t)choice.u.str.len ||
-                (strcmp(choice.u.s, "dark") && strcmp(choice.u.s, "light"))) {
-                fputs("termole: invalid main.initial-color-theme\n", stderr);
-                ok = false;
-            } else if (!strcmp(choice.u.s, "light")) theme = "colors-light";
-        }
-    }
-    for (int i = 0; ok && i < root.u.tab.size; ++i) {
-        const char *section = root.u.tab.key[i];
-        toml_datum_t table = root.u.tab.value[i];
-        if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
-            (strcmp(section, "main") && strcmp(section, "colors") &&
-             strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "cursor") && strcmp(section, "mouse") &&
-             strcmp(section, "scrollback") && strcmp(section, "key-bindings"))) {
-            fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
-            ok = false;
-            break;
-        }
-        bool themed = !strncmp(section, "colors-", 7);
-        bool active = !themed || !strcmp(section, theme);
-        if (themed) section = "colors";
-        for (int j = 0; j < table.u.tab.size; ++j) {
-            const char *key = table.u.tab.key[j];
-            toml_datum_t val = table.u.tab.value[j];
-            if (strlen(key) == (size_t)table.u.tab.len[j]) {
-                if (!strcmp(section, "main") && !strcmp(key, "initial-color-theme")) continue;
-                if (legacy_key(section, key)) { ignored = true; continue; }
-            }
-            startup_config unused = defaults;
-            if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
-                strlen(val.u.s) != (size_t)val.u.str.len ||
-                !config_assign(active ? &next : &unused, section, key, val.u.s)) {
-                fprintf(stderr, "termole: invalid or unsupported option %s.%s\n", section, key);
-                ok = false;
-                break;
-            }
-        }
-    }
-    if (ok && ignored) fputs("termole: some legacy appearance and input settings are inactive\n", stderr);
-    toml_free(result);
-    if (ok) *out = next;
-    return ok;
-}
-
-bool config_read(FILE *file, startup_config *out)
-{
-    toml_result_t result = toml_parse_file(file);
-    return apply_config(result, !ferror(file), out);
-}
-
-bool config_read_text(const char *text, startup_config *out)
-{
-    size_t length = strlen(text);
-    if (length > INT_MAX) return false;
-    return apply_config(toml_parse(text, (int)length), true, out);
 }
 
 #ifdef _WIN32
@@ -200,6 +205,201 @@ static bool absolute(const wchar_t *p)
 static bool absolute(const char *p) { return p && *p == '/'; }
 #endif
 
+/* Keep included files in postorder. Theme selection is resolved across
+   the entire tree before applying any color table. */
+enum { MAX_FILES = 128, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
+typedef struct {
+    toml_result_t layers[MAX_FILES];
+    char *active[MAX_DEPTH];
+    size_t count, files, bytes;
+    const char *theme;
+} config_loader;
+
+static bool load_file(config_loader *loader, FILE *file, const config_char *path, unsigned depth);
+
+static bool include_path(config_loader *loader, const char *text, unsigned depth)
+{
+    const config_char *home = PATH_TEXT("");
+    if (text[0] == '~' && (text[1] == '/' || text[1] == '\\')) {
+        home = path_env(PATH_TEXT("HOME"));
+        if (!absolute(home)) home = path_env(PATH_TEXT("USERPROFILE"));
+        if (!absolute(home)) return false;
+        ++text;
+    }
+    size_t prefix = path_len(home);
+    size_t length = strlen(text) + 1;
+    config_char *path = malloc((prefix + length) * sizeof(*path));
+    if (!path) return false;
+    memcpy(path, home, prefix * sizeof(*home));
+#ifdef _WIN32
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, path + prefix, (int)length)) {
+        free(path);
+        return false;
+    }
+    FILE *file = absolute(path) ? _wfopen(path, L"rb") : NULL;
+#else
+    memcpy(path + prefix, text, length);
+    FILE *file = absolute(path) ? fopen(path, "rb") : NULL;
+#endif
+    bool ok = file && load_file(loader, file, path, depth);
+    if (file) fclose(file);
+    free(path);
+    if (!ok) fprintf(stderr, "termole: cannot include %s\n", text);
+    return ok;
+}
+
+static bool load_include(config_loader *loader, toml_datum_t item, unsigned depth)
+{
+    return item.type == TOML_STRING && item.u.s[0] &&
+           strlen(item.u.s) == (size_t)item.u.str.len && include_path(loader, item.u.s, depth);
+}
+
+static bool collect(config_loader *loader, const char *bytes, size_t length, unsigned depth)
+{
+    if (length > FILE_LIMIT || loader->bytes + length > 8 * FILE_LIMIT ||
+        loader->files >= MAX_FILES || depth >= MAX_DEPTH) {
+        fputs("termole: configuration import limit exceeded\n", stderr);
+        return false;
+    }
+    ++loader->files;
+    loader->bytes += length;
+    toml_result_t result = toml_parse(bytes, (int)length);
+    if (!result.ok) {
+        fprintf(stderr, "termole: TOML: %s\n", result.errmsg);
+        toml_free(result);
+        return false;
+    }
+    toml_datum_t imports = toml_seek(result.toptab, "main.include");
+    bool ok = true;
+    if (imports.type == TOML_ARRAY) {
+        for (int i = 0; ok && i < imports.u.arr.size; ++i)
+            ok = load_include(loader, imports.u.arr.elem[i], depth + 1);
+    } else if (imports.type != TOML_UNKNOWN) ok = load_include(loader, imports, depth + 1);
+    toml_datum_t choice = toml_seek(result.toptab, "main.initial-color-theme");
+    if (choice.type != TOML_UNKNOWN) {
+        if (choice.type != TOML_STRING || strlen(choice.u.s) != (size_t)choice.u.str.len ||
+            (strcmp(choice.u.s, "dark") && strcmp(choice.u.s, "light"))) {
+            fputs("termole: invalid main.initial-color-theme\n", stderr);
+            ok = false;
+        } else loader->theme = !strcmp(choice.u.s, "light") ? "colors-light" : "colors-dark";
+    }
+    if (ok) loader->layers[loader->count++] = result;
+    else toml_free(result);
+    return ok;
+}
+
+static bool load_file(config_loader *loader, FILE *file, const config_char *path, unsigned depth)
+{
+    if (depth >= MAX_DEPTH || loader->files >= MAX_FILES) return false;
+    char *name = path ? script_path(path) : NULL;
+    if (path && !name) return false;
+    for (unsigned i = 0; name && i < depth; ++i) {
+        if (loader->active[i] && !strcmp(name, loader->active[i])) {
+            fputs("termole: configuration include cycle\n", stderr);
+            free(name);
+            return false;
+        }
+    }
+    char *bytes = malloc(FILE_LIMIT + 1);
+    if (!bytes) { free(name); return false; }
+    size_t length = fread(bytes, 1, FILE_LIMIT + 1, file);
+    loader->active[depth] = name;
+    bool ok = !ferror(file) && collect(loader, bytes, length, depth);
+    loader->active[depth] = NULL;
+    free(name);
+    free(bytes);
+    return ok;
+}
+
+static bool apply_table(toml_datum_t root, const char *theme, startup_config *out)
+{
+    startup_config next = *out;
+    bool ok = true, ignored = false;
+    for (int i = 0; ok && i < root.u.tab.size; ++i) {
+        const char *section = root.u.tab.key[i];
+        toml_datum_t table = root.u.tab.value[i];
+        if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
+            (strcmp(section, "main") && strcmp(section, "colors") &&
+             strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
+             strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "scrollback") && strcmp(section, "key-bindings"))) {
+            fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
+            ok = false;
+            break;
+        }
+        bool themed = !strncmp(section, "colors-", 7);
+        bool active = !themed || !strcmp(section, theme);
+        if (themed) section = "colors";
+        for (int j = 0; j < table.u.tab.size; ++j) {
+            const char *key = table.u.tab.key[j];
+            toml_datum_t val = table.u.tab.value[j];
+            if (strlen(key) == (size_t)table.u.tab.len[j]) {
+                if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
+                    next.style.blink = val.u.boolean;
+                    continue;
+                }
+                if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate") &&
+                    val.type == TOML_INT64 && val.u.int64 > 0 && val.u.int64 <= 65535) {
+                    next.style.blink_ms = (uint16_t)val.u.int64;
+                    continue;
+                }
+                if (legacy_key(section, key)) { ignored = true; continue; }
+            }
+            startup_config unused = defaults;
+            if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
+                strlen(val.u.s) != (size_t)val.u.str.len ||
+                !config_assign(active ? &next : &unused, section, key, val.u.s)) {
+                fprintf(stderr, "termole: invalid or unsupported option %s.%s\n", section, key);
+                ok = false;
+                break;
+            }
+        }
+    }
+    if (ok && ignored) fputs("termole: some legacy appearance and input settings are inactive\n", stderr);
+    if (ok) *out = next;
+    return ok;
+}
+
+static bool finish_load(config_loader *loader, bool ok, startup_config next, startup_config *out)
+{
+    for (size_t i = 0; i < loader->count; ++i) {
+        if (ok) ok = apply_table(loader->layers[i].toptab, loader->theme, &next);
+        toml_free(loader->layers[i]);
+    }
+    if (ok) *out = next;
+    free(loader);
+    return ok;
+}
+
+static bool import_path(startup_config *out, const char *text)
+{
+    config_loader *loader = calloc(1, sizeof(*loader));
+    if (!loader) return false;
+    loader->theme = "colors-dark";
+    bool ok = include_path(loader, text, 0);
+    return finish_load(loader, ok, *out, out);
+}
+
+static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out)
+{
+    config_loader *loader = calloc(1, sizeof(*loader));
+    if (!loader) return false;
+    loader->theme = "colors-dark";
+    bool ok = file ? load_file(loader, file, path, 0) : collect(loader, text, strlen(text), 0);
+    return finish_load(loader, ok, defaults, out);
+}
+
+bool config_read(FILE *file, startup_config *out)
+{
+    return read_config(file, NULL, NULL, out);
+}
+
+bool config_read_text(const char *text, startup_config *out)
+{
+    return read_config(NULL, NULL, text, out);
+}
+
 static int read_path(const config_char *path, bool optional, startup_config *out)
 {
 #ifdef _WIN32
@@ -212,7 +412,7 @@ static int read_path(const config_char *path, bool optional, startup_config *out
         perror("termole: configuration");
         return -1;
     }
-    bool ok = config_read(file, out);
+    bool ok = read_config(file, path, NULL, out);
     if (ok) out->file_loaded = true;
     fclose(file);
     return ok ? 1 : -1;

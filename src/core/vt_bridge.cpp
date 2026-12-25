@@ -84,8 +84,10 @@ static termole_cell convert(const termole::Cell& c) {
     cell.attributes = c.attributes;
     cell.foreground_is_default = c.foreground == termole::kColorDefault;
     cell.background_is_default = c.background == termole::kColorDefault;
-    cell.foreground = cell.foreground_is_default ? termole::kDefaultForeground : c.foreground;
-    cell.background = cell.background_is_default ? termole::kDefaultBackground : c.background;
+    cell.foreground = cell.foreground_is_default ? termole::kDefaultForeground : termole::color_rgb(c.foreground);
+    cell.foreground_slot = termole::color_slot(c.foreground);
+    cell.background = cell.background_is_default ? termole::kDefaultBackground : termole::color_rgb(c.background);
+    cell.background_slot = termole::color_slot(c.background);
     if (!c.continuation && c.character) {
         cell.codepoints[cell.codepoint_count++] = c.character;
         for (auto cp : c.combining) {

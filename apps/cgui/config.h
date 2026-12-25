@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <termole/core.h>
 #include <stdbool.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -14,6 +15,7 @@ typedef struct {
     uint16_t columns, rows;
     unsigned pixels;
     uint32_t foreground, background;
+    termole_style style;
     bool file_loaded;
     bool has_title, has_size, has_foreground, has_background;
 } startup_config;

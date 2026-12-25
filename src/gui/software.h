@@ -9,6 +9,7 @@ typedef struct {
     uint32_t foreground, background;
     void *context;
     const uint32_t *(*glyph)(void *, const termole_cell *);
+    termole_style style;
 } termole_font;
 
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,

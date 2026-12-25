@@ -1,0 +1,594 @@
+# 历史测试映射
+
+[对齐计划](README.md) · 以 Git 标签固定来源。位置列为标签内的文件及行号。原版通过不能替代当前版的行为验证。待映射用例必须逐条核对输入、边界和预期，再登记对应测试及结果。测试入口与单项有重叠，不合并计数。
+
+## v0.1.1
+
+Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两种模式展开。另列 POSIX、SDL 与原型测试。macOS 暂免验收。
+
+| 位置 | 用例 | 原版 | 新版测试 | 新版 |
+|---|---|---|---|---|
+| spikes/core/minimal/CMakeLists.txt:38 | core_probe | 未测 | 待映射 | 未测 |
+| spikes/native-view/CMakeLists.txt:21 | native_primitives | 未测 | 待映射 | 未测 |
+| spikes/picker/CMakeLists.txt:25 | picker_channels | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:100 | t01_host_api | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:106 | t02_host_args | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:112 | t03_t05_session | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:144 | t19_lazygit | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:147 | t19_lazygit_shell | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:156 | t18_nvim | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:161 | t18_nvim_shell | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:166 | t18_helix | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:170 | t18_helix_shell | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:176 | t18_helix_shell | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:185 | t17_wsl | 跳过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:195 | t06_fzf | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:238 | visual_preview_redraw | 失败 | 待映射 | 未测 |
+| tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:272 | visual_input_standalone | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:287 | visual_fzf | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:304 | visual_fzf_interaction | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:321 | visual_fzf_standalone | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:340 | t17_cmd_target | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:346 | t17_wrap | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:352 | t01_app_window | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:359 | t20_soak | 失败 | 待映射 | 未测 |
+| tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:369 | t02_cli_args | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:378 | t02_cli_help | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:385 | t02_cli_error | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:393 | t02_cli_cmd | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:403 | t02_cli_powershell | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:432 | t14_cli_config | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |
+| tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
+| tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:598 | conventions_release_size | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:615 | t14_window_config | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
+| tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
+| tests/CMakeLists.txt:638 | cgui_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:639 | cgui_product_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:640 | cgui_product_options | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:644 | cgui_product_program | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:652 | cgui_visual | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:665 | script_abi_stub | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |
+| tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | 通过，待逐条复核 |
+| tests/CMakeLists.txt:697 | session_contract_windows | 通过 | session_contract | 通过，待逐条复核 |
+| tests/CMakeLists.txt:703 | session_ipc_windows | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:718 | visual_session_ipc_windows | 通过 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:96 | vt_adapter_linux | 通过 | vt_adapter | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:96 | vt_adapter_macos | 未测 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:97 | pty_contract_linux | 通过 | pty_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:97 | pty_contract_macos | 未测 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:98 | posix_session_linux | 通过 | posix_session_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:98 | posix_session_macos | 未测 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:99 | posix_interactive_linux | 通过 | posix_interactive_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:99 | posix_interactive_macos | 未测 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:100 | session_contract_linux | 通过 | session_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:100 | session_contract_macos | 未测 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:101 | session_ipc_linux | 通过 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:101 | session_ipc_macos | 未测 | 待映射 | 未测 |
+| cmake/TermoleSDL.cmake:45 | sdl_render_linux | 未测 | 待映射 | 未测 |
+| cmake/TermoleSDL.cmake:45 | sdl_render_macos | 未测 | 待映射 | 未测 |
+
+## v0.2.9 构建入口
+
+| 位置 | 入口 | 原版 | 新版测试 | 新版 |
+|---|---|---|---|---|
+| build.zig:45 | test | 未测 | 待映射 | 未测 |
+| build.zig:46 | test-vt | 通过 | 待映射 | 未测 |
+| build.zig:66 | test-session | 通过 | 待映射 | 未测 |
+| build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
+| build.zig:367 | test-hosted | 通过 | 待映射 | 未测 |
+| build.zig:378 | test-shell | 通过 | 待映射 | 未测 |
+| build.zig:392 | test-tui | 失败（PowerShell 策略） | 原 tests/tui.ps1 | 通过前七项，Server 失败 |
+| build.zig:398 | test-tui-paste | 未测 | 待映射 | 未测 |
+| build.zig:399 | test-shell-paste | 未测 | 待映射 | 未测 |
+| build.zig:437 | test-script | 通过 | 待映射 | 未测 |
+| build.zig:439 | test-render | 通过 | 待映射 | 未测 |
+| build.zig:449 | test-clipboard | 失败（窗口站权限） | 待映射 | 未测 |
+| build.zig:450 | test-input | 通过 | 待映射 | 未测 |
+| build.zig:461 | test-notification | 未测 | 待映射 | 未测 |
+| build.zig:567 | test-pipe-reload | 通过 | 待映射 | 未测 |
+
+## v0.2.9 源码用例
+
+包含 main.zig 的匿名导入测试。具名测试单独计数。
+
+| 位置 | 用例 | 原版 | 新版测试 | 新版 |
+|---|---|---|---|---|
+| src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | 待映射 | 未测 |
+| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | 待映射 | 未测 |
+| src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
+| src/config.zig:345 | padding syntax | 未测 | 待映射 | 未测 |
+| src/config.zig:497 | login shell defaults off and accepts only booleans | 未测 | 待映射 | 未测 |
+| src/config.zig:668 | native frame colors and caption double click | 未测 | 待映射 | 未测 |
+| src/config.zig:781 | app-id uses the Windows UTF-16 limit | 未测 | 待映射 | 未测 |
+| src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 未测 | 待映射 | 未测 |
+| src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 未测 | 待映射 | 未测 |
+| src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | 待映射 | 未测 |
+| src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 未测 | 待映射 | 未测 |
+| src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 未测 | 待映射 | 未测 |
+| src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | 待映射 | 未测 |
+| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | 待映射 | 未测 |
+| src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
+| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | 待映射 | 未测 |
+| src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | 待映射 | 未测 |
+| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
+| src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
+| src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | 待映射 | 未测 |
+| src/config.zig:1535 | OSC 52 requires explicit permissions | 未测 | 待映射 | 未测 |
+| src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | 待映射 | 未测 |
+| src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | 待映射 | 未测 |
+| src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | 待映射 | 未测 |
+| src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | 待映射 | 未测 |
+| src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
+| src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
+| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | 待映射 | 未测 |
+| src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 未测 | 待映射 | 未测 |
+| src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | 待映射 | 未测 |
+| src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |
+| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | 待映射 | 未测 |
+| src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
+| src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | 待映射 | 未测 |
+| src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
+| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | 待映射 | 未测 |
+| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | 待映射 | 未测 |
+| src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
+| src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
+| src/config.zig:1955 | frame timer rejects unrecognized sinks | 未测 | 待映射 | 未测 |
+| src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 未测 | 待映射 | 未测 |
+| src/config.zig:1976 | offscreen Direct2D surface depth configuration | 未测 | 待映射 | 未测 |
+| src/config.zig:1988 | sixel palette and decoder toggle validate independently | 未测 | 待映射 | 未测 |
+| src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 未测 | 待映射 | 未测 |
+| src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 未测 | 待映射 | 未测 |
+| src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 未测 | 待映射 | 未测 |
+| src/config.zig:2047 | color aliases and numeric palette slots share validation | 未测 | config | 通过 |
+| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 未测 | 待映射 | 未测 |
+| src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
+| src/main.zig:12 | 匿名导入测试 | 未测 | 待映射 | 未测 |
+| src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 未测 | 待映射 | 未测 |
+| src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 未测 | 待映射 | 未测 |
+| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 未测 | 待映射 | 未测 |
+| src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |
+| src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | 待映射 | 未测 |
+| src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | 待映射 | 未测 |
+| src/regex.zig:553 | POSIX single character collating elements and equivalence classes are literals | 通过 | 待映射 | 未测 |
+| src/regex.zig:582 | foot restarts anchored POSIX matches after the whole match, keeping UTF-16 capture offsets | 通过 | 待映射 | 未测 |
+| src/regex.zig:598 | POSIX dot includes line separators but QuickJS extensions keep their own flags | 通过 | 待映射 | 未测 |
+| src/regex.zig:612 | POSIX literal closing brackets and escaped punctuation coexist with Unicode escapes and intervals | 通过 | 待映射 | 未测 |
+| src/regex.zig:635 | glibc ERE capture one on tied whole matches | 通过 | 待映射 | 未测 |
+| src/regex.zig:722 | POSIX repetitions maximize the whole match before returning capture one | 通过 | 待映射 | 未测 |
+| src/regex.zig:750 | ERE intervals with an omitted lower bound and escaped literal braces | 通过 | 待映射 | 未测 |
+| src/regex.zig:765 | POSIX independent greedy runs avoid suffix probes | 通过 | 待映射 | 未测 |
+| src/regex.zig:774 | POSIX named classes and leftmost longest alternation | 通过 | 待映射 | 未测 |
+| src/regex.zig:784 | named classes in negated and mixed sets, escaped literals and Unicode | 通过 | 待映射 | 未测 |
+| src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | 待映射 | 未测 |
+| src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | 待映射 | 未测 |
+| src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | 待映射 | 未测 |
+| src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | 待映射 | 未测 |
+| src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | 待映射 | 未测 |
+| src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | 待映射 | 未测 |
+| src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | 待映射 | 未测 |
+| src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | 待映射 | 未测 |
+| src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | 待映射 | 未测 |
+| src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | 待映射 | 未测 |
+| src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
+| src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | 待映射 | 未测 |
+| src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | 待映射 | 未测 |
+| src/script.zig:2198 | caption font survives script callback arena replacement | 通过 | 待映射 | 未测 |
+| src/script.zig:2218 | HTTP script callback receives binary error response and cancellation removes handler | 通过 | 待映射 | 未测 |
+| src/script.zig:2222 | HTTP transport failure wakes the pending callback with no partial body | 通过 | 待映射 | 未测 |
+| src/script.zig:2226 | HTTP worker completes independently after script replacement | 通过 | 待映射 | 未测 |
+| src/script.zig:2230 | failed script evaluation and validation preserve a pending HTTP callback and live shortcut | 通过 | 待映射 | 未测 |
+| src/script.zig:2365 | external callbacks collect binary streams independently and respect cancellation | 通过 | 待映射 | 未测 |
+| src/script.zig:2419 | external stdin snapshots typed views and drains stderr before the child reads | 通过 | 待映射 | 未测 |
+| src/script.zig:2480 | discarding a script context terminates its unfinished external process | 通过 | 待映射 | 未测 |
+| src/script.zig:2507 | invalid cancellation IDs cannot alias live listeners or timers | 通过 | 待映射 | 未测 |
+| src/script.zig:2530 | reload listeners fit as a group and see commit-time grid dimensions | 通过 | 待映射 | 未测 |
+| src/script.zig:2558 | event bursts preserve whole listener groups and refresh pending resize at capacity | 通过 | 待映射 | 未测 |
+| src/script.zig:2589 | named commands survive failed replacement and are local to each script context | 通过 | 待映射 | 未测 |
+| src/script.zig:2637 | script shortcuts match exact modifiers and can unregister queued repeats | 通过 | 待映射 | 未测 |
+| src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | 待映射 | 未测 |
+| src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | 待映射 | 未测 |
+| src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | 待映射 | 未测 |
+| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | 待映射 | 未测 |
+| src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | 待映射 | 未测 |
+| src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | 待映射 | 未测 |
+| src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | 待映射 | 未测 |
+| src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | 待映射 | 未测 |
+| src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |
+| src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | 待映射 | 未测 |
+| src/script.zig:3069 | timer cancellation, nested callbacks and atomic changes survive arena replacement | 通过 | 待映射 | 未测 |
+| src/script.zig:3134 | a queued rejection from another realm cannot invalidate a healthy window | 通过 | 待映射 | 未测 |
+| src/script.zig:3160 | a synchronous timeout discards queued jobs before they can change a peer's shared state | 通过 | 待映射 | 未测 |
+| src/script.zig:3187 | a timed out Promise loop cannot resume on the next timer | 通过 | 待映射 | 未测 |
+| src/script.zig:3208 | handled returned promises preserve peer state and allow settings and reload | 通过 | 待映射 | 未测 |
+| src/script.zig:3248 | unhandled microtask failures reject a candidate and cancel only the failed turn | 通过 | 待映射 | 未测 |
+| src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | 待映射 | 未测 |
+| src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | 待映射 | 未测 |
+| src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | 待映射 | 未测 |
+| src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | 待映射 | 未测 |
+| src/server.zig:166 | client environment validates the full Windows block before decoding | 未测 | 待映射 | 未测 |
+| src/session.zig:322 | login command resolves the image before prefixing only argv zero | 通过 | 待映射 | 未测 |
+| src/session.zig:552 | a broken input pipe rejects further sends and still joins | 通过 | 待映射 | 未测 |
+| src/session.zig:565 | diagnostic shutdown preserves a stream while its reader keeps making progress | 通过 | 待映射 | 未测 |
+| src/session.zig:599 | diagnostic writer drains complete records in order and bounds a stalled pipe | 通过 | 待映射 | 未测 |
+| src/session.zig:625 | input writer owns bytes, preserves order and cancels a stalled pipe | 通过 | 待映射 | 未测 |
+| src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | 待映射 | 未测 |
+| src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | 待映射 | 未测 |
+| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | 待映射 | 未测 |
+| src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | 待映射 | 未测 |
+| src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | 待映射 | 未测 |
+| src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |
+| src/session.zig:858 | invalid and missing commands | 通过 | 待映射 | 未测 |
+| src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | 待映射 | 未测 |
+| src/session.zig:959 | failed Terminal and Pipe launches release readers and preserve caller streams | 通过 | 待映射 | 未测 |
+| src/session.zig:985 | startup rejects either exited owner before resuming the command | 通过 | 待映射 | 未测 |
+| src/session.zig:1010 | caller exit wakes owner and closing the task kills only its process tree | 通过 | 待映射 | 未测 |
+| src/session.zig:1044 | a completed root preserves its status and leaves no detached child | 通过 | 待映射 | 未测 |
+| src/session.zig:1450 | silent external stream waits for data then drains both streams through exit | 通过 | 待映射 | 未测 |
+| src/session.zig:1469 | stream writes wake the caller without child output and release backpressure exactly once | 通过 | 待映射 | 未测 |
+| src/session.zig:1493 | stream completion observed with exit is delivered once with final status | 通过 | 待映射 | 未测 |
+| src/session.zig:1517 | stream rejects input after client exit even before the first poll | 通过 | 待映射 | 未测 |
+| src/session.zig:1526 | stream input applies backpressure and cancellation releases blocked writers | 通过 | 待映射 | 未测 |
+| src/session.zig:1540 | failed external launch releases a prestarted writer larger than the pipe | 通过 | 待映射 | 未测 |
+| src/session.zig:1548 | external poll returns before a delayed reader starts its final drain | 通过 | 待映射 | 未测 |
+| src/session.zig:1589 | external exit drains buffered bytes without waiting for unrelated output writers | 通过 | 待映射 | 未测 |
+| src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | 未测 |
+| src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | 待映射 | 未测 |
+| src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | 待映射 | 未测 |
+| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | 待映射 | 未测 |
+| src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | 待映射 | 未测 |
+| src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 未测 | 待映射 | 未测 |
+| src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 未测 | 待映射 | 未测 |
+| src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 未测 | 待映射 | 未测 |
+| src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 未测 | 待映射 | 未测 |
+| src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 未测 | 待映射 | 未测 |
+| src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 未测 | 待映射 | 未测 |
+| src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | 待映射 | 未测 |
+| src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | 待映射 | 未测 |
+| src/vt.zig:71 | RIS releases Sixel storage and preserves configured colors and background | 通过 | 待映射 | 未测 |
+| src/vt.zig:84 | DEC 1070 defaults private and shared Sixel colors survive temporary private mode | 通过 | 待映射 | 未测 |
+| src/vt.zig:104 | Sixel cursor accounts for scaled repeats and trailing graphical newlines | 通过 | 待映射 | 未测 |
+| src/vt.zig:114 | Sixel scrolling, display mode and cursor-right work across split ST | 通过 | 待映射 | 未测 |
+| src/vt.zig:139 | transparent Sixel trims the final band before scrolling at the bottom margin | 通过 | 待映射 | 未测 |
+| src/vt.zig:152 | Sixel stays inside scrolling margins and returns to the last drawn row | 通过 | 待映射 | 未测 |
+| src/vt.zig:173 | Sixel snapshots across repeated cursor frames | 通过 | 待映射 | 未测 |
+| src/vt.zig:190 | Sixel frame stays readable across writer erase, reset and terminal teardown | 通过 | 待映射 | 未测 |
+| src/vt.zig:215 | sixel follows erase cells, screen switches, scrollback and reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | 待映射 | 未测 |
+| src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | 待映射 | 未测 |
+| src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | 待映射 | 未测 |
+| src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | 待映射 | 未测 |
+| src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | 待映射 | 未测 |
+| src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | 待映射 | 未测 |
+| src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | 待映射 | 未测 |
+| src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | 待映射 | 未测 |
+| src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | 待映射 | 未测 |
+| src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | 待映射 | 未测 |
+| src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | 待映射 | 未测 |
+| src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | 待映射 | 未测 |
+| src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | 待映射 | 未测 |
+| src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | 待映射 | 未测 |
+| src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | 待映射 | 未测 |
+| src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | 待映射 | 未测 |
+| src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
+| src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
+| src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | 待映射 | 未测 |
+| src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | 待映射 | 未测 |
+| src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | 待映射 | 未测 |
+| src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | 待映射 | 未测 |
+| src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | 待映射 | 未测 |
+| src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | 待映射 | 未测 |
+| src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | 待映射 | 未测 |
+| src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | 待映射 | 未测 |
+| src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
+| src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
+| src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | 待映射 | 未测 |
+| src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | 待映射 | 未测 |
+| src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | 待映射 | 未测 |
+| src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | 待映射 | 未测 |
+| src/vt.zig:6025 | SGR decoration styles, palette references, resets and concealment | 通过 | 待映射 | 未测 |
+| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | 待映射 | 未测 |
+| src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | 待映射 | 未测 |
+| src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | 待映射 | 未测 |
+| src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | 待映射 | 未测 |
+| src/vt.zig:6155 | selection OSC overrides survive default changes and reset independently | 通过 | 待映射 | 未测 |
+| src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | 待映射 | 未测 |
+| src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | 待映射 | 未测 |
+| src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | 待映射 | 未测 |
+| src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | 待映射 | 未测 |
+| src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | 待映射 | 未测 |
+| src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | 待映射 | 未测 |
+| src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
+| src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | 待映射 | 未测 |
+| src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | 待映射 | 未测 |
+| src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | 待映射 | 未测 |
+| src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | 待映射 | 未测 |
+| src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | 待映射 | 未测 |
+| src/vt.zig:6569 | rectangle attribute edits preserve adjacent OSC 8 ids with the same URI | 通过 | 待映射 | 未测 |
+| src/vt.zig:6582 | rectangle attributes preserve links, protection and wrap across pen changes | 通过 | 待映射 | 未测 |
+| src/vt.zig:6599 | oversized unrelated OSC cannot disable rectangle editing | 通过 | 待映射 | 未测 |
+| src/vt.zig:6609 | DECCRA isolates copied text from active OSC 8 and DECSCA pens | 通过 | 待映射 | 未测 |
+| src/vt.zig:6628 | DECCRA copies overlapping rows and clips wide glyphs without changing cursor style | 通过 | 待映射 | 未测 |
+| src/vt.zig:6645 | DECCRA horizontal overlap, clipped target and unsupported page | 通过 | 待映射 | 未测 |
+| src/vt.zig:6654 | DECCARA and DECRARA style unwritten cells without overwriting wide halves | 通过 | 待映射 | 未测 |
+| src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | 待映射 | 未测 |
+| src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | 待映射 | 未测 |
+| src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | 待映射 | 未测 |
+| src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | 待映射 | 未测 |
+| src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | 待映射 | 未测 |
+| src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
+| src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | 待映射 | 未测 |
+| src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | 待映射 | 未测 |
+| src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | 待映射 | 未测 |
+| src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | 待映射 | 未测 |
+| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | 待映射 | 未测 |
+| src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | 待映射 | 未测 |
+| src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | 待映射 | 未测 |
+| src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | 待映射 | 未测 |
+| src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | 待映射 | 未测 |
+| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | 待映射 | 未测 |
+| src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | 待映射 | 未测 |
+| src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | 待映射 | 未测 |
+| src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | 待映射 | 未测 |
+| src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
+| src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
+| src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | 待映射 | 未测 |
+| src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | 待映射 | 未测 |
+| src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | 待映射 | 未测 |
+| src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | 待映射 | 未测 |
+| src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | 待映射 | 未测 |
+| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
+| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | 待映射 | 未测 |
+| src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | 待映射 | 未测 |
+| src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | 待映射 | 未测 |
+| src/vt.zig:7397 | ESC interrupts unfinished CSI parameters and intermediates across every split | 通过 | 待映射 | 未测 |
+| src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | 待映射 | 未测 |
+| src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | 待映射 | 未测 |
+| src/vt.zig:7440 | DEL inside ESC and CSI preserves title, mode and query parsing across splits | 通过 | 待映射 | 未测 |
+| src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | 待映射 | 未测 |
+| src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | 待映射 | 未测 |
+| src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | 待映射 | 未测 |
+| src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
+| src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | 待映射 | 未测 |
+| src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | 待映射 | 未测 |
+| src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | 待映射 | 未测 |
+| src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
+| src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | 待映射 | 未测 |
+| src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | 待映射 | 未测 |
+| src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:7797 | search extension preserves typed case across different UTF-8 lengths | 通过 | 待映射 | 未测 |
+| src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | 待映射 | 未测 |
+| src/vt.zig:7850 | Unicode smart search folds lowercase queries and keeps original text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7869 | search word extension consumes separators directionally | 通过 | 待映射 | 未测 |
+| src/vt.zig:7885 | search word and token extension classify OSC 66 text and cross wide wrap gaps | 通过 | 待映射 | 未测 |
+| src/vt.zig:7914 | character search extension skips unused cells but retains real spaces and hard breaks | 通过 | 待映射 | 未测 |
+| src/vt.zig:7938 | search line expansion across hard breaks | 通过 | 待映射 | 未测 |
+| src/vt.zig:7956 | search extension keeps an older match across wide cells and soft wraps | 通过 | 待映射 | 未测 |
+| src/vt.zig:7981 | search cancellation follows history content through reflow and eviction | 通过 | 待映射 | 未测 |
+| src/vt.zig:8010 | search cancellation follows matches onto a different screen and restores its viewport | 通过 | 待映射 | 未测 |
+| src/vt.zig:8035 | search after reset ignores old viewport anchors even on the same screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8055 | an alternate-screen search does not move the primary viewport on cancellation | 通过 | 待映射 | 未测 |
+| src/vt.zig:8071 | search cancellation follows new output if started at the bottom | 通过 | 待映射 | 未测 |
+| src/vt.zig:8085 | search wraps through soft-wrapped history, clears misses and restores viewport | 通过 | 待映射 | 未测 |
+| src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | 待映射 | 未测 |
+| src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8148 | shell markers preserve ordering, decoded commands and optional signed status | 通过 | 待映射 | 未测 |
+| src/vt.zig:8173 | secondary and right prompt markers do not end command output | 通过 | 待映射 | 未测 |
+| src/vt.zig:8186 | duplicate command end after prompt redraw retains completed output | 通过 | 待映射 | 未测 |
+| src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | 待映射 | 未测 |
+| src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
+| src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | 待映射 | 未测 |
+| src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | 待映射 | 未测 |
+| src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | 待映射 | 未测 |
+| src/vt.zig:8306 | alternate switches retire only alternate Sixel images | 通过 | 待映射 | 未测 |
+| src/vt.zig:8323 | 47 retires alternate images on exit and 1047 starts clean | 通过 | 待映射 | 未测 |
+| src/vt.zig:8347 | DEC 47 shares the saved screen with 1047 and 1049 and reenters a clean grid | 通过 | 待映射 | 未测 |
+| src/vt.zig:8361 | XTRESTORE 1048 saves the current cursor in parameter order | 通过 | 待映射 | 未测 |
+| src/vt.zig:8377 | 1047 and 1049 share saved screen state and ignore oversized switch lists | 通过 | 待映射 | 未测 |
+| src/vt.zig:8392 | DEC 47 keeps live command output only until leaving the alternate screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8410 | command snapshots and in-progress ranges belong to their screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8437 | command output excludes prompt and prior command | 通过 | 待映射 | 未测 |
+| src/vt.zig:8451 | command output preserves hard line endings but not soft wraps | 通过 | 待映射 | 未测 |
+| src/vt.zig:8474 | completed output survives prompt redraw, split markers and scroll | 通过 | 待映射 | 未测 |
+| src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | 待映射 | 未测 |
+| src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | 待映射 | 未测 |
+| src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | 待映射 | 未测 |
+| src/vt.zig:8579 | OSC 52 multiple targets | 通过 | 待映射 | 未测 |
+| src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | 待映射 | 未测 |
+| src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | 待映射 | 未测 |
+| src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | 待映射 | 未测 |
+| src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | 待映射 | 未测 |
+| src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | 待映射 | 未测 |
+| src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | 待映射 | 未测 |
+| src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | 待映射 | 未测 |
+| src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | 待映射 | 未测 |
+| src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | 待映射 | 未测 |
+| src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | 待映射 | 未测 |
+| src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | 待映射 | 未测 |
+| src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | 待映射 | 未测 |
+| src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | 待映射 | 未测 |
+| src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
+| src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | 待映射 | 未测 |
+| src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | 待映射 | 未测 |
+| src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | 待映射 | 未测 |
+| src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | 待映射 | 未测 |
+| src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | 待映射 | 未测 |
+| src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | 待映射 | 未测 |
+| src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | 待映射 | 未测 |
+| src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | 待映射 | 未测 |
+| src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | 待映射 | 未测 |
+| src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | 待映射 | 未测 |
+| src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | 待映射 | 未测 |
+| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | 待映射 | 未测 |
+| src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | 待映射 | 未测 |
+| src/vt.zig:9254 | keyboard protocol query replies | 通过 | 待映射 | 未测 |
+| src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | 待映射 | 未测 |
+| src/vt.zig:9282 | synchronized output ends on reset, resize, explicit release or timeout | 通过 | 待映射 | 未测 |
+| src/vt.zig:9303 | window reports distinguish client grid and monitor across splits, moves and RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:9326 | alternate scroll configuration sets the initial and reset mode without locking it | 通过 | 待映射 | 未测 |
+| src/vt.zig:9339 | alternate scrolling obeys mode 1007 and application cursor keys | 通过 | 待映射 | 未测 |
+| src/vt.zig:9361 | alternate screen and independent sessions preserve primary text | 通过 | 待映射 | 未测 |
+| src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
+| src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | 待映射 | 未测 |
+| src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | 待映射 | 未测 |
+| src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |
+| src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
+| src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 未测 | 待映射 | 未测 |
+| src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 未测 | 待映射 | 未测 |
+| src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 未测 | 待映射 | 未测 |
+| src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 未测 | 待映射 | 未测 |
+| src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
+| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | 待映射 | 未测 |
+| src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 未测 | 待映射 | 未测 |
+| src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 未测 | 待映射 | 未测 |
+| src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 未测 | 待映射 | 未测 |
+| src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 未测 | 待映射 | 未测 |
+| src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | 待映射 | 未测 |
+| src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
+| src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 未测 | 待映射 | 未测 |
+| src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 未测 | 待映射 | 未测 |
+| src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 未测 | 待映射 | 未测 |
+| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 未测 | 待映射 | 未测 |
+| src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 未测 | 待映射 | 未测 |
+| src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 未测 | 待映射 | 未测 |
+| src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 未测 | 待映射 | 未测 |
+| src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 未测 | 待映射 | 未测 |
+| src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 未测 | 待映射 | 未测 |
+| src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 未测 | 待映射 | 未测 |
+| src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 未测 | 待映射 | 未测 |
+| src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 未测 | 待映射 | 未测 |
+| src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 未测 | 待映射 | 未测 |
+| src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 未测 | 待映射 | 未测 |
+| src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 未测 | 待映射 | 未测 |
+| src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 未测 | 待映射 | 未测 |
+| src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 未测 | 待映射 | 未测 |
+| src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
+| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
+| src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | 待映射 | 未测 |
+| src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
+| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | 待映射 | 未测 |
+| src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | 待映射 | 未测 |
+| src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
+| src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |
+| src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 未测 | 待映射 | 未测 |
+| src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 未测 | 待映射 | 未测 |
+| src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
+| src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | 待映射 | 未测 |
+| src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | 待映射 | 未测 |
+| src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 未测 | 待映射 | 未测 |
+| src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
+| src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
+| src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
+| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | 待映射 | 未测 |
+| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | 待映射 | 未测 |
+| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | 待映射 | 未测 |
+| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
+| src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |
+| src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 未测 | 待映射 | 未测 |
+| src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 未测 | 待映射 | 未测 |
+| src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 未测 | 待映射 | 未测 |
+| src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 未测 | 待映射 | 未测 |
+| src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 未测 | 待映射 | 未测 |
+| src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 未测 | 待映射 | 未测 |
+| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 未测 | 待映射 | 未测 |
+| src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 未测 | 待映射 | 未测 |
+| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 未测 | 待映射 | 未测 |
+| src/window.zig:6050 | DXGI presentation and resize recover through a software target | 未测 | 待映射 | 未测 |
+| src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 未测 | 待映射 | 未测 |
+| src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | 待映射 | 未测 |
+| src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | 待映射 | 未测 |
+| src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | 待映射 | 未测 |
+| src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | 待映射 | 未测 |
+| src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | 待映射 | 未测 |
+| src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | 待映射 | 未测 |
+| src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | 待映射 | 未测 |
+| src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
+| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
+| src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |
+| src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 未测 | 待映射 | 未测 |
+| src/window.zig:9485 | only active notification clicks request activation | 未测 | 待映射 | 未测 |
+| src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 未测 | 待映射 | 未测 |
+| src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 未测 | 待映射 | 未测 |
+| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 未测 | 待映射 | 未测 |
+| src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 未测 | 待映射 | 未测 |
+| src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 未测 | 待映射 | 未测 |
+| src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 未测 | 待映射 | 未测 |
+| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 未测 | 待映射 | 未测 |
+| src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | 待映射 | 未测 |
+| src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | 待映射 | 未测 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | 待映射 | 未测 |
+| src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
+| src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |
+| src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
+| src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | 待映射 | 未测 |
+| src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | 待映射 | 未测 |
+| src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |
+| src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 未测 | 待映射 | 未测 |
+| src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 未测 | 待映射 | 未测 |
+| src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 未测 | 待映射 | 未测 |
+| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 未测 | 待映射 | 未测 |
+| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 未测 | 待映射 | 未测 |
+| src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 未测 | 待映射 | 未测 |
+| tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |

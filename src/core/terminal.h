@@ -13,6 +13,14 @@ inline constexpr uint32_t kColorDefault = 0xFFFFFFFFu;
 inline constexpr uint32_t kDefaultForeground = 0x00CCCCCCu;
 inline constexpr uint32_t kDefaultBackground = 0x000C0C0Cu;
 
+// Literal RGB uses the low 24 bits. Keep indexed color identity until paint.
+inline constexpr uint32_t kIndexedColor = 0x01000000u;
+inline constexpr uint16_t color_slot(uint32_t color)
+{
+    return (color & 0xffffff00u) == kIndexedColor ? (color & 255u) + 1 : 0;
+}
+uint32_t color_rgb(uint32_t color);
+
 enum CellAttribute : uint16_t {
     kAttrBold = 1u << 0,
     kAttrUnderline = 1u << 1,

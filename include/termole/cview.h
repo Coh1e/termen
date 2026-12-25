@@ -19,6 +19,7 @@ typedef struct termole_cview_options {
     int tui;
     uint16_t columns, rows;
     uint32_t foreground, background;
+    termole_style style;
 } termole_cview_options;
 
 #define TERMOLE_CVIEW_OPTIONS_INIT \

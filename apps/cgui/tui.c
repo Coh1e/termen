@@ -316,7 +316,7 @@ fail:
     return NULL;
 }
 
-static void read_input(tui_program *app)
+static bool read_input(tui_program *app)
 {
     int count = 0;
     char *dst = app->input + app->tail;
@@ -326,7 +326,7 @@ static void read_input(tui_program *app)
         DWORD type = GetFileType(file), available = 16384, n = 0;
         if (type == FILE_TYPE_PIPE) {
             if (!PeekNamedPipe(file, NULL, 0, NULL, &available, NULL)) available = 0;
-            else if (!available) return;
+            else if (!available) return false;
         }
         if (type != FILE_TYPE_CHAR && available &&
             ReadFile(file, dst, available > 16384 ? 16384 : available, &n, NULL)) count = (int)n;
@@ -334,9 +334,9 @@ static void read_input(tui_program *app)
         if (!isatty(STDIN_FILENO)) {
             struct pollfd fd = { STDIN_FILENO, POLLIN, 0 };
             int ready = poll(&fd, 1, 0);
-            if (!ready || (ready < 0 && errno == EINTR)) return;
+            if (!ready || (ready < 0 && errno == EINTR)) return false;
             count = (int)read(STDIN_FILENO, dst, 16384);
-            if (count < 0 && (errno == EAGAIN || errno == EINTR)) return;
+            if (count < 0 && (errno == EAGAIN || errno == EINTR)) return false;
         }
 #endif
     }
@@ -357,11 +357,20 @@ static void read_input(tui_program *app)
         app->eof = true;
         invoke(app, app->events[END], JS_UNDEFINED);
     }
+    return count > 0;
+}
+
+/* Deliver queued data and EOF before dispatching keys to a freshly opened
+   selector. Bound each turn so a continuous writer cannot starve the UI. */
+static void drain_input(tui_program *app)
+{
+    for (unsigned i = 0; i < 16 && !app->done && !app->eof; ++i)
+        if (!read_input(app)) break;
 }
 
 bool tui_poll(tui_program *app, int *code)
 {
-    if (!app->done && !app->eof) read_input(app);
+    drain_input(app);
     uint64_t now = milliseconds();
     for (int i = 0; !app->done && i < MAX_TIMERS; ++i) {
         timer_slot *slot = &app->timers[i];
@@ -381,6 +390,8 @@ bool tui_poll(tui_program *app, int *code)
 
 void tui_key(tui_program *app, const char *bytes, size_t size)
 {
+    drain_input(app);
+    if (app->done) return;
     static const struct { const char *seq, *key; } names[] = {
         {"\r","Enter"}, {"\n","Enter"}, {"\t","Tab"}, {"\033","Escape"},
         {"\177","Backspace"}, {"\b","Backspace"}, {"\033[A","Up"}, {"\033[B","Down"},

@@ -41,6 +41,13 @@ typedef enum termole_cell_attribute {
 
 #define TERMOLE_CELL_MAX_CODEPOINTS 8u
 
+typedef struct termole_style {
+    uint32_t palette[256], cursor_color, cursor_text, selection_fg, selection_bg;
+    uint32_t palette_mask[8];
+    uint16_t pad_x, pad_y, blink_ms;
+    uint8_t cursor_shape, beam, has_cursor, has_selection_fg, has_selection_bg, blink;
+} termole_style;
+
 typedef struct termole_cell {
     uint32_t codepoints[TERMOLE_CELL_MAX_CODEPOINTS];
     uint8_t codepoint_count;
@@ -51,6 +58,8 @@ typedef struct termole_cell {
     uint8_t selected;
     uint8_t foreground_is_default;
     uint8_t background_is_default;
+    /* 1..256 identifies an ANSI slot. Zero preserves literal RGB values. */
+    uint16_t foreground_slot, background_slot;
     uint32_t foreground; /* 0x00RRGGBB */
     uint32_t background; /* 0x00RRGGBB */
 } termole_cell;

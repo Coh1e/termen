@@ -81,7 +81,7 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     int w = (int)ceil(CTFontGetAdvancesForGlyphs(f->face, kCTFontOrientationHorizontal, &g, NULL, 1));
     int h = (int)ceil(CTFontGetAscent(f->face)) + (int)ceil(CTFontGetDescent(f->face));
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style};
     f->scratch = CGBitmapContextCreate(NULL, 2*w, h, 8, 8*w, rgb,
         kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);
     if (!f->scratch) return false;
@@ -164,8 +164,8 @@ int main(int argc, char **argv)
     mac_font font = {0};
     int code = 1;
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
-    CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width,
-                             options.config.rows * font.font.height);
+    CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + 2 * font.font.style.pad_x,
+                             options.config.rows * font.font.height + 2 * font.font.style.pad_y);
     id window = SEND(id, CGRect, unsigned long, unsigned long, BOOL)(GET(CLASS("NSWindow"), "alloc"),
         SEL_OF("initWithContentRect:styleMask:backing:defer:"), rect, options.borderless ? 0 : 15, 2, NO);
     if (!window) goto cleanup;
@@ -196,8 +196,8 @@ int main(int argc, char **argv)
                     (SEND(double)(event, SEL_OF("scrollingDeltaY")) > 0 ? "wheelUp" : "wheelDown") : types[kind];
                 CGPoint pt = SEND(CGPoint)(event, SEL_OF("locationInWindow"));
                 if (pt.y >= 0 && pt.y < rect.size.height)
-                    posix_mouse(v, type, (int)pt.x / font.font.width,
-                        (int)(rect.size.height - 1 - pt.y) / font.font.height);
+                    posix_mouse(v, type, ((int)pt.x - font.font.style.pad_x) / font.font.width,
+                        (int)(rect.size.height - 1 - pt.y - font.font.style.pad_y) / font.font.height);
             }
             if (SEND(unsigned long)(event, SEL_OF("type")) == 10 && !(flags & (1UL << 20))) {
                 const unsigned long ctrl_shift = (1UL << 17) | (1UL << 18);
@@ -222,8 +222,8 @@ int main(int argc, char **argv)
         focused = active;
         if (reloaded || !CGSizeEqualToSize(rect.size, bounds.size)) {
             rect = bounds;
-            int cols = (int)fmin(1000, fmax(1, bounds.size.width / font.font.width));
-            int rows = (int)fmin(1000, fmax(1, bounds.size.height / font.font.height));
+            int cols = (int)fmin(1000, fmax(1, (bounds.size.width - 2 * font.font.style.pad_x) / font.font.width));
+            int rows = (int)fmin(1000, fmax(1, (bounds.size.height - 2 * font.font.style.pad_y) / font.font.height));
             posix_resize(v, cols, rows);
         }
         if (posix_refresh(v, &frame)) dirty = true;

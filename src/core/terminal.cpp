@@ -18,7 +18,11 @@ constexpr std::array<uint32_t, 16> kSystemPalette{
 
 uint32_t palette_color(int index)
 {
-    if (index < 0) index = 0;
+    return kIndexedColor | static_cast<uint32_t>(std::clamp(index, 0, 255));
+}
+
+uint32_t palette_rgb(int index)
+{
     if (index < 16) return kSystemPalette[static_cast<size_t>(index)];
     if (index < 232) {
         const int value = index - 16;
@@ -59,6 +63,12 @@ std::string line_text(const Cell* cells, size_t count)
 }
 
 } // namespace
+
+uint32_t color_rgb(uint32_t color)
+{
+    const uint16_t slot = color_slot(color);
+    return slot ? palette_rgb(slot - 1) : color;
+}
 
 Terminal::Terminal(uint16_t columns, uint16_t rows)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),

@@ -213,6 +213,14 @@ int main(void)
           first.codepoint_count == 0, "short history row is padded after resize");
     termole_vt_free(vt);
 
+    check(termole_vt_create(8, 2, &vt) == TERMOLE_CORE_OK, "palette test screen");
+    const char ansi[] = "\033[34mA\033[38;2;0;55;218mB\033[48;5;12mC\033[38;5;255mD";
+    check(termole_vt_feed(vt, ansi, sizeof ansi - 1) == TERMOLE_CORE_OK, "indexed and true color");
+    check(termole_vt_frame(vt, &frame) == TERMOLE_CORE_OK && frame->cells[0].foreground_slot == 5 &&
+          frame->cells[1].foreground_slot == 0 && frame->cells[2].background_slot == 13 &&
+          frame->cells[3].foreground_slot == 256 && frame->cells[3].foreground == 0xeeeeee,
+          "only palette colors follow theme changes");
+    termole_vt_free(vt);
     if (failures != 0) {
         fprintf(stderr, "%d VT adapter check(s) failed\n", failures);
         return 1;

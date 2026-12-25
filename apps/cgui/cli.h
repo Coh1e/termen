@@ -31,6 +31,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *grid = NULL;
+    bool check_config = false;
     int i = 1;
     for (; i < argc; ++i) {
         if (CLI_EQ(argv[i], "--version")) {
@@ -43,10 +44,14 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             fputs(usage, stdout);
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
+            puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       termole --version | --licenses");
             return 0;
         }
-        if (CLI_EQ(argv[i], "-c") || CLI_EQ(argv[i], "--config")) {
+        if (CLI_EQ(argv[i], "-C") || CLI_EQ(argv[i], "--check-config")) {
+            if (check_config) goto invalid;
+            check_config = true;
+        } else if (CLI_EQ(argv[i], "-c") || CLI_EQ(argv[i], "--config")) {
             if (++i >= argc || !argv[i][0]) goto invalid;
             path = argv[i];
 #ifdef _WIN32
@@ -92,7 +97,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->first = i;
     options->path = path;
     options->script = script;
-    if (!config_prepare(path, script, NULL, &options->config)) return 2;
+    if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
+    if (!config_prepare(path, script, NULL, &options->config)) return check_config ? 230 : 2;
     if (grid) {
         char text[32];
         size_t n = 0;
@@ -113,6 +119,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         if (!config_assign(&options->config, "main", "title", title)) goto invalid;
 #endif
     }
+    if (check_config) return 0;
     if (!share_prepare(options->share, options->pipe_io)) return 1;
     return -1;
 invalid:

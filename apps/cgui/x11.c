@@ -73,7 +73,7 @@ static bool load_font(typeface *f, const startup_config *config)
     f->ascent = (int)(m.ascender >> 6);
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));
     return f->mask != NULL;
 }
@@ -145,7 +145,7 @@ int main(int argc, char **argv)
         goto cleanup;
     }
     int cols = options.config.columns, rows = options.config.rows;
-    int w = cols * f.font.width, h = rows * f.font.height;
+    int w = cols * f.font.width + 2 * f.font.style.pad_x, h = rows * f.font.height + 2 * f.font.style.pad_y;
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
     set_title(d, win, options.config.title);
     if (options.borderless) {
@@ -188,7 +188,7 @@ int main(int argc, char **argv)
                     fputs("termole: could not reload font\n", stderr);
                     continue;
                 }
-                int c = cells(w, candidate.font.width), r = cells(h, candidate.font.height);
+                int c = cells(w - 2 * candidate.font.style.pad_x, candidate.font.width), r = cells(h - 2 * candidate.font.style.pad_y, candidate.font.height);
                 if ((c != cols || r != rows) && !posix_resize(v, c, r)) {
                     release_font(&candidate);
                     continue;
@@ -206,7 +206,7 @@ int main(int argc, char **argv)
             }
             if (e.type == KeyPress) keypress(v, ic, &e.xkey);
             if (options.tui.path && e.type == MotionNotify)
-                posix_mouse(v, "move", e.xmotion.x / f.font.width, e.xmotion.y / f.font.height);
+                posix_mouse(v, "move", (e.xmotion.x - f.font.style.pad_x) / f.font.width, (e.xmotion.y - f.font.style.pad_y) / f.font.height);
             if (options.tui.path && (e.type == ButtonPress || e.type == ButtonRelease)) {
                 bool down = e.type == ButtonPress;
                 const char *type = NULL;
@@ -216,7 +216,7 @@ int main(int argc, char **argv)
                 case Button4: if (down) type = "wheelUp"; break;
                 case Button5: if (down) type = "wheelDown"; break;
                 }
-                if (type) posix_mouse(v, type, e.xbutton.x / f.font.width, e.xbutton.y / f.font.height);
+                if (type) posix_mouse(v, type, (e.xbutton.x - f.font.style.pad_x) / f.font.width, (e.xbutton.y - f.font.style.pad_y) / f.font.height);
             }
             if (e.type == FocusIn || e.type == FocusOut) {
                 focused = e.type == FocusIn;
@@ -228,7 +228,7 @@ int main(int argc, char **argv)
             if (e.type == ConfigureNotify) {
                 w = e.xconfigure.width;
                 h = e.xconfigure.height;
-                int c = cells(w, f.font.width), r = cells(h, f.font.height);
+                int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
                 if ((c != cols || r != rows) && posix_resize(v, c, r)) { cols = c; rows = r; }
                 dirty = true;
             }

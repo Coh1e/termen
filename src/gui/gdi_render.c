@@ -5,6 +5,7 @@
 #include <string.h>
 
 struct termole_gdi_renderer {
+    termole_style style;
     HDC scratch;
     HBITMAP bitmap;
     HGDIOBJ previous;
@@ -96,6 +97,11 @@ void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg
     if (bg <= 0xffffff) renderer->default_background = bg;
 }
 
+void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style)
+{
+    renderer->style = *style;
+}
+
 void termole_gdi_destroy(termole_gdi_renderer* renderer)
 {
     if (!renderer) return;
@@ -156,8 +162,14 @@ void termole_gdi_paint(termole_gdi_renderer *r, HDC dc, const termole_frame *fra
 {
     if (!r || !dc || !frame) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph};
+                         r->default_foreground, r->default_background, r, glyph, r->style};
     int width = frame->columns * font.width, height = frame->rows * font.height;
+    RECT client;
+    HWND window = WindowFromDC(dc);
+    if (window && GetClientRect(window, &client)) {
+        width = client.right;
+        height = client.bottom;
+    }
     if (!width || !height || (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     uint32_t *pixels = malloc((size_t)width * height * sizeof(*pixels));
     if (termole_render(pixels, width, height, &font, frame, focused)) {

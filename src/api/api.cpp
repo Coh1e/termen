@@ -319,12 +319,14 @@ termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, i
             if (cell.foreground == termole::kColorDefault) {
                 out.foreground_is_default = 1;
             } else {
-                out.foreground = cell.foreground & 0x00FFFFFFu;
+                out.foreground = termole::color_rgb(cell.foreground);
+                out.foreground_slot = termole::color_slot(cell.foreground);
             }
             if (cell.background == termole::kColorDefault) {
                 out.background_is_default = 1;
             } else {
-                out.background = cell.background & 0x00FFFFFFu;
+                out.background = termole::color_rgb(cell.background);
+                out.background_slot = termole::color_slot(cell.background);
             }
         }
         return TERMOLE_STATUS_OK;
