@@ -476,7 +476,7 @@ int main(int argc, char **argv)
     termole_frame frame = {0};
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
-    if (!v || !share_listen()) goto done;
+    if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         for (int i=0;i<transfer_count;++i)
@@ -664,6 +664,8 @@ int main(int argc, char **argv)
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
+                    fputs("termole: cannot reload word delimiters\n",stderr);
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);

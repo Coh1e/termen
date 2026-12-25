@@ -183,6 +183,12 @@ void PosixSession::set_width(termole_width_policy policy)
     termole_vt_set_width(vt_, policy);
 }
 
+bool PosixSession::set_word_delimiters(const char* text)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_set_word_delimiters(vt_,text)==TERMOLE_CORE_OK;
+}
+
 void PosixSession::set_colors(termole_color_defaults colors)
 {
     std::lock_guard lock(mutex_);
@@ -354,6 +360,12 @@ try {
     }
     return view.release();
 } catch (...) { return nullptr; }
+
+bool posix_set_word_delimiters(posix_view *v,const char *text)
+{
+    return v->app ? termole_vt_set_word_delimiters(v->vt,text)==TERMOLE_CORE_OK :
+                    v->session->set_word_delimiters(text);
+}
 
 void posix_set_colors(posix_view *v,termole_color_defaults colors)
 {

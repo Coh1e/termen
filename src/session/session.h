@@ -48,6 +48,7 @@ public:
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
+    bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);

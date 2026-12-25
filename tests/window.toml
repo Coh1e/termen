@@ -1,4 +1,5 @@
 [main]
+word-delimiters = '[]。🦀'
 title = "Termole configuration test"
 initial-window-size-chars = "93x27"
 font = "monospace:pixelsize=18"

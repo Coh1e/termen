@@ -15,10 +15,10 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters='/'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
     {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
@@ -41,7 +41,7 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[?25h\033[0 q\033]2;WheelReady\a";
+    const char start[] = "\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
     char queries[4096], expected[8192], actual[8192];
@@ -250,6 +250,19 @@ static COLORREF corner(HWND view, int toggled)
         }
         fprintf(stderr,"stage %d indexed color=%lx run=%d\n",stage,(unsigned long)GetPixel(copy,0,1),width);
         if (width < 4 || (stage && width <= original_width)) failed = 1;
+        const int cw=width/4;
+        LPARAM word=MAKELPARAM(9*cw+1,1);
+        SendMessageW(view,WM_LBUTTONDBLCLK,MK_LBUTTON,word);
+        SendMessageW(view,WM_LBUTTONUP,0,word);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF highlight=stage ? RGB(90,99,116) : RGB(38,91,152);
+        if (GetPixel(copy,8*cw+1,1)!=highlight ||
+            (GetPixel(copy,18*cw+1,1)==highlight)!=(stage!=0)) {
+            fprintf(stderr,"word delimiter mismatch stage=%d width=%d\n",stage,cw);
+            failed=1;
+        }
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(1,1));
+        SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(1,1));
     }
     if (stage) {
         SetFocus(view);

@@ -227,6 +227,16 @@ int main(void)
     }
     pointer(d,win,21*cw,ButtonPress,0);
     pointer(d,win,21*cw,ButtonRelease,0);
+    printf("\033[H\033[2J\033[48;2;40;60;80mhead。foo:bar🦀tail");
+    fflush(stdout);
+    if (!selected(d,win,7*cw,0x283c50)) return 29;
+    for (int i=0;i<2;++i) {
+        pointer(d,win,7*cw+1,ButtonPress,0);
+        pointer(d,win,7*cw+1,ButtonRelease,0);
+    }
+    if (!selected(d,win,10*cw,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"foo:bar")) return 30;
+    pointer(d,win,21*cw,ButtonPress,0);
+    pointer(d,win,21*cw,ButtonRelease,0);
     printf("\033[H\033[2J\033[48;2;21;31;41m");
     for (int i=0;i<93*24;++i) printf("€");
     printf("\033[0m\033]117\a");

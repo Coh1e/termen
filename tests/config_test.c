@@ -5,6 +5,13 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\nword-delimiters='。🦀'",&cfg));
+    CHECK(!strcmp(config_word_delimiters(&cfg),"。🦀"));
+    CHECK(!config_read_text("[main]\nword-delimiters=false",&cfg));
+    CHECK(!strcmp(config_word_delimiters(&cfg),"。🦀"));
+    CHECK(config_read_text("[main]\nword-delimiters=''",&cfg));
+    CHECK(config_word_delimiters(&cfg) && !*config_word_delimiters(&cfg));
+    CHECK(config_read_text("[main]",&cfg) && !config_word_delimiters(&cfg));
     CHECK(config_read_text("[main]\nbold-text-in-bright='palette-based'\n[colors]\ndim1='331122'\n"
                            "dim-blend-towards='white'\n[tweak]\ndim-amount=2\nbold-text-in-bright-amount=1.75",&cfg));
     CHECK(cfg.style.bold_bright==2 && cfg.style.dim_mask==2 && cfg.style.dim_palette[1]==0x331122 && cfg.style.dim_white);

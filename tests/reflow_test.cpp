@@ -135,6 +135,22 @@ int main()
         word(0,7,TERMOLE_DRAG_QUOTE);
         check(drag(2,8)=="中文' and b\" end\nnext 'open","extend quote by word");
         termole_vt_free(vt);
+        if (termole_vt_create(24,3,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char custom[]="first dir/file\r\n中文　last\r\na。bc🦀de:f";
+        termole_vt_feed(vt,custom,sizeof custom-1);
+        check(termole_vt_set_word_delimiters(vt,"/")==TERMOLE_CORE_OK,"custom slash");
+        check(word(0,6,TERMOLE_DRAG_WORD)=="dir" && drag(1,3)=="dir/file\n中文","forward words");
+        check(word(1,3,TERMOLE_DRAG_WORD)=="中文" && drag(0,6)=="dir/file\n中文","reverse words");
+        termole_vt_set_word_delimiters(vt,"。🦀");
+        check(word(2,2,TERMOLE_DRAG_WORD)=="。","wide delimiter continuation");
+        check(word(2,3,TERMOLE_DRAG_WORD)=="bc","Unicode breaks");
+        check(word(2,3,TERMOLE_DRAG_TOKEN)=="a。bc🦀de:f","token ignores breaks");
+        termole_vt_set_word_delimiters(vt,"");
+        check(word(2,3,TERMOLE_DRAG_WORD)=="a。bc🦀de:f" &&
+              word(1,3,TERMOLE_DRAG_WORD)=="中文","empty keeps spaces");
+        termole_vt_set_word_delimiters(vt,nullptr);
+        check(word(2,3,TERMOLE_DRAG_WORD)=="a。bc🦀de","restore default breaks");
+        termole_vt_free(vt);
     }
     static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);
     {

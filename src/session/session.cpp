@@ -478,6 +478,12 @@ void NativeSession::set_width(termole_width_policy policy)
     termole_vt_set_width(vt_, policy);
 }
 
+bool NativeSession::set_word_delimiters(const char* text)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_set_word_delimiters(vt_,text)==TERMOLE_CORE_OK;
+}
+
 void NativeSession::set_colors(termole_color_defaults colors)
 {
     std::lock_guard lock(mutex_);

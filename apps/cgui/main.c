@@ -120,6 +120,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         DestroyWindow(window);
         return 1;
     }
+    if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
+        termole_session_destroy(g_session);
+        DestroyWindow(window);
+        return 1;
+    }
     termole_cview_options view_options = TERMOLE_CVIEW_OPTIONS_INIT;
     wchar_t font[64];
     env_text(L"TERMOLE_CGUI_FONT", font, sizeof(font) / sizeof(font[0]));
@@ -228,6 +233,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 fputs("termole: could not reload font\n", stderr);
                 continue;
             }
+            if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)
+                fputs("termole: cannot reload word delimiters\n",stderr);
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             termole_session_set_colors(g_session,config_colors(&next));
             termole_session_set_light_theme(g_session,next.light);

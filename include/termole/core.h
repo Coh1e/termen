@@ -185,6 +185,8 @@ typedef struct termole_document_state {
 } termole_document_state;
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
 
+/* UTF-8 punctuation. NULL restores defaults, "" keeps only whitespace. */
+termole_core_status termole_vt_set_word_delimiters(termole_vt* vt, const char* text);
 void termole_vt_set_colors(termole_vt* vt, termole_color_defaults colors);
 void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code);
 void termole_vt_set_light_theme(termole_vt* vt, int light);

@@ -241,6 +241,8 @@ termole_session_send_key(termole_session* session, termole_key key);
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16_t* out_rows);
 
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_set_word_delimiters(termole_session* session, const char* text);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_colors(termole_session* session, termole_color_defaults colors);
 TERMOLE_API void TERMOLE_CALL

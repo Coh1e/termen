@@ -141,7 +141,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | config | 双端 alternate-scroll-mode 默认值和严格布尔通过，隐藏鼠标与触摸延迟待补 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 未测 | 待映射 | 未测 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | 待映射 | 未测 |
-| src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | 待映射 | 未测 |
+| src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
 | src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | config | 双端通过 |
 | src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | config | 双端通过 |
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
@@ -456,7 +456,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | reflow | 双端跨过宽字后保留文c |
 | src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | reflow、windows_reload、x11_selection | 双端矩形调整、拒绝强制字符模式、RIS 取消通过 |
 | src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | reflow、windows_reload、x11_selection | 双端四角、11 格、软换行、宽字与越界保留通过 |
-| src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | reflow | 自定义斜杠、双向跨行及宽字符通过 |
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | 待映射 | 未测 |
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |

@@ -20,6 +20,8 @@ enum config_action { ACTION_NONE, ACTION_THEME_TOGGLE, ACTION_THEME_DARK, ACTION
                      ACTION_NOOP, ACTION_QUIT };
 
 typedef struct {
+    bool has_word_delimiters;
+    char word_delimiters[4096];
     char title[1024], family[256], shell[4096];
     uint16_t columns, rows;
     char families[256];
@@ -36,6 +38,11 @@ typedef struct {
     bool file_loaded;
     bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
+
+static inline const char *config_word_delimiters(const startup_config *cfg)
+{
+    return cfg->has_word_delimiters ? cfg->word_delimiters : NULL;
+}
 
 static inline termole_color_defaults config_colors(const startup_config *cfg)
 {

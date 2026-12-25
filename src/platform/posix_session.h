@@ -51,6 +51,7 @@ public:
     std::string text() const;
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
+    bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);

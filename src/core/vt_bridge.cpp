@@ -7,7 +7,10 @@
 #include <algorithm>
 #include <memory>
 
+static constexpr char32_t default_delimiters[]=U",│`|:\"'()[]{}<>";
+
 struct termole_vt {
+    std::u32string delimiters=default_delimiters;
     termole::Terminal screen;
     termole::Utf8Decoder decoder;
     termole_vt_callbacks hooks{};
@@ -238,13 +241,27 @@ termole_core_status termole_vt_history_rows(termole_vt* vt, uint32_t* out) {
     return TERMOLE_CORE_OK;
 }
 
-static int word_class(char32_t c, bool token)
+termole_core_status termole_vt_set_word_delimiters(termole_vt* vt,const char* text)
+{
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    return checked([&] {
+        std::u32string next;
+        if (!text) next=default_delimiters;
+        else {
+            termole::Utf8Decoder decoder;
+            decoder.feed(text,strlen(text),[&](char32_t cp) { next.push_back(cp); });
+        }
+        vt->delimiters.swap(next);
+    });
+}
+
+static int word_class(char32_t c, bool token, std::u32string_view delimiters)
 {
     if (!c) return 0;
     if (c==32 || (c>=9 && c<=13) || c==0x85 || c==0xa0 || c==0x1680 ||
         (c>=0x2000 && c<=0x200a) || c==0x2028 || c==0x2029 || c==0x202f ||
         c==0x205f || c==0x3000) return 1;
-    if (!token && std::u32string_view(U",│`|:\"'()[]{}<>").find(c)!=std::u32string_view::npos)
+    if (!token && delimiters.find(c)!=std::u32string_view::npos)
         return 2;
     return 3;
 }
@@ -261,7 +278,7 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
     auto edge=[&](int64_t p, int64_t other, int dir) {
         while (p!=other && !at(p).character && !at(p).continuation) p-=dir;
         if (at(p).continuation && p%cols) --p;
-        const int kind=word_class(at(p).character,unit==TERMOLE_DRAG_TOKEN);
+        const int kind=word_class(at(p).character,unit==TERMOLE_DRAG_TOKEN,vt->delimiters);
         if (!kind) return int64_t(-1);
         for (;;) {
             int64_t next=p+dir;
@@ -278,7 +295,7 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
                 if (next>=limit) break;
             }
             if (at(next).continuation && next%cols) --next;
-            if (next==p || word_class(at(next).character,unit==TERMOLE_DRAG_TOKEN)!=kind) break;
+            if (next==p || word_class(at(next).character,unit==TERMOLE_DRAG_TOKEN,vt->delimiters)!=kind) break;
             p=next;
         }
         return p+(dir>0 && at(p).width==2);

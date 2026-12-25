@@ -259,6 +259,16 @@ void TERMOLE_CALL termole_session_set_width(termole_session* session, termole_wi
     if (session && session->implementation) session->implementation->set_width(policy);
 }
 
+termole_status TERMOLE_CALL termole_session_set_word_delimiters(termole_session* session, const char* text)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "session is null");
+        return session->implementation->set_word_delimiters(text) ? TERMOLE_STATUS_OK :
+            fail(TERMOLE_STATUS_INVALID_STATE, "cannot set word delimiters");
+    });
+}
+
 void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_color_defaults colors)
 {
     if (session && session->implementation) session->implementation->set_colors(colors);

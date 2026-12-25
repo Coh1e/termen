@@ -250,7 +250,10 @@ int main(int argc, char **argv)
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
-    if (!share_listen()) { posix_close(v); return 1; }
+    if (!posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) {
+        posix_close(v);
+        return 1;
+    }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
     id app = GET(CLASS("NSApplication"), "sharedApplication");
     SEND(BOOL, long)(app, SEL_OF("setActivationPolicy:"), 0);
@@ -334,6 +337,8 @@ int main(int argc, char **argv)
                         if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                             posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                         if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                        if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
+                            fputs("termole: cannot reload word delimiters\n",stderr);
                         posix_set_cursor_default(v,config_cursor_code(&next));
                         posix_set_colors(v,config_colors(&next));
                         posix_set_light_theme(v,next.light);

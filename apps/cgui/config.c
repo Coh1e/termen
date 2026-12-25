@@ -289,6 +289,12 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(key, "pad"))
         return dimension(&s, &style->pad_x) && *s++ == 'x' &&
                dimension(&s, &style->pad_y) && !*s;
+    if (!strcmp(key, "word-delimiters")) {
+        if (strlen(s) >= sizeof(c->word_delimiters)) return false;
+        strcpy(c->word_delimiters,s);
+        c->has_word_delimiters = true;
+        return true;
+    }
     if (!strcmp(key, "font")) return parse_font(c, s);
     if (!strcmp(key, "shell")) {
         if (!*s || strlen(s) >= sizeof(c->shell)) return false;
