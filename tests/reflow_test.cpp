@@ -28,6 +28,27 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    {
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(6,4,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char input[]="abcdefghiJKL\r\n中a文z";
+        check(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK,"block input");
+        for (int y : {0,2}) for (int x : {1,3}) {
+            check(termole_vt_drag(vt,y,x,TERMOLE_DRAG_BLOCK)==TERMOLE_CORE_OK &&
+                  termole_vt_drag(vt,2-y,4-x,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_OK,"block drag");
+            check(termole_vt_drag(vt,0,6,TERMOLE_DRAG_BLOCK)==TERMOLE_CORE_INVALID_ARGUMENT,
+                  "invalid block preserves range");
+            char text[64];
+            size_t size=0;
+            check(termole_vt_selected_text(vt,text,sizeof text,&size)==TERMOLE_CORE_OK &&
+                  std::string_view(text,size)=="bcd\nhiJ\n中a文","block text");
+            const termole_frame *frame=nullptr;
+            if (termole_vt_frame(vt,&frame)!=TERMOLE_CORE_OK) return 1;
+            for (int i=0;i<24;++i)
+                check(bool(frame->cells[i].selected)==(i<12 ? i%6>=1 && i%6<=3 : i<17),"block frame");
+        }
+        termole_vt_free(vt);
+    }
     static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);
     {
         termole_vt *vt=nullptr;

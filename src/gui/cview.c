@@ -40,6 +40,7 @@ struct termole_cview {
     int scroll_offset;
     int selection_active;
     int selection_drag;
+    int selection_block;
     mouse_capture held;
     int tui;
     int shift_down;
@@ -481,10 +482,7 @@ static void copy_selection(termole_cview* view)
     if (!view->selection_active) return;
     char* text = NULL;
     size_t size = 0;
-    if (termole_session_get_selection_text(view->session, view->selection_anchor_row,
-                                           view->selection_anchor_column, view->selection_focus_row,
-                                           view->selection_focus_column, &text,
-                                           &size) != TERMOLE_STATUS_OK)
+    if (termole_cview_get_selection_text(view, &text, &size) != TERMOLE_STATUS_OK)
         return;
     const int length = size && size <= INT_MAX ?
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size, NULL, 0) : 0;
@@ -595,8 +593,12 @@ static void paint(termole_cview* view, HDC hdc)
         for (uint16_t row = 0; row < session_rows; ++row) {
             const int document_row = (int)history - view->scroll_offset + row;
             if (document_row < first_row || document_row > last_row) continue;
-            const int begin = document_row == first_row ? first_column : 0;
-            const int end = document_row == last_row ? last_column : session_columns - 1;
+            const int begin = view->selection_block ?
+                (first_column < last_column ? first_column : last_column) :
+                document_row == first_row ? first_column : 0;
+            const int end = view->selection_block ?
+                (first_column > last_column ? first_column : last_column) :
+                document_row == last_row ? last_column : session_columns - 1;
             for (uint16_t column = 0; column < session_columns; ++column) {
                 if ((int)column < begin || (int)column > end) continue;
                 const size_t index = (size_t)row * session_columns + column;
@@ -792,6 +794,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             /* A click clears the previous range. Only crossing a cell boundary
                turns the captured anchor into an active selection. */
             view->selection_active = 0;
+            view->selection_block = !!(wparam & MK_CONTROL);
             view->selection_drag = 1;
             SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
@@ -1035,6 +1038,7 @@ void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t
 {
     if (!view) return;
     sync_document(view);
+    view->selection_block = 0;
     view->selection_anchor_row = start_row;
     view->selection_anchor_column = start_column;
     view->selection_focus_row = end_row;
@@ -1058,7 +1062,8 @@ termole_status termole_cview_get_selection_text(termole_cview* view, char** out_
     if (!view || !out_text || !out_size) return TERMOLE_STATUS_INVALID_ARGUMENT;
     sync_document(view);
     if (!view->selection_active) return TERMOLE_STATUS_INVALID_STATE;
-    return termole_session_get_selection_text(view->session, view->selection_anchor_row,
+    return (view->selection_block ? termole_session_get_block_text :
+            termole_session_get_selection_text)(view->session, view->selection_anchor_row,
                                               view->selection_anchor_column,
                                               view->selection_focus_row,
                                               view->selection_focus_column, out_text, out_size);

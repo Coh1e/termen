@@ -140,6 +140,19 @@ static int history_probe(HWND view)
             ok=0;
         }
     }
+    const int cw=r.right/80,ch=r.bottom/24;
+    SendMessageW(view,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,MAKELPARAM(2*cw+1,ch+1));
+    SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));
+    SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+    for (int y=0;y<2;++y) for (int x=0;x<4;++x) {
+        COLORREF expected=(x==1 || x==2) ? RGB(38,91,152) : RGB(25+y,80,90);
+        if (GetPixel(copy,x*cw+1,y*ch+1)!=expected) {
+            fprintf(stderr,"block mismatch at %d,%d\n",x,y);
+            ok=0;
+        }
+    }
+    SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(1,1));
+    SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(1,1));
     SelectObject(copy,old);
     DeleteObject(image);
     DeleteDC(copy);

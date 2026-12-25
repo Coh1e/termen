@@ -209,7 +209,7 @@ void PosixSession::set_alternate_scroll(bool enabled)
     termole_vt_set_alternate_scroll(vt_, enabled);
 }
 
-bool PosixSession::drag(int row,int col,bool begin)
+bool PosixSession::drag(int row,int col,int begin)
 {
     std::lock_guard lock(mutex_);
     if (termole_vt_drag(vt_,row,col,begin)!=TERMOLE_CORE_OK) return false;
@@ -384,7 +384,7 @@ try {
     return !v->app && v->session->report_mouse(event);
 } catch (...) { return false; }
 
-bool posix_drag(posix_view *v,int row,int col,bool begin)
+bool posix_drag(posix_view *v,int row,int col,int begin)
 {
     return !v->app && v->session->drag(row,col,begin);
 }

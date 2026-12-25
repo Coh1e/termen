@@ -525,11 +525,11 @@ termole_modes NativeSession::modes() const
 }
 
 std::string NativeSession::selection_text(int start_row, int start_column, int end_row,
-                                          int end_column) const
+                                          int end_column, bool block) const
 {
     std::lock_guard lock(mutex_);
     return read_text([&](char* data, size_t capacity, size_t* size) {
-        return termole_vt_selection_text(vt_, start_row, start_column, end_row, end_column,
+        return (block ? termole_vt_block_text : termole_vt_selection_text)(vt_, start_row, start_column, end_row, end_column,
                                          data, capacity, size);
     });
 }

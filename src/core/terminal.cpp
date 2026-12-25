@@ -1904,7 +1904,7 @@ uint16_t Terminal::document_wrap(int row) const
 }
 
 std::string Terminal::selection_text(int start_row, int start_column, int end_row,
-                                     int end_column) const
+                                     int end_column, bool block) const
 {
     const int history = static_cast<int>(scrollback_line_count());
     const int total_rows = history + rows_;
@@ -1912,17 +1912,20 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
     int first_column = std::clamp(start_column, 0, columns_ - 1);
     int last_row = std::clamp(end_row, 0, total_rows - 1);
     int last_column = std::clamp(end_column, 0, columns_ - 1);
-    if (first_row > last_row || (first_row == last_row && first_column > last_column)) {
+    if (block) {
+        if (first_row > last_row) std::swap(first_row, last_row);
+        if (first_column > last_column) std::swap(first_column, last_column);
+    } else if (first_row > last_row || (first_row == last_row && first_column > last_column)) {
         std::swap(first_row, last_row);
         std::swap(first_column, last_column);
     }
 
-    if (first_column && document_cell(first_row, first_column).continuation) --first_column;
     std::string result;
     for (int row = first_row; row <= last_row; ++row) {
-        const int begin = row == first_row ? first_column : 0;
+        int begin = block || row == first_row ? first_column : 0;
+        if (begin && document_cell(row, begin).continuation) --begin;
         const int wrap = document_wrap(row);
-        int end = row == last_row ? last_column : columns_ - 1;
+        int end = block || row == last_row ? last_column : columns_ - 1;
         if (wrap) end = std::min(end, wrap - 1);
         else while (end >= begin && !document_cell(row, end).character &&
                     !document_cell(row, end).continuation) --end;
@@ -1932,7 +1935,7 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
             append_utf8(result, cell.character == 0 ? U' ' : cell.character);
             for (const char32_t combining : cell.combining) append_utf8(result, combining);
         }
-        if (row != last_row && !wrap) result.push_back('\n');
+        if (row != last_row && (block || !wrap)) result.push_back('\n');
     }
     return result;
 }

@@ -94,7 +94,7 @@ public:
     [[nodiscard]] std::string text(int offset = 0) const;
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
-                                             int end_column) const;
+                                             int end_column, bool block = false) const;
     [[nodiscard]] uint64_t screen_generation() const noexcept { return generation_; }
     [[nodiscard]] uint64_t evicted_lines() const noexcept { return evicted_; }
     [[nodiscard]] size_t scrollback_line_count() const noexcept { return alternate_ ? 0 : scrollback_.size(); }

@@ -589,7 +589,8 @@ int main(int argc, char **argv)
                 if (begin || (dragging && (motion || (release && raw==Button1)))) {
                     int x=(motion ? e.xmotion.x : e.xbutton.x)-f.font.style.pad_x;
                     int y=(motion ? e.xmotion.y : e.xbutton.y)-f.font.style.pad_y;
-                    bool valid=posix_drag(v,y/f.font.height,x/f.font.width,begin);
+                    bool valid=posix_drag(v,y/f.font.height,x/f.font.width,
+                        begin && (state & ControlMask) ? TERMOLE_DRAG_BLOCK : begin);
                     dragging=valid && !release;
                     if (valid && release) publish_selection(d,win,v,&primary,e.xbutton.time);
                     continue;

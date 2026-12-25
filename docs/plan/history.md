@@ -455,7 +455,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | 待映射 | 未测 |
 | src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | 待映射 | 未测 |
 | src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | 待映射 | 未测 |
-| src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | 待映射 | 未测 |
+| src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | reflow、windows_reload、x11_selection | 双端四角、11 格、软换行、宽字与越界保留通过 |
 | src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | 待映射 | 未测 |

@@ -61,7 +61,7 @@ public:
     [[nodiscard]] std::pair<uint16_t, uint16_t> size() const;
     [[nodiscard]] std::string screen_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
-                                             int end_column) const;
+                                             int end_column, bool block = false) const;
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] termole_document_state document_state() const;
     [[nodiscard]] size_t scrollback_line_count() const;

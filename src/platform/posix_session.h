@@ -56,7 +56,7 @@ public:
     void set_light_theme(bool light);
     void set_alternate_scroll(bool enabled);
     void scroll(int lines);
-    bool drag(int row,int col,bool begin);
+    bool drag(int row,int col,int begin);
     char *selected_text(size_t *length) const;
     bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);

@@ -283,6 +283,11 @@ TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_selection_text(termole_session* session, int32_t start_row,
                                    int32_t start_column, int32_t end_row, int32_t end_column,
                                    char** out_text, size_t* out_size);
+/* Inclusive rectangular selection in the same document coordinates. */
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_get_block_text(termole_session* session, int32_t start_row,
+                               int32_t start_column, int32_t end_row, int32_t end_column,
+                               char** out_text, size_t* out_size);
 /* Number of scrollback rows before the live viewport. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_scrollback_line_count(termole_session* session, size_t* out_count);

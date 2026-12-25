@@ -348,7 +348,7 @@ termole_status TERMOLE_CALL termole_session_get_scrollback_line_count(termole_se
         return TERMOLE_STATUS_OK;
     });
 }
-termole_status TERMOLE_CALL termole_session_get_selection_text(
+static termole_status selection_text(bool block,
     termole_session* session, int32_t start_row, int32_t start_column, int32_t end_row,
     int32_t end_column, char** out_text, size_t* out_size)
 {
@@ -358,9 +358,21 @@ termole_status TERMOLE_CALL termole_session_get_selection_text(
         if (!out_text || !out_size)
             return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "selection outputs are null");
         return copy_string(
-            session->implementation->selection_text(start_row, start_column, end_row, end_column),
+            session->implementation->selection_text(start_row, start_column, end_row, end_column, block),
             out_text, out_size);
     });
+}
+termole_status TERMOLE_CALL termole_session_get_selection_text(
+    termole_session* session, int32_t r, int32_t c, int32_t end_r, int32_t end_c,
+    char** out_text, size_t* out_size)
+{
+    return selection_text(false, session, r, c, end_r, end_c, out_text, out_size);
+}
+termole_status TERMOLE_CALL termole_session_get_block_text(
+    termole_session* session, int32_t r, int32_t c, int32_t end_r, int32_t end_c,
+    char** out_text, size_t* out_size)
+{
+    return selection_text(true, session, r, c, end_r, end_c, out_text, out_size);
 }
 termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, int32_t scroll_offset,
                                                      termole_cell* out_cells, size_t capacity,

@@ -176,7 +176,21 @@ int main(void)
         char byte;
         if (read(0,&byte,1)!=1 || byte!=*expected++) return 14;
     }
-    printf("\033[?1002l\033[?1006l\033[H\033[2J\033[48;2;21;31;41m");
+    printf("\033[?1002l\033[?1006l\033[H\033[2J\033[48;2;40;50;60mabcdef\r\nghiJKL\r\n中a文z");
+    fflush(stdout);
+    if (!selected(d,win,5*cw,0x28323c)) return 19;
+    pointer(d,win,3*cw+1,ButtonPress,ControlMask);
+    XEvent block={0};
+    block.xbutton.type=ButtonRelease;
+    block.xbutton.window=win;
+    block.xbutton.button=Button1;
+    block.xbutton.x=cw+1;
+    block.xbutton.y=2*(a.height/27)+1;
+    XSendEvent(d,win,False,ButtonReleaseMask,&block);
+    XFlush(d);
+    if (!selected(d,win,3*cw+1,0xaabbcc) || !selected(d,win,1,0x28323c) ||
+        !clipboard_text(d,win,XA_PRIMARY,"bcd\nhiJ\n中a文")) return 20;
+    printf("\033[H\033[2J\033[48;2;21;31;41m");
     for (int i=0;i<93*24;++i) printf("€");
     printf("\033[0m\033]117\a");
     fflush(stdout);

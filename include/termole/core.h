@@ -208,11 +208,14 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t start_row, int32_t
                                       int32_t end_row, int32_t end_column);
 
 /* Begin anchors a drag without selecting a cell. Updates use viewport coordinates. */
+enum { TERMOLE_DRAG_UPDATE, TERMOLE_DRAG_BEGIN, TERMOLE_DRAG_BLOCK };
 termole_core_status termole_vt_drag(termole_vt* vt, int32_t row, int32_t column, int begin);
 void termole_vt_clear_selection(termole_vt* vt);
 termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 
 /* Inclusive document coordinates, starting at the oldest history row. */
+termole_core_status termole_vt_block_text(termole_vt* vt, int32_t r, int32_t c,
+    int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,
     int32_t end_r, int32_t end_c, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
