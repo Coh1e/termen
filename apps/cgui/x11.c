@@ -6,78 +6,12 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
-#include <fontconfig/fontconfig.h>
-#include <ft2build.h>
-#include FT_FREETYPE_H
-#include FT_SYNTHESIS_H
+#include "ft_font.h"
 #include <locale.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-typedef struct {
-    FT_Library library;
-    FT_Face face;
-    int ascent;
-    uint32_t *mask;
-    termole_font font;
-} typeface;
-
-static const uint32_t *glyph(void *ctx, const termole_cell *cell)
-{
-    typeface *f = ctx;
-    int width = f->font.width * 2, height = f->font.height;
-    memset(f->mask, 0, (size_t)width * height * sizeof(*f->mask));
-    for (int i = 0; i < cell->codepoint_count; ++i) {
-        if (FT_Load_Char(f->face, cell->codepoints[i], FT_LOAD_NO_BITMAP)) continue;
-        FT_GlyphSlot slot = f->face->glyph;
-        if (cell->attributes & TERMOLE_CELL_BOLD) FT_GlyphSlot_Embolden(slot);
-        if (cell->attributes & TERMOLE_CELL_ITALIC) FT_GlyphSlot_Oblique(slot);
-        if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL)) continue;
-        FT_Bitmap *b = &slot->bitmap;
-        if (b->pixel_mode != FT_PIXEL_MODE_GRAY) continue;
-        for (int y = 0; y < (int)b->rows; ++y) {
-            int dy = f->ascent - slot->bitmap_top + y;
-            if (dy < 0 || dy >= height) continue;
-            for (int x = 0; x < (int)b->width; ++x) {
-                int dx = slot->bitmap_left + x;
-                if (dx < 0 || dx >= width) continue;
-                unsigned a = b->buffer[y * b->pitch + x];
-                uint32_t *dest = f->mask + dy * width + dx;
-                if (*dest < a) *dest = a;
-            }
-        }
-    }
-    return f->mask;
-}
-
-static bool load_font(typeface *f, const startup_config *config)
-{
-    if (FT_Init_FreeType(&f->library)) return false;
-    FcPattern *pattern = FcNameParse((const FcChar8 *)(config->family[0] ? config->family : "monospace"));
-    if (!pattern) return false;
-    FcConfigSubstitute(NULL, pattern, FcMatchPattern);
-    FcDefaultSubstitute(pattern);
-    FcResult result;
-    FcPattern *match = FcFontMatch(NULL, pattern, &result);
-    FcPatternDestroy(pattern);
-    if (!match) return false;
-    FcChar8 *file = NULL;
-    int index = 0;
-    FcPatternGetInteger(match, FC_INDEX, 0, &index);
-    bool ok = FcPatternGetString(match, FC_FILE, 0, &file) == FcResultMatch &&
-              !FT_New_Face(f->library, (char *)file, index, &f->face);
-    FcPatternDestroy(match);
-    if (!ok || FT_Set_Pixel_Sizes(f->face, 0, config->pixels ? config->pixels : 18)) return false;
-    FT_Size_Metrics m = f->face->size->metrics;
-    f->ascent = (int)(m.ascender >> 6);
-    int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
-    if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style};
-    f->mask = calloc(2 * w * h, sizeof(*f->mask));
-    return f->mask != NULL;
-}
 
 static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
 {
@@ -128,13 +62,6 @@ static int cells(int pixels, int advance)
 {
     int n = pixels / advance;
     return n < 1 ? 1 : n > 1000 ? 1000 : n;
-}
-
-static void release_font(typeface *f)
-{
-    if (f->face) FT_Done_Face(f->face);
-    if (f->library) FT_Done_FreeType(f->library);
-    free(f->mask);
 }
 
 static void set_title(Display *d, Window win, const char *title)

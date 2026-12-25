@@ -13,7 +13,8 @@ typedef char config_char;
 typedef struct {
     char title[1024], family[256], shell[4096];
     uint16_t columns, rows;
-    unsigned pixels;
+    char families[256];
+    unsigned pixels, points;
     uint32_t foreground, background;
     termole_style style;
     bool file_loaded;

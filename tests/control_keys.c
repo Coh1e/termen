@@ -45,6 +45,7 @@ int main(int argc, char **argv)
     termole_cview_options options = TERMOLE_CVIEW_OPTIONS_INIT;
     options.columns = 80;
     options.rows = 24;
+    options.background = 0x282c34;
     options.style.pad_x = 7;
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
@@ -64,6 +65,22 @@ int main(int argc, char **argv)
     CANDIDATEFORM candidate = {0};
     RECT area;
     GetClientRect(hwnd, &area);
+    HDC screen = GetDC(hwnd);
+    HDC memory = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, area.right, area.bottom);
+    HGDIOBJ old = SelectObject(memory, bitmap);
+    PatBlt(memory, 0, 0, area.right, area.bottom, WHITENESS);
+    SendMessageW(hwnd, WM_PRINTCLIENT, (WPARAM)memory, PRF_CLIENT);
+    COLORREF bg = RGB(40,44,52);
+    int edges = GetPixel(memory, 0, 0) == bg &&
+                GetPixel(memory, area.right - 1, 0) == bg &&
+                GetPixel(memory, area.right - 1, area.bottom - 1) == bg &&
+                GetPixel(memory, 0, area.bottom - 1) == bg;
+    if (!edges) fprintf(stderr, "client edges do not match configured background\n");
+    SelectObject(memory, old);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(hwnd, screen);
     int x = MulDiv(7, GetDpiForWindow(hwnd), 96);
     int y = MulDiv(5, GetDpiForWindow(hwnd), 96);
     int w = (area.right - 2*x) / 80;
@@ -129,5 +146,5 @@ int main(int argc, char **argv)
     DestroyWindow(parent);
     termole_session_destroy(s);
     if (running || code) fprintf(stderr, "Control, repeat or Unicode input failed, running=%d code=%d\n", running, (int)code);
-    return running || code || !valid;
+    return running || code || !valid || !edges;
 }

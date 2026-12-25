@@ -1,8 +1,18 @@
+#define COBJMACROS
 #include "gui/gdi_render.h"
+#include <initguid.h>
+#include <dwrite.h>
 #include "gui/software.h"
 
 #include <stdlib.h>
+#include <wchar.h>
 #include <string.h>
+
+typedef struct {
+    WCHAR name[LF_FACESIZE];
+    IDWriteFont *coverage[4];
+    HFONT handles[4];
+} font_family;
 
 struct termole_gdi_renderer {
     termole_style style;
@@ -10,10 +20,9 @@ struct termole_gdi_renderer {
     HBITMAP bitmap;
     HGDIOBJ previous;
     uint32_t *mask;
-    HFONT normal;
-    HFONT bold;
-    HFONT italic;
-    HFONT bold_italic;
+    font_family families[128];
+    unsigned count;
+    int ascent;
     float cell_width;
     float cell_height;
     uint32_t default_foreground;
@@ -27,6 +36,78 @@ static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic)
                        FIXED_PITCH | FF_MODERN, family);
 }
 
+static void add_family(termole_gdi_renderer *r, IDWriteFontCollection *collection,
+                       const WCHAR *name, int size)
+{
+    if (r->count >= 128 || wcslen(name) >= LF_FACESIZE) return;
+    for (unsigned i = 0; i < r->count; ++i)
+        if (!_wcsicmp(r->families[i].name, name)) return;
+    UINT32 index;
+    BOOL exists;
+    if (FAILED(IDWriteFontCollection_FindFamilyName(collection, name, &index, &exists)) || !exists) return;
+    IDWriteFontFamily *family = NULL;
+    if (FAILED(IDWriteFontCollection_GetFontFamily(collection, index, &family))) return;
+    font_family entry = {0};
+    wcscpy(entry.name, name);
+    for (unsigned s = 0; s < 4; ++s) {
+        if (FAILED(IDWriteFontFamily_GetFirstMatchingFont(family,
+                s & 1 ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL, s & 2 ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+                &entry.coverage[s]))) break;
+        entry.handles[s] = make_font(name, size, s & 1 ? FW_BOLD : FW_NORMAL, !!(s & 2));
+        if (!entry.handles[s]) break;
+    }
+    IDWriteFontFamily_Release(family);
+    if (entry.handles[3]) r->families[r->count++] = entry;
+    else for (int i = 0; i < 4; ++i) {
+        if (entry.handles[i]) DeleteObject(entry.handles[i]);
+        if (entry.coverage[i]) IDWriteFont_Release(entry.coverage[i]);
+    }
+}
+
+static void load_families(termole_gdi_renderer *r, const WCHAR *list, int size)
+{
+    IDWriteFactory *factory = NULL;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory,
+                                    (IUnknown **)&factory))) return;
+    IDWriteFontCollection *collection = NULL;
+    if (SUCCEEDED(IDWriteFactory_GetSystemFontCollection(factory, &collection, FALSE))) {
+        while (*list) {
+            const WCHAR *comma = wcschr(list, L',');
+            const WCHAR *end = comma ? comma : list + wcslen(list);
+            while (list < end && *list == ' ') ++list;
+            while (end > list && end[-1] == ' ') --end;
+            if (end > list && end - list < LF_FACESIZE) {
+                WCHAR name[LF_FACESIZE] = {0};
+                wmemcpy(name, list, end - list);
+                add_family(r, collection, name, size);
+            }
+            if (!comma) break;
+            list = comma + 1;
+        }
+        if (!r->count) add_family(r, collection, L"Consolas", size);
+        add_family(r, collection, L"Segoe UI Emoji", size);
+        add_family(r, collection, L"Segoe UI Symbol", size);
+        IDWriteFontCollection_Release(collection);
+    }
+    IDWriteFactory_Release(factory);
+}
+
+static font_family *select_family(termole_gdi_renderer *r, uint32_t cp, unsigned style)
+{
+    for (unsigned i = 0; i < r->count; ++i) {
+        BOOL supported = FALSE;
+        if (SUCCEEDED(IDWriteFont_HasCharacter(r->families[i].coverage[style], cp, &supported))
+            && supported) return &r->families[i];
+    }
+    return &r->families[0];
+}
+
+const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned style)
+{
+    return r && style < 4 ? select_family(r, cp, style)->name : NULL;
+}
+
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_size, int theme)
 {
     if (font_size < 6) font_size = 6;
@@ -36,11 +117,8 @@ termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_si
     termole_gdi_renderer* renderer = calloc(1, sizeof(*renderer));
     if (!renderer) return NULL;
 
-    renderer->normal = make_font(family, font_size, FW_NORMAL, FALSE);
-    renderer->bold = make_font(family, font_size, FW_BOLD, FALSE);
-    renderer->italic = make_font(family, font_size, FW_NORMAL, TRUE);
-    renderer->bold_italic = make_font(family, font_size, FW_BOLD, TRUE);
-    if (!renderer->normal || !renderer->bold || !renderer->italic || !renderer->bold_italic) {
+    load_families(renderer, family, font_size);
+    if (!renderer->count) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
@@ -50,9 +128,10 @@ termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_si
         termole_gdi_destroy(renderer);
         return NULL;
     }
-    HGDIOBJ previous = SelectObject(dc, renderer->normal);
+    HGDIOBJ previous = SelectObject(dc, renderer->families[0].handles[0]);
     TEXTMETRICW metrics;
     GetTextMetricsW(dc, &metrics);
+    renderer->ascent = metrics.tmAscent;
     SIZE extent = { 0, 0 };
     GetTextExtentPoint32W(dc, L"M", 1, &extent);
     renderer->cell_width = (float)(extent.cx > 0 ? extent.cx : metrics.tmAveCharWidth);
@@ -86,6 +165,7 @@ termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_si
         return NULL;
     }
     renderer->previous = SelectObject(renderer->scratch, renderer->bitmap);
+    SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
     return renderer;
@@ -105,10 +185,12 @@ void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *styl
 void termole_gdi_destroy(termole_gdi_renderer* renderer)
 {
     if (!renderer) return;
-    if (renderer->normal) DeleteObject(renderer->normal);
-    if (renderer->bold) DeleteObject(renderer->bold);
-    if (renderer->italic) DeleteObject(renderer->italic);
-    if (renderer->bold_italic) DeleteObject(renderer->bold_italic);
+    for (unsigned i = 0; i < renderer->count; ++i) {
+        for (int j = 0; j < 4; ++j) {
+            DeleteObject(renderer->families[i].handles[j]);
+            IDWriteFont_Release(renderer->families[i].coverage[j]);
+        }
+    }
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
@@ -147,12 +229,13 @@ static const uint32_t *glyph(void *context, const termole_cell *cell)
         append_codepoint(text, &length, cell->codepoints[i]);
     bool bold = cell->attributes & TERMOLE_CELL_BOLD;
     bool italic = cell->attributes & TERMOLE_CELL_ITALIC;
-    HFONT font = bold ? (italic ? renderer->bold_italic : renderer->bold)
-                      : (italic ? renderer->italic : renderer->normal);
+    unsigned style = bold | (italic << 1);
+    font_family *family = select_family(renderer, cell->codepoints[0], style);
+    HFONT font = family->handles[style];
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);
     RECT rect = {0, 0, 2 * (int)renderer->cell_width, (int)renderer->cell_height};
-    BOOL ok = ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &rect, text, length, NULL);
+    BOOL ok = ExtTextOutW(dc, 0, renderer->ascent, ETO_OPAQUE, &rect, text, length, NULL);
     SelectObject(dc, previous);
     GdiFlush();
     return ok ? renderer->mask : NULL;
@@ -161,16 +244,23 @@ static const uint32_t *glyph(void *context, const termole_cell *cell)
 void termole_gdi_paint(termole_gdi_renderer *r, HDC dc, const termole_frame *frame, int focused)
 {
     if (!r || !dc || !frame) return;
-    termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style};
-    int width = frame->columns * font.width, height = frame->rows * font.height;
+    int width = frame->columns * (int)r->cell_width, height = frame->rows * (int)r->cell_height;
     RECT client;
     HWND window = WindowFromDC(dc);
     if (window && GetClientRect(window, &client)) {
         width = client.right;
         height = client.bottom;
     }
-    if (!width || !height || (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
+    termole_gdi_paint_client(r, dc, frame, focused, width, height);
+}
+
+void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_frame *frame,
+                              int focused, int width, int height)
+{
+    if (!r || !dc || !frame || width <= 0 || height <= 0 ||
+        (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
+    termole_font font = {(int)r->cell_width, (int)r->cell_height,
+                         r->default_foreground, r->default_background, r, glyph, r->style};
     uint32_t *pixels = malloc((size_t)width * height * sizeof(*pixels));
     if (termole_render(pixels, width, height, &font, frame, focused)) {
         BITMAPINFO info = {0};

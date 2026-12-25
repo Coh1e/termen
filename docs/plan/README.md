@@ -8,7 +8,7 @@
 - [ ] 核对[历史测试映射](history.md)、旧验收文档和已知缺陷，分别构建 v0.1.1、v0.2.9 并保存原始测试、截图和性能证据。
 - [ ] 直接复用可运行的 C/C++ 和外部黑盒测试，逐项把 Zig 用例的输入、断言及边界迁至当前测试。旧实现特有用例提取等价契约。确实不适用的逐项请用户确认，跳过、缺环境、未测均不记通过。
 
-原版基线见映射表。v0.1.1 静态构建在 Linux 通过 6/6，Windows 已跑 58 项，55 通过，WSL 跳过，winget 压测和预览重绘失败。另两项输入测试会清空系统剪贴板，待隔离。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
+原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 58 项，55 通过，WSL 跳过，winget 压测和预览重绘失败。另两项输入测试会清空系统剪贴板，待隔离。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
 
 ## 终端与键盘
 
@@ -22,12 +22,14 @@
 - [ ] 用实际配置和脱敏样本逐项检查路径优先级、历史键及别名、类型、默认值、包含、覆盖、诊断、--check-config 和失败回滚。
 - [ ] 检查字体链、字号和 DPI、窗口尺寸与边距、标题、目录、光标、鼠标、滚动、选区、快捷键、深浅主题切换、16/256 色、搜索与滚动条。每项覆盖解析、传递和实际效果。
 
-实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入模式及窗口标题测试后 Windows 24/24 和 Linux 26/26 通过。Windows ConPTY 和 X11 均实测程序动态标题与 main.locked-title，X11 另测标题回退。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
+实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入字体回退测试后 Windows 24/24 和 Linux 27/27 通过。Windows ConPTY 和 X11 均实测程序动态标题与 main.locked-title，X11 另测标题回退。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
 
 ## 视觉与字体
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
+
+Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，GDI 栅格化仍为单色。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。原蓝色残块未定位，彩色 Emoji 未验收。
 
 ## VT 核心
 

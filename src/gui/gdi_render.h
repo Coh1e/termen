@@ -16,8 +16,12 @@ void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg
 void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style);
 void termole_gdi_destroy(termole_gdi_renderer* renderer);
 
+const wchar_t *termole_gdi_family(termole_gdi_renderer *renderer, uint32_t codepoint, unsigned style);
 float termole_gdi_cell_width(const termole_gdi_renderer* renderer);
 float termole_gdi_cell_height(const termole_gdi_renderer* renderer);
+
+void termole_gdi_paint_client(termole_gdi_renderer *renderer, HDC dc, const termole_frame *frame,
+                              int focused, int width, int height);
 
 /* Paints a full frame into an HDC. Coordinates start at (0,0). */
 void termole_gdi_paint(termole_gdi_renderer* renderer, HDC hdc, const termole_frame* frame,

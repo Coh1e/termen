@@ -15,6 +15,15 @@ static void check(int condition, const char* what)
     }
 }
 
+static int CALLBACK installed(const LOGFONTW *font, const TEXTMETRICW *metric, DWORD type, LPARAM data)
+{
+    (void)font;
+    (void)metric;
+    (void)type;
+    *(int *)data = 1;
+    return 0;
+}
+
 int main(void)
 {
     termole_vt* vt = NULL;
@@ -35,6 +44,32 @@ int main(void)
     }
     check(termole_gdi_cell_width(renderer) > 1.0f, "cell width");
     check(termole_gdi_cell_height(renderer) > 1.0f, "cell height");
+
+    termole_gdi_renderer *chain = termole_gdi_create(
+        L"TermoleMissingFont, Consolas, Microsoft YaHei, Segoe UI Emoji", 20, 0);
+    check(chain != NULL, "create fallback chain");
+    if (!chain) return 1;
+    for (unsigned s = 0; s < 4; ++s) {
+        check(!wcscmp(termole_gdi_family(chain, 'A', s), L"Consolas"), "first installed font");
+        check(!wcscmp(termole_gdi_family(chain, 0x1f600, s), L"Segoe UI Emoji"), "emoji fallback");
+    }
+    LOGFONTW request = {0};
+    request.lfCharSet = DEFAULT_CHARSET;
+    wcscpy(request.lfFaceName, L"Microsoft YaHei");
+    HDC probe = CreateCompatibleDC(NULL);
+    int has_yahei = 0;
+    EnumFontFamiliesExW(probe, &request, installed, (LPARAM)&has_yahei, 0);
+    DeleteDC(probe);
+    if (has_yahei) {
+        for (unsigned s = 0; s < 4; ++s)
+            check(!wcscmp(termole_gdi_family(chain, 0x4e2d, s), L"Microsoft YaHei"), "CJK fallback");
+    } else fprintf(stderr, "Microsoft YaHei unavailable for CJK test\n");
+    check(termole_gdi_cell_width(chain) == 11 && termole_gdi_cell_height(chain) ==
+          termole_gdi_cell_height(renderer), "fallback preserves Consolas grid");
+    termole_gdi_renderer *courier = termole_gdi_create(L"Courier New", 20, 0);
+    check(termole_gdi_cell_width(courier) == 12, "Courier New grid");
+    termole_gdi_destroy(courier);
+    termole_gdi_destroy(chain);
 
     HDC screen = GetDC(NULL);
     HDC memory = CreateCompatibleDC(screen);

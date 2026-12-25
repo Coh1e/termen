@@ -9,7 +9,13 @@ int main(void)
                     "initial-color-theme='light'\n[colors-light]\nbackground='f0f0f0'\n"
                     "[colors-dark]\nbackground='000000'\n[cursor]\nblink=true", &cfg));
     CHECK(!strcmp(cfg.shell, "test-shell --example") && !strcmp(cfg.family, "Mono"));
-    CHECK(cfg.pixels == 20 && cfg.background == 0xf0f0f0);
+    CHECK(cfg.pixels == 20 && cfg.points == 15 && cfg.background == 0xf0f0f0);
+    CHECK(!strcmp(cfg.families, "Mono,Fallback"));
+    CHECK(config_assign(&cfg, "main", "font", " Cascadia Mono , Microsoft YaHei, Segoe UI Emoji:size=16"));
+    CHECK(!strcmp(cfg.families, "Cascadia Mono,Microsoft YaHei,Segoe UI Emoji") && cfg.points == 16);
+    CHECK(config_assign(&cfg, "main", "font", "Consolas") && cfg.points == 16);
+    CHECK(config_assign(&cfg, "main", "font", "Consolas:pixelsize=18") && !cfg.points);
+    CHECK(!config_read_text("[main]\nfont='Mono, ,Arial'", &cfg));
     CHECK(cfg.style.blink);
     /* v0.2.9 config.zig:2047, aliases and numeric slots share validation. */
     CHECK(config_read_text("[colors]\nregular0='123456'\nbright7='ff0000'\n255='002233'\n"

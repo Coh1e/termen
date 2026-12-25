@@ -31,6 +31,16 @@ static int env_int(const wchar_t* name, int fallback)
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO *limits = (MINMAXINFO *)lparam;
+        /* A requested character grid can exceed the current monitor. */
+        if (limits->ptMaxTrackSize.x < 16384) limits->ptMaxTrackSize.x = 16384;
+        if (limits->ptMaxTrackSize.y < 16384) limits->ptMaxTrackSize.y = 16384;
+        return 0;
+    }
+    case WM_PRINTCLIENT:
+        if (g_view) SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
+        return 0;
     case WM_DPICHANGED: {
         const RECT *target = (const RECT *)lparam;
         SetWindowPos(window, NULL, target->left, target->top, target->right - target->left,
@@ -110,6 +120,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.columns = options->config.has_size ? session_options.columns : 0;
     view_options.rows = options->config.has_size ? session_options.rows : 0;
     view_options.style = options->config.style;
+    view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
     if (termole_cview_create(window, g_session, &view_options, &g_view) != TERMOLE_STATUS_OK) {
@@ -164,7 +175,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (!config_prepare(options->path, options->script, &current, &next)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
-                !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.family, -1, new_font, 256))
+                !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256))
                 continue;
             termole_cview_options style = TERMOLE_CVIEW_OPTIONS_INIT;
             style.theme = view_options.theme;
@@ -172,6 +183,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_size = next.pixels ? (int)next.pixels :
                 (fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
             style.style = next.style;
+            style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
             if (termole_cview_restyle(g_view, &style) != TERMOLE_STATUS_OK) {
@@ -214,8 +226,8 @@ int wmain(int argc, wchar_t** argv)
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;
         options.title = title;
     }
-    if (cli.config.family[0]) {
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.family, -1, family, 256)) return 2;
+    if (cli.config.families[0]) {
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.families, -1, family, 256)) return 2;
         options.font = family;
     }
     options.font_size = cli.config.pixels;

@@ -31,13 +31,26 @@ static bool number(const char **text, unsigned *out)
 static bool parse_font(startup_config *c, const char *text)
 {
     size_t suffix = strcspn(text, ":");
-    size_t len = strcspn(text, ",:");
-    while (len && text[len-1] == ' ') --len;
-    if (!len || len >= sizeof(c->family)) return false;
-    memcpy(c->family, text, len);
-    c->family[len] = 0;
-    text += suffix;
-    c->pixels = 0;
+    const char *end = text + suffix;
+    size_t used = 0;
+    for (;;) {
+        const char *comma = memchr(text, ',', (size_t)(end - text));
+        const char *last = comma ? comma : end;
+        while (text < last && (*text == ' ' || *text == '\t')) ++text;
+        while (last > text && (last[-1] == ' ' || last[-1] == '\t')) --last;
+        size_t len = (size_t)(last - text);
+        if (!len || used + len + (used != 0) >= sizeof(c->families)) return false;
+        if (!used) {
+            memcpy(c->family, text, len);
+            c->family[len] = 0;
+        } else c->families[used++] = ',';
+        memcpy(c->families + used, text, len);
+        used += len;
+        if (!comma) break;
+        text = comma + 1;
+    }
+    c->families[used] = 0;
+    text = end;
     if (!*text) return true;
     bool points = !strncmp(text, ":size=", 6);
     if (points) text += 6;
@@ -45,6 +58,7 @@ static bool parse_font(startup_config *c, const char *text)
     else return false;
     unsigned size;
     if (!number(&text, &size) || *text) return false;
+    c->points = points ? size : 0;
     c->pixels = points ? (size * 4 + 1) / 3 : size;
     return c->pixels >= 6 && c->pixels <= 96;
 }

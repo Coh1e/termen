@@ -150,7 +150,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |
-| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | 待映射 | 未测 |
+| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | config | 替换字体保留单位，变体和小数待测 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | 待映射 | 未测 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
@@ -494,7 +494,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 未测 | 待映射 | 未测 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 未测 | 待映射 | 未测 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
-| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | 待映射 | 未测 |
+| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 未测 | 待映射 | 未测 |
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 未测 | 待映射 | 未测 |

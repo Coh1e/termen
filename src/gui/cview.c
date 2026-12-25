@@ -372,7 +372,7 @@ static void paint(termole_cview* view, HDC hdc)
         DWORD period = view->style.blink_ms ? view->style.blink_ms : 500;
         if (((GetTickCount() - view->cursor_tick) / period) & 1) frame.cursor_visible = 0;
     }
-    termole_gdi_paint(view->renderer, hdc, &frame, 1);
+    termole_gdi_paint_client(view->renderer, hdc, &frame, 1, client.right, client.bottom);
     ++view->paint_count;
 }
 
@@ -381,7 +381,8 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     const wchar_t *family = options->font_family ? options->font_family : L"Consolas";
     if (wcslen(family) >= sizeof(view->family) / sizeof(*view->family)) return false;
     int size = options->font_size > 0 ? options->font_size : 20;
-    termole_gdi_renderer *next = termole_gdi_create(family, MulDiv(size, dpi, 96), options->theme);
+    int pixels = options->font_points ? MulDiv((int)options->font_points, dpi, 72) : MulDiv(size, dpi, 96);
+    termole_gdi_renderer *next = termole_gdi_create(family, pixels, options->theme);
     if (!next) return false;
     view->logical = *options;
     if (family != view->family) wcscpy(view->family, family);
@@ -441,6 +442,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             sync_ime(view);
             InvalidateRect(window, NULL, FALSE);
         }
+        return 0;
+    case WM_PRINTCLIENT:
+        if (view && wparam) paint(view, (HDC)wparam);
         return 0;
     case WM_PAINT: {
         PAINTSTRUCT state;

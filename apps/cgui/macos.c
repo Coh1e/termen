@@ -74,9 +74,43 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     CFStringRef name = CFStringCreateWithCString(NULL, config->family[0] ? config->family : "Menlo",
                                                 kCFStringEncodingUTF8);
     if (!name) return false;
-    f->face = CTFontCreateWithName(name, config->pixels ? config->pixels : 17, NULL);
+    CGFloat size = config->pixels ? config->pixels : 17;
+    f->face = CTFontCreateWithName(name, size, NULL);
     CFRelease(name);
     if (!f->face) return false;
+    const char *next = strchr(config->families, ',');
+    if (next) {
+        CFMutableArrayRef cascade = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+        if (!cascade) return false;
+        while (next) {
+            const char *start = next + 1;
+            next = strchr(start, ',');
+            CFIndex length = next ? (CFIndex)(next - start) : (CFIndex)strlen(start);
+            CFStringRef item = CFStringCreateWithBytes(NULL, (const UInt8 *)start, length,
+                                                       kCFStringEncodingUTF8, false);
+            if (!item) continue;
+            CTFontDescriptorRef desc = CTFontDescriptorCreateWithNameAndSize(item, size);
+            CFRelease(item);
+            if (desc) {
+                CFArrayAppendValue(cascade, desc);
+                CFRelease(desc);
+            }
+        }
+        const void *keys[] = {kCTFontCascadeListAttribute};
+        const void *values[] = {cascade};
+        CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, values, 1,
+            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFRelease(cascade);
+        if (!attrs) return false;
+        CTFontDescriptorRef desc = CTFontDescriptorCreateWithAttributes(attrs);
+        CFRelease(attrs);
+        if (!desc) return false;
+        CTFontRef face = CTFontCreateCopyWithAttributes(f->face, size, NULL, desc);
+        CFRelease(desc);
+        if (!face) return false;
+        CFRelease(f->face);
+        f->face = face;
+    }
     UniChar ch = 'M';
     CGGlyph g;
     if (!CTFontGetGlyphsForCharacters(f->face, &ch, &g, 1)) return false;

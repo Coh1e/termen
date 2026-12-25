@@ -1,0 +1,20 @@
+#pragma once
+#include "config.h"
+#include "gui/software.h"
+#include <fontconfig/fontconfig.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+typedef struct {
+    FT_Library library;
+    FcFontSet *matches;
+    FT_Face *faces;
+    unsigned pixels;
+    int ascent;
+    uint32_t *mask;
+    termole_font font;
+} typeface;
+
+bool load_font(typeface *f, const startup_config *config);
+void release_font(typeface *f);
+FT_Face face_for(typeface *f, uint32_t cp);
