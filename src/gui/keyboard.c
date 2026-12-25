@@ -60,10 +60,44 @@ size_t encode_special_key(int key, unsigned mods, termole_modes modes, int num_l
     return (size_t)n;
 }
 
+static int printable(uint32_t cp)
+{
+    return cp >= 32 && !(cp >= 127 && cp <= 159) && cp <= 0x10ffff &&
+           !(cp >= 0xd800 && cp <= 0xdfff);
+}
+
+size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned mods,
+                         unsigned flags, enum key_action action, char *out, size_t capacity)
+{
+    const unsigned shortcut = mods & (KM_CTRL | KM_ALT | KM_SUPER);
+    if (!out || !flags || mods > 255 || !printable(active) ||
+        (!(flags & KITTY_ALL) && !shortcut) ||
+        (action == KEY_RELEASE && !(flags & KITTY_EVENTS))) return 0;
+
+    char seq[64];
+    int n = snprintf(seq, sizeof seq, "\033[%u", (unsigned)active);
+    if (flags & KITTY_ALTERNATES) {
+        int shifted = (mods & KM_SHIFT) && text != active && printable(text);
+        if (shifted) n += sprintf(seq + n, ":%u", (unsigned)text);
+        if (base != active && printable(base))
+            n += sprintf(seq + n, "%s%u", shifted ? ":" : "::", (unsigned)base);
+    }
+    int event = (flags & KITTY_EVENTS) && action != KEY_PRESS;
+    int associated = (flags & KITTY_TEXT) && !shortcut && action != KEY_RELEASE && printable(text);
+    if (mods || event) n += sprintf(seq + n, ";%u", mods + 1);
+    else if (associated) seq[n++] = ';';
+    if (event) n += sprintf(seq + n, ":%d", action);
+    if (associated) n += sprintf(seq + n, ";%u", (unsigned)text);
+    seq[n++] = 'u';
+    if ((size_t)n > capacity) return 0;
+    memcpy(out, seq, (size_t)n);
+    return (size_t)n;
+}
+
 size_t encode_modified_text(uint32_t cp, unsigned mods, termole_modes modes,
                             char *out, size_t capacity)
 {
-    if (!out || !mods || mods > 15 || modes.modify_other_keys != 2 || cp < 32 ||
+    if (!out || modes.kitty_flags || !mods || mods > 15 || modes.modify_other_keys != 2 || cp < 32 ||
         cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return 0;
     if (mods == KM_SHIFT && !(cp >= 'A' && cp <= 'Z') && !(cp >= 'a' && cp <= 'z')) return 0;
     char seq[24];

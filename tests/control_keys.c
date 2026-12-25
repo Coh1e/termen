@@ -30,6 +30,14 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != modified[i]) return (int)i + 7;
     }
+    const char kitty[] = "\033[>31u";
+    if (!WriteFile(out, kitty, sizeof kitty - 1, &written, NULL)) return 40;
+    static const wchar_t events[] = L"\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u";
+    for (size_t i = 0; i < ARRAYSIZE(events) - 1; ++i) {
+        wchar_t ch;
+        DWORD n;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != events[i]) return (int)i + 41;
+    }
     return 0;
 }
 
@@ -171,6 +179,23 @@ int main(int argc, char **argv)
     SendMessageW(hwnd, WM_KEYDOWN, VK_TAB, 1);
     SetKeyboardState(original);
     SendMessageW(hwnd, WM_CHAR, '!', 1);
+    for (int i = 0; i < 100 && modes.kitty_flags != 31; ++i) {
+        Sleep(10);
+        termole_session_get_modes(s, &modes);
+    }
+    keys[VK_NUMLOCK] = 0;
+    SetKeyboardState(keys);
+    MSG b = {hwnd, WM_KEYDOWN, 'B', (MapVirtualKeyW('B', MAPVK_VK_TO_VSC) << 16) | 2};
+    if (!termole_cview_filter_key(view, &b)) valid = 0;
+    b.message = WM_KEYUP;
+    b.lParam -= 1;
+    if (!termole_cview_filter_key(view, &b)) valid = 0;
+    keys[VK_CONTROL] = 0;
+    keys[VK_SHIFT] = 0x80;
+    SetKeyboardState(keys);
+    b.message = WM_KEYDOWN;
+    if (!termole_cview_filter_key(view, &b)) valid = 0;
+    SetKeyboardState(original);
     int running = 1;
     for (int i = 0; running && i < 100; ++i) {
         Sleep(20);

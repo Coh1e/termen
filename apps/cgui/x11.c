@@ -15,11 +15,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
+static uint32_t key_scalar(KeySym key)
+{
+    if (key <= 0xff) return (uint32_t)key;
+    return (key & 0xff000000) == 0x01000000 ? (uint32_t)(key & 0xffffff) : 0;
+}
+
+static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action action)
 {
     char bytes[128];
     KeySym key = NoSymbol;
     Status status = 0;
+    if (action == KEY_RELEASE) ic = NULL;
     int n = ic ? Xutf8LookupString(ic, event, bytes, sizeof(bytes), &key, &status)
                : XLookupString(event, bytes, sizeof(bytes), &key, NULL);
     if (status == XBufferOverflow) return;
@@ -55,13 +62,27 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event)
     if (event->state & Mod4Mask) mods |= KM_SUPER;
     termole_modes modes = posix_modes(v);
     size_t encoded = 0;
+    if (modes.kitty_flags && !code) {
+        KeySym active = NoSymbol;
+        unsigned consumed;
+        XkbLookupKeySym(event->display, event->keycode, event->state & ~(ShiftMask | LockMask),
+                        &consumed, &active);
+        KeySym base = XkbKeycodeToKeysym(event->display, event->keycode, 0, 0);
+        unsigned locks = (event->state & LockMask) ? 64 : 0;
+        if (event->state & XkbKeysymToModifiers(event->display, XK_Num_Lock)) locks |= 128;
+        encoded = encode_kitty_text(key_scalar(active), key_scalar(base), key_scalar(key),
+                                    mods | locks, modes.kitty_flags, action, bytes, sizeof bytes);
+        if (encoded) {
+            posix_send(v, bytes, encoded);
+            return;
+        }
+    }
+    if (action == KEY_RELEASE) return;
     if (code) {
         unsigned num_lock = XkbKeysymToModifiers(event->display, XK_Num_Lock);
         encoded = encode_special_key(code, mods, modes, event->state & num_lock, bytes, sizeof bytes);
     } else if (mods && modes.modify_other_keys == 2) {
-        uint32_t cp = key <= 0xff ? (uint32_t)key :
-            (key & 0xff000000) == 0x01000000 ? (uint32_t)(key & 0xffffff) : 0;
-        encoded = encode_modified_text(cp, mods, modes, bytes, sizeof bytes);
+        encoded = encode_modified_text(key_scalar(key), mods, modes, bytes, sizeof bytes);
     }
     if (encoded) n = (int)encoded;
     else if (n == 1 && (mods & KM_ALT) && modes.meta_mode == 1 && (unsigned char)bytes[0] < 128) {
@@ -117,7 +138,9 @@ int main(int argc, char **argv)
         unsigned long values[5] = {2, 0, 0, 0, 0};
         XChangeProperty(d, win, hints, hints, 32, PropModeReplace, (unsigned char *)values, 5);
     }
-    XSelectInput(d, win, ExposureMask | KeyPressMask | StructureNotifyMask | FocusChangeMask |
+    unsigned char held[256] = {0};
+    XkbSetDetectableAutoRepeat(d, True, NULL);
+    XSelectInput(d, win, ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, win, &close, 1);
@@ -180,7 +203,12 @@ int main(int argc, char **argv)
                 dirty = true;
                 continue;
             }
-            if (e.type == KeyPress) keypress(v, ime_disabled ? NULL : ic, &e.xkey);
+            if (e.type == KeyPress || e.type == KeyRelease) {
+                unsigned k = e.xkey.keycode & 255;
+                enum key_action action = e.type == KeyRelease ? KEY_RELEASE : held[k] ? KEY_REPEAT : KEY_PRESS;
+                held[k] = e.type == KeyPress;
+                keypress(v, ime_disabled ? NULL : ic, &e.xkey, action);
+            }
             if (options.tui.path && e.type == MotionNotify)
                 posix_mouse(v, "move", (e.xmotion.x - f.font.style.pad_x) / f.font.width, (e.xmotion.y - f.font.style.pad_y) / f.font.height);
             if (options.tui.path && (e.type == ButtonPress || e.type == ButtonRelease)) {
@@ -196,6 +224,7 @@ int main(int argc, char **argv)
             }
             if (e.type == FocusIn || e.type == FocusOut) {
                 focused = e.type == FocusIn;
+                if (!focused) memset(held, 0, sizeof held);
                 if (ic && focused && !ime_disabled) XSetICFocus(ic);
                 if (ic && !focused) XUnsetICFocus(ic);
                 dirty = true;

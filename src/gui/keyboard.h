@@ -13,6 +13,12 @@ enum special_key {
 
 enum key_modifier { KM_SHIFT = 1, KM_ALT = 2, KM_CTRL = 4, KM_SUPER = 8 };
 
+enum key_action { KEY_PRESS = 1, KEY_REPEAT, KEY_RELEASE };
+enum kitty_flag { KITTY_DISAMBIGUATE = 1, KITTY_EVENTS = 2, KITTY_ALTERNATES = 4,
+                  KITTY_ALL = 8, KITTY_TEXT = 16 };
+size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned mods,
+                         unsigned flags, enum key_action action, char *out, size_t capacity);
+
 /* Returns zero for text keys or insufficient capacity. */
 size_t encode_special_key(int key, unsigned mods, termole_modes modes, int num_lock,
                           char *out, size_t capacity);

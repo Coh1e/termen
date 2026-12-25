@@ -16,17 +16,22 @@ static void delay(void)
     nanosleep(&(struct timespec){0, 20000000}, NULL);
 }
 
-static int send_key(Display *display, Window target, KeySym symbol, unsigned state)
+static int send_event(Display *display, Window target, KeySym symbol, unsigned state, int type)
 {
     XEvent event = {0};
-    event.xkey.type = KeyPress;
+    event.xkey.type = type;
     event.xkey.display = display;
     event.xkey.root = DefaultRootWindow(display);
     event.xkey.window = target;
     event.xkey.same_screen = True;
     event.xkey.state = state;
     event.xkey.keycode = XKeysymToKeycode(display, symbol);
-    return event.xkey.keycode && XSendEvent(display, target, False, KeyPressMask, &event);
+    return event.xkey.keycode && XSendEvent(display, target, False, type == KeyPress ? KeyPressMask : KeyReleaseMask, &event);
+}
+
+static int send_key(Display *display, Window target, KeySym symbol, unsigned state)
+{
+    return send_event(display, target, symbol, state, KeyPress);
 }
 
 int main(int argc, char **argv)
@@ -48,10 +53,12 @@ int main(int argc, char **argv)
         }
         const char *commands[] = {
             "\033[>4;2m\033]2;extended\a", "\033[>4n\033[?1036l\033]2;high-bit\a",
-            "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a"
+            "\033[?1034l\033]2;plain\a", "\033[?1036h\033]2;escape\a",
+            "\033[>4;2m\033[>31u\033]2;kitty\a"
         };
-        const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a"};
-        for (int i = 0; i < 4; ++i) {
+        const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a",
+                                   "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"};
+        for (int i = 0; i < 5; ++i) {
             size_t size = strlen(commands[i]);
             if (write(1, commands[i], size) != (ssize_t)size) return 11;
             for (const char *p = responses[i]; *p; ++p) {
@@ -106,8 +113,8 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Return, 0);
         send_key(d, win, XK_period, 0);
         XFlush(d);
-        const char *stages[] = {"extended", "high-bit", "plain", "escape"};
-        for (int i = 0; i < 4; ++i) {
+        const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty"};
+        for (int i = 0; i < 5; ++i) {
             int ready = 0;
             for (int j = 0; j < 40 && !ready; ++j) {
                 delay();
@@ -118,7 +125,12 @@ int main(int argc, char **argv)
                 }
             }
             if (!ready) break;
-            send_key(d, win, XK_a, i == 0 ? ControlMask : Mod1Mask);
+            if (i == 4) {
+                send_key(d, win, XK_b, ControlMask);
+                send_key(d, win, XK_b, ControlMask);
+                send_event(d, win, XK_b, ControlMask, KeyRelease);
+                send_key(d, win, XK_b, ShiftMask);
+            } else send_key(d, win, XK_a, i == 0 ? ControlMask : Mod1Mask);
             if (!i) send_key(d, win, XK_Tab, ControlMask);
             XFlush(d);
         }

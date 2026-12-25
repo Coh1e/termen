@@ -81,36 +81,63 @@ static unsigned key_modifiers(void)
     return mods;
 }
 
+static uint32_t layout_char(const MSG *msg, BYTE state[256])
+{
+    WCHAR units[4];
+    int len = ToUnicodeEx((UINT)msg->wParam, (msg->lParam >> 16) & 255, state, units, 4,
+                          4, GetKeyboardLayout(0));
+    if (len == 1) return units[0];
+    if (len == 2 && IS_HIGH_SURROGATE(units[0]) && IS_LOW_SURROGATE(units[1]))
+        return 0x10000 + ((units[0] - 0xd800) << 10) + units[1] - 0xdc00;
+    return 0;
+}
+
 /* Consume printable keypad and protocol keys before TranslateMessage can
    enqueue another WM_CHAR. Ordinary text (including AltGr) stays with Windows. */
 int termole_cview_filter_key(termole_cview *view, const MSG *msg)
 {
+    int up = msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP;
     if (!view || msg->hwnd != view->window || view->composing ||
-        (msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
+        (!up && msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
     WPARAM key = msg->wParam;
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
-    if (!numeric && (!mods || key == VK_PROCESSKEY || (GetKeyState(VK_RMENU) & 0x8000))) return 0;
+    if (!numeric && (key == VK_PROCESSKEY || (GetKeyState(VK_RMENU) & 0x8000))) return 0;
     termole_modes modes = {0};
     (void)termole_session_get_modes(view->session, &modes);
-    char bytes[24];
+    char bytes[64];
     size_t n = 0;
-    if (numeric) {
-        n = encode_special_key(SK_KP_0 + (int)(key - VK_NUMPAD0), mods, modes,
-                               GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
-    } else if (modes.modify_other_keys == 2) {
+    if (modes.kitty_flags && !numeric) {
         BYTE state[256];
-        WCHAR units[4];
         if (!GetKeyboardState(state)) return 0;
         state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
         state[VK_MENU] = state[VK_LMENU] = state[VK_RMENU] = 0;
-        int len = ToUnicodeEx((UINT)key, (msg->lParam >> 16) & 255, state, units, 4,
-                              4, GetKeyboardLayout(0));
-        uint32_t cp = 0;
-        if (len == 1) cp = units[0];
-        else if (len == 2 && IS_HIGH_SURROGATE(units[0]) && IS_LOW_SURROGATE(units[1]))
-            cp = 0x10000 + ((units[0] - 0xd800) << 10) + units[1] - 0xdc00;
-        n = encode_modified_text(cp, mods, modes, bytes, sizeof bytes);
+        uint32_t text = layout_char(msg, state);
+        state[VK_SHIFT] = state[VK_LSHIFT] = state[VK_RSHIFT] = state[VK_CAPITAL] = 0;
+        uint32_t active = layout_char(msg, state);
+        uint32_t base = key >= 'A' && key <= 'Z' ? (uint32_t)key + 32 : active;
+        if (GetKeyState(VK_CAPITAL) & 1) mods |= 64;
+        if (GetKeyState(VK_NUMLOCK) & 1) mods |= 128;
+        enum key_action action = up ? KEY_RELEASE : (msg->lParam & (1L << 30)) ? KEY_REPEAT : KEY_PRESS;
+        UINT count = LOWORD(msg->lParam);
+        do {
+            n = encode_kitty_text(active, base, text, mods, modes.kitty_flags, action, bytes, sizeof bytes);
+            if (!n) return 0;
+            (void)termole_session_write(view->session, bytes, n);
+            action = KEY_REPEAT;
+        } while (!up && count > 1 && --count);
+        return 1;
+    }
+    if (up) return 0;
+    if (numeric) {
+        n = encode_special_key(SK_KP_0 + (int)(key - VK_NUMPAD0), mods, modes,
+                               GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
+    } else if (mods && modes.modify_other_keys == 2) {
+        BYTE state[256];
+        if (!GetKeyboardState(state)) return 0;
+        state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_RCONTROL] = 0;
+        state[VK_MENU] = state[VK_LMENU] = state[VK_RMENU] = 0;
+        n = encode_modified_text(layout_char(msg, state), mods, modes, bytes, sizeof bytes);
     }
     if (!n) return 0;
     UINT repeat = LOWORD(msg->lParam);

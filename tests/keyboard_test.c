@@ -83,5 +83,20 @@ int main(void)
         if (n != strlen(texts[i].expected) || memcmp(out, texts[i].expected, n)) ++failures;
     }
     if (encode_modified_text('a', KM_CTRL, modes, out, 1)) ++failures;
+    const struct { unsigned active, text, mods, flags; enum key_action action; const char *expected; } kitty[] = {
+        {'a','a',4,31,KEY_PRESS,"\033[97;5u"}, {'a','A',5,31,KEY_REPEAT,"\033[97:65;6:2u"},
+        {'a','A',1,31,KEY_PRESS,"\033[97:65;2;65u"}, {'a','A',1,31,KEY_RELEASE,"\033[97:65;2:3u"},
+        {'a','a',0,31,KEY_PRESS,"\033[97;;97u"}, {1092,1092,0,31,KEY_PRESS,"\033[1092::97;;1092u"},
+        {1092,1060,1,31,KEY_PRESS,"\033[1092:1060:97;2;1060u"},
+        {128578,128578,0,31,KEY_PRESS,"\033[128578::97;;128578u"},
+        {'a','a',4,3,KEY_PRESS,"\033[97;5u"}, {'a','a',4,3,KEY_REPEAT,"\033[97;5:2u"},
+        {'a','a',4,3,KEY_RELEASE,"\033[97;5:3u"}, {'a','a',0,11,KEY_PRESS,"\033[97u"},
+        {'a','a',0,1,KEY_PRESS,""}, {'a','a',4,1,KEY_RELEASE,""}, {0xd800,'a',4,31,KEY_PRESS,""}
+    };
+    for (size_t i = 0; i < sizeof kitty/sizeof kitty[0]; ++i) {
+        size_t n = encode_kitty_text(kitty[i].active, 'a', kitty[i].text, kitty[i].mods,
+                                     kitty[i].flags, kitty[i].action, out, sizeof out);
+        if (n != strlen(kitty[i].expected) || memcmp(out, kitty[i].expected, n)) ++failures;
+    }
     return failures != 0;
 }
