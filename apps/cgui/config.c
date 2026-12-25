@@ -327,7 +327,15 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
-        {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD}
+        {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
+        {"scrollback-up-page",ACTION_SCROLL_UP_PAGE},
+        {"scrollback-down-page",ACTION_SCROLL_DOWN_PAGE},
+        {"scrollback-up-half-page",ACTION_SCROLL_UP_HALF_PAGE},
+        {"scrollback-down-half-page",ACTION_SCROLL_DOWN_HALF_PAGE},
+        {"scrollback-up-line",ACTION_SCROLL_UP_LINE},
+        {"scrollback-down-line",ACTION_SCROLL_DOWN_LINE},
+        {"scrollback-home",ACTION_SCROLL_HOME},
+        {"scrollback-end",ACTION_SCROLL_END}
     };
     for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
         if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s,NULL);

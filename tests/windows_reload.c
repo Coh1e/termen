@@ -194,6 +194,24 @@ static int history_probe(HWND view)
         }
     }
     const int cw=r.right/80,ch=r.bottom/24;
+    BYTE saved[256],shift[256]={0};
+    GetKeyboardState(saved);
+    shift[VK_SHIFT]=0x80;
+    SetKeyboardState(shift);
+    termole_cview *cv=(termole_cview*)GetWindowLongPtrW(view,GWLP_USERDATA);
+    for (int i=0;i<2;++i) {
+        MSG msg={0};
+        msg.hwnd=view;
+        msg.message=WM_KEYDOWN;
+        msg.wParam=i ? VK_NEXT : VK_PRIOR;
+        msg.lParam=(1L<<24)|1;
+        if (!termole_cview_filter_key(cv,&msg)) ok=0;
+        msg.message=WM_KEYUP;
+        if (!termole_cview_filter_key(cv,&msg)) ok=0;
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        if (GetPixel(copy,1,1)!=RGB((i ? 25 : 23),80,90)) ok=0;
+    }
+    SetKeyboardState(saved);
     if (!gesture_probe(view,cw,ch)) ok=0;
     SendMessageW(view,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(cw+1,1));
     SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(cw+1,1));

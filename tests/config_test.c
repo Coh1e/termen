@@ -5,6 +5,16 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(!config_read_text("[key-bindings]\nnoop='Shift+Page_Up'",&cfg));
+    CHECK(config_read_text("[key-bindings]\nscrollback-up-page='none'\nscrollback-down-page='F1'\n"
+        "scrollback-up-line='F2'\nscrollback-down-line='F3'\nscrollback-up-half-page='F4'\n"
+        "scrollback-down-half-page='F5'\nscrollback-home='F6'\nscrollback-end='F7'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,33,1) && !termole_shortcut(&cfg.shortcuts,34,1));
+    const int steps[]={27,-1,1,-13,13,-INT32_MAX,INT32_MAX};
+    for (unsigned i=0;i<7;++i)
+        CHECK(termole_scroll_delta(termole_shortcut(&cfg.shortcuts,112+i,0),27)==steps[i]);
+    CHECK(termole_scroll_delta(ACTION_SCROLL_UP_HALF_PAGE,1)==-1);
+    cfg=(startup_config){0};
     CHECK(!config_read_text("[text-bindings]\n'中文\\x00\\x1b[A\\xFF'='F7 Alt+K'\n'\\x03'='Control+Shift+C'",&cfg));
     CHECK(config_read_text("[text-bindings]\n'中文\\x00\\x1b[A\\xFF'='F7 Alt+K'\n'\\x03'='Control+Shift+C'\n"
                            "[key-bindings]\nclipboard-copy='none'",&cfg));

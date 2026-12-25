@@ -68,7 +68,7 @@ static void shortcut(Display *d,Window win,KeySym key)
     e.xkey.type=KeyPress;
     e.xkey.window=win;
     e.xkey.state=key==XK_KP_Enter || key==XK_F7 ? 0 : key==XK_k ? Mod1Mask :
-        key==XK_Insert || key==XK_slash ? ShiftMask : ControlMask|ShiftMask;
+        key==XK_Insert || key==XK_slash || key==XK_Page_Up || key==XK_Page_Down ? ShiftMask : ControlMask|ShiftMask;
     e.xkey.keycode=XKeysymToKeycode(d,key);
     XSendEvent(d,win,False,KeyPressMask,&e);
     e.xkey.type=KeyRelease;
@@ -378,6 +378,10 @@ int main(int argc,char **argv)
     for (int i=0;i<29;++i) printf("%s\033[48;2;%d;80;90m%02d",i ? "\r\n" : "",20+i,i);
     fflush(stdout);
     if (!selected(d,win,1,0x16505a)) return 31;
+    shortcut(d,win,XK_Page_Up);
+    if (!selected(d,win,1,0x14505a)) return 35;
+    shortcut(d,win,XK_Page_Down);
+    if (!selected(d,win,1,0x16505a)) return 36;
     pointer(d,win,cw+1,ButtonPress,0);
     XEvent edge={0};
     edge.xmotion.type=MotionNotify;

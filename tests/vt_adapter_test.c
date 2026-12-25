@@ -6,6 +6,7 @@
  * touching the C++ Session.
  */
 #include <termole/core.h>
+#include <termole/shortcuts.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -65,6 +66,25 @@ int main(void)
           "zero resize is rejected");
     termole_vt_free(vt);
     termole_vt_free(NULL);
+
+    /* v0.2.9 window.zig scrollback binding sequence outside search. */
+    check(termole_vt_create(20,4,&vt)==TERMOLE_CORE_OK,"scrollback grid");
+    const char scroll_input[]="a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nj\r\nk\r\nl";
+    check(termole_vt_feed(vt,scroll_input,sizeof scroll_input-1)==TERMOLE_CORE_OK,"scrollback input");
+    const unsigned scroll_actions[]={ACTION_SCROLL_END,ACTION_SCROLL_DOWN_LINE,ACTION_SCROLL_UP_PAGE,
+        ACTION_SCROLL_UP_LINE,ACTION_SCROLL_DOWN_LINE,ACTION_SCROLL_UP_HALF_PAGE,
+        ACTION_SCROLL_DOWN_HALF_PAGE,ACTION_SCROLL_HOME,ACTION_SCROLL_UP_LINE,
+        ACTION_SCROLL_DOWN_PAGE,ACTION_SCROLL_END};
+    const char expected_top[]="iiedeceaaei";
+    for (unsigned i=0;i<sizeof expected_top-1;++i) {
+        const termole_frame *visible=NULL;
+        char top[8]={0};
+        check(termole_vt_scroll(vt,termole_scroll_delta(scroll_actions[i],4))==TERMOLE_CORE_OK,"scroll action");
+        if (termole_vt_frame(vt,&visible)==TERMOLE_CORE_OK && visible && visible->cells)
+            cell_text(visible,0,0,top,sizeof top);
+        check(top[0]==expected_top[i],"scrollback viewport boundary");
+    }
+    termole_vt_free(vt);
 
     /* Text and style. */
     vt = NULL;

@@ -578,7 +578,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
 | src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
-| src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
 | src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | 待映射 | 未测 |

@@ -575,7 +575,9 @@ int main(int argc, char **argv)
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
                         if (action==ACTION_QUIT) goto done;
-                        if (action>=TERMOLE_TEXT_ACTION) {
+                        int delta=termole_scroll_delta(action,rows);
+                        if (delta) posix_scroll_history(v,delta);
+                        else if (action>=TERMOLE_TEXT_ACTION) {
                             unsigned length=0;
                             const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
                             if (bytes) posix_send(v,bytes,length);

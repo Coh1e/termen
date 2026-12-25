@@ -83,6 +83,8 @@ clipboard-paste = "Control+Shift+v Shift+Insert"
 primary-paste = "F9"
 ```
 
+Shift+PageUp 和 Shift+PageDown 默认上下翻一页。可在 `[key-bindings]` 里用 `scrollback-up-page` 和 `scrollback-down-page` 改键。半页用 `scrollback-up-half-page` 和 `scrollback-down-half-page`，单行用 `scrollback-up-line` 和 `scrollback-down-line`，历史顶部和底部用 `scrollback-home` 和 `scrollback-end`。这六项默认没有快捷键。
+
 在 `[text-bindings]` 中，左侧是发给子进程的文本，右侧是快捷键。用 TOML 单引号保留反斜杠，`\xHH` 表示一个十六进制字节。下面的两个快捷键都发送中文和向上方向键序列。当前每份配置最多容纳 256 个文本快捷键，不同文本解码后合计最多 8192 字节。
 
 ```toml

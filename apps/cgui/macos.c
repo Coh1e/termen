@@ -314,7 +314,12 @@ int main(int argc, char **argv)
                 for (int i=0;i<12;++i)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         action=termole_shortcut(&options.config.shortcuts,112+i,mods);
-                if (action>=TERMOLE_TEXT_ACTION) {
+                unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==116 || code==121)
+                    action=termole_shortcut(&options.config.shortcuts,code==116 ? 33 : 34,mods);
+                int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
+                if (delta) posix_scroll_history(v,delta);
+                else if (action>=TERMOLE_TEXT_ACTION) {
                     unsigned length=0;
                     const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
                     if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);

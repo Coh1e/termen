@@ -122,9 +122,17 @@ int termole_cview_paste_pending(const termole_cview *view)
     return view && view->paste.text;
 }
 
+static void sync_document(termole_cview* view);
+
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
-    if (action>=TERMOLE_TEXT_ACTION) {
+    int delta=termole_scroll_delta(action,view->rows);
+    if (delta) {
+        sync_document(view);
+        int64_t offset=(int64_t)view->scroll_offset-delta;
+        view->scroll_offset=offset<0 ? 0 : offset>view->document.history ? (int)view->document.history : (int)offset;
+        InvalidateRect(view->window,NULL,FALSE);
+    } else if (action>=TERMOLE_TEXT_ACTION) {
         unsigned length=0;
         const char *bytes=termole_shortcut_bytes(&view->shortcuts,action,&length);
         if (bytes) (void)termole_session_write(view->session,bytes,length);
