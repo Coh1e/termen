@@ -348,10 +348,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | 待映射 | 未测 |
 | src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | 待映射 | 未测 |
 | src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
-| src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | 待映射 | 未测 |
+| src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | 待映射 | 未测 |
-| src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | 待映射 | 未测 |
-| src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | 待映射 | 未测 |
+| src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |
+| src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
 | src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | 待映射 | 未测 |
@@ -388,9 +388,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | 待映射 | 未测 |
 | src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | 待映射 | 未测 |
 | src/vt.zig:7440 | DEL inside ESC and CSI preserves title, mode and query parsing across splits | 通过 | 待映射 | 未测 |
-| src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | 待映射 | 未测 |
-| src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | 待映射 | 未测 |
-| src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | 待映射 | 未测 |
+| src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | terminal_modes | 通过 |
+| src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | terminal_modes | 通过 |
+| src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | terminal_modes | 标题及复位通过，跨会话和命令输出待测 |
 | src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | 待映射 | 未测 |
 | src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | 待映射 | 未测 |
 | src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | 待映射 | 未测 |
@@ -426,13 +426,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
 | src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | 待映射 | 未测 |
-| src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | 待映射 | 未测 |
-| src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | 待映射 | 未测 |
+| src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | terminal_modes | 通过 |
+| src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8306 | alternate switches retire only alternate Sixel images | 通过 | 待映射 | 未测 |
 | src/vt.zig:8323 | 47 retires alternate images on exit and 1047 starts clean | 通过 | 待映射 | 未测 |
-| src/vt.zig:8347 | DEC 47 shares the saved screen with 1047 and 1049 and reenters a clean grid | 通过 | 待映射 | 未测 |
-| src/vt.zig:8361 | XTRESTORE 1048 saves the current cursor in parameter order | 通过 | 待映射 | 未测 |
-| src/vt.zig:8377 | 1047 and 1049 share saved screen state and ignore oversized switch lists | 通过 | 待映射 | 未测 |
+| src/vt.zig:8347 | DEC 47 shares the saved screen with 1047 and 1049 and reenters a clean grid | 通过 | terminal_modes | 通过 |
+| src/vt.zig:8361 | XTRESTORE 1048 saves the current cursor in parameter order | 通过 | terminal_modes | 通过 |
+| src/vt.zig:8377 | 1047 and 1049 share saved screen state and ignore oversized switch lists | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8392 | DEC 47 keeps live command output only until leaving the alternate screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8410 | command snapshots and in-progress ranges belong to their screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8437 | command output excludes prompt and prior command | 通过 | 待映射 | 未测 |

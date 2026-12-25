@@ -1,0 +1,59 @@
+#include <windows.h>
+#include <stdio.h>
+#include <wchar.h>
+#include <string.h>
+
+typedef struct {
+    DWORD pid;
+    wchar_t title[256];
+} probe;
+
+static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
+{
+    probe *p = (probe *)data;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != p->pid) return TRUE;
+    wchar_t cls[64];
+    if (!GetClassNameW(hwnd, cls, 64) || wcscmp(cls, L"TermoleCGui")) return TRUE;
+    GetWindowTextW(hwnd, p->title, 256);
+    return FALSE;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 1) {
+        if (!SetConsoleTitleW(L"NestedProgram")) return 8;
+        Sleep(1000);
+        return 0;
+    }
+    if (argc != 4) return 2;
+    wchar_t child[MAX_PATH], exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*3+64];
+    if (!GetModuleFileNameW(NULL, child, MAX_PATH) ||
+        !MultiByteToWideChar(CP_ACP, 0, argv[1], -1, exe, MAX_PATH) ||
+        !MultiByteToWideChar(CP_ACP, 0, argv[2], -1, config, MAX_PATH)) return 3;
+    int locked = !strcmp(argv[3], "locked");
+    swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
+    STARTUPINFOW si = {0};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {0};
+    if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+        return 4;
+    probe p = {pi.dwProcessId, L""};
+    int samples = 0, changed = 0;
+    while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
+        p.title[0] = 0;
+        EnumWindows(locate, (LPARAM)&p);
+        if (!p.title[0]) continue;
+        if (!wcscmp(p.title, L"NestedProgram")) ++changed;
+        if (!wcscmp(p.title, L"Termole configuration test")) ++samples;
+    }
+    DWORD code = 0;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
+    return code || (locked ? samples < 5 || changed != 0 : changed < 5);
+}

@@ -137,8 +137,26 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     if (show != SW_HIDE) SetFocus(termole_cview_hwnd(g_view));
     startup_config current = options->config;
+    wchar_t dynamic_title[2049] = {0};
+    wchar_t initial_title[1024];
+    GetWindowTextW(window, initial_title, 1024);
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
+        if (message.message == WM_TIMER && message.hwnd == window) {
+            termole_event event = TERMOLE_EVENT_INIT;
+            bool changed = false;
+            while (termole_session_poll_event(g_session, &event) == TERMOLE_STATUS_OK) {
+                if (event.type == TERMOLE_EVENT_TITLE_CHANGED) {
+                    if (!event.text || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                            event.text, -1, dynamic_title, 2049)) dynamic_title[0] = 0;
+                    changed = true;
+                }
+                termole_free(event.text);
+                event.text = NULL;
+            }
+            if (changed && !current.locked_title)
+                SetWindowTextW(window, dynamic_title[0] ? dynamic_title : initial_title);
+        }
         if (message.message == WM_KEYDOWN && message.wParam == VK_F5 &&
             (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000)) {
             if (message.lParam & (1L << 30)) continue;
@@ -160,7 +178,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 fputs("termole: could not reload font\n", stderr);
                 continue;
             }
-            SetWindowTextW(window, next.has_title ? new_title : title);
+            wcscpy(initial_title, next.has_title ? new_title : title);
+            SetWindowTextW(window, !next.locked_title && dynamic_title[0] ? dynamic_title : initial_title);
             current = next;
             continue;
         }

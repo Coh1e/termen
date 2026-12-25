@@ -50,6 +50,10 @@ if(BUILD_TESTING)
   add_executable(vt_adapter_test tests/vt_adapter_test.c)
   target_link_libraries(vt_adapter_test PRIVATE termole_core)
   add_test(NAME vt_adapter COMMAND vt_adapter_test)
+  add_executable(terminal_modes_test tests/terminal_modes_test.cpp)
+  target_include_directories(terminal_modes_test PRIVATE src)
+  target_link_libraries(terminal_modes_test PRIVATE termole_core)
+  add_test(NAME terminal_modes COMMAND terminal_modes_test)
   add_executable(terminal_unicode_test tests/terminal_unicode_test.cpp)
   target_include_directories(terminal_unicode_test PRIVATE src)
   target_link_libraries(terminal_unicode_test PRIVATE termole_core)
@@ -153,6 +157,8 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(x11_child PRIVATE X11::X11)
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
+    add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" -e $<TARGET_FILE:x11_child> locked)
     add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/before-script.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
@@ -171,7 +177,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(x11_reload PRIVATE X11::X11)
     add_test(NAME x11_reload_window COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
-    set_tests_properties(x11_pixels x11_script x11_reload_window PROPERTIES TIMEOUT 10)
+    set_tests_properties(x11_pixels x11_locked_title x11_script x11_reload_window PROPERTIES TIMEOUT 10)
   endif()
 endif()
 
@@ -311,6 +317,12 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING AND WIN32)
+  add_executable(windows_title tests/windows_title.c)
+  add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" dynamic)
+  add_test(NAME windows_locked_title COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" locked)
+  set_tests_properties(windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   foreach(probe IN ITEMS cview_test control_keys)

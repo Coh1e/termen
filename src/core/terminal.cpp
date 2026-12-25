@@ -106,7 +106,9 @@ void Terminal::reset()
     sgr_mouse_ = false;
     bracketed_paste_ = false;
     application_cursor_ = false;
-    ime_enabled_ = saved_ime_enabled_ = true;
+    ime_enabled_ = true;
+    insert_mode_ = false;
+    saved_modes_.clear();
     cursor_column_ = 0;
     cursor_row_ = 0;
     cursor_visible_ = true;
@@ -115,19 +117,17 @@ void Terminal::reset()
     foreground_ = kColorDefault;
     background_ = kColorDefault;
     attributes_ = 0;
-    saved_column_ = 0;
-    saved_row_ = 0;
-    saved_foreground_ = kColorDefault;
-    saved_background_ = kColorDefault;
-    saved_attributes_ = 0;
+    saved_[0] = saved_[1] = {};
     state_ = State::Ground;
     params_.clear();
     current_param_ = 0;
     have_current_param_ = false;
     private_marker_ = 0;
     mode_query_ = false;
+    params_overflow_ = false;
     osc_payload_.clear();
-    title_.clear();
+    title_stack_.clear();
+    change_title({});
     last_printed_ = U' ';
 }
 
@@ -168,6 +168,12 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
 
 void Terminal::input(char32_t codepoint)
 {
+    if (codepoint == 0x18 || codepoint == 0x1a) {
+        state_ = State::Ground;
+        osc_payload_.clear();
+        return;
+    }
+    if (codepoint == 0x7f) return;
     switch (state_) {
     case State::Ground:
         if (codepoint == 0x1B) {
@@ -259,12 +265,15 @@ void Terminal::start_csi()
     have_current_param_ = false;
     private_marker_ = 0;
     mode_query_ = false;
+    params_overflow_ = false;
 }
 
 void Terminal::push_param()
 {
     if (params_.size() < 32) {
         params_.push_back(have_current_param_ ? current_param_ : -1);
+    } else {
+        params_overflow_ = true;
     }
     current_param_ = 0;
     have_current_param_ = false;
@@ -330,12 +339,18 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (mode_query_) {
-        if (codepoint == U'p' && params_.empty() && current_param_ == 737769)
-            respond(ime_enabled_ ? "\x1b[?737769;1$y" : "\x1b[?737769;2$y");
+        if (codepoint == U'p' && params_.empty() && have_current_param_) {
+            const bool dec = private_marker_ == U'?';
+            int status = dec ? private_status(current_param_) :
+                         current_param_ == 4 ? (insert_mode_ ? 1 : 2) : 0;
+            char buffer[32];
+            std::snprintf(buffer, sizeof buffer, "\x1b[%s%d;%d$y", dec ? "?" : "", current_param_, status);
+            respond(buffer);
+        }
         state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
         return;
     }
-    if (private_marker_ == U'?' && codepoint == U'$') {
+    if ((!private_marker_ || private_marker_ == U'?') && codepoint == U'$') {
         mode_query_ = true;
         return;
     }
@@ -363,7 +378,7 @@ void Terminal::handle_csi(char32_t codepoint)
     }
     if (codepoint >= 0x40 && codepoint <= 0x7E) {
         if (have_current_param_) push_param();
-        dispatch_csi(codepoint);
+        if (!params_overflow_) dispatch_csi(codepoint);
         state_ = State::Ground;
         return;
     }
@@ -437,9 +452,17 @@ void Terminal::dispatch_csi(char32_t final)
 {
     if (private_marker_ == U'?' && (final == U's' || final == U'r')) {
         for (int mode : params_) {
-            if (mode != 737769) continue;
-            if (final == U's') saved_ime_enabled_ = ime_enabled_;
-            else ime_enabled_ = saved_ime_enabled_;
+            if (mode == 1048) {
+                save_cursor();
+                continue;
+            }
+            const int key = mode == 1047 || mode == 1049 ? 47 : mode;
+            if (final == U's') {
+                int status = private_status(mode);
+                if (status == 1 || status == 2) saved_modes_[key] = status == 1;
+            } else if (auto it = saved_modes_.find(key); it != saved_modes_.end()) {
+                set_private_mode(mode, it->second);
+            }
         }
         return;
     }
@@ -548,7 +571,10 @@ void Terminal::dispatch_csi(char32_t final)
         break;
     case U'h':
     case U'l':
-        set_mode(final == U'h');
+        for (int mode : params_) {
+            if (private_marker_ == U'?') set_private_mode(mode, final == U'h');
+            else if (!private_marker_ && mode == 4) insert_mode_ = final == U'h';
+        }
         break;
     case U'I':
         for (int index = 0; index < std::max(1, param(0, 1)); ++index) {
@@ -567,6 +593,16 @@ void Terminal::dispatch_csi(char32_t final)
             char buffer[32]{};
             std::snprintf(buffer, sizeof(buffer), "\x1b[%d;%dR", cursor_row_ + 1, cursor_column_ + 1);
             respond(buffer);
+        }
+        break;
+    case U't':
+        if (private_marker_ || params_.size() > 2 || (param(1, 0) != 0 && param(1, 0) != 2)) break;
+        if (param(0, 0) == 22 && title_stack_.size() < 128) {
+            title_stack_.push_back(title_);
+        } else if (param(0, 0) == 23 && !title_stack_.empty()) {
+            auto title = std::move(title_stack_.back());
+            title_stack_.pop_back();
+            change_title(std::move(title));
         }
         break;
     case U's':
@@ -590,6 +626,13 @@ void Terminal::dispatch_csi(char32_t final)
     }
 }
 
+void Terminal::change_title(std::wstring title)
+{
+    if (title_ == title) return;
+    title_ = std::move(title);
+    if (on_title_) on_title_(title_);
+}
+
 void Terminal::dispatch_osc()
 {
     if (!osc_payload_.empty()) {
@@ -598,7 +641,7 @@ void Terminal::dispatch_osc()
             ++separator;
         if (separator > 0 && separator < osc_payload_.size() && osc_payload_[separator] == U';') {
             int code = 0;
-            for (size_t index = 0; index < separator; ++index)
+            for (size_t index = 0; index < separator && code <= 2; ++index)
                 code = code * 10 + static_cast<int>(osc_payload_[index] - U'0');
             if (code == 0 || code == 2) {
                 std::wstring title;
@@ -613,10 +656,7 @@ void Terminal::dispatch_osc()
                         title.push_back(static_cast<wchar_t>(0xDC00 + (value & 0x3FF)));
                     }
                 }
-                if (title_ != title) {
-                    title_ = std::move(title);
-                    if (on_title_) on_title_(title_);
-                }
+                change_title(std::move(title));
             }
         }
     }
@@ -731,6 +771,7 @@ void Terminal::print(char32_t codepoint)
         }
     }
 
+    if (insert_mode_) insert_chars(width);
     clear_cell(cursor_column_, cursor_row_);
     Cell& cell = at(cursor_column_, cursor_row_);
     cell = Cell{ codepoint, foreground_, background_, attributes_ };
@@ -990,59 +1031,82 @@ void Terminal::apply_sgr()
     }
 }
 
-void Terminal::set_mode(bool enabled)
+int Terminal::private_status(int mode) const
 {
-    for (const int raw : params_) {
-        const int mode = raw < 0 ? 0 : raw;
-        if (private_marker_ == U'?') {
-            if (mode == 737769) {
-                ime_enabled_ = enabled;
-            } else if (mode == 25) {
-                cursor_visible_ = enabled;
-            } else if (mode == 7) {
-                auto_wrap_ = enabled;
-                if (!enabled) wrap_pending_ = false;
-            } else if (mode == 6) {
-                origin_mode_ = enabled;
-                cursor_column_ = 0;
-                cursor_row_ = origin_mode_ ? scroll_top_ : 0;
-                wrap_pending_ = false;
-            } else if (mode == 47 || mode == 1047 || mode == 1049) {
-                if (enabled) enter_alternate_screen();
-                else leave_alternate_screen();
-            } else if (mode == 1) {
-                application_cursor_ = enabled;
-            } else if (mode == 1000 || mode == 1002 || mode == 1003) {
-                if (enabled) {
-                    mouse_mode_ = static_cast<uint8_t>(mode == 1000 ? 1 : (mode == 1002 ? 2 : 3));
-                } else if (mouse_mode_ == (mode == 1000 ? 1 : (mode == 1002 ? 2 : 3))) {
-                    mouse_mode_ = 0;
-                }
-            } else if (mode == 1006) {
-                sgr_mouse_ = enabled;
-            } else if (mode == 2004) {
-                bracketed_paste_ = enabled;
-            }
+    bool active;
+    switch (mode) {
+    case 1: active = application_cursor_; break;
+    case 6: active = origin_mode_; break;
+    case 7: active = auto_wrap_; break;
+    case 25: active = cursor_visible_; break;
+    case 47: case 1047: case 1049: active = alternate_; break;
+    case 1000: active = mouse_mode_ == 1; break;
+    case 1001: return 4; // Highlight tracking is permanently reset.
+    case 1002: active = mouse_mode_ == 2; break;
+    case 1003: active = mouse_mode_ == 3; break;
+    case 1006: active = sgr_mouse_; break;
+    case 2004: active = bracketed_paste_; break;
+    case 737769: active = ime_enabled_; break;
+    default: return 0;
+    }
+    return active ? 1 : 2;
+}
+
+void Terminal::set_private_mode(int mode, bool enabled)
+{
+    switch (mode) {
+    case 1: application_cursor_ = enabled; break;
+    case 6:
+        origin_mode_ = enabled;
+        cursor_column_ = 0;
+        cursor_row_ = enabled ? scroll_top_ : 0;
+        wrap_pending_ = false;
+        break;
+    case 7:
+        auto_wrap_ = enabled;
+        if (!enabled) wrap_pending_ = false;
+        break;
+    case 25: cursor_visible_ = enabled; break;
+    case 47: case 1047: case 1049: {
+        if (alternate_ == enabled) return;
+        const auto col = cursor_column_, row = cursor_row_;
+        if (enabled) enter_alternate_screen();
+        else leave_alternate_screen();
+        if (mode != 1049) {
+            cursor_column_ = col;
+            cursor_row_ = row;
         }
+        break;
+    }
+    case 1048:
+        if (enabled) save_cursor();
+        else restore_cursor();
+        break;
+    case 1000: case 1002: case 1003: {
+        const uint8_t tracking = mode == 1000 ? 1 : mode == 1002 ? 2 : 3;
+        if (enabled) mouse_mode_ = tracking;
+        else if (mouse_mode_ == tracking) mouse_mode_ = 0;
+        break;
+    }
+    case 1006: sgr_mouse_ = enabled; break;
+    case 2004: bracketed_paste_ = enabled; break;
+    case 737769: ime_enabled_ = enabled; break;
     }
 }
 
 void Terminal::save_cursor()
 {
-    saved_column_ = cursor_column_;
-    saved_row_ = cursor_row_;
-    saved_foreground_ = foreground_;
-    saved_background_ = background_;
-    saved_attributes_ = attributes_;
+    saved_[alternate_] = {cursor_column_, cursor_row_, foreground_, background_, attributes_};
 }
 
 void Terminal::restore_cursor()
 {
-    cursor_column_ = std::min(saved_column_, static_cast<uint16_t>(columns_ - 1));
-    cursor_row_ = std::min(saved_row_, static_cast<uint16_t>(rows_ - 1));
-    foreground_ = saved_foreground_;
-    background_ = saved_background_;
-    attributes_ = saved_attributes_;
+    const auto& cursor = saved_[alternate_];
+    cursor_column_ = std::min(cursor.column, static_cast<uint16_t>(columns_ - 1));
+    cursor_row_ = std::min(cursor.row, static_cast<uint16_t>(rows_ - 1));
+    foreground_ = cursor.foreground;
+    background_ = cursor.background;
+    attributes_ = cursor.attributes;
     wrap_pending_ = false;
 }
 

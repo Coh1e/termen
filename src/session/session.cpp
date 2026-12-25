@@ -72,7 +72,7 @@ void NativeSession::on_title_changed(void* userdata)
 {
     auto* session = static_cast<NativeSession*>(userdata);
     if (!session) return;
-    char buffer[512];
+    char buffer[2049];
     size_t length = 0;
     if (termole_vt_title(session->vt_, buffer, sizeof(buffer), &length) == TERMOLE_CORE_OK) {
         session->push_event(TERMOLE_EVENT_TITLE_CHANGED, 0, std::string(buffer, length));

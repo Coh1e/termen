@@ -17,7 +17,7 @@ typedef struct {
     uint32_t foreground, background;
     termole_style style;
     bool file_loaded;
-    bool has_title, has_size, has_foreground, has_background;
+    bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
 
 bool config_read(FILE *file, startup_config *out);

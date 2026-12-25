@@ -8,7 +8,21 @@
 #include <sys/ioctl.h>
 
 /* Runs as the child of Termole on an isolated Xvfb display. */
-int main(void)
+static int expect_title(Display *display, Window window, const char *expected, int locked)
+{
+    for (int i = 0; i < 50; ++i) {
+        nanosleep(&(struct timespec){0, 20000000}, NULL);
+        char *name = NULL;
+        if (!XFetchName(display, window, &name)) return 0;
+        int matches = !strcmp(name, expected);
+        XFree(name);
+        if (matches && !locked) return 1;
+        if (!matches && locked) return 0;
+    }
+    return locked;
+}
+
+int main(int argc, char **argv)
 {
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return 1;
     struct winsize size;
@@ -27,6 +41,13 @@ int main(void)
     }
     XFree(children);
     if (!window) return 4;
+    const int locked = argc == 2 && !strcmp(argv[1], "locked");
+    printf("\033[22;2t\033]2;Nested program\a");
+    fflush(stdout);
+    if (!expect_title(display, window, locked ? "Termole configuration test" : "Nested program", locked)) return 8;
+    printf("\033[23;2t");
+    fflush(stdout);
+    if (!expect_title(display, window, "Termole configuration test", 0)) return 9;
     printf("\033[2J\033[H\033[41;37mMMMM\033[0m");
     fflush(stdout);
     for (int i = 0; i < 100; ++i) {

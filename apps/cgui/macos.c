@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include <string.h>
 #include "platform/posix_view.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -199,7 +200,9 @@ int main(int argc, char **argv)
         SEL_OF("initWithContentRect:styleMask:backing:defer:"), rect, options.borderless ? 0 : 15, 2, NO);
     if (!window) goto cleanup;
     SEND(void, BOOL)(window, SEL_OF("setReleasedWhenClosed:"), NO);
-    set_title(window, options.config.title);
+    char shown_title[2049];
+    strcpy(shown_title, options.config.title);
+    set_title(window, shown_title);
     id view = SEND(id, CGRect)(GET(CLASS("NSImageView"), "alloc"), SEL_OF("initWithFrame:"), rect);
     SEND(void, id)(window, SEL_OF("setContentView:"), view);
     if (options.tui.path) SEND(void, BOOL)(window, SEL_OF("setAcceptsMouseMovedEvents:"), YES);
@@ -239,7 +242,8 @@ int main(int argc, char **argv)
                         font = candidate;
                         font.font.context = &font;
                         options.config = next;
-                        set_title(window, next.title);
+                        strcpy(shown_title, posix_title(v, next.title, next.locked_title));
+                        set_title(window, shown_title);
                         reloaded = true;
                     } else release_font(&candidate);
                 } else keypress(v, event);
@@ -255,7 +259,14 @@ int main(int argc, char **argv)
             int rows = (int)fmin(1000, fmax(1, (bounds.size.height - 2 * font.font.style.pad_y) / font.font.height));
             posix_resize(v, cols, rows);
         }
-        if (posix_refresh(v, &frame)) dirty = true;
+        if (posix_refresh(v, &frame)) {
+            const char *title = posix_title(v, options.config.title, options.config.locked_title);
+            if (strcmp(title, shown_title)) {
+                strcpy(shown_title, title);
+                set_title(window, shown_title);
+            }
+            dirty = true;
+        }
         if (dirty && frame.cells)
             paint(view, &font, rgb, &frame, (int)rect.size.width, (int)rect.size.height, focused);
         CALL(app, "updateWindows");

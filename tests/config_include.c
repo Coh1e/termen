@@ -14,14 +14,15 @@ static bool save(const char *name, const char *text)
 int main(void)
 {
     startup_config cfg = {0};
-    CHECK(save("leaf.toml", "[main]\ntitle='base'\n[colors]\nbackground='010203'\nforeground='abcdef'"));
+    CHECK(save("leaf.toml", "[main]\ntitle='base'\nlocked-title=true\n[colors]\nbackground='010203'\nforeground='abcdef'"));
     CHECK(save("one.toml", "[main]\ninclude='~/leaf.toml'\n[colors]\nbackground='ffffff'"));
     CHECK(save("two.toml", "[colors]\nbackground='443322'"));
     CHECK(config_read_text("[colors]\nforeground='123456'\n[main]\n"
                            "include=['~/one.toml','~/two.toml']", &cfg));
     CHECK(cfg.foreground == 0x123456 && cfg.background == 0x443322 && !strcmp(cfg.title, "base"));
     CHECK(config_read_text("[main]\ninclude=['~/leaf.toml','~/leaf.toml']", &cfg));
-    CHECK(cfg.background == 0x010203);
+    CHECK(cfg.background == 0x010203 && cfg.locked_title);
+    CHECK(!config_read_text("[main]\nlocked-title='true'", &cfg));
     CHECK(!config_read_text("[main]\ninclude='leaf.toml'", &cfg));
     CHECK(!config_read_text("[main]\ninclude=['~/leaf.toml',1]", &cfg));
     CHECK(save("cycle.toml", "[main]\ninclude='~/cycle.toml'"));

@@ -439,11 +439,6 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_TIMER:
         if (view && view->session) {
             sync_ime(view);
-            termole_event event = TERMOLE_EVENT_INIT;
-            while (termole_session_poll_event(view->session, &event) == TERMOLE_STATUS_OK) {
-                termole_free(event.text);
-                event.text = NULL;
-            }
             InvalidateRect(window, NULL, FALSE);
         }
         return 0;

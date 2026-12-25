@@ -17,6 +17,7 @@ int posix_wait(posix_view *view);
 termole_modes posix_modes(posix_view *view);
 /* The frame is borrowed until the next refresh or close. */
 bool posix_refresh(posix_view *view, termole_frame *frame);
+const char *posix_title(posix_view *view, const char *fallback, bool locked);
 #ifdef __cplusplus
 }
 #endif

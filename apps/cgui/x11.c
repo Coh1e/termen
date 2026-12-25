@@ -165,7 +165,9 @@ int main(int argc, char **argv)
     int cols = options.config.columns, rows = options.config.rows;
     int w = cols * f.font.width + 2 * f.font.style.pad_x, h = rows * f.font.height + 2 * f.font.style.pad_y;
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
-    set_title(d, win, options.config.title);
+    char shown_title[2049];
+    strcpy(shown_title, options.config.title);
+    set_title(d, win, shown_title);
     if (options.borderless) {
         Atom hints = XInternAtom(d, "_MOTIF_WM_HINTS", False);
         unsigned long values[5] = {2, 0, 0, 0, 0};
@@ -227,7 +229,8 @@ int main(int argc, char **argv)
                 f.font.context = &f;
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
-                set_title(d, win, next.title);
+                strcpy(shown_title, posix_title(v, next.title, next.locked_title));
+                set_title(d, win, shown_title);
                 dirty = true;
                 continue;
             }
@@ -260,7 +263,14 @@ int main(int argc, char **argv)
                 dirty = true;
             }
         }
-        if (posix_refresh(v, &frame)) dirty = true;
+        if (posix_refresh(v, &frame)) {
+            const char *title = posix_title(v, options.config.title, options.config.locked_title);
+            if (strcmp(title, shown_title)) {
+                strcpy(shown_title, title);
+                set_title(d, win, shown_title);
+            }
+            dirty = true;
+        }
         if (dirty && frame.cells) {
             if (!image || image->width != w || image->height != h) {
                 if (image) XDestroyImage(image);

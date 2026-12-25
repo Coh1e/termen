@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -137,7 +138,8 @@ private:
     void delete_chars(int count);
     void erase_chars(int count);
     void apply_sgr();
-    void set_mode(bool enabled);
+    void set_private_mode(int mode, bool enabled);
+    int private_status(int mode) const;
     void save_cursor();
     void restore_cursor();
 
@@ -166,7 +168,9 @@ private:
     bool bracketed_paste_ = false;
     bool application_cursor_ = false;
     bool ime_enabled_ = true;
-    bool saved_ime_enabled_ = true;
+    bool insert_mode_ = false;
+    bool params_overflow_ = false;
+    std::map<int, bool> saved_modes_;
     bool mode_query_ = false;
     uint16_t cursor_column_ = 0;
     uint16_t cursor_row_ = 0;
@@ -178,11 +182,12 @@ private:
     uint32_t background_ = kColorDefault;
     uint16_t attributes_ = 0;
 
-    uint16_t saved_column_ = 0;
-    uint16_t saved_row_ = 0;
-    uint32_t saved_foreground_ = kColorDefault;
-    uint32_t saved_background_ = kColorDefault;
-    uint16_t saved_attributes_ = 0;
+    struct SavedCursor {
+        uint16_t column = 0, row = 0;
+        uint32_t foreground = kColorDefault, background = kColorDefault;
+        uint16_t attributes = 0;
+    };
+    SavedCursor saved_[2];
 
     State state_ = State::Ground;
     std::vector<int> params_;
@@ -191,6 +196,8 @@ private:
     char32_t private_marker_ = 0;
     std::u32string osc_payload_;
     std::wstring title_;
+    std::vector<std::wstring> title_stack_;
+    void change_title(std::wstring title);
     char32_t last_printed_ = U' ';
     bool join_next_ = false;
 

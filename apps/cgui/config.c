@@ -172,7 +172,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
-        "main.font-size-adjustment", "main.locked-title",
+        "main.font-size-adjustment",
         "cursor.unfocused-style",
         "mouse.hide-when-typing",
         "scrollback.lines", "scrollback.multiplier", "scrollback.indicator-position",
@@ -335,6 +335,10 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "main") && !strcmp(key, "locked-title") && val.type == TOML_BOOLEAN) {
+                    next.locked_title = val.u.boolean;
+                    continue;
+                }
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
                     next.style.blink = val.u.boolean;
                     continue;

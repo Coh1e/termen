@@ -101,6 +101,13 @@ termole_modes PosixSession::modes() const
     return result;
 }
 
+bool PosixSession::title(char *out, size_t capacity) const
+{
+    std::lock_guard lock(mutex_);
+    size_t length = 0;
+    return termole_vt_title(vt_, out, capacity, &length) == TERMOLE_CORE_OK;
+}
+
 std::string PosixSession::text() const
 {
     std::lock_guard lock(mutex_);
@@ -138,6 +145,7 @@ struct posix_view {
     std::optional<termole::platform::PosixFrame> cache;
     termole_vt *vt = nullptr;
     tui_program *app = nullptr;
+    char title[2049]{};
     uint64_t drawn = 0;
     int code = 0;
     ~posix_view() { tui_close(app); termole_vt_free(vt); }
@@ -198,6 +206,15 @@ try {
     }
     return v->session->resize(cols, rows, error);
 } catch (...) { return false; }
+
+const char *posix_title(posix_view *v, const char *fallback, bool locked)
+{
+    if (locked) return fallback;
+    size_t length = 0;
+    bool ok = v->app ? termole_vt_title(v->vt, v->title, sizeof v->title, &length) == TERMOLE_CORE_OK
+                     : v->session->title(v->title, sizeof v->title);
+    return ok && v->title[0] ? v->title : fallback;
+}
 
 bool posix_refresh(posix_view *v, termole_frame *frame)
 try {

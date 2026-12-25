@@ -1,0 +1,130 @@
+#include "core/terminal.h"
+#include <iostream>
+#include <string>
+
+int main()
+{
+    int failures = 0;
+    termole::Terminal t(40, 5);
+    std::string replies;
+    t.set_response_handler([&](std::string_view s) { replies += s; });
+    auto feed = [&](std::string_view s) {
+        for (unsigned char c : s) t.input(c);
+    };
+    auto check = [&](bool ok, const char *name) {
+        if (!ok) { ++failures; std::cerr << name << " failed\n"; }
+    };
+    auto cursor = [&](int x, int y) {
+        auto frame = t.snapshot();
+        check(frame.cursor_column == x && frame.cursor_row == y, "insertion cell");
+    };
+    auto reply = [&](std::string_view expected) {
+        check(replies == expected, "ordered mode replies");
+        replies.clear();
+    };
+    feed("\033[4h\033[4$p\033[?737769$p\033[?65535$p\033[4l\033[4$p\033[?2004h\033[?2004$p");
+    reply("\033[4;1$y\033[?737769;1$y\033[?65535;0$y\033[4;2$y\033[?2004;1$y");
+    feed("ab\r\033[4hX\033[4l");
+    auto inserted = t.snapshot();
+    check(inserted.cells[0].character == 'X' && inserted.cells[1].character == 'a' &&
+          inserted.cells[2].character == 'b', "insert mode");
+    feed("\033c\033[?1000h");
+    for (auto change : {"", "\033[?1001h", "\033[?1001l", "\033[?1001s\033[?1001r"}) {
+        feed(change);
+        feed("\033[?1001$p\033[?1000$p");
+        reply("\033[?1001;4$y\033[?1000;1$y");
+    }
+    for (auto enter : {"\033[?47h", "\033[?1047h", "\033[?1049h"}) {
+        feed(enter);
+        feed("\033[?47$p\033[?1047$p\033[?1049$p");
+        reply("\033[?47;1$y\033[?1047;1$y\033[?1049;1$y");
+        feed("\033[?1047l\033[?47$p\033[?1047$p\033[?1049$p");
+        reply("\033[?47;2$y\033[?1047;2$y\033[?1049;2$y");
+    }
+    for (std::string id : {"47", "1047"}) {
+        feed("\033c\033[2;3H\0337\033[3;6H\033[?" + id + "h");
+        cursor(5, 2);
+        feed("\033[4;9H\033[?" + id + "l");
+        cursor(8, 3);
+        feed("\0338");
+        cursor(2, 1);
+    }
+    feed("\033c\033[2;7H\033[?2004h\033[?1048;2004s\033[3;8H\033[?2004l\033[?2004r\0338");
+    cursor(6, 1);
+    check(t.bracketed_paste(), "saved bracketed paste");
+    feed("\033[3;9H\033[?2004;1048s\033[H\033[?1048l");
+    cursor(8, 2);
+    feed("\033[4;11H\033[?1048s\033[H\0338");
+    cursor(10, 3);
+    feed("\033[H\033[?1048;\030\033[?2004s\0338");
+    cursor(10, 3);
+    feed("\033[?1049h\033[2;5H\033[?1048s\033[H\0338");
+    cursor(4, 1);
+    feed("\033[?1049l");
+    cursor(10, 3);
+    feed("\033c\033[?47hkept\033[?47s\033[?47l\033[?1047r");
+    check(t.alternate_screen(), "restore via 1047");
+    feed("\033[Hsecond\033[?1049s\033[?47l\033[?47r\033[?1049$p");
+    reply("\033[?1049;1$y");
+    for (const auto &cell : t.snapshot().cells) check(cell.character == 0, "clean alternate grid");
+    feed("\033[?47l\033[?47s\033[?1049h\033[?1049r");
+    check(!t.alternate_screen(), "restore via 1049");
+    feed("\033c\033[?1048s\033[2;5H\033[?1048r\033[H\0338");
+    cursor(4, 1);
+    feed("\033[?47h\033[?47s\033[?47l\033[3;7H\033[?1048;47r\033[?47l\033[H\0338");
+    cursor(6, 2);
+    feed("\033[1;10H\033[?47;1048r");
+    check(t.alternate_screen(), "restore before saving cursor");
+    auto alt = t.snapshot();
+    feed("\033[2;2H\0338");
+    cursor(alt.cursor_column, alt.cursor_row);
+    feed("\033[?47l\033[H\0338");
+    cursor(6, 2);
+    feed("\033c\033[?1047h\033[?1047s\033[?1047l");
+    check(!t.alternate_screen(), "leave 1047");
+    feed("\033[?1049r");
+    check(t.alternate_screen(), "restore alias");
+    feed("\033[?1049;");
+    for (int i = 0; i < 31; ++i) feed("1;");
+    feed("2004l");
+    check(t.alternate_screen(), "ignore oversized list");
+    feed("\033[?1049l\033[?1049s\033[?1047h\033[?1047r");
+    check(!t.alternate_screen(), "restore primary");
+    int changes = 0;
+    t.set_title_handler([&](std::wstring_view) { ++changes; });
+    feed("\033c\033[22t\033]2;outer\a\033[22;2t\033]2;inner\a\033[23;1t");
+    check(t.title() == L"inner", "ignore icon stack");
+    changes = 0;
+    feed("\033[23;0t");
+    check(t.title() == L"outer" && changes == 1, "restore outer title");
+    feed("\033[23;2t");
+    check(t.title().empty(), "restore empty title");
+    feed("\033]2;stale\a\033[22t\033c\033[23t");
+    check(t.title().empty(), "RIS clears title stack");
+    for (int i = 0; i < 128; ++i) feed("\033]2;" + std::to_string(i) + "\a\033[22;2t");
+    feed("\033]2;overflow\a\033[22;0t");
+    for (int i = 127; i >= 0; --i) {
+        feed("\033[23;0t");
+        check(t.title() == std::to_wstring(i), "title stack order");
+    }
+    feed("\033]2;keep\a\033[22;1t\033[22;3t\033]2;current\a");
+    changes = 0;
+    feed("\033[23;2t\033[23t");
+    check(!changes && t.title() == L"current", "ignore invalid title targets and underflow");
+    feed("\033]2;");
+    t.input(U'项'); t.input(U'目');
+    check(!changes, "incomplete OSC");
+    t.input(U'一');
+    feed("\033\\");
+    check(changes == 1, "split title notification");
+    auto owned = t.title();
+    feed("\033]0;new\a");
+    check(owned == L"项目一", "owned Unicode title");
+    feed("\033]2;\a");
+    check(t.title().empty(), "reset via OSC");
+    feed("\033]2;active\a");
+    changes = 0;
+    feed("\033c");
+    check(changes == 1 && t.title().empty(), "RIS title notification");
+    return failures != 0;
+}
