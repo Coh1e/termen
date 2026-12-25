@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/cursor.h"
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -86,6 +87,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         font->width > INT_MAX / 65536 || font->height > INT_MAX / 65536 ||
         (size_t)width > SIZE_MAX / sizeof(*pixels) / height) return false;
     const termole_style *style = &font->style;
+    int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
+    int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);
     unsigned shape = style->cursor_shape;
     if (frame->cursor_code)
         shape = frame->cursor_code <= 2 ? 3 : frame->cursor_code <= 4 ? 2 :
@@ -141,8 +144,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y == ch / 2));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
                     unsigned alpha = mask ? mask[(size_t)y * cw * 2 + x] & 255 : 0;
-                    bool edge = shape == 1 ? x < (style->beam ? style->beam : 1) :
-                                shape == 2 ? y >= ch - (style->underline_thickness ? style->underline_thickness : 1) :
+                    bool edge = shape == 1 ? x < beam :
+                                shape == 2 ? y >= ch - underline :
                                 shape == 3 ? false :
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
                     if (cursor && edge) dst[x] = cursor_color;

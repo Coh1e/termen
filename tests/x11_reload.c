@@ -94,7 +94,7 @@ static int wheel_probe(Display *d, Window win)
         XDestroyImage(strip);
         if (visible != (step==1)) return 46+step;
     }
-    printf("\033[?1049h\033[?996n\033[?2031h\033]2;ready\a");
+    printf("\033[?1049h\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
     fflush(stdout);
     int ready = 0;
     for (int i = 0; i < 100 && !ready; ++i) {
@@ -106,6 +106,15 @@ static int wheel_probe(Display *d, Window win)
         nanosleep(&(struct timespec){0,10000000},NULL);
     }
     if (!ready) return 17;
+    int beam = 0;
+    for (int i = 0; i < 100 && !beam; ++i) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        XImage *pixels = XGetImage(d,win,0,2,2,1,AllPlanes,ZPixmap);
+        if (!pixels) return 40;
+        beam = XGetPixel(pixels,0,0)==0xffffff && XGetPixel(pixels,1,0)==0x282c34;
+        XDestroyImage(pixels);
+    }
+    if (!beam) return 41;
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;
@@ -119,7 +128,7 @@ static int wheel_probe(Display *d, Window win)
         "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
         "[scrollback]\nmultiplier=0",
         "[scrollback]\nmultiplier=2"};
-    const char *expected[] = {"\033[?997;1n\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
+    const char *expected[] = {"\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
         if (i && (!save("wheel.toml",settings[i]) || !reload(d,win))) return 18;
         if (i<=1) {
@@ -207,10 +216,11 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[colors]\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("app.js","termole.set('cursor.blink',false);")) return 42;
     pid_t child = fork();
     if (child == 0) {
-        if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-e",argv[0],"wheel-child",(char *)NULL);
+        if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
         else execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
         _exit(127);
     }

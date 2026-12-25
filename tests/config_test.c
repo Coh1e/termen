@@ -11,6 +11,11 @@ int main(void)
           !cfg.style.unfocused_cursor && cfg.style.underline_thickness==3);
     CHECK(config_read_text("[cursor]\nblink-rate=2147483647\nunfocused-style='unchanged'",&cfg));
     CHECK(cfg.style.blink_ms==2147483647 && cfg.style.unfocused_cursor==2);
+    CHECK(cfg.style.beam_points && cfg.style.beam==1.5f && !cfg.style.underline_points);
+    CHECK(config_read_text("[cursor]\nbeam-thickness=2.25\nunderline-thickness='1.5px'",&cfg));
+    CHECK(cfg.style.beam_points && cfg.style.beam==2.25f && cfg.style.underline_thickness==1.5f);
+    CHECK(!config_read_text("[cursor]\nbeam-thickness=32768",&cfg));
+    CHECK(!config_read_text("[cursor]\nbeam-thickness=0",&cfg));
     CHECK(!config_read_text("[cursor]\nbeam-thickness='-1px'",&cfg));
     CHECK(!config_read_text("[cursor]\nstyle='unknown'",&cfg));
     CHECK(!config_read_text("[cursor]\nunfocused-style='block'",&cfg));

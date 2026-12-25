@@ -14,7 +14,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -40,7 +40,7 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033[?1049h\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033]2;WheelReady\a";
+    const char start[] = "\033[?1049h\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
     char history[2048];
@@ -128,7 +128,12 @@ static COLORREF corner(HWND view, int toggled)
         COLORREF expected = stage ? RGB(176,44,73) : RGB(224,108,117);
         int width = 0;
         while (width < r.right && GetPixel(copy,width,1) == expected) ++width;
-        if (!stage) original_width = width;
+        if (!stage) {
+            original_width = width;
+            COLORREF beam = GetPixel(copy,width,2), next = GetPixel(copy,width+1,2);
+            fprintf(stderr,"beam=%lx next=%lx\n",(unsigned long)beam,(unsigned long)next);
+            if (beam != RGB(255,255,255) || next != steps[0].background) failed = 1;
+        }
         fprintf(stderr,"stage %d indexed color=%lx run=%d\n",stage,(unsigned long)GetPixel(copy,0,1),width);
         if (width < 4 || (stage && width <= original_width)) failed = 1;
     }

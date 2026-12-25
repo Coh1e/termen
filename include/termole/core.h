@@ -52,8 +52,10 @@ typedef struct termole_style {
     uint16_t pad_x, pad_y;
     uint32_t blink_ms;
     uint8_t unfocused_cursor; /* 0 hidden, 1 hollow, 2 unchanged */
-    uint8_t underline_thickness;
-    uint8_t cursor_shape, beam, has_cursor, has_selection_fg, has_selection_bg, blink;
+    float underline_thickness, beam;
+    uint32_t cursor_dpi;
+    uint8_t underline_points, beam_points;
+    uint8_t cursor_shape, has_cursor, has_selection_fg, has_selection_bg, blink;
     uint32_t indicator_fg, indicator_bg;
     uint8_t indicator_position, has_indicator_colors;
     char indicator_format[256];

@@ -2,6 +2,13 @@
 #include <termole/core.h>
 #include <stdbool.h>
 
+static inline int cursor_pixels(float size, bool points, uint32_t dpi)
+{
+    double px = points ? (double)size * (dpi ? dpi : 96) / 72 : size;
+    if (!(px >= 1)) return 1;
+    return px >= 65535 ? 65535 : (int)(px + 0.5);
+}
+
 typedef struct cursor_timer {
     uint64_t serial, start;
     bool focused, hidden;

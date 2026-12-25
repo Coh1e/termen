@@ -80,6 +80,8 @@ int main(void)
     CHECK(scroll_indicator()==0);
     cursor_timer timer={0};
     termole_frame sample={.cursor_visible=1,.cursor_code=5};
+    CHECK(cursor_pixels(1.5f,true,192)==4 && cursor_pixels(3,false,192)==3);
+    CHECK(cursor_pixels(1,false,192)==1 && cursor_pixels(1.5f,true,0)==2);
     termole_style style={.blink_ms=600};
     CHECK(!cursor_update(&timer,&sample,&style,true,100));
     CHECK(!cursor_update(&timer,&sample,&style,true,699));

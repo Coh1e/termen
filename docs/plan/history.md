@@ -155,7 +155,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | 待映射 | 未测 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | 待映射 | 未测 |
-| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config | 部分，待核对厚度单位 |
+| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 未测 | 待映射 | 未测 |

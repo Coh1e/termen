@@ -604,6 +604,7 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     if (family != view->family) wcscpy(view->family, family);
     view->logical.font_family = view->family;
     view->style = options->style;
+    view->style.cursor_dpi = dpi;
     view->style.pad_x = (uint16_t)MulDiv(options->style.pad_x, dpi, 96);
     view->style.pad_y = (uint16_t)MulDiv(options->style.pad_y, dpi, 96);
     termole_gdi_style(next, &view->style);

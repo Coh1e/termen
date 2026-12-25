@@ -62,7 +62,7 @@ Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Sego
 
 Windows 单击空白处曾留下默认选区色 #264f78，已按 Zig 的拖选行为改为跨格后才激活选区。windows_reload 以隐藏窗口检查单击、拖选、取消的像素。实际 TOML 启动 CMD、Clink 和 fastfetch，限定 80×24 并隔离 Clink 状态，点击前后 #282c34、拖选 #5a6374、取消后 #282c34。原截图的具体操作未知。
 
-光标回归在 Windows 32/32、Linux 33/33 中通过。terminal_modes 验证 DEC 12、应用覆盖、复位、DECRQSS 字节，software 验证失焦形状和持续输出重启闪烁计时。实际窗口仍需对照聚焦、失焦和重载后的像素及计时。
+光标回归在 Windows 32/32、Linux 33/33 中通过。terminal_modes 验证 DEC 12、应用覆盖、复位、DECRQSS 字节，software 验证失焦形状和持续输出重启闪烁计时。windows_reload 在 WM_PRINTCLIENT 检查配置竖线，x11_wheel_reload 用 XGetImage 检查应用指定竖线，两端均为白色 1px，邻列 #282c34。X11 子进程在 QuickJS 关闭闪烁后收到稳定方块报告 2，应用覆盖后收到竖线报告 6。默认 1.5 磅在 192 DPI 下换算为 4px，显式像素不缩放。Windows 32/32、Linux 33/33，日志 build/theme-{win,linux}.xml。仍需核对真实窗口切换焦点时的闪烁计时。
 
 ## VT 核心
 

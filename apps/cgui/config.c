@@ -11,7 +11,7 @@
 
 static const startup_config defaults = {
     .inactive = {.foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
-    .style = {.cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
+    .style = {.beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
@@ -105,6 +105,8 @@ void config_set_theme(startup_config *c, bool light)
     c->style.unfocused_cursor = previous.style.unfocused_cursor;
     c->style.underline_thickness = previous.style.underline_thickness;
     c->style.beam = previous.style.beam;
+    c->style.beam_points = previous.style.beam_points;
+    c->style.underline_points = previous.style.underline_points;
     c->style.blink = previous.style.blink;
     c->style.blink_ms = previous.style.blink_ms;
     c->inactive = previous;
@@ -139,6 +141,19 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
 }
 
 static bool import_path(startup_config *out, const char *text);
+
+static bool thickness(termole_style *style, const char *key, double size, bool points)
+{
+    if (!(size > 0 && size <= 32767) || (float)size == 0) return false;
+    if (!strcmp(key,"beam-thickness")) {
+        style->beam = (float)size;
+        style->beam_points = points;
+    } else {
+        style->underline_thickness = (float)size;
+        style->underline_points = points;
+    }
+    return true;
+}
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
@@ -184,11 +199,10 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             return true;
         }
         if (!strcmp(key, "beam-thickness") || !strcmp(key,"underline-thickness")) {
-            unsigned n;
-            if (!number(&s, &n) || n > 96 || strcmp(s, "px")) return false;
-            if (!strcmp(key,"beam-thickness")) style->beam = (uint8_t)n;
-            else style->underline_thickness = (uint8_t)n;
-            return true;
+            char *end;
+            if (!*s || strspn(s,"0123456789.+-eE") != strlen(s)-2) return false;
+            double size = strtod(s,&end);
+            return !strcmp(end,"px") && thickness(style,key,size,false);
         }
         return false;
     }
@@ -479,6 +493,11 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
                     next.style.blink = val.u.boolean;
                     continue;
+                }
+                if (!strcmp(section,"cursor") && (!strcmp(key,"beam-thickness") || !strcmp(key,"underline-thickness")) &&
+                    (val.type == TOML_INT64 || val.type == TOML_FP64)) {
+                    double n = val.type == TOML_INT64 ? (double)val.u.int64 : val.u.fp64;
+                    if (thickness(&next.style,key,n,true)) continue;
                 }
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate")) {
                     double ms = val.type == TOML_INT64 ? (double)val.u.int64 :
