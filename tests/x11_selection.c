@@ -67,7 +67,7 @@ static void shortcut(Display *d,Window win,KeySym key)
     XEvent e={0};
     e.xkey.type=KeyPress;
     e.xkey.window=win;
-    e.xkey.state=ControlMask|ShiftMask;
+    e.xkey.state=key==XK_Insert ? ShiftMask : ControlMask|ShiftMask;
     e.xkey.keycode=XKeysymToKeycode(d,key);
     XSendEvent(d,win,False,KeyPressMask,&e);
     e.xkey.type=KeyRelease;
@@ -210,6 +210,12 @@ static int target_probe(Display *d,Window win,int cw,const char *target)
         if (!selected(d,win,1,0x112233) ||
             XGetSelectionOwner(d,XA_PRIMARY)!=(primary ? win : sentinel) ||
             XGetSelectionOwner(d,clipboard)!=(copy ? win : sentinel)) return 65;
+        shortcut(d,win,XK_Insert);
+        const char *expected=primary || copy ? "hello" : "\033[2;2~";
+        for (;*expected;++expected) {
+            char ch;
+            if (read(0,&ch,1)!=1 || ch!=*expected) return 66;
+        }
         XDestroyWindow(d,sentinel);
     }
     return 0;

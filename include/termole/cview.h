@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <termole/termole.h>
+#include <termole/shortcuts.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,6 +32,7 @@ typedef struct termole_cview_options {
 termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);
+void termole_cview_set_shortcuts(termole_cview* view, const termole_shortcuts* shortcuts);
 void termole_cview_set_selection_target(termole_cview* view, termole_selection_target target);
 void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier);
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options);

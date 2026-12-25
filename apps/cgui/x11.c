@@ -578,16 +578,22 @@ int main(int argc, char **argv)
                         continue;
                     }
                 }
-                if (!options.tui.path && e.type==KeyPress && mask==(ControlMask|ShiftMask) && sym==XK_c) {
-                    consumed[k]=1;
-                    publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
-                    continue;
-                }
-                if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
-                                          (sym == XK_Insert && mask == ShiftMask))) {
-                    consumed[k] = 1;
-                    selection_start(d, &request, sym == XK_v ? clipboard : XA_PRIMARY, e.xkey.time);
-                    continue;
+                if (e.type==KeyPress && !(e.xkey.state & Mod5Mask)) {
+                    unsigned key=sym==XK_Insert ? 45 : sym==XF86XK_Copy ? TERMOLE_COMMAND_COPY :
+                        sym==XF86XK_Paste ? TERMOLE_COMMAND_PASTE :
+                        sym>=XK_F1 && sym<=XK_F12 ? (unsigned)(112+sym-XK_F1) :
+                        sym>=XK_a && sym<=XK_z ? (unsigned)('A'+sym-XK_a) :
+                        sym>=XK_0 && sym<=XK_9 ? (unsigned)sym : 0;
+                    unsigned mods=(mask & ControlMask ? KM_CTRL : 0) | (mask & ShiftMask ? KM_SHIFT : 0) |
+                        (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
+                    unsigned action=termole_shortcut(&options.config.shortcuts,key,mods);
+                    if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
+                        consumed[k]=1;
+                        if (action==TERMOLE_SHORTCUT_COPY)
+                            publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
+                        else selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
+                        continue;
+                    }
                 }
             }
             if (paste.text && (e.type == ButtonPress || e.type == ButtonRelease || e.type == MotionNotify)) {

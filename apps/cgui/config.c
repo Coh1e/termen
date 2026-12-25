@@ -127,8 +127,73 @@ bool config_theme_action(startup_config *cfg, enum config_action action)
     return true;
 }
 
+static bool bind_clipboard(termole_shortcuts *keys,unsigned action,const char *s)
+{
+    termole_shortcuts next=*keys;
+    next.replaced|=action;
+    for (int m=0;m<16;++m) for (int k=0;k<128;++k) next.assigned[m][k]&=~action;
+    bool any=false;
+    if (!strcmp(s,"none")) { *keys=next; return true; }
+    while (*s) {
+        s+=strspn(s," \t");
+        if (!*s) break;
+        size_t len=strcspn(s," \t");
+        char chord[80];
+        if (len>=sizeof chord) return false;
+        for (size_t i=0;i<len;++i)
+            chord[i]=(s[i]>='a' && s[i]<='z') ? s[i]-32 : s[i];
+        chord[len]=0;
+        s+=len;
+        char *part=chord,*plus;
+        unsigned mods=0,key=0;
+        while ((plus=strchr(part,'+'))) {
+            *plus=0;
+            unsigned bit=!strcmp(part,"SHIFT") ? 1 :
+                (!strcmp(part,"ALT") || !strcmp(part,"MOD1")) ? 2 :
+                !strcmp(part,"CONTROL") ? 4 :
+                (!strcmp(part,"SUPER") || !strcmp(part,"MOD4")) ? 8 : 0;
+            if (!bit || (mods & bit)) return false;
+            mods|=bit;
+            part=plus+1;
+        }
+        if (!strcmp(part,"INSERT")) key=45;
+        else if (!strcmp(part,"XF86COPY")) key=TERMOLE_COMMAND_COPY;
+        else if (!strcmp(part,"XF86PASTE")) key=TERMOLE_COMMAND_PASTE;
+        else if (*part && !part[1] && ((*part>='A' && *part<='Z') || (*part>='0' && *part<='9')))
+            key=(unsigned)*part;
+        else if (*part=='F') {
+            const char *digits=part+1;
+            unsigned n;
+            if (!number(&digits,&n) || *digits || n>12 || (n==4 && (mods&2))) return false;
+            key=111+n;
+        } else return false;
+        if (next.assigned[mods][key]&action) return false;
+        next.assigned[mods][key]|=action;
+        any=true;
+    }
+    if (any) *keys=next;
+    return any;
+}
+
+static bool valid_shortcuts(const startup_config *cfg)
+{
+    for (unsigned m=0;m<16;++m) for (unsigned k=0;k<128;++k) {
+        unsigned a=termole_shortcut(&cfg->shortcuts,k,m);
+        if (!a) continue;
+        if ((a & (a-1)) || (!m && k>=112 && k<=123 && cfg->function_keys[k-112]) ||
+            (m==5 && k==116)) {
+            fputs("termole: conflicting key bindings\n",stderr);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool bind_function(startup_config *cfg, const char *key, const char *s)
 {
+    if (!strcmp(key,"clipboard-copy")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_COPY,s);
+    if (!strcmp(key,"clipboard-paste")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_PASTE,s);
+    if (!strcmp(key,"primary-paste")) return bind_clipboard(&cfg->shortcuts,TERMOLE_SHORTCUT_PRIMARY,s);
     const char *names[] = {"", "color-theme-toggle", "color-theme-switch-dark",
                            "color-theme-switch-light", "noop", "quit"};
     unsigned action = 1;
@@ -607,12 +672,18 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
 
 bool config_read(FILE *file, startup_config *out)
 {
-    return read_config(file, NULL, NULL, out);
+    startup_config next;
+    if (!read_config(file,NULL,NULL,&next) || !valid_shortcuts(&next)) return false;
+    *out=next;
+    return true;
 }
 
 bool config_read_text(const char *text, startup_config *out)
 {
-    return read_config(NULL, NULL, text, out);
+    startup_config next;
+    if (!read_config(NULL,NULL,text,&next) || !valid_shortcuts(&next)) return false;
+    *out=next;
+    return true;
 }
 
 static int read_path(const config_char *path, bool optional, startup_config *out)
@@ -674,6 +745,7 @@ bool config_prepare(const config_char *path, const config_char *script,
         return false;
     }
     if (script && !config_script(script, &candidate)) return false;
+    if (!valid_shortcuts(&candidate)) return false;
     if (previous && previous->initial_light == candidate.initial_light)
         config_set_theme(&candidate, previous->light);
     *next = candidate;

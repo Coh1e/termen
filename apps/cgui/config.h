@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <termole/core.h>
+#include <termole/shortcuts.h>
 #include <stdbool.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -32,6 +33,7 @@ typedef struct {
     theme_colors inactive;
     bool light, initial_light;
     unsigned char function_keys[12];
+    termole_shortcuts shortcuts;
     uint32_t scrollback_lines;
     float scroll_multiplier;
     bool disable_alternate_scroll;

@@ -54,6 +54,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     startup_config *config = JS_GetContextOpaque(ctx);
     startup_config next = *config;
     const char *section = !strncmp(key, "main.", 5) ? "main" :
+                          !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;
     bool ok = section && strlen(key) == n && strlen(value) == m &&
               config_assign(&next, section, key + strlen(section) + 1, value);

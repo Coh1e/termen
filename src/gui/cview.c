@@ -39,6 +39,7 @@ struct termole_cview {
     wheel_state wheel;
     float scroll_multiplier;
     int scroll_offset;
+    termole_shortcuts shortcuts;
     termole_selection_target selection_target;
     char *primary_text;
     size_t primary_size;
@@ -121,6 +122,13 @@ int termole_cview_paste_pending(const termole_cview *view)
     return view && view->paste.text;
 }
 
+static void perform_shortcut(termole_cview* view,unsigned action)
+{
+    if (action==TERMOLE_SHORTCUT_COPY) copy_selection(view);
+    else if (action==TERMOLE_SHORTCUT_PRIMARY) paste_primary(view);
+    else if (action==TERMOLE_SHORTCUT_PASTE) paste_clipboard(view);
+}
+
 static uint32_t layout_char(const MSG *msg, BYTE state[256])
 {
     WCHAR units[4];
@@ -155,17 +163,11 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
-    if (!up && key == 'C' && mods == (KM_CTRL | KM_SHIFT)) {
+    unsigned shortcut=key>=VK_INSERT && key<128 ?
+        termole_shortcut(&view->shortcuts,(unsigned)key,mods) : 0;
+    if (!up && shortcut && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000))) {
         view->local_keys[key] = 1;
-        if (!(msg->lParam & (1L << 30))) copy_selection(view);
-        return 1;
-    }
-    if (!up && ((key == VK_INSERT && mods == KM_SHIFT) || (key == 'V' && mods == (KM_CTRL | KM_SHIFT)))) {
-        view->local_keys[key] = 1;
-        if (!(msg->lParam & (1L << 30))) {
-            if (key==VK_INSERT) paste_primary(view);
-            else paste_clipboard(view);
-        }
+        if (!(msg->lParam & (1L << 30))) perform_shortcut(view,shortcut);
         return 1;
     }
     termole_modes modes = {0};
@@ -737,10 +739,13 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (command == APPCOMMAND_COPY || command == APPCOMMAND_PASTE) {
             if (GetFocus() != window) return FALSE;
             if (view->paste.text) return TRUE;
-            if (GET_KEYSTATE_LPARAM(lparam) & (MK_CONTROL | MK_SHIFT) ||
-                key_modifiers() & (KM_ALT | KM_SUPER)) return FALSE;
-            if (command == APPCOMMAND_COPY) copy_selection(view);
-            else paste_clipboard(view);
+            unsigned flags=GET_KEYSTATE_LPARAM(lparam);
+            unsigned mods=(key_modifiers() & (KM_ALT|KM_SUPER)) |
+                ((flags & MK_CONTROL) ? KM_CTRL : 0) | ((flags & MK_SHIFT) ? KM_SHIFT : 0);
+            unsigned action=termole_shortcut(&view->shortcuts,command==APPCOMMAND_COPY ?
+                TERMOLE_COMMAND_COPY : TERMOLE_COMMAND_PASTE,mods);
+            if (!action) return FALSE;
+            perform_shortcut(view,action);
             return TRUE;
         }
     }
@@ -1026,8 +1031,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 return DefWindowProcW(window, message, wparam, lparam);
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
-            if (wparam == VK_INSERT && (GetKeyState(VK_SHIFT) & 0x8000) != 0) {
-                if (!(lparam & (1L << 30))) paste_primary(view);
+            unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,VK_INSERT,key_modifiers()) : 0;
+            if (shortcut) {
+                if (!(lparam & (1L << 30))) perform_shortcut(view,shortcut);
                 return 0;
             }
 
@@ -1072,7 +1078,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_CHAR:
         if (view) {
-            if (wparam == 0x03) {
+            if ((wparam==0x03 || wparam==0x16) && key_modifiers()==(KM_SHIFT|KM_CTRL)) {
+                send_codepoint(view,(uint32_t)wparam);
+            } else if (wparam == 0x03) {
                 if (view->selection_active) copy_selection(view);
                 else (void)termole_session_send_key(view->session, TERMOLE_KEY_CTRL_C);
             } else if (wparam == 0x16) {
@@ -1174,6 +1182,11 @@ void termole_cview_destroy(termole_cview* view)
 HWND termole_cview_hwnd(const termole_cview* view)
 {
     return view ? view->window : NULL;
+}
+
+void termole_cview_set_shortcuts(termole_cview* view,const termole_shortcuts* shortcuts)
+{
+    if (view && shortcuts) view->shortcuts=*shortcuts;
 }
 
 void termole_cview_set_selection_target(termole_cview* view,termole_selection_target target)

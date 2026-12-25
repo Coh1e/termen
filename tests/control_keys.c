@@ -101,17 +101,33 @@ static int clipboard_probe(termole_cview *view,int w)
         key.message = WM_KEYUP;
         if (!termole_cview_filter_key(view, &key)) ok = 0;
     }
+    termole_shortcuts shortcuts={0};
+    shortcuts.replaced=TERMOLE_SHORTCUT_PASTE;
+    shortcuts.assigned[1][VK_INSERT]=TERMOLE_SHORTCUT_PASTE;
+    termole_cview_set_shortcuts(view,&shortcuts);
+    MSG insert={hwnd,WM_KEYDOWN,VK_INSERT,1 | (1L<<24)};
+    if (!termole_cview_filter_key(view,&insert)) ok=0;
+    insert.message=WM_KEYUP;
+    if (!termole_cview_filter_key(view,&insert)) ok=0;
+    shortcuts.replaced=TERMOLE_SHORTCUT_PRIMARY;
+    shortcuts.assigned[1][VK_INSERT]=0;
+    termole_cview_set_shortcuts(view,&shortcuts);
+    insert.message=WM_KEYDOWN;
+    if (termole_cview_filter_key(view,&insert)) ok=0;
+    else DispatchMessageW(&insert);
+    shortcuts.replaced=0;
+    termole_cview_set_shortcuts(view,&shortcuts);
     keys[VK_SHIFT] = 0;
     SetKeyboardState(keys);
     SendMessageW(hwnd, WM_MBUTTONDOWN, MK_MBUTTON, 0);
     SendMessageW(hwnd, WM_MBUTTONUP, 0, 0);
-    if (reads != 3) fprintf(stderr,"unexpected reads %d\n",reads);
-    if (reads != 3 || !seed_clipboard(L"cancel\r\n")) ok = 0;
+    if (reads != 4) fprintf(stderr,"unexpected reads %d\n",reads);
+    if (reads != 4 || !seed_clipboard(L"cancel\r\n")) ok = 0;
     SendMessageW(hwnd, WM_CHAR, 0x16, 1);
     if (!termole_cview_paste_pending(view)) ok = 0;
     SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste);
     SendMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 1);
-    if (reads != 4 || termole_cview_paste_pending(view)) ok = 0;
+    if (reads != 5 || termole_cview_paste_pending(view)) ok = 0;
     termole_cview_set_selection(view, 2, 3, 2, 3);
     SendMessageW(hwnd, WM_CHAR, 3, 1);
     const wchar_t *copied = block ? GlobalLock(block) : NULL;
@@ -217,6 +233,13 @@ static int child(void)
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 1000 + ch;
     }
     for (int i = 0; i < 14; ++i) {
+        if (i==4) {
+            for (const wchar_t *p=L"\033[200~中文🙂\033[201~\033[2;2~";*p;++p) {
+                wchar_t ch=0;
+                DWORD n;
+                if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=*p) return 5000+ch;
+            }
+        }
         const wchar_t *expected_clip = i<3 ? L"\033[200~中文🙂\033[201~" :
             (i==7 || i==8 || i>=11) ? L"\033[200~hello\033[201~" : L"\033[200~primary\033[201~";
         for (const wchar_t *p = expected_clip; *p; ++p) {

@@ -5,6 +5,21 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(termole_shortcut(&cfg.shortcuts,45,1)==TERMOLE_SHORTCUT_PRIMARY);
+    CHECK(config_read_text("[main]\nselection-target='both'\n[key-bindings]\nclipboard-paste='Control+Shift+v Shift+Insert'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,45,1)==TERMOLE_SHORTCUT_PASTE &&
+          termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_PASTE);
+    CHECK(config_read_text("[key-bindings]\nprimary-paste='none'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,45,1));
+    CHECK(config_read_text("[key-bindings]\nclipboard-paste='Control+Shift+c'\nclipboard-copy='Control+Shift+v Alt+F8'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE &&
+          termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY &&
+          termole_shortcut(&cfg.shortcuts,119,2)==TERMOLE_SHORTCUT_COPY);
+    CHECK(!config_read_text("[key-bindings]\nclipboard-copy='Control+Shift+v'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Shift+Insert'\nclipboard-paste='Shift+Insert'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='Shift+Shift+Insert'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nprimary-paste='F8'\nquit='F8'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
     CHECK(config_read_text("[main]",&cfg) && cfg.selection_target==TERMOLE_SELECTION_PRIMARY);
     CHECK(config_read_text("[main]\nselection-target='both'",&cfg) && cfg.selection_target==TERMOLE_SELECTION_BOTH);
     CHECK(!config_read_text("[main]\nselection-target='invalid'",&cfg));
@@ -174,5 +189,11 @@ int main(void)
     CHECK(!config_script(FILE_NAME("invalid-config.js"), &cfg));
     CHECK(!strcmp(cfg.title, "Termole configuration test"));
     CHECK(!config_script(FILE_NAME("timeout-config.js"), &cfg));
+    CHECK(config_prepare(FILE_NAME("clipboard-swap.toml"),FILE_NAME("clipboard-swap.js"),NULL,&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
+    CHECK(termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY);
+    CHECK(!config_prepare(FILE_NAME("clipboard-swap.toml"),NULL,&cfg,&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
+    CHECK(termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY);
     return 0;
 }
