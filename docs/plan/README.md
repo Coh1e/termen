@@ -77,11 +77,13 @@ rectangle 在两端逐字节输入，核对 DECFRA、DECERA、DECCRA、DECCARA�
 
 Windows 35/35、Linux 34/34。reflow 按 Zig vt.zig:6025 逐字节核对 SGR 冒号分组、上划线、五种下划线、颜色与复位。software 验证像素及隐藏，Xvfb 实测已有双下划线经 OSC 4 和 104 从 #13a10e 变为 #ffcc11 再恢复。颜色信息复用单元格对齐空隙，sizeof 仍为 56，前景色偏移 48。terminal_modes 验证 256 个连续查询及多槽查询。查询和渲染共用 TOML 主题默认值与应用覆盖。
 
-windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核对应答，分别覆盖 regular1=#e06c75 和 regular2=#15a23b。X11 另验 OSC 11 动态背景和重载后的查询，F8 后已绘制的单元格和光标保留应用指定的 #11ff33、#cc33dd，OSC 104 恢复当前主题。terminal_modes 覆盖 CSI #P/#Q/#R、128 槽上限、跨主题快照和选择颜色独立复位。OSC 11 支持百分比与 RGBA 解析，窗口尚未合成透明度。默认选区保留现有 #264f78 与原前景，Zig 默认 #265b98 与白色，差异未核销。Windows 35/35、Linux 34/34，见 build/theme-{win,linux}.xml。
+windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核对应答，分别覆盖 regular1=#e06c75 和 regular2=#15a23b。X11 另验 OSC 11 动态背景和重载后的查询，F8 后已绘制的单元格和光标保留应用指定的 #11ff33、#cc33dd，OSC 104 恢复当前主题。terminal_modes 覆盖 CSI #P/#Q/#R、128 槽上限、跨主题快照和选择颜色独立复位。OSC 11 支持百分比与 RGBA 解析，窗口尚未合成透明度。默认选区现已对齐 Zig 的 #265b98 与白色，保留 TOML 和 OSC 覆盖。Windows 35/35、Linux 34/34，见 build/theme-{win,linux}.xml。
 
 本轮 Windows CTest 29/29、Linux CTest 31/31 通过，仅计当前测试。reflow 覆盖软换行与硬换行、缩放时历史与主屏重排、宽字符和链接、滚动后选区跟随原文、切换主备屏清除选区。C 接口在尺寸变化时清除选区，备屏不暴露主屏历史，备屏 ED3 不删除主屏记录。Windows control_keys 通过真实 ConPTY 进入和退出 1049，核对两次切屏后窗口选区均失效。持续输出时的滚动定位、历史淘汰及拖选仍需窗口实测。
 
 ## 鼠标、剪贴板与搜索
+
+Windows 35/35、Linux 35/35。reflow 验证拖选锚点跟随文档、反向、越界和切屏取消。Windows 修复选区从宽字符后半格开始时的高亮。software 核对被选中的隐藏字符及装饰，OSC 66 仍待验证。X11 增加左键拖选、Shift 本地选择、PRIMARY 及 Ctrl+Shift+C 复制到 CLIPBOARD，单击不选中。x11_selection 在私有 Xvfb 从“中”的后半格反选，独立客户端读到“中B”。启用鼠标跟踪后 Shift 拖选得到“A中”，粘贴回 PTY 的剪贴板仍为“中B”。6696 字节跨块 INCR 测试覆盖接收方提前退出及再次读取，连续通过十轮，见 build/x11-selection-repeat.log。UTF-8 选区上限 16 MiB，同时最多 4 个分块接收窗口，10 秒无进展释放。自动滚动、多击和矩形选区仍待对齐。
 
 - [ ] 单双三击、拖选反向与跨行、自动滚动、软换行、宽字符、鼠标协议、Shift 本地选择、滚轮精度、多行确认及延迟剪贴板。保留真实交互和像素证据。
 - [ ] 正则、智能大小写、导航高亮、URL、提示符导航、历史容量和指示器。

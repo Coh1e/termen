@@ -174,10 +174,18 @@ int main(void)
     cells[0].selected = 1;
     cells[0].attributes = TERMOLE_CELL_UNDERLINE;
     CHECK(termole_render(pixels, 6, 4, &font, &frame, true));
-    CHECK(pixels[6] == 0x264f78 && pixels[18] == 0xff0000);
+    CHECK(pixels[6] == 0x265b98 && pixels[18] == 0xffffff);
+    cells[0].attributes |= TERMOLE_CELL_INVISIBLE | TERMOLE_CELL_OVERLINE;
+    CHECK(termole_render(pixels,6,4,&font,&frame,true));
+    CHECK(pixels[2]==0xffffff && pixels[18]==0xffffff && pixels[4]==0x123456);
+    cells[0].selected=0;
+    CHECK(termole_render(pixels,6,4,&font,&frame,true));
+    CHECK(pixels[0]==0 && pixels[2]==0 && pixels[18]==0);
+    cells[0].selected=1;
+    cells[0].attributes=TERMOLE_CELL_UNDERLINE;
     frame.cursor_visible = 1;
     CHECK(termole_render(pixels, 6, 4, &font, &frame, true));
-    CHECK(pixels[6] == 0xff0000 && pixels[7] == 0x264f78);
+    CHECK(pixels[6] == 0xffffff && pixels[7] == 0x265b98);
     font.style = (termole_style){.pad_x = 1, .pad_y = 1, .palette_mask = {1 << 4},
         .palette = {[4] = 0x61afef}, .cursor_shape = 1, .beam = 1, .has_cursor = 1,
         .cursor_color = 0xffffff};

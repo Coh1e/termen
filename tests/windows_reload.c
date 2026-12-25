@@ -250,7 +250,7 @@ static COLORREF corner(HWND view, int toggled)
         COLORREF cleared = GetPixel(copy,x,y);
         fprintf(stderr,"click=%06lx drag=%06lx cleared=%06lx (COLORREF)\n",
                 (unsigned long)click,(unsigned long)drag,(unsigned long)cleared);
-        if (click != result || drag != (stage ? RGB(90,99,116) : RGB(38,79,120)) || cleared != result) failed=1;
+        if (click != result || drag != (stage ? RGB(90,99,116) : RGB(38,91,152)) || cleared != result) failed=1;
     }
     SelectObject(copy,old);
     DeleteObject(image);

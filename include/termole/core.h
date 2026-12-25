@@ -207,6 +207,8 @@ termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 termole_core_status termole_vt_select(termole_vt* vt, int32_t start_row, int32_t start_column,
                                       int32_t end_row, int32_t end_column);
 
+/* Begin anchors a drag without selecting a cell. Updates use viewport coordinates. */
+termole_core_status termole_vt_drag(termole_vt* vt, int32_t row, int32_t column, int begin);
 void termole_vt_clear_selection(termole_vt* vt);
 termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 

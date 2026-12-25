@@ -357,6 +357,8 @@ int main()
     check(t.dynamic_colors().background_alpha==1,"alpha clamp");
     feed("\033]111\a");
     check(!t.dynamic_colors().has_alpha,"alpha reset");
+    for (unsigned char ch:std::string_view("\033]17;?\a\033]19;?\033\\")) query.input(ch);
+    reply("\033]17;rgb:2626/5b5b/9898\a\033]19;rgb:ffff/ffff/ffff\033\\");
     feed("\033]17;#abc\a\033]19;rgb:12/345/5678\033\\");
     style.has_selection_fg=style.has_selection_bg=1;
     style.selection_fg=0xff0000;

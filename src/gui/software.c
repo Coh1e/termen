@@ -191,14 +191,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 fg = swap;
             }
             if (cell->selected) {
-                bg = style->has_selection_bg ? style->selection_bg : 0x264f78;
-                if (style->has_selection_fg) fg = style->selection_fg;
+                bg = style->has_selection_bg ? style->selection_bg : 0x265b98;
+                fg = style->has_selection_fg ? style->selection_fg : 0xffffff;
             }
             if (attrs & TERMOLE_CELL_FAINT) fg = faint(style,fg);
             if (attrs & TERMOLE_CELL_BOLD) fg = bright(style,fg);
             bool dim = frame->text_dim && (attrs & TERMOLE_CELL_BLINK);
             if (dim) fg = intensity(fg,false,style->dim_amount);
-            bool visible = !(attrs & TERMOLE_CELL_INVISIBLE);
+            bool visible = cell->selected || !(attrs & TERMOLE_CELL_INVISIBLE);
             bool draw = visible && cell->codepoint_count &&
                 cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
                 !(cell->codepoint_count == 1 && cell->codepoints[0] == ' ');

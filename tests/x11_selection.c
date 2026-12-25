@@ -1,0 +1,198 @@
+#define _POSIX_C_SOURCE 200809L
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+
+static void delay(void)
+{
+    nanosleep(&(struct timespec){0,10000000},NULL);
+}
+
+static void pointer(Display *d,Window win,int x,int type,unsigned state)
+{
+    XEvent e={0};
+    if (type==MotionNotify) {
+        e.xmotion.type=type;
+        e.xmotion.window=win;
+        e.xmotion.x=x;
+        e.xmotion.y=1;
+        e.xmotion.state=state|Button1Mask;
+    } else {
+        e.xbutton.type=type;
+        e.xbutton.window=win;
+        e.xbutton.x=x;
+        e.xbutton.y=1;
+        e.xbutton.button=Button1;
+        e.xbutton.state=state;
+    }
+    XSendEvent(d,win,False,type==MotionNotify ? PointerMotionMask :
+               type==ButtonPress ? ButtonPressMask : ButtonReleaseMask,&e);
+    XFlush(d);
+}
+
+static void shortcut(Display *d,Window win,KeySym key)
+{
+    XEvent e={0};
+    e.xkey.type=KeyPress;
+    e.xkey.window=win;
+    e.xkey.state=ControlMask|ShiftMask;
+    e.xkey.keycode=XKeysymToKeycode(d,key);
+    XSendEvent(d,win,False,KeyPressMask,&e);
+    e.xkey.type=KeyRelease;
+    XSendEvent(d,win,False,KeyReleaseMask,&e);
+    XFlush(d);
+}
+
+static int selected(Display *d,Window win,int x,unsigned long color)
+{
+    for (int i=0;i<100;++i) {
+        delay();
+        XImage *image=XGetImage(d,win,x,1,1,1,AllPlanes,ZPixmap);
+        if (!image) return 0;
+        int ok=XGetPixel(image,0,0)==color;
+        XDestroyImage(image);
+        if (ok) return 1;
+    }
+    return 0;
+}
+
+static int clipboard_text(Display *d,Window win,Atom selection,const char *expected)
+{
+    for (int i=0;i<100 && XGetSelectionOwner(d,selection)!=win;++i) delay();
+    if (XGetSelectionOwner(d,selection)!=win) return 0;
+    Window target=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,1,1,0,0,0);
+    Atom utf8=XInternAtom(d,"UTF8_STRING",False);
+    XConvertSelection(d,selection,utf8,utf8,target,CurrentTime);
+    XFlush(d);
+    XEvent event;
+    int ok=0;
+    for (int i=0;i<100;++i) {
+        delay();
+        if (!XCheckTypedWindowEvent(d,target,SelectionNotify,&event)) continue;
+        Atom actual;
+        unsigned long count,after;
+        unsigned char *data=NULL;
+        int format;
+        ok=event.xselection.property==utf8 &&
+           XGetWindowProperty(d,target,utf8,0,1024,True,utf8,&actual,&format,&count,&after,&data)==Success &&
+           actual==utf8 && format==8 && !after && count==strlen(expected) && !memcmp(expected,data,count);
+        XFree(data);
+        break;
+    }
+    XDestroyWindow(d,target);
+    return ok;
+}
+
+static int large_selection(Display *d,Window win,int abort_early)
+{
+    Atom utf8=XInternAtom(d,"UTF8_STRING",False);
+    Atom incr=XInternAtom(d,"INCR",False);
+    Window target=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,1,1,0,0,0);
+    XSelectInput(d,target,PropertyChangeMask);
+    XConvertSelection(d,XA_PRIMARY,utf8,utf8,target,CurrentTime);
+    XFlush(d);
+    int started=0,ok=0;
+    size_t received=0;
+    for (int i=0;i<150;++i) {
+        XEvent e;
+        if (!XCheckWindowEvent(d,target,PropertyChangeMask,&e)) { delay(); continue; }
+        if (e.xproperty.state!=PropertyNewValue || e.xproperty.atom!=utf8) continue;
+        Atom type;
+        int format;
+        unsigned long count,after;
+        unsigned char *data=NULL;
+        if (XGetWindowProperty(d,target,utf8,0,2048,True,AnyPropertyType,&type,&format,
+                               &count,&after,&data)!=Success || after) return 0;
+        if (!started) {
+            if (type!=incr || format!=32 || count!=1 || *(unsigned long *)data!=93*24*3) return 0;
+            started=1;
+            if (abort_early) { XFree(data); ok=1; break; }
+        } else {
+            if (type!=utf8 || format!=8) return 0;
+            for (unsigned long k=0;k<count;++k)
+                if (data[k]!=(unsigned char)"€"[received++%3]) return 0;
+            if (!count) { XFree(data); ok=received==93*24*3; break; }
+        }
+        XFree(data);
+        XFlush(d);
+    }
+    XDestroyWindow(d,target);
+    XSync(d,False);
+    return ok && XGetSelectionOwner(d,XA_PRIMARY)==win;
+}
+
+int main(void)
+{
+    if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
+    struct termios mode;
+    if (tcgetattr(0,&mode)) return 3;
+    mode.c_lflag &= ~(ICANON|ECHO);
+    mode.c_cc[VMIN]=0;
+    mode.c_cc[VTIME]=20;
+    if (tcsetattr(0,TCSANOW,&mode)) return 4;
+    Display *d=XOpenDisplay(NULL);
+    if (!d) return 5;
+    Window root,parent,*children=NULL;
+    unsigned count;
+    if (!XQueryTree(d,DefaultRootWindow(d),&root,&parent,&children,&count) || count!=1) return 6;
+    Window win=children[0];
+    XFree(children);
+    XWindowAttributes a;
+    if (!XGetWindowAttributes(d,win,&a)) return 7;
+    int cw=a.width/93;
+    printf("\033[?25l\033[H\033[48;2;17;34;51mA中BC\033[0m");
+    fflush(stdout);
+    if (!selected(d,win,1,0x112233)) return 8;
+    pointer(d,win,1,ButtonPress,0);
+    pointer(d,win,1,ButtonRelease,0);
+    delay();
+    if (XGetSelectionOwner(d,XA_PRIMARY)==win || !selected(d,win,1,0x112233)) return 9;
+    pointer(d,win,3*cw+1,ButtonPress,0);
+    pointer(d,win,2*cw+1,MotionNotify,0);
+    pointer(d,win,2*cw+1,ButtonRelease,0);
+    if (!selected(d,win,cw+1,0x265b98) || !selected(d,win,3*cw+1,0x265b98) ||
+        !selected(d,win,4*cw+1,0x112233) || !clipboard_text(d,win,XA_PRIMARY,"中B")) return 10;
+    Atom clipboard=XInternAtom(d,"CLIPBOARD",False);
+    shortcut(d,win,XK_c);
+    if (!clipboard_text(d,win,clipboard,"中B")) return 11;
+    printf("\033[?1002h\033[?1006h\033]17;#aabbcc\a");
+    fflush(stdout);
+    if (!selected(d,win,cw+1,0xaabbcc)) return 12;
+    pointer(d,win,1,ButtonPress,ShiftMask);
+    pointer(d,win,cw+1,MotionNotify,0);
+    pointer(d,win,cw+1,ButtonRelease,0);
+    if (!selected(d,win,1,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"A中") ||
+        !clipboard_text(d,win,clipboard,"中B")) return 13;
+    shortcut(d,win,XK_v);
+    const char *expected="中B";
+    while (*expected) {
+        char byte;
+        if (read(0,&byte,1)!=1 || byte!=*expected++) return 14;
+    }
+    printf("\033[?1002l\033[?1006l\033[H\033[2J\033[48;2;21;31;41m");
+    for (int i=0;i<93*24;++i) printf("€");
+    printf("\033[0m\033]117\a");
+    fflush(stdout);
+    if (!selected(d,win,6*cw,0x151f29)) return 15;
+    pointer(d,win,1,ButtonPress,0);
+    XEvent release={0};
+    release.xbutton.type=ButtonRelease;
+    release.xbutton.window=win;
+    release.xbutton.button=Button1;
+    release.xbutton.x=92*cw+1;
+    release.xbutton.y=23*(a.height/27)+1;
+    XSendEvent(d,win,False,ButtonReleaseMask,&release);
+    XFlush(d);
+    if (!selected(d,win,6*cw,0x265b98)) return 16;
+    if (!large_selection(d,win,1)) return 17;
+    if (!large_selection(d,win,0)) return 18;
+    XCloseDisplay(d);
+    return 0;
+}

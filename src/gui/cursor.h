@@ -21,7 +21,7 @@ static inline bool viewport_blinks(const termole_frame *frame)
         for (int x=0; x<frame->columns; ++x) {
             const termole_cell *cell = frame->cells + (size_t)y*frame->columns+x;
             unsigned a = cell->attributes;
-            if (!(a & TERMOLE_CELL_BLINK) || (a & TERMOLE_CELL_INVISIBLE) || cell->continuation) continue;
+            if (!(a & TERMOLE_CELL_BLINK) || ((a & TERMOLE_CELL_INVISIBLE) && !cell->selected) || cell->continuation) continue;
             if ((a & (TERMOLE_CELL_UNDERLINE | TERMOLE_CELL_STRIKETHROUGH | TERMOLE_CELL_OVERLINE)) ||
                 cell->codepoint_count > 1 || (cell->codepoint_count && cell->codepoints[0]!=' ')) return true;
         }

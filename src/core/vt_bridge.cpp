@@ -16,7 +16,7 @@ struct termole_vt {
     mouse_position mouse{};
     uint64_t output_serial = 0;
     int offset = 0;
-    int64_t first = -1, last = -1;
+    int64_t first = -1, last = -1, anchor = -1;
 
     int viewport_row() const {
         return static_cast<int>(screen.scrollback_line_count()) - offset;
@@ -77,7 +77,7 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
         if (generation != vt->screen.screen_generation()) {
             vt->mouse = {};
             vt->offset = 0;
-            vt->first = vt->last = -1;
+            vt->first = vt->last = vt->anchor = -1;
             return;
         }
         const auto removed = vt->screen.evicted_lines() - evicted;
@@ -85,9 +85,14 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
             int row = removed >= static_cast<uint64_t>(top) ? 0 : top - static_cast<int>(removed);
             vt->offset = std::max(0, static_cast<int>(vt->screen.scrollback_line_count()) - row);
         }
+        if (removed && vt->anchor >= 0) {
+            if (removed > static_cast<uint64_t>(vt->anchor / vt->screen.columns()))
+                vt->anchor = -1;
+            else vt->anchor -= static_cast<int64_t>(removed) * vt->screen.columns();
+        }
         if (removed && vt->first >= 0) {
             if (removed > static_cast<uint64_t>(vt->first / vt->screen.columns())) {
-                vt->first = vt->last = -1;
+                vt->first = vt->last = vt->anchor = -1;
             } else {
                 int64_t delta = static_cast<int64_t>(removed) * vt->screen.columns();
                 vt->first -= delta;
@@ -102,7 +107,7 @@ termole_core_status termole_vt_resize(termole_vt* vt, uint16_t cols, uint16_t ro
     return checked([&] {
         vt->screen.resize(cols, rows);
         vt->offset = 0;
-        vt->first = vt->last = -1;
+        vt->first = vt->last = vt->anchor = -1;
     });
 }
 
@@ -224,6 +229,32 @@ termole_core_status termole_vt_history_rows(termole_vt* vt, uint32_t* out) {
     return TERMOLE_CORE_OK;
 }
 
+static void select_range(termole_vt* vt,int64_t first,int64_t last)
+{
+    const int cols = vt->screen.columns();
+    vt->first = std::min(first,last);
+    vt->last = std::max(first,last);
+    if (vt->first % cols && vt->screen.document_cell(vt->first / cols, vt->first % cols).continuation)
+        --vt->first;
+    if (vt->last % cols + 1 < cols && vt->screen.document_cell(vt->last / cols, vt->last % cols).width == 2)
+        ++vt->last;
+}
+
+termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int begin)
+{
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    int cols=vt->screen.columns(),rows=vt->screen.rows();
+    int64_t point=(int64_t(vt->viewport_row())+std::clamp(row,0,rows-1))*cols+std::clamp(col,0,cols-1);
+    if (begin) {
+        vt->anchor=point;
+        vt->first=vt->last=-1;
+    } else {
+        if (vt->anchor<0) return TERMOLE_CORE_INVALID_STATE;
+        if (point!=vt->anchor || vt->first>=0) select_range(vt,vt->anchor,point);
+    }
+    return TERMOLE_CORE_OK;
+}
+
 termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
                                       int32_t end_r, int32_t end_c) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
@@ -232,13 +263,8 @@ termole_core_status termole_vt_select(termole_vt* vt, int32_t r, int32_t c,
         c < 0 || c >= cols || end_c < 0 || end_c >= cols)
         return TERMOLE_CORE_INVALID_ARGUMENT;
     const int64_t top = vt->viewport_row();
-    vt->first = (top + r) * cols + c;
-    vt->last = (top + end_r) * cols + end_c;
-    if (vt->first > vt->last) std::swap(vt->first, vt->last);
-    if (vt->first % cols && vt->screen.document_cell(vt->first / cols, vt->first % cols).continuation)
-        --vt->first;
-    if (vt->last % cols + 1 < cols && vt->screen.document_cell(vt->last / cols, vt->last % cols).width == 2)
-        ++vt->last;
+    vt->anchor=-1;
+    select_range(vt,(top+r)*cols+c,(top+end_r)*cols+end_c);
     return TERMOLE_CORE_OK;
 }
 
@@ -264,7 +290,7 @@ static termole_core_status copy_text(termole_vt* vt, char* buf, size_t cap, size
 }
 
 void termole_vt_clear_selection(termole_vt* vt) {
-    if (vt) vt->first = vt->last = -1;
+    if (vt) vt->first = vt->last = vt->anchor = -1;
 }
 
 termole_core_status termole_vt_selected_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {

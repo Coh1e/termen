@@ -275,6 +275,20 @@ int main()
               std::string_view(text,size) == "past","alternate ED3 preserves primary history");
         termole_vt_select(vt,0,1,0,3);
         check(visible() == "first\nlast" && selected() == "irs","viewport coordinates");
+        termole_vt_drag(vt,0,0,1);
+        termole_vt_drag(vt,65535,65535,0);
+        check(selected()=="first\nlast","drag clamps past bottom right");
+        termole_vt_drag(vt,0,3,1);
+        termole_vt_drag(vt,0,3,0);
+        check(selected().empty(),"click does not select");
+        termole_vt_drag(vt,-1,-99,0);
+        check(selected()=="firs","reverse drag clamps above viewport");
+        termole_vt_scroll(vt,-1);
+        termole_vt_drag(vt,0,2,0);
+        check(selected()=="st\nfirs","drag anchor follows document across scroll");
+        termole_vt_drag(vt,0,0,1);
+        send("\033[?1049h");
+        check(termole_vt_drag(vt,1,1,0)==TERMOLE_CORE_INVALID_STATE,"screen change cancels drag");
         check(termole_vt_select(vt,0,0,0,12) == TERMOLE_CORE_INVALID_ARGUMENT,"reject invalid viewport column");
         termole_vt_free(vt);
     }

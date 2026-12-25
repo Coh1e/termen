@@ -946,8 +946,8 @@ void Terminal::set_colors(termole_color_defaults colors)
     rgb[TERMOLE_FG]=colors.foreground;
     rgb[TERMOLE_BG]=colors.background;
     rgb[TERMOLE_CURSOR]=s && s->has_cursor ? s->cursor_color : kColorDefault;
-    rgb[TERMOLE_SELECTION_BG]=s && s->has_selection_bg ? s->selection_bg : 0x264f78;
-    rgb[TERMOLE_SELECTION_FG]=s && s->has_selection_fg ? s->selection_fg : colors.foreground;
+    rgb[TERMOLE_SELECTION_BG]=s && s->has_selection_bg ? s->selection_bg : 0x265b98;
+    rgb[TERMOLE_SELECTION_FG]=s && s->has_selection_fg ? s->selection_fg : 0xffffff;
 }
 
 uint32_t Terminal::active_color(unsigned role) const

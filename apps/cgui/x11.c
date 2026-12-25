@@ -59,6 +59,151 @@ static time_t monotonic_seconds(void)
     return now.tv_sec;
 }
 
+typedef struct {
+    Atom atom;
+    char *data;
+    size_t length;
+} selection_owner;
+
+static void publish_selection(Display *d,Window win,posix_view *v,selection_owner *owner,Time time)
+{
+    size_t length=0;
+    char *bytes=posix_selected_text(v,&length);
+    if (!bytes) return;
+    XSetSelectionOwner(d,owner->atom,win,time);
+    if (XGetSelectionOwner(d,owner->atom)!=win) {
+        free(bytes);
+        return;
+    }
+    free(owner->data);
+    owner->data=bytes;
+    owner->length=length;
+}
+
+enum { selection_chunk=4096, transfer_count=4 };
+typedef struct {
+    Window target;
+    Atom property,type;
+    char *data;
+    size_t length,offset;
+    long mask;
+    time_t last;
+} selection_transfer;
+
+/* An external requestor can disappear between SelectionRequest and the
+   property write. Trap only errors for that window on this display thread. */
+static Window writing_window;
+static XErrorHandler saved_handler;
+static bool write_failed;
+static int selection_error(Display *d,XErrorEvent *error)
+{
+    if (error->error_code==BadWindow && error->resourceid==writing_window) {
+        write_failed=true;
+        return 0;
+    }
+    return saved_handler(d,error);
+}
+
+static void begin_write(Window target)
+{
+    writing_window=target;
+    write_failed=false;
+    saved_handler=XSetErrorHandler(selection_error);
+}
+
+static bool end_write(Display *d)
+{
+    XSync(d,False);
+    XSetErrorHandler(saved_handler);
+    return !write_failed;
+}
+
+static void finish_transfer(Display *d,selection_transfer *t,bool destroyed)
+{
+    if (!destroyed) {
+        begin_write(t->target);
+        XSelectInput(d,t->target,t->mask);
+        end_write(d);
+    }
+    free(t->data);
+    *t=(selection_transfer){0};
+}
+
+static bool continue_transfer(Display *d,selection_transfer *list,XEvent *e)
+{
+    for (int i=0;i<transfer_count;++i) {
+        selection_transfer *t=&list[i];
+        if (!t->target) continue;
+        if (e->type==DestroyNotify && e->xdestroywindow.window==t->target) {
+            finish_transfer(d,t,true);
+            return true;
+        }
+        if (e->type!=PropertyNotify || e->xproperty.window!=t->target ||
+            e->xproperty.atom!=t->property || e->xproperty.state!=PropertyDelete) continue;
+        size_t n=t->length-t->offset;
+        if (n>selection_chunk) n=selection_chunk;
+        begin_write(t->target);
+        XChangeProperty(d,t->target,t->property,t->type,8,PropModeReplace,
+                        (const unsigned char *)t->data+t->offset,(int)n);
+        bool ok=end_write(d);
+        t->offset+=n;
+        t->last=monotonic_seconds();
+        if (!ok || !n) finish_transfer(d,t,!ok);
+        return true;
+    }
+    return false;
+}
+
+static void serve_selection(Display *d,Window win,selection_owner *owner,XSelectionRequestEvent *r,
+                            selection_transfer *list)
+{
+    XEvent response={0};
+    response.xselection=(XSelectionEvent){.type=SelectionNotify,.requestor=r->requestor,
+        .selection=r->selection,.target=r->target,.time=r->time,.property=None};
+    Atom property=r->property==None ? r->target : r->property;
+    Atom targets=XInternAtom(d,"TARGETS",False),utf8=XInternAtom(d,"UTF8_STRING",False);
+    Atom mime=XInternAtom(d,"text/plain;charset=utf-8",False);
+    begin_write(r->requestor);
+    if (owner->data && r->owner==win && r->selection==owner->atom &&
+        XGetSelectionOwner(d,r->selection)==win) {
+        if (r->target==targets) {
+            Atom types[]={targets,utf8,mime};
+            XChangeProperty(d,r->requestor,property,XA_ATOM,32,PropModeReplace,
+                            (const unsigned char *)types,3);
+            response.xselection.property=property;
+        } else if (r->target==utf8 || r->target==mime) {
+            if (owner->length<=selection_chunk) {
+                XChangeProperty(d,r->requestor,property,r->target,8,PropModeReplace,
+                                (const unsigned char *)owner->data,(int)owner->length);
+                response.xselection.property=property;
+            } else {
+                selection_transfer *t=NULL;
+                for (int i=0;i<transfer_count;++i) {
+                    if (list[i].target==r->requestor) { t=NULL; break; }
+                    if (!list[i].target) t=&list[i];
+                }
+                XWindowAttributes a;
+                if (t && XGetWindowAttributes(d,r->requestor,&a) && (t->data=malloc(owner->length))) {
+                    memcpy(t->data,owner->data,owner->length);
+                    t->target=r->requestor;
+                    t->property=property;
+                    t->type=r->target;
+                    t->length=owner->length;
+                    t->mask=a.your_event_mask;
+                    t->last=monotonic_seconds();
+                    XSelectInput(d,t->target,t->mask|PropertyChangeMask|StructureNotifyMask);
+                    unsigned long total=t->length;
+                    XChangeProperty(d,t->target,property,XInternAtom(d,"INCR",False),32,
+                                    PropModeReplace,(unsigned char *)&total,1);
+                    response.xselection.property=property;
+                }
+            }
+        }
+    }
+    XSendEvent(d,r->requestor,False,0,&response);
+    end_write(d);
+}
+
 static void selection_cancel(Display *d, selection_reader *s)
 {
     if (s->window) XDestroyWindow(d, s->window);
@@ -323,6 +468,9 @@ int main(int argc, char **argv)
     paste_prompt paste = {0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
+    selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
+    bool dragging=false;
+    selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
@@ -330,6 +478,9 @@ int main(int argc, char **argv)
     if (!v || !share_listen()) goto done;
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
+        for (int i=0;i<transfer_count;++i)
+            if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
+                finish_transfer(d,&transfers[i],false);
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
         bool disabled = posix_modes(v).ime_disabled != 0;
         if (ic && disabled != ime_disabled) {
@@ -345,6 +496,21 @@ int main(int argc, char **argv)
             XNextEvent(d, &e);
             if (!ime_disabled && XFilterEvent(&e, None)) continue;
             if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
+            if (continue_transfer(d,transfers,&e)) continue;
+            if (e.type==SelectionRequest) {
+                serve_selection(d,win,e.xselectionrequest.selection==clipboard ? &copied : &primary,
+                                &e.xselectionrequest,transfers);
+                continue;
+            }
+            if (e.type==SelectionClear) {
+                selection_owner *owner=e.xselectionclear.selection==clipboard ? &copied : &primary;
+                if (XGetSelectionOwner(d,owner->atom)!=win) {
+                    free(owner->data);
+                    owner->data=NULL;
+                    owner->length=0;
+                }
+                continue;
+            }
             if (selection_read(d, &request, &e, &paste)) {
                 deliver_paste(v, &paste, false);
                 dirty = true;
@@ -388,6 +554,11 @@ int main(int argc, char **argv)
                         continue;
                     }
                 }
+                if (!options.tui.path && e.type==KeyPress && mask==(ControlMask|ShiftMask) && sym==XK_c) {
+                    consumed[k]=1;
+                    publish_selection(d,win,v,&copied,e.xkey.time);
+                    continue;
+                }
                 if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
                                           (sym == XK_Insert && mask == ShiftMask))) {
                     consumed[k] = 1;
@@ -413,6 +584,16 @@ int main(int argc, char **argv)
                 unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
                                   raw <= 7 ? raw + 60 : raw + 120;
                 bool owned = release && mouse_release(&capture,button);
+                bool begin=!motion && !release && raw==Button1 && !capture.count &&
+                    ((state & ShiftMask) || !posix_modes(v).mouse_tracking);
+                if (begin || (dragging && (motion || (release && raw==Button1)))) {
+                    int x=(motion ? e.xmotion.x : e.xbutton.x)-f.font.style.pad_x;
+                    int y=(motion ? e.xmotion.y : e.xbutton.y)-f.font.style.pad_y;
+                    bool valid=posix_drag(v,y/f.font.height,x/f.font.width,begin);
+                    dragging=valid && !release;
+                    if (valid && release) publish_selection(d,win,v,&primary,e.xbutton.time);
+                    continue;
+                }
                 if (raw <= 9 && (owned || (!release && (!(state & ShiftMask) || capture.count)))) {
                     termole_mouse_event event = {0};
                     event.x = (motion ? e.xmotion.x : e.xbutton.x) - (int)f.font.style.pad_x;
@@ -505,6 +686,7 @@ int main(int argc, char **argv)
                 if (focused != (e.type == FocusIn)) posix_focus(v, e.type == FocusIn);
                 focused = e.type == FocusIn;
                 if (!focused) {
+                    dragging=false;
                     memset(held, 0, sizeof held);
                     memset(consumed, 0, sizeof consumed);
                     selection_cancel(d, &request);
@@ -571,6 +753,9 @@ int main(int argc, char **argv)
         }
     }
 done:
+    for (int i=0;i<transfer_count;++i) free(transfers[i].data);
+    free(primary.data);
+    free(copied.data);
     selection_cancel(d, &request);
     paste_clear(&paste);
     share_stop();

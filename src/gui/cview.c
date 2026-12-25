@@ -600,7 +600,11 @@ static void paint(termole_cview* view, HDC hdc)
             for (uint16_t column = 0; column < session_columns; ++column) {
                 if ((int)column < begin || (int)column > end) continue;
                 const size_t index = (size_t)row * session_columns + column;
-                if (index < required) view->cells[index].selected = 1;
+                view->cells[index].selected = 1;
+                if (column && view->cells[index].continuation)
+                    view->cells[index-1].selected = 1;
+                if (column+1<session_columns && view->cells[index].width==2)
+                    view->cells[index+1].selected = 1;
             }
         }
     }

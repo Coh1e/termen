@@ -1,6 +1,7 @@
 #include "platform/posix_session.h"
 
 #include <utility>
+#include <cstdlib>
 #ifdef __linux__
 #include <cerrno>
 #include <sys/eventfd.h>
@@ -208,6 +209,29 @@ void PosixSession::set_alternate_scroll(bool enabled)
     termole_vt_set_alternate_scroll(vt_, enabled);
 }
 
+bool PosixSession::drag(int row,int col,bool begin)
+{
+    std::lock_guard lock(mutex_);
+    if (termole_vt_drag(vt_,row,col,begin)!=TERMOLE_CORE_OK) return false;
+    ++revision_;
+    return true;
+}
+
+char *PosixSession::selected_text(size_t *length) const
+{
+    std::lock_guard lock(mutex_);
+    size_t n=0;
+    if (termole_vt_selected_text(vt_,nullptr,0,&n)!=TERMOLE_CORE_OUT_OF_SPACE || !n ||
+        n>16*1024*1024) return nullptr;
+    auto *text=static_cast<char *>(std::malloc(n+1));
+    if (!text) return nullptr;
+    if (termole_vt_selected_text(vt_,text,n+1,length)!=TERMOLE_CORE_OK) {
+        std::free(text);
+        return nullptr;
+    }
+    return text;
+}
+
 void PosixSession::scroll(int lines)
 {
     std::lock_guard lock(mutex_);
@@ -359,6 +383,16 @@ bool posix_report_mouse(posix_view *v, const termole_mouse_event *event)
 try {
     return !v->app && v->session->report_mouse(event);
 } catch (...) { return false; }
+
+bool posix_drag(posix_view *v,int row,int col,bool begin)
+{
+    return !v->app && v->session->drag(row,col,begin);
+}
+
+char *posix_selected_text(posix_view *v,size_t *length)
+{
+    return v->app ? nullptr : v->session->selected_text(length);
+}
 
 void posix_scroll(posix_view *v, int lines)
 try {
