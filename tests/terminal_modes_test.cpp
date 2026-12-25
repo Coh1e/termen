@@ -242,5 +242,22 @@ int main()
     feed("\033[?1049l");
     check(!t.alternate_scroll(1),"primary restored");
     reply("");
+    feed("\033c\033[?99");
+    feed("6n\033[?996;1n\033[?996\030n");
+    t.set_light_theme(true);
+    feed("\033[?2031h");
+    reply("\033[?997;1n");
+    t.set_light_theme(false);
+    t.set_light_theme(false);
+    t.set_light_theme(true);
+    reply("\033[?997;1n\033[?997;2n");
+    feed("\033[?2031s\033[?2031l");
+    t.set_light_theme(false);
+    feed("\033[?2031r");
+    t.set_light_theme(true);
+    reply("\033[?997;2n");
+    feed("\033c\033[?996n");
+    t.set_light_theme(false);
+    reply("\033[?997;2n");
     return failures != 0;
 }

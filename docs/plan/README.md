@@ -38,6 +38,8 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 Windows 32/32、Linux 33/33。windows_reload 使用独立 TOML 和真实窗口消息循环，验证 Ctrl+Shift+F5 后标题、背景、已有索引色、字体网格、ConPTY 列数、滚轮和非法重载回滚。windows_cmd_quotes 复现 main.shell 拆分再拼接使 CMD 的 set "NO_COLOR=" 变成赋空格，子进程返回 41。保留原命令行后返回 37，显式 -e 仍按参数数组处理。实际配置复测 fastfetch 从纯白恢复黄色标签与绿色百分比，截图保存在本地 build/publish-030/toml-clink-{clear,fixed-clear}.png。
 
+主题切换已验证 Windows 32/32、Linux 33/33。两端窗口测试经 F8 改色，初始主题未变时重载保留当前选择，子进程逐字节核对 CSI ?996n 查询和 DEC 2031 的切换通知。Windows windows_reload 另连续通过五轮。实际 TOML、Clink 与 fastfetch 在 80×24 下背景依次为 #282c34、#f7f4ed、#282c34，截图位于本地 build/publish-030/theme-clink-{dark,light,back}.png。主题快捷键当前支持无修饰的 F1–F12，其他组合尚待对齐。
+
 ## 视觉与字体
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。

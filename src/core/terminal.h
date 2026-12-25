@@ -96,6 +96,7 @@ public:
     [[nodiscard]] uint8_t mouse_mode() const noexcept { return mouse_mode_; }
     [[nodiscard]] bool sgr_mouse() const noexcept { return mouse_format_ == 1006 || mouse_format_ == 1016; }
     int mouse_format() const noexcept { return mouse_format_; }
+    void set_light_theme(bool light);
     void focus(bool gained);
     void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
     bool alternate_scroll(int lines);
@@ -210,6 +211,7 @@ private:
     int mouse_format_ = 0;
     bool focused_ = false;
     bool alternate_scroll_ = true, scroll_default_ = true;
+    bool light_theme_ = false, report_theme_ = false;
     bool report_focus_ = false;
     bool bell_enabled_ = true;
     bool bracketed_paste_ = false;

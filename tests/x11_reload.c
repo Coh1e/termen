@@ -63,7 +63,7 @@ static int wheel_probe(Display *d, Window win)
     mode.c_cc[VMIN] = 1;
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
-    printf("\033[?1049h\033]2;ready\a");
+    printf("\033[?1049h\033[?996n\033[?2031h\033]2;ready\a");
     fflush(stdout);
     int ready = 0;
     for (int i = 0; i < 100 && !ready; ++i) {
@@ -75,14 +75,34 @@ static int wheel_probe(Display *d, Window win)
         nanosleep(&(struct timespec){0,10000000},NULL);
     }
     if (!ready) return 17;
+    XEvent toggle={0};
+    toggle.xkey.window=win;
+    toggle.xkey.type=KeyPress;
+    toggle.xkey.keycode=XKeysymToKeycode(d,XK_F8);
+    XSendEvent(d,win,False,KeyPressMask,&toggle);
+    toggle.xkey.type=KeyRelease;
+    XSendEvent(d,win,False,KeyReleaseMask,&toggle);
+    XFlush(d);
     const char *settings[] = {NULL,
-        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true",
+        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true\n[colors-light]\nbackground='123456'",
         "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
         "[scrollback]\nmultiplier=0",
         "[scrollback]\nmultiplier=2"};
-    const char *expected[] = {".","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
+    const char *expected[] = {"\033[?997;1n\033[?997;2n.","\033[A.","\033[A\033[A.",".","\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
         if (i && (!save("wheel.toml",settings[i]) || !reload(d,win))) return 18;
+        if (i<=1) {
+            int painted=0;
+            XFlush(d);
+            for (int j=0;j<80 && !painted;++j) {
+                nanosleep(&(struct timespec){0,10000000},NULL);
+                XImage *image=XGetImage(d,win,80,20,1,1,AllPlanes,ZPixmap);
+                if (!image) return 31;
+                painted=XGetPixel(image,0,0)==(i ? 0x123456 : 0xf7f4ed);
+                XDestroyImage(image);
+            }
+            if (!painted) return 32+i;
+        }
         XEvent event = {0};
         event.xbutton.type = ButtonPress;
         event.xbutton.window = win;
@@ -156,7 +176,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[mouse]\nalternate-scroll-mode=false")) return 19;
+    if (wheel && !save("wheel.toml","[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     pid_t child = fork();
     if (child == 0) {
         if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-e",argv[0],"wheel-child",(char *)NULL);

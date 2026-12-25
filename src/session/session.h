@@ -47,6 +47,7 @@ public:
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
+    void set_light_theme(bool light);
     void set_alternate_scroll(bool enabled);
     bool alternate_scroll(int lines);
     bool report_mouse(const termole_mouse_event* event);

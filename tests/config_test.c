@@ -5,6 +5,19 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\ninitial-color-theme='light'\n[colors]\nbackground='001122'\n"
+        "[colors-dark]\nregular1='ff0000'\n[colors-light]\nregular1='007700'\n"
+        "[key-bindings]\ncolor-theme-toggle='F8'\nquit='F9'\nnoop='F10'\n"
+        "[cursor]\nstyle='beam'\nblink=true",&cfg));
+    CHECK(cfg.light && cfg.background == 0xffffff && cfg.style.palette[1] == 0x7700);
+    CHECK(cfg.function_keys[8] == ACTION_QUIT && cfg.function_keys[9] == ACTION_NOOP);
+    CHECK(config_theme_action(&cfg,cfg.function_keys[7]) && !cfg.light);
+    CHECK(cfg.background == 0x1122 && cfg.style.palette[1] == 0xff0000);
+    CHECK(cfg.style.cursor_shape == 1 && cfg.style.blink);
+    CHECK(config_theme_action(&cfg,cfg.function_keys[7]) && cfg.light && cfg.initial_light);
+    CHECK(!config_read_text("[main]\ninitial-color-theme='other'",&cfg));
+    CHECK(!config_read_text("[colors-light]\nbackground='abc'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\ncolor-theme-toggle='F8'\nquit='F8'",&cfg));
     CHECK(config_read_text("[scrollback]", &cfg) && cfg.scroll_multiplier == 3);
     CHECK(config_read_text("[scrollback]\nmultiplier=0", &cfg) && cfg.scroll_multiplier == 0);
     CHECK(config_read_text("[scrollback]\nmultiplier=1000", &cfg) && cfg.scroll_multiplier == 1000);

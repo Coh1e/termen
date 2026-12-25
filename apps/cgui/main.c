@@ -105,6 +105,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (!window) return 1;
     termole_session_options session_options = options->session;
     session_options.width_policy = options->config.width_policy;
+    session_options.light_theme = options->config.light;
     session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
     if (!session_options.columns)
         session_options.columns = (uint16_t)env_int(L"TERMOLE_CGUI_COLUMNS", 80);
@@ -162,6 +163,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
+    bool local_function[12] = {0};
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         if (message.message == WM_TIMER && message.hwnd == window) {
@@ -179,11 +181,32 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (changed && !current.locked_title)
                 SetWindowTextW(window, dynamic_title[0] ? dynamic_title : initial_title);
         }
-        if (!termole_cview_paste_pending(g_view) && message.message == WM_KEYDOWN && message.wParam == VK_F5 &&
-            (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000)) {
+        enum config_action action = ACTION_NONE;
+        if (message.wParam >= VK_F1 && message.wParam <= VK_F12) {
+            unsigned key = (unsigned)message.wParam - VK_F1;
+            if ((message.message == WM_KEYUP || message.message == WM_SYSKEYUP) && local_function[key]) {
+                local_function[key] = false;
+                continue;
+            }
+            if (message.message == WM_KEYDOWN && !termole_cview_paste_pending(g_view) &&
+                !((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) | GetKeyState(VK_MENU) |
+                   GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000))
+                action = current.function_keys[key];
+            if (action) {
+                local_function[key] = true;
+                if (message.lParam & (1L << 30)) continue;
+                if (action == ACTION_NOOP) continue;
+                if (action == ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
+            }
+        }
+        if (action || (!termole_cview_paste_pending(g_view) && message.message == WM_KEYDOWN &&
+            message.wParam == VK_F5 && (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000))) {
             if (message.lParam & (1L << 30)) continue;
             startup_config next;
-            if (!config_prepare(options->path, options->script, &current, &next)) continue;
+            if (action) {
+                next = current;
+                config_theme_action(&next,action);
+            } else if (!config_prepare(options->path, options->script, &current, &next)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
                 !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256))
@@ -199,6 +222,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.background = next.has_background ? next.background : UINT32_MAX;
             if (termole_cview_restyle(g_view, &style) != TERMOLE_STATUS_OK) {
                 fputs("termole: could not reload font\n", stderr);
+                continue;
+            }
+            termole_session_set_light_theme(g_session,next.light);
+            if (action) {
+                current = next;
                 continue;
             }
             wcscpy(initial_title, next.has_title ? new_title : title);

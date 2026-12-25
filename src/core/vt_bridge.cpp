@@ -117,6 +117,10 @@ int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event) {
     return 1;
 }
 
+void termole_vt_set_light_theme(termole_vt* vt, int light) {
+    if (vt) checked([&] { vt->screen.set_light_theme(light != 0); });
+}
+
 void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled) {
     if (vt) vt->screen.alternate_scroll_default(enabled != 0);
 }

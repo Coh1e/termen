@@ -109,6 +109,7 @@ void Terminal::reset()
     mouse_mode_ = 0;
     mouse_format_ = 0;
     alternate_scroll_ = scroll_default_;
+    report_theme_ = false;
     report_focus_ = false;
     bell_enabled_ = true;
     bracketed_paste_ = false;
@@ -597,6 +598,13 @@ bool Terminal::alternate_scroll(int lines)
     return true;
 }
 
+void Terminal::set_light_theme(bool light)
+{
+    if (light_theme_ == light) return;
+    light_theme_ = light;
+    if (report_theme_) respond(light ? "\033[?997;2n" : "\033[?997;1n");
+}
+
 void Terminal::focus(bool gained)
 {
     focused_ = gained;
@@ -799,7 +807,9 @@ void Terminal::dispatch_csi(char32_t final)
         apply_sgr();
         break;
     case U'n':
-        if (param(0, 0) == 5) {
+        if (private_marker_ == U'?' && params_.size() == 1 && param(0,0) == 996) {
+            respond(light_theme_ ? "\033[?997;2n" : "\033[?997;1n");
+        } else if (param(0, 0) == 5) {
             respond("\x1b[0n");
         } else if (param(0, 0) == 6) {
             char buffer[32]{};
@@ -1459,6 +1469,7 @@ int Terminal::private_status(int mode) const
     case 1042: active = bell_enabled_; break;
     case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
+    case 2031: active = report_theme_; break;
     case 2027: active = grapheme_; break;
     case 737769: active = ime_enabled_; break;
     default: return 0;
@@ -1518,6 +1529,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
         if (enabled) focus(focused_);
         break;
     case 2004: bracketed_paste_ = enabled; break;
+    case 2031: report_theme_ = enabled; break;
     case 2027: grapheme_ = enabled; join_next_ = false; break;
     case 737769: ime_enabled_ = enabled; break;
     }

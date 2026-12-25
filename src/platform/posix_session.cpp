@@ -18,6 +18,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         return nullptr;
     }
     termole_vt_set_width(session->vt_, options.width_policy);
+    termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
     const termole_vt_callbacks callbacks = {
         session.get(), [](void *ctx, const void *data, size_t size) {
@@ -149,6 +150,12 @@ void PosixSession::set_width(termole_width_policy policy)
     termole_vt_set_width(vt_, policy);
 }
 
+void PosixSession::set_light_theme(bool light)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_light_theme(vt_, light);
+}
+
 void PosixSession::set_alternate_scroll(bool enabled)
 {
     std::lock_guard lock(mutex_);
@@ -235,13 +242,14 @@ struct posix_view {
 };
 
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll)
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll, bool light)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
         if (termole_vt_create(cols, rows, &view->vt) != TERMOLE_CORE_OK) return nullptr;
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
+        termole_vt_set_light_theme(view->vt, light);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
             std::fputs("termole: TUI load failed\n", stderr);
@@ -259,6 +267,7 @@ try {
     opts.rows = rows;
     opts.width_policy = policy;
     opts.disable_alternate_scroll = disable_scroll;
+    opts.light_theme = light;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
     std::string error;
@@ -269,6 +278,12 @@ try {
     }
     return view.release();
 } catch (...) { return nullptr; }
+
+void posix_set_light_theme(posix_view *v, bool light)
+{
+    if (v->app) termole_vt_set_light_theme(v->vt, light);
+    else v->session->set_light_theme(light);
+}
 
 void posix_set_alternate_scroll(posix_view *v, bool enabled)
 {

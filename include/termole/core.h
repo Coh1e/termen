@@ -135,6 +135,7 @@ typedef struct termole_document_state {
 } termole_document_state;
 termole_core_status termole_vt_document_state(termole_vt* vt, termole_document_state* out);
 
+void termole_vt_set_light_theme(termole_vt* vt, int light);
 void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled);
 /* Returns 0 on primary. Alternate consumes the event and sends up to 1000
    arrow keys via write_pty when mode 1007 is set. Negative lines scroll up. */

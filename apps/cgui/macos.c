@@ -242,7 +242,7 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll);
+                               options.config.disable_alternate_scroll, options.config.light);
     if (!v) return 1;
     wheel_state wheel = {0};
     if (!share_listen()) { posix_close(v); return 1; }
@@ -300,7 +300,22 @@ int main(int argc, char **argv)
             }
             if (SEND(unsigned long)(event, SEL_OF("type")) == 10 && !(flags & (1UL << 20))) {
                 const unsigned long ctrl_shift = (1UL << 17) | (1UL << 18);
-                if ((flags & ctrl_shift) == ctrl_shift && SEND(unsigned short)(event, SEL_OF("keyCode")) == 96) {
+                static const unsigned short function_codes[] = {122,120,99,118,96,97,98,100,101,109,103,111};
+                enum config_action action = ACTION_NONE;
+                if (!(flags & (ctrl_shift | (1UL << 19))))
+                    for (int i=0; i<12; ++i)
+                        if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
+                            action = options.config.function_keys[i];
+                if (action) {
+                    if (action == ACTION_QUIT) break;
+                    if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
+                        font.font.style = options.config.style;
+                        posix_set_light_theme(v, options.config.light);
+                        font.font.foreground = options.config.foreground;
+                        font.font.background = options.config.background;
+                        reloaded = true;
+                    }
+                } else if ((flags & ctrl_shift) == ctrl_shift && SEND(unsigned short)(event, SEL_OF("keyCode")) == 96) {
                     startup_config next;
                     mac_font candidate = {0};
                     if (config_prepare(options.path, options.script, &options.config, &next) &&
@@ -313,6 +328,7 @@ int main(int argc, char **argv)
                         if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                             posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                         if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                        posix_set_light_theme(v,next.light);
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                         set_title(window, shown_title);

@@ -126,7 +126,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 未测 | 待映射 | 未测 |
 | src/config.zig:668 | native frame colors and caption double click | 未测 | 待映射 | 未测 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 未测 | 待映射 | 未测 |
-| src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 未测 | 待映射 | 未测 |
+| src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 未测 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 未测 | 待映射 | 未测 |
 | src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | 待映射 | 未测 |
 | src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 未测 | 待映射 | 未测 |
@@ -397,7 +397,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | 待映射 | 未测 |
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | 待映射 | 未测 |
-| src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | 待映射 | 未测 |
+| src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
 | src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | 待映射 | 未测 |
 | src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | 待映射 | 未测 |

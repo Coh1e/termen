@@ -312,7 +312,7 @@ int main(int argc, char **argv)
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll);
+                               options.config.disable_alternate_scroll, options.config.light);
     wheel_state wheel = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
@@ -365,6 +365,22 @@ int main(int argc, char **argv)
                     continue;
                 }
                 unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
+                if (e.type == KeyPress && !mask && sym >= XK_F1 && sym <= XK_F12) {
+                    enum config_action action = options.config.function_keys[sym-XK_F1];
+                    if (action) {
+                        consumed[k] = 1;
+                        if (action == ACTION_QUIT) goto done;
+                        if (config_theme_action(&options.config,action)) {
+                            f.font.style = options.config.style;
+                            posix_set_light_theme(v, options.config.light);
+                            f.font.foreground = options.config.foreground;
+                            f.font.background = options.config.background;
+                            XSetWindowBackground(d,win,f.font.background);
+                            dirty = true;
+                        }
+                        continue;
+                    }
+                }
                 if (e.type == KeyPress && ((sym == XK_v && mask == (ControlMask | ShiftMask)) ||
                                           (sym == XK_Insert && mask == ShiftMask))) {
                     consumed[k] = 1;
@@ -447,6 +463,7 @@ int main(int argc, char **argv)
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
+                posix_set_light_theme(v,next.light);
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));

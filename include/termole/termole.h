@@ -162,6 +162,7 @@ typedef struct termole_session_options {
     /* Optional original Windows command line including argv[0]. Program
        still identifies the executable. Mutually exclusive with arguments. */
     const wchar_t* command_line;
+    uint8_t light_theme;
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
@@ -236,6 +237,8 @@ termole_session_send_key(termole_session* session, termole_key key);
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16_t* out_rows);
 
+TERMOLE_API void TERMOLE_CALL
+termole_session_set_light_theme(termole_session* session, int light);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_alternate_scroll(termole_session* session, int enabled);
 TERMOLE_API int TERMOLE_CALL

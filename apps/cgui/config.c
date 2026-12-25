@@ -10,6 +10,7 @@
 #include <string.h>
 
 static const startup_config defaults = {
+    .inactive = {.foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .scroll_multiplier = 3,
     .title = "Termole", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
@@ -84,10 +85,58 @@ static bool dimension(const char **text, uint16_t *out)
     return true;
 }
 
+void config_set_theme(startup_config *c, bool light)
+{
+    if (c->light == light) return;
+    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style};
+    c->foreground = c->inactive.foreground;
+    c->background = c->inactive.background;
+    c->has_foreground = c->inactive.has_foreground;
+    c->has_background = c->inactive.has_background;
+    c->style = c->inactive.style;
+    /* Padding and cursor geometry are shared by both palettes. */
+    c->style.pad_x = previous.style.pad_x;
+    c->style.pad_y = previous.style.pad_y;
+    c->style.cursor_shape = previous.style.cursor_shape;
+    c->style.beam = previous.style.beam;
+    c->style.blink = previous.style.blink;
+    c->style.blink_ms = previous.style.blink_ms;
+    c->inactive = previous;
+    c->light = light;
+}
+
+bool config_theme_action(startup_config *cfg, enum config_action action)
+{
+    if (action == ACTION_THEME_TOGGLE) config_set_theme(cfg, !cfg->light);
+    else if (action == ACTION_THEME_LIGHT || action == ACTION_THEME_DARK)
+        config_set_theme(cfg, action == ACTION_THEME_LIGHT);
+    else return false;
+    return true;
+}
+
+static bool bind_function(startup_config *cfg, const char *key, const char *s)
+{
+    const char *names[] = {"", "color-theme-toggle", "color-theme-switch-dark",
+                           "color-theme-switch-light", "noop", "quit"};
+    unsigned action = 1;
+    while (action <= ACTION_QUIT && strcmp(key, names[action])) ++action;
+    if (action > ACTION_QUIT) return false;
+    unsigned n = 0;
+    if (strcmp(s,"none")) {
+        if (*s++ != 'F' || !number(&s,&n) || *s || n < 1 || n > 12) return false;
+        if (cfg->function_keys[n-1] && cfg->function_keys[n-1] != action) return false;
+    }
+    for (int i=0; i<12; ++i)
+        if (cfg->function_keys[i] == action) cfg->function_keys[i] = ACTION_NONE;
+    if (n) cfg->function_keys[n-1] = (unsigned char)action;
+    return true;
+}
+
 static bool import_path(startup_config *out, const char *text);
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-width-method")) {
         if (!strcmp(s, "double-width")) c->width_policy.method = 0;
@@ -198,7 +247,7 @@ static bool legacy_key(const char *section, const char *key)
         "cursor.unfocused-style",
         "mouse.hide-when-typing",
         "scrollback.lines", "scrollback.indicator-position",
-        "scrollback.indicator-format", "key-bindings.color-theme-toggle",
+        "scrollback.indicator-format",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match",
         "colors.scrollback-indicator"
     };
@@ -333,7 +382,7 @@ static bool load_file(config_loader *loader, FILE *file, const config_char *path
     return ok;
 }
 
-static bool apply_table(toml_datum_t root, const char *theme, startup_config *out)
+static bool apply_table(toml_datum_t root, startup_config *out)
 {
     startup_config next = *out;
     bool ok = true, ignored = false;
@@ -349,9 +398,10 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
             ok = false;
             break;
         }
-        bool themed = !strncmp(section, "colors-", 7);
-        bool active = !themed || !strcmp(section, theme);
-        if (themed) section = "colors";
+        if (!strncmp(section, "colors", 6)) {
+            config_set_theme(&next, !strcmp(section, "colors-light"));
+            section = "colors";
+        }
         for (int j = 0; j < table.u.tab.size; ++j) {
             const char *key = table.u.tab.key[j];
             toml_datum_t val = table.u.tab.value[j];
@@ -391,10 +441,9 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
                 }
                 if (legacy_key(section, key)) { ignored = true; continue; }
             }
-            startup_config unused = defaults;
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
                 strlen(val.u.s) != (size_t)val.u.str.len ||
-                !config_assign(active ? &next : &unused, section, key, val.u.s)) {
+                !config_assign(&next, section, key, val.u.s)) {
                 fprintf(stderr, "termole: invalid or unsupported option %s.%s\n", section, key);
                 ok = false;
                 break;
@@ -409,10 +458,14 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
 static bool finish_load(config_loader *loader, bool ok, startup_config next, startup_config *out)
 {
     for (size_t i = 0; i < loader->count; ++i) {
-        if (ok) ok = apply_table(loader->layers[i].toptab, loader->theme, &next);
+        if (ok) ok = apply_table(loader->layers[i].toptab, &next);
         toml_free(loader->layers[i]);
     }
-    if (ok) *out = next;
+    if (ok) {
+        next.initial_light = !strcmp(loader->theme, "colors-light");
+        config_set_theme(&next, next.initial_light);
+        *out = next;
+    }
     free(loader);
     return ok;
 }
@@ -421,7 +474,7 @@ static bool import_path(startup_config *out, const char *text)
 {
     config_loader *loader = calloc(1, sizeof(*loader));
     if (!loader) return false;
-    loader->theme = "colors-dark";
+    loader->theme = out->initial_light ? "colors-light" : "colors-dark";
     bool ok = include_path(loader, text, 0);
     return finish_load(loader, ok, *out, out);
 }
@@ -504,6 +557,8 @@ bool config_prepare(const config_char *path, const config_char *script,
         return false;
     }
     if (script && !config_script(script, &candidate)) return false;
+    if (previous && previous->initial_light == candidate.initial_light)
+        config_set_theme(&candidate, previous->light);
     *next = candidate;
     return true;
 }

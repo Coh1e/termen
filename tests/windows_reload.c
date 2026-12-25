@@ -14,16 +14,17 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[main]\ntitle='Start'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'",
+    {"[main]\ntitle='Start'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\nregular1='e06c75'\n"
+     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8'",
      L"WheelReady", RGB(40,44,52)},
     {"[main]\ntitle='After'\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
-     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors]\nbackground='123456'\nregular1='b02c49'\nselection-background='5a6374'",
+     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
     {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
      "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
-    {"[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors]\nbackground='345678'",
+    {"[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'",
      L"Zero", RGB(52,86,120)},
-    {"[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors]\nbackground='654321'",
+    {"[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'",
      L"Final", RGB(101,67,33)}
 };
 
@@ -39,11 +40,11 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033[?1049h\033[H\033[41m    \033[0m\033]2;WheelReady\a";
+    const char start[] = "\033[?1049h\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out,start,sizeof start-1,&n,NULL)) return 10;
-    const wchar_t *expect[] = {L".",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
+    const wchar_t *expect[] = {L"\033[?997;1n\033[?997;2n.",L"\033[A.",L"\033[A\033[A.",L".",L"\033[A\033[A."};
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
         for (const wchar_t *p=expect[i];*p;++p) {
@@ -68,7 +69,7 @@ static BOOL CALLBACK locate(HWND h, LPARAM unused)
     return TRUE;
 }
 
-static COLORREF corner(HWND view)
+static COLORREF corner(HWND view, int toggled)
 {
     RECT r;
     GetClientRect(view,&r);
@@ -77,7 +78,9 @@ static COLORREF corner(HWND view)
     HGDIOBJ old = SelectObject(copy,image);
     SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
     COLORREF result = GetPixel(copy,r.right-1,r.bottom-1);
-    if (stage <= 2) {
+    if (toggled) {
+        if (GetPixel(copy,1,1) != RGB(40,104,69)) failed = 1;
+    } else if (stage <= 2) {
         static int original_width;
         COLORREF expected = stage ? RGB(176,44,73) : RGB(224,108,117);
         int width = 0;
@@ -86,7 +89,7 @@ static COLORREF corner(HWND view)
         fprintf(stderr,"stage %d indexed color=%lx run=%d\n",stage,(unsigned long)GetPixel(copy,0,1),width);
         if (width < 4 || (stage && width <= original_width)) failed = 1;
     }
-    if (stage <= 2) {
+    if (!toggled && stage <= 2) {
         int x = r.right / 2, y = r.bottom / 2;
         LPARAM point = MAKELPARAM(x,y);
         SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,point);
@@ -124,11 +127,23 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     wchar_t title[256];
     GetWindowTextW(window,title,256);
     if (!view || (!stage && wcscmp(title,steps[0].title))) return;
+    static int switched;
     SetKeyboardState(saved);
-    COLORREF pixel=corner(view);
-    if (wcscmp(title,steps[stage].title) || pixel != steps[stage].background) {
+    int toggled = switched && !stage;
+    COLORREF pixel=corner(view,toggled);
+    COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
+    if (wcscmp(title,steps[stage].title) || pixel != expected) {
         fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
         goto fail;
+    }
+    if (!stage && !switched) {
+        BYTE clear[256]={0};
+        SetKeyboardState(clear);
+        switched=1;
+        PostMessageW(view,WM_KEYDOWN,VK_F8,1);
+        PostMessageW(view,WM_KEYDOWN,VK_F8,1L << 30);
+        PostMessageW(view,WM_KEYUP,VK_F8,1L << 30);
+        return;
     }
     SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);
     SendMessageW(view,WM_CHAR,'.',1);
