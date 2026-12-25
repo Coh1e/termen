@@ -2,6 +2,19 @@
 #include <termole/core.h>
 #include <string.h>
 
+enum { SELECTION_SCROLL_MS = 50 };
+
+/* Negative lines go toward older history. The last grid pixel is inside. */
+static inline int selection_scroll_lines(int y, int height, int rows)
+{
+    if (height<=0 || rows<=0) return 0;
+    int outside=y<0 ? -1-y : y-height*rows;
+    if (outside<0) return 0;
+    int lines=outside/height+1;
+    if (lines>8) lines=8;
+    return y<0 ? -lines : lines;
+}
+
 typedef struct mouse_clicks {
     uint32_t time;
     int x,y;

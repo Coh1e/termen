@@ -108,6 +108,20 @@ static int text_phase(HWND view,HDC copy,int height,COLORREF expected,int timeou
     return 0;
 }
 
+static int wait_edge(HWND view,HDC copy,COLORREF expected)
+{
+    ULONGLONG start=GetTickCount64();
+    do {
+        MSG msg;
+        while (PeekMessageW(&msg,view,WM_TIMER,WM_TIMER,PM_REMOVE)) DispatchMessageW(&msg);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        if (GetPixel(copy,1,1)==expected) return 1;
+        Sleep(5);
+    } while (GetTickCount64()-start<800);
+    fprintf(stderr,"edge expected=%lx actual=%lx\n",expected,GetPixel(copy,1,1));
+    return 0;
+}
+
 static int history_probe(HWND view)
 {
     RECT r;
@@ -178,6 +192,12 @@ static int history_probe(HWND view)
     }
     SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(1,1));
     SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(1,1));
+    SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(2*cw+1,1));
+    SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(2*cw+1,-1));
+    if (!wait_edge(view,copy,RGB(23,80,90))) ok=0;
+    SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(2*cw+1,r.bottom));
+    if (!wait_edge(view,copy,RGB(25,80,90))) ok=0;
+    SendMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(2*cw+1,r.bottom));
     SelectObject(copy,old);
     DeleteObject(image);
     DeleteDC(copy);

@@ -451,7 +451,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | 待映射 | 未测 |
 | src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | 待映射 | 未测 |
 | src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | reflow、x11_selection、windows_reload | 六项文本预期通过，X11 读回，Windows 检查行高亮 |
-| src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | 待映射 | 未测 |
+| src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | reflow、windows_reload、x11_selection | 双端普通和矩形分别反向通过，原用例中途切换形状未测 |
 | src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | reflow | 双端选词起点、按词扩展、强制字符、跨行反向、结束通过 |
 | src/vt.zig:8858 | extension through a wide pivot keeps the whole glyph | 通过 | reflow | 双端跨过宽字后保留文c |
 | src/vt.zig:8870 | right drag adjusts the nearest block corner and ignores forced character mode | 通过 | reflow、windows_reload、x11_selection | 双端矩形调整、拒绝强制字符模式、RIS 取消通过 |

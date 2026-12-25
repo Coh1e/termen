@@ -21,6 +21,7 @@
 
 #define TERMOLE_CVIEW_CLASS L"TermoleViewWindow"
 #define TERMOLE_CVIEW_TIMER 1
+#define TERMOLE_EDGE_TIMER 2
 #define TERMOLE_CVIEW_MIN_COLUMNS 1
 #define TERMOLE_CVIEW_MAX_COLUMNS 1000
 #define TERMOLE_CVIEW_MIN_ROWS 1
@@ -40,6 +41,8 @@ struct termole_cview {
     int scroll_offset;
     int selection_active;
     int selection_drag;
+    int edge_active;
+    LPARAM edge_point;
     int selection_block;
     int selection_unit;
     int64_t unit_pivot;
@@ -442,6 +445,21 @@ static void document_cell_at(termole_cview* view, LPARAM point, int* out_row, in
     *out_column = column < 0 || !view->columns ? 0 : column >= view->columns ? view->columns - 1 : column;
 }
 
+static void stop_edge_scroll(termole_cview* view)
+{
+    if (view->edge_active) KillTimer(view->window,TERMOLE_EDGE_TIMER);
+    view->edge_active=0;
+}
+
+static int edge_lines(termole_cview* view, LPARAM point)
+{
+    int lines=selection_scroll_lines(GET_Y_LPARAM(point)-(int)view->style.pad_y,
+                                    (int)termole_gdi_cell_height(view->renderer),view->rows);
+    if (lines<0 && (uint32_t)view->scroll_offset>=view->document.history) return 0;
+    if (lines>0 && !view->scroll_offset) return 0;
+    return lines;
+}
+
 static void extend_drag(termole_cview* view, LPARAM point)
 {
     document_cell_at(view, point, &view->selection_focus_row, &view->selection_focus_column);
@@ -758,6 +776,22 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) InvalidateRect(window, NULL, FALSE);
         return 0;
     case WM_TIMER:
+        if (view && view->session && wparam==TERMOLE_EDGE_TIMER) {
+            sync_document(view);
+            int lines=edge_lines(view,view->edge_point);
+            if (!view->edge_active || !view->selection_drag || GetCapture()!=window || !lines) {
+                stop_edge_scroll(view);
+                return 0;
+            }
+            view->scroll_offset-=lines;
+            if (view->scroll_offset<0) view->scroll_offset=0;
+            if ((uint32_t)view->scroll_offset>view->document.history)
+                view->scroll_offset=(int)view->document.history;
+            extend_drag(view,view->edge_point);
+            if (!edge_lines(view,view->edge_point)) stop_edge_scroll(view);
+            InvalidateRect(window,NULL,FALSE);
+            return 0;
+        }
         if (view && view->session) {
             sync_ime(view);
             if (repaint_due(view)) InvalidateRect(window, NULL, FALSE);
@@ -779,6 +813,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_CAPTURECHANGED:
         if (view) {
             view->held.count = 0;
+            stop_edge_scroll(view);
             view->selection_drag = 0;
         }
         return 0;
@@ -809,6 +844,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                     view->unit_pivot=pivot;
                     view->selection_anchor_row=(int)(pivot/cols);
                     view->selection_anchor_column=(int)(pivot%cols);
+                    stop_edge_scroll(view);
                     view->selection_drag=MK_RBUTTON;
                     extend_drag(view,lparam);
                     SetCapture(window);
@@ -852,6 +888,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 view->unit_pivot=(int64_t)view->selection_anchor_row*view->columns+view->selection_anchor_column;
                 extend_drag(view,lparam);
             }
+            stop_edge_scroll(view);
             view->selection_drag = MK_LBUTTON;
             SetCapture(window);
             InvalidateRect(window, NULL, FALSE);
@@ -863,6 +900,13 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (!view->selection_drag && (view->held.count || !(wparam & MK_SHIFT))) {
                 send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
             } else if (view->selection_drag && (wparam & view->selection_drag) != 0) {
+                view->edge_point=lparam;
+                if (!edge_lines(view,lparam)) stop_edge_scroll(view);
+                else {
+                    view->clicks.count=0;
+                    if (!view->edge_active)
+                        view->edge_active=SetTimer(window,TERMOLE_EDGE_TIMER,SELECTION_SCROLL_MS,NULL)!=0;
+                }
                 extend_drag(view, lparam);
                 InvalidateRect(window, NULL, FALSE);
             }
@@ -1067,6 +1111,7 @@ void termole_cview_destroy(termole_cview* view)
 {
     if (!view) return;
     if (view->window) {
+        stop_edge_scroll(view);
         KillTimer(view->window, TERMOLE_CVIEW_TIMER);
         if (view->detached_ime) ImmAssociateContext(view->window, view->detached_ime);
         DestroyWindow(view->window);
@@ -1102,6 +1147,7 @@ void termole_cview_set_selection(termole_cview* view, int32_t start_row, int32_t
     view->selection_focus_row = end_row;
     view->selection_focus_column = end_column;
     view->selection_active = 1;
+    stop_edge_scroll(view);
     view->selection_drag = 0;
     InvalidateRect(view->window, NULL, FALSE);
 }
@@ -1110,6 +1156,7 @@ void termole_cview_clear_selection(termole_cview* view)
 {
     if (!view) return;
     view->selection_active = 0;
+    stop_edge_scroll(view);
     view->selection_drag = 0;
     InvalidateRect(view->window, NULL, FALSE);
 }

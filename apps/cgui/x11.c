@@ -52,6 +52,13 @@ typedef struct {
 
 enum { selection_limit = 16 * 1024 * 1024 };
 
+static int64_t monotonic_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
+
 static time_t monotonic_seconds(void)
 {
     struct timespec now;
@@ -470,6 +477,8 @@ int main(int argc, char **argv)
     selection_reader request = {0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
     unsigned dragging=0;
+    int edge_x=0,edge_y=0;
+    int64_t edge_due=0;
     mouse_clicks clicks={0};
     selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
@@ -601,6 +610,12 @@ int main(int argc, char **argv)
                     bool valid=posix_drag(v,y/f.font.height,x/f.font.width,action);
                     if (!valid || release) dragging=0;
                     else if (begin) dragging=raw;
+                    if (motion && dragging && selection_scroll_lines(y,f.font.height,rows)) {
+                        clicks.count=0;
+                        edge_x=x;
+                        edge_y=y;
+                        if (!edge_due) edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
+                    } else edge_due=0;
                     if (valid && release) {
                         posix_drag(v,0,0,TERMOLE_DRAG_END);
                         publish_selection(d,win,v,&primary,e.xbutton.time);
@@ -701,7 +716,8 @@ int main(int argc, char **argv)
                 if (focused != (e.type == FocusIn)) posix_focus(v, e.type == FocusIn);
                 focused = e.type == FocusIn;
                 if (!focused) {
-                    dragging=false;
+                    dragging=0;
+                    edge_due=0;
                     memset(held, 0, sizeof held);
                     memset(consumed, 0, sizeof consumed);
                     selection_cancel(d, &request);
@@ -718,6 +734,12 @@ int main(int argc, char **argv)
                 if ((c != cols || r != rows) && posix_resize(v, c, r)) { cols = c; rows = r; }
                 dirty = true;
             }
+        }
+        if (edge_due && monotonic_ms()>=edge_due) {
+            int lines=selection_scroll_lines(edge_y,f.font.height,rows);
+            if (dragging && lines && posix_drag(v,lines,edge_x/f.font.width,TERMOLE_DRAG_SCROLL))
+                edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
+            else edge_due=0;
         }
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);
@@ -761,7 +783,12 @@ int main(int argc, char **argv)
         }
         if (!posix_running(v)) { code = posix_wait(v); break; }
         if (XPending(d)) continue;
-        if (poll(events, 2, 16) > 0 && (events[1].revents & POLLIN)) {
+        int timeout=16;
+        if (edge_due) {
+            int64_t remaining=edge_due-monotonic_ms();
+            if (remaining<timeout) timeout=remaining<=0 ? 0 : (int)remaining;
+        }
+        if (poll(events, 2, timeout) > 0 && (events[1].revents & POLLIN)) {
             uint64_t count;
             ssize_t drained = read(events[1].fd, &count, sizeof count);
             (void)drained;

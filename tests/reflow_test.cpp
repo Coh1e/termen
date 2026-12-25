@@ -152,6 +152,36 @@ int main()
         check(word(2,3,TERMOLE_DRAG_WORD)=="a。bc🦀de","restore default breaks");
         termole_vt_free(vt);
     }
+    {
+        check(selection_scroll_lines(-1,20,3)==-1 && selection_scroll_lines(-20,20,3)==-1 &&
+              selection_scroll_lines(-21,20,3)==-2 && selection_scroll_lines(0,20,3)==0 &&
+              selection_scroll_lines(59,20,3)==0 && selection_scroll_lines(60,20,3)==1 &&
+              selection_scroll_lines(80,20,3)==2 && selection_scroll_lines(300,20,3)==8 &&
+              selection_scroll_lines(-300,20,3)==-8,"drag edge speed and bounds");
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(10,2,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char data[]="aaa\r\nbbb\r\nccc\r\nddd";
+        termole_vt_feed(vt,data,sizeof data-1);
+        char text[64]; size_t size=0;
+        auto selected=[&]() {
+            if (termole_vt_selected_text(vt,text,sizeof text,&size)!=TERMOLE_CORE_OK) return std::string{};
+            return std::string(text,size);
+        };
+        termole_vt_drag(vt,0,1,TERMOLE_DRAG_BEGIN);
+        check(termole_vt_drag(vt,1,1,TERMOLE_DRAG_SCROLL)==TERMOLE_CORE_INVALID_STATE,"live boundary");
+        termole_vt_drag(vt,-8,1,TERMOLE_DRAG_SCROLL);
+        check(selected()=="aa\nbbb\ncc","drag above viewport");
+        check(termole_vt_drag(vt,-1,1,TERMOLE_DRAG_SCROLL)==TERMOLE_CORE_INVALID_STATE,"history boundary");
+        termole_vt_drag(vt,8,2,TERMOLE_DRAG_SCROLL);
+        check(selected()=="cc\nddd","reverse across anchor");
+        termole_vt_drag(vt,0,1,TERMOLE_DRAG_BLOCK);
+        termole_vt_drag(vt,-8,1,TERMOLE_DRAG_SCROLL);
+        termole_vt_drag(vt,8,2,TERMOLE_DRAG_SCROLL);
+        check(selected()=="cc\ndd","reverse block across anchor");
+        termole_vt_drag(vt,0,0,TERMOLE_DRAG_END);
+        check(termole_vt_drag(vt,-1,1,TERMOLE_DRAG_SCROLL)==TERMOLE_CORE_INVALID_STATE,"no scroll after release");
+        termole_vt_free(vt);
+    }
     static_assert(sizeof(termole_cell)==56 && offsetof(termole_cell,foreground)==48);
     {
         termole_vt *vt=nullptr;

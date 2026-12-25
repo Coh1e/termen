@@ -377,6 +377,14 @@ termole_core_status termole_vt_drag(termole_vt* vt,int32_t row,int32_t col,int b
 {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     int cols=vt->screen.columns(),rows=vt->screen.rows();
+    if (begin==TERMOLE_DRAG_SCROLL) {
+        if (vt->anchor<0 || !row) return TERMOLE_CORE_INVALID_STATE;
+        const int previous=vt->offset;
+        termole_vt_scroll(vt,row);
+        if (previous==vt->offset) return TERMOLE_CORE_INVALID_STATE;
+        row=row<0 ? 0 : rows-1;
+        begin=TERMOLE_DRAG_UPDATE;
+    }
     int64_t point=(int64_t(vt->viewport_row())+std::clamp(row,0,rows-1))*cols+std::clamp(col,0,cols-1);
     if (begin==TERMOLE_DRAG_END) {
         vt->anchor=-1;
