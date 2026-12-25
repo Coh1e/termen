@@ -523,7 +523,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | 待映射 | 未测 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
-| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | 待映射 | 未测 |
+| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，重映射与系统剪贴板未测 |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |

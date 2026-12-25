@@ -38,6 +38,11 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         if (limits->ptMaxTrackSize.y < 16384) limits->ptMaxTrackSize.y = 16384;
         return 0;
     }
+    case WM_APPCOMMAND:
+        if (g_view && (GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_COPY ||
+                       GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_PASTE))
+            return SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
+        return DefWindowProcW(window, message, wparam, lparam);
     case WM_PRINTCLIENT:
         if (g_view) SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
         return 0;

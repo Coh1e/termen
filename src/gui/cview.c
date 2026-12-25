@@ -4,6 +4,7 @@
 #include "gui/gdi_render.h"
 #include "gui/keyboard.h"
 #include "gui/paste.h"
+#include "gui/win_clipboard.h"
 #include <limits.h>
 #include <wchar.h>
 #include <windowsx.h>
@@ -89,6 +90,7 @@ static unsigned key_modifiers(void)
 static int special_code(WPARAM key, LPARAM flags, int kitty);
 static void paste_key(termole_cview *view, WPARAM key);
 static void paste_clipboard(termole_cview *view);
+static void copy_selection(termole_cview *view);
 
 int termole_cview_paste_pending(const termole_cview *view)
 {
@@ -129,6 +131,11 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    if (!up && key == 'C' && mods == (KM_CTRL | KM_SHIFT)) {
+        view->local_keys[key] = 1;
+        if (!(msg->lParam & (1L << 30))) copy_selection(view);
+        return 1;
+    }
     if (!up && ((key == VK_INSERT && mods == KM_SHIFT) || (key == 'V' && mods == (KM_CTRL | KM_SHIFT)))) {
         view->local_keys[key] = 1;
         if (!(msg->lParam & (1L << 30))) paste_clipboard(view);
@@ -347,8 +354,8 @@ void termole_cview_paste_text(termole_cview *view, const char *text, size_t size
 
 static void paste_clipboard(termole_cview* view)
 {
-    if (!OpenClipboard(view->window)) return;
-    HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    if (!win_clipboard.open(view->window)) return;
+    HANDLE data = win_clipboard.get(CF_UNICODETEXT);
     char *utf8 = NULL;
     int bytes = 0;
     if (data) {
@@ -365,7 +372,7 @@ static void paste_clipboard(termole_cview* view)
             GlobalUnlock(data);
         }
     }
-    CloseClipboard();
+    win_clipboard.close();
     if (bytes > 0) termole_cview_paste_text(view, utf8, (size_t)bytes);
     free(utf8);
 }
@@ -451,22 +458,23 @@ static void copy_selection(termole_cview* view)
                                            view->selection_focus_column, &text,
                                            &size) != TERMOLE_STATUS_OK)
         return;
-    const int wide_length = MultiByteToWideChar(CP_UTF8, 0, text, (int)size, NULL, 0);
-    if (wide_length > 0 && OpenClipboard(view->window)) {
-        EmptyClipboard();
-        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (size_t)(wide_length + 1) * sizeof(wchar_t));
-        if (memory) {
-            wchar_t* target = (wchar_t*)GlobalLock(memory);
-            if (target) {
-                MultiByteToWideChar(CP_UTF8, 0, text, (int)size, target, wide_length);
-                target[wide_length] = L'\0';
-                GlobalUnlock(memory);
-                if (!SetClipboardData(CF_UNICODETEXT, memory)) GlobalFree(memory);
-            } else {
-                GlobalFree(memory);
+    const int length = size && size <= INT_MAX ?
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size, NULL, 0) : 0;
+    if (length > 0) {
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, ((size_t)length + 1) * sizeof(wchar_t));
+        wchar_t *target = memory ? GlobalLock(memory) : NULL;
+        if (target) {
+            int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size,
+                                                 target, length);
+            target[length] = L'\0';
+            GlobalUnlock(memory);
+            /* Keep the previous clipboard intact if conversion or allocation fails. */
+            if (converted == length && win_clipboard.open(view->window)) {
+                if (win_clipboard.empty() && win_clipboard.set(CF_UNICODETEXT, memory)) memory = NULL;
+                win_clipboard.close();
             }
         }
-        CloseClipboard();
+        if (memory) GlobalFree(memory);
     }
     termole_free(text);
 }
@@ -586,6 +594,18 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
+    if (view && message == WM_APPCOMMAND) {
+        int command = GET_APPCOMMAND_LPARAM(lparam);
+        if (command == APPCOMMAND_COPY || command == APPCOMMAND_PASTE) {
+            if (GetFocus() != window) return FALSE;
+            if (view->paste.text) return TRUE;
+            if (GET_KEYSTATE_LPARAM(lparam) & (MK_CONTROL | MK_SHIFT) ||
+                key_modifiers() & (KM_ALT | KM_SUPER)) return FALSE;
+            if (command == APPCOMMAND_COPY) copy_selection(view);
+            else paste_clipboard(view);
+            return TRUE;
+        }
+    }
     if (view && view->paste.text) {
         if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;

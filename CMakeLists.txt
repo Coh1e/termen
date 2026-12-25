@@ -31,7 +31,7 @@ target_compile_definitions(termole_core PRIVATE TERMOLE_MAJOR=${PROJECT_VERSION_
   TERMOLE_MINOR=${PROJECT_VERSION_MINOR} TERMOLE_PATCH=${PROJECT_VERSION_PATCH})
 
 if(WIN32)
-  add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/color_font.c)
+  add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/color_font.c src/gui/win_clipboard.c)
   target_include_directories(termole_gdi PUBLIC src include)
   target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite)
 endif()

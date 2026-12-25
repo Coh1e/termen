@@ -17,7 +17,7 @@
 
 真实 Clink、PSReadLine（显式绑定）和 Linux Xvfb 下的 Bash Readline 已用 Ctrl+R 搜索并重新执行历史命令，Windows ConPTY 和 X11 PTY 实测 F1–F12、Ctrl+左箭头、Shift+Tab 和 Alt+X，X11 另测应用光标模式的 Home、End 和上箭头。传统 F13–F24 和 Super 导航已核对编码，双端子进程已验证应用小键盘数字、加号、两种回车及 modifyOtherKeys 第二级 Ctrl+A 和 Ctrl+Tab。X11 另测 Alt 前缀、高位和普通文本动态切换。terminal_modes 已逐字节复核 v0.2.9 的键盘协议查询与版本应答，并检查 Kitty 主备屏独立栈、模式增删、重置和光标隔离。Kitty 与 modifyOtherKeys 同时启用时，ConPTY 和 X11 PTY 已逐字节验证 Ctrl+B 按下、重复、释放和 Shift+B 文本。两端子进程另测左 Shift、F3、NumLock 下的数字区 3 按下与释放，以及退出协议后上箭头恢复。Xvfb 加载 us,ru 两组布局后，PTY 验证 ф、Ф 的按下与释放及切回 a。Windows 非英语布局和系统键桌面拦截待核实。双端 PTY 逐字节覆盖 Ctrl+A–Z（Windows 保留 Ctrl+V 本地粘贴另测）、Ctrl+Space 和左右方括号、反斜杠组合。Windows 的 TranslateMessage 曾将 Ctrl+Space 转为空格，已在普通模式预处理并验证 NUL。windows_ime 使用独立 IMM 上下文核对隐藏光标、边距、组字框、候选框和回车，真实中文选词仍待桌面验收。
 
-paste 已移植 Zig v0.2.9 的 DECSET 2004、换行、控制符过滤、确认与容量断言。Windows 隐藏窗口经 UTF-8 快照入口和 ConPTY 验证默认取消、确认、重复回车与释放拦截，未访问用户剪贴板。Linux Xvfb 独立选择区经 Ctrl+Shift+V、Shift+Insert、中键实测取消及确认后的 PTY 字节。Xvfb 另测拒绝超限 INCR 后的 1 MiB 分块传输，按 65533 字节拆分 UTF-8，逐字节核对正文与首尾标记。X11 使用独立请求窗口、16 MiB 上限和 10 秒空闲取消。Windows 实际剪贴板入口、延迟提供、脚本确认及浮层视觉对照仍待验收。
+paste 已移植 Zig v0.2.9 的 DECSET 2004、换行、控制符过滤、确认与容量断言。Windows 隐藏窗口经 UTF-8 快照入口和 ConPTY 验证默认取消、确认、重复回车与释放拦截，未访问用户剪贴板。Linux Xvfb 独立选择区经 Ctrl+Shift+V、Shift+Insert、中键实测取消及确认后的 PTY 字节。Xvfb 另测拒绝超限 INCR 后的 1 MiB 分块传输，按 65533 字节拆分 UTF-8，逐字节核对正文与首尾标记。X11 使用独立请求窗口、16 MiB 上限和 10 秒空闲取消。Windows control_keys 用隔离内存提供者和真实 HGLOBAL 验证 Ctrl+V、Ctrl+Shift+V、Shift+Insert、中键和 WM_APPCOMMAND 的中文与 Emoji 字节、焦点、拒绝访问、复制、重复输入及协议切换。objdump 确认测试程序未导入剪贴板 API，产品导入 5 项。桌面和沙箱 CreateWindowStationW 均返回 5，Windows 系统剪贴板、延迟提供、脚本确认及浮层视觉对照仍待验收。
 
 ## TOML 与重载
 

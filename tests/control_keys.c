@@ -1,6 +1,131 @@
 #include <termole/cview.h>
 #include <stdio.h>
 #include <imm.h>
+#include <wchar.h>
+#include "gui/win_clipboard.h"
+
+static HGLOBAL block;
+static int opened, reads, writes, denied, invalid;
+static BOOL WINAPI clip_open(HWND hwnd)
+{
+    if (!hwnd || opened) invalid = 1;
+    if (denied) return FALSE;
+    opened = 1;
+    return TRUE;
+}
+static HANDLE WINAPI clip_get(UINT format)
+{
+    if (!opened || format != CF_UNICODETEXT) invalid = 1;
+    ++reads;
+    return block;
+}
+static BOOL WINAPI clip_empty(void)
+{
+    if (!opened) invalid = 1;
+    if (block) GlobalFree(block);
+    block = NULL;
+    return TRUE;
+}
+static HANDLE WINAPI clip_set(UINT format, HANDLE data)
+{
+    if (!opened || format != CF_UNICODETEXT || block || !data) invalid = 1;
+    ++writes;
+    return block = data;
+}
+static BOOL WINAPI clip_close(void)
+{
+    if (!opened) invalid = 1;
+    opened = 0;
+    return TRUE;
+}
+
+const win_clipboard_api win_clipboard = {clip_open,clip_get,clip_empty,clip_set,clip_close};
+
+static int seed_clipboard(const wchar_t *value)
+{
+    if (block) GlobalFree(block);
+    size_t bytes = (wcslen(value) + 1) * sizeof(wchar_t);
+    block = GlobalAlloc(GMEM_MOVEABLE,bytes);
+    void *p = block ? GlobalLock(block) : NULL;
+    if (!p) return 0;
+    memcpy(p,value,bytes);
+    GlobalUnlock(block);
+    return 1;
+}
+
+static int clipboard_probe(termole_cview *view)
+{
+    HWND hwnd = termole_cview_hwnd(view);
+    BYTE original[256], keys[256] = {0};
+    if (!GetKeyboardState(original) || !seed_clipboard(L"中文🙂")) return 0;
+    int ok = 1;
+    LPARAM paste = (LPARAM)(APPCOMMAND_PASTE | FAPPCOMMAND_MOUSE) << 16;
+    HWND old = SetFocus(NULL);
+    if (SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste) || reads) ok = 0;
+    SetFocus(hwnd);
+    SetKeyboardState(keys);
+    if (!SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste)) ok = 0;
+    if (SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste | MK_SHIFT)) ok = 0;
+    denied = 1;
+    SendMessageW(hwnd, WM_CHAR, 0x16, 1);
+    denied = 0;
+    keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys);
+    MSG v = {hwnd, WM_KEYDOWN, 'V', (MapVirtualKeyW('V', MAPVK_VK_TO_VSC) << 16) | 1};
+    if (termole_cview_filter_key(view, &v)) ok = 0;
+    else {
+        TranslateMessage(&v);
+        DispatchMessageW(&v);
+        MSG ch;
+        while (PeekMessageW(&ch, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&ch);
+    }
+    SendMessageW(hwnd, WM_CHAR, 0x16, (1L << 30) | 1);
+    keys[VK_SHIFT] = 0x80;
+    for (int i = 0; i < 2; ++i) {
+        if (i) keys[VK_CONTROL] = 0;
+        SetKeyboardState(keys);
+        MSG key = {hwnd, WM_KEYDOWN, i ? VK_INSERT : 'V', 1};
+        if (!termole_cview_filter_key(view, &key)) ok = 0;
+        key.lParam |= 1L << 30;
+        if (!termole_cview_filter_key(view, &key)) ok = 0;
+        key.message = WM_KEYUP;
+        if (!termole_cview_filter_key(view, &key)) ok = 0;
+    }
+    keys[VK_SHIFT] = 0;
+    SetKeyboardState(keys);
+    SendMessageW(hwnd, WM_MBUTTONDOWN, MK_MBUTTON, 0);
+    SendMessageW(hwnd, WM_MBUTTONUP, 0, 0);
+    if (reads != 5) fprintf(stderr,"unexpected reads %d\n",reads);
+    if (reads != 5 || !seed_clipboard(L"cancel\r\n")) ok = 0;
+    SendMessageW(hwnd, WM_CHAR, 0x16, 1);
+    if (!termole_cview_paste_pending(view)) ok = 0;
+    SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, paste);
+    SendMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 1);
+    if (reads != 6 || termole_cview_paste_pending(view)) ok = 0;
+    termole_cview_set_selection(view, 2, 3, 2, 3);
+    SendMessageW(hwnd, WM_CHAR, 3, 1);
+    const wchar_t *copied = block ? GlobalLock(block) : NULL;
+    if (!copied || wcscmp(copied, L"X") || writes != 1) {
+        fprintf(stderr, "copy mismatch first=%x\n",copied ? copied[0] : 0);
+        ok = 0;
+    }
+    if (copied) GlobalUnlock(block);
+    SendMessageW(hwnd, WM_APPCOMMAND, (WPARAM)hwnd, (LPARAM)APPCOMMAND_COPY << 16);
+    keys[VK_SHIFT] = keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys);
+    MSG copy = {hwnd, WM_KEYDOWN, 'C', 1};
+    if (!termole_cview_filter_key(view, &copy) || writes != 3) ok = 0;
+    copy.message = WM_KEYUP;
+    if (!termole_cview_filter_key(view, &copy)) ok = 0;
+    termole_cview_clear_selection(view);
+    if (block) GlobalFree(block);
+    block = NULL;
+    SetKeyboardState(original);
+    SetFocus(old);
+    if (!ok || invalid || opened)
+        fprintf(stderr,"isolated clipboard: reads=%d writes=%d invalid=%d open=%d\n",reads,writes,invalid,opened);
+    return ok && !invalid && !opened;
+}
 
 static int child(void)
 {
@@ -43,13 +168,21 @@ static int child(void)
     }
     const char reset[] = "\033[<u\033[?1l";
     if (!WriteFile(out, reset, sizeof reset - 1, &written, NULL)) return 200;
-    for (const wchar_t *p = L"\033[A"; *p; ++p) {
+    for (const wchar_t *p = L"\033[A\033[27;5;118~"; *p; ++p) {
         wchar_t ch;
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 201;
     }
-    const char bracket[] = "\033[?2004h";
+    const char bracket[] = "\033[>4n\033[?2004h";
     if (!WriteFile(out, bracket, sizeof bracket - 1, &written, NULL)) return 202;
+    for (int i = 0; i < 5; ++i) {
+        const wchar_t *expected_clip = L"\033[200~中文🙂\033[201~";
+        for (const wchar_t *p = expected_clip; *p; ++p) {
+            wchar_t ch = 0;
+            DWORD n;
+            if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return (int)((i * 100 + p - expected_clip + 1) * 65536 + ch);
+        }
+    }
     for (const wchar_t *p = L"\033[200~x\ny[201~\033[201~!"; *p; ++p) {
         wchar_t ch;
         DWORD n;
@@ -239,11 +372,16 @@ int main(int argc, char **argv)
     special.lParam = (1L << 24) | 1;
     if (modes.kitty_flags || termole_cview_filter_key(view, &special)) valid = 0;
     else SendMessageW(hwnd, special.message, special.wParam, special.lParam);
+    keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys);
+    MSG protocol_v = {hwnd, WM_KEYDOWN, 'V', (MapVirtualKeyW('V', MAPVK_VK_TO_VSC) << 16) | 1};
+    if (modes.modify_other_keys != 2 || !termole_cview_filter_key(view, &protocol_v) || reads) valid = 0;
     SetKeyboardState(original);
     for (int i = 0; i < 100 && !modes.bracketed_paste; ++i) {
         Sleep(10);
         termole_session_get_modes(s, &modes);
     }
+    if (!clipboard_probe(view)) valid = 0;
     termole_cview_paste_text(view, "cancel\n", 7);
     if (!termole_cview_paste_pending(view)) valid = 0;
     SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);
