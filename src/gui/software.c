@@ -49,10 +49,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             if (attrs & TERMOLE_CELL_FAINT) fg = blend(bg, fg, 128);
             bool visible = !(attrs & TERMOLE_CELL_INVISIBLE);
-            const uint32_t *mask = visible && cell->codepoint_count &&
+            bool draw = visible && cell->codepoint_count &&
                 cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
-                !(cell->codepoint_count == 1 && cell->codepoints[0] == ' ')
-                ? font->glyph(font->context, cell) : NULL;
+                !(cell->codepoint_count == 1 && cell->codepoints[0] == ' ');
+            const uint32_t *color = draw && font->color_glyph ?
+                font->color_glyph(font->context, cell) : NULL;
+            const uint32_t *mask = draw && !color ? font->glyph(font->context, cell) : NULL;
             bool cursor = focused && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
             uint32_t cursor_color = style->has_cursor ? style->cursor_color : fg;
@@ -61,7 +63,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 bg = cursor_color;
             }
             int span = cell->width == 2 && col + 1 < frame->columns ? cw * 2 : cw;
-            if (!cursor && !mask && !attrs && bg == font->background) continue;
+            if (!cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_UNDERLINE) && y == ch * 84 / 100)
@@ -72,7 +74,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                                 style->cursor_shape == 2 ? y == ch - 1 :
                                 style->cursor_shape == 3 ? false :
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
-                    dst[x] = cursor && edge ? cursor_color : line ? fg : alpha ? blend(bg, fg, alpha) : bg;
+                    if (cursor && edge) dst[x] = cursor_color;
+                    else if (line) dst[x] = fg;
+                    else if (color) {
+                        uint32_t src = color[(size_t)y * cw * 2 + x];
+                        dst[x] = (src & 0xffffff) + blend(bg, 0, src >> 24);
+                    } else dst[x] = alpha ? blend(bg, fg, alpha) : bg;
                 }
             }
         }

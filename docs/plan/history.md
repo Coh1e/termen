@@ -162,7 +162,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 未测 | 待映射 | 未测 |
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 未测 | 待映射 | 未测 |
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 未测 | 待映射 | 未测 |
-| src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 未测 | 待映射 | 未测 |
+| src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 未测 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 未测 | 待映射 | 未测 |
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 未测 | 待映射 | 未测 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 未测 | config | 通过 |
@@ -326,13 +326,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | 待映射 | 未测 |
 | src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | 待映射 | 未测 |
 | src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
-| src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | 待映射 | 未测 |
-| src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | 待映射 | 未测 |
+| src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys | 通过 |
+| src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes | 组合宽度、复位及默认值通过，完整分段断言待核对 |
 | src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | 待映射 | 未测 |
 | src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | 待映射 | 未测 |
 | src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
-| src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | 待映射 | 未测 |
+| src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | 待映射 | 未测 |
 | src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | 待映射 | 未测 |
 | src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | 待映射 | 未测 |
@@ -372,8 +372,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | 待映射 | 未测 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
-| src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | 待映射 | 未测 |
-| src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | 待映射 | 未测 |
+| src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | terminal_modes | 通过 |
+| src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | terminal_modes | 宽度和可见文本通过，OSC 标题待逐项核对 |
 | src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | 待映射 | 未测 |
 | src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | 待映射 | 未测 |
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | 待映射 | 未测 |
@@ -547,7 +547,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 未测 | 待映射 | 未测 |
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 未测 | 待映射 | 未测 |
 | src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 未测 | 待映射 | 未测 |
-| src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 未测 | 待映射 | 未测 |
+| src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 未测 | gdi_render、ft_font | 字重与黄色像素通过，闪烁和伽马待测 |
 | src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 未测 | 待映射 | 未测 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 未测 | 待映射 | 未测 |
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 未测 | 待映射 | 未测 |

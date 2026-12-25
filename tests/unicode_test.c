@@ -37,5 +37,7 @@ int main(void)
     }
     const char text[] = "a\xcc\x81\xe4\xb8\xad\t\xf0\x9f\x98\x80";
     CHECK(termole_text_width(text, sizeof text - 1) == 5);
+    const char clusters[] = "©︎©️👩🏽‍💻!";
+    CHECK(termole_text_width(clusters, sizeof clusters - 1) == 6);
     return 0;
 }

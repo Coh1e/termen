@@ -36,8 +36,10 @@ int main(int argc, char **argv)
         if (tcgetattr(0, &mode)) return 8;
         cfmakeraw(&mode);
         if (tcsetattr(0, TCSANOW, &mode)) return 9;
-        if (write(1, "\033[?1h", 5) != 5) return 10;
+        static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p";
+        if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =
+            "\033[1;7R\033[?2027;1$y"
             "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
             "\033[1;5D\033[Z\033OH\033OF\033OA\033x.";
         for (size_t i = 0; i < sizeof expected - 1; ++i) {

@@ -84,13 +84,14 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
         *out_session = nullptr;
         if (!options) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "options is null");
-        if (options->size < sizeof(termole_session_options))
+        if (options->size < offsetof(termole_session_options, width_policy))
             return fail(TERMOLE_STATUS_ABI_MISMATCH, "termole_session_options is too small");
         if (options->abi_version != TERMOLE_ABI_VERSION)
             return fail(TERMOLE_STATUS_ABI_MISMATCH, "ABI version mismatch");
 
         termole::SessionOptions internal;
         internal.tui = options->tui;
+        if (options->size >= sizeof(termole_session_options)) internal.width_policy = options->width_policy;
         if (options->program) internal.program = options->program;
         if (options->argument_count != 0) {
             if (!options->arguments) {
@@ -225,6 +226,11 @@ termole_status TERMOLE_CALL termole_session_get_size(termole_session* session, u
         *out_rows = rows;
         return TERMOLE_STATUS_OK;
     });
+}
+
+void TERMOLE_CALL termole_session_set_width(termole_session* session, termole_width_policy policy)
+{
+    if (session && session->implementation) session->implementation->set_width(policy);
 }
 
 termole_status TERMOLE_CALL termole_session_get_modes(termole_session* session,

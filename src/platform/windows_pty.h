@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/pty.h"
+#include <termole/core.h>
 
 #include "common/win.h"
 
@@ -14,6 +15,7 @@ namespace termole::platform {
 
 struct WindowsPtyOptions {
     const tui_options *tui = nullptr;
+    termole_width_policy width_policy{};
     std::wstring program;
     std::vector<std::wstring> arguments;
     std::wstring working_directory;

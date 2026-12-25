@@ -2,8 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
     typeface font = {0};
     startup_config config = { .families = "DejaVu Sans Mono,DejaVu Sans", .pixels = 18 };
     if (!load_font(&font, &config)) return 1;
@@ -25,6 +26,19 @@ int main(void)
         int ink = 0;
         for (int i = 0; i < w * 2 * h; ++i) ink += pixels[i] != 0;
         if (ink < 20 || font.font.width != w || font.font.height != h) ok = 0;
+    }
+    if (argc == 2) {
+        const uint32_t *pixels = font.font.color_glyph(&font, &cell);
+        int yellow = 0;
+        if (pixels) for (int i = 0; i < w * 2 * h; ++i) {
+            unsigned p = pixels[i];
+            if (((p >> 16) & 255) > 180 && ((p >> 8) & 255) > 100 && (p & 255) < 100) ++yellow;
+        }
+        fprintf(stderr, "FreeType emoji yellow pixels: %d\n", yellow);
+        if (yellow < 4) ok = 0;
+        cell.codepoints[1] = 0xfe0e;
+        cell.codepoint_count = 2;
+        if (font.font.color_glyph(&font, &cell)) ok = 0;
     }
     release_font(&font);
     return !ok;

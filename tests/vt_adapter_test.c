@@ -252,6 +252,27 @@ int main(void)
           frame->cells[3].foreground_slot == 256 && frame->cells[3].foreground == 0xeeeeee,
           "only palette colors follow theme changes");
     termole_vt_free(vt);
+    check(termole_vt_create(20, 3, &vt) == TERMOLE_CORE_OK, "emoji screen");
+    const char *clusters[] = { "©︎", "©️", "👩🏽‍💻", "!" };
+    const int positions[] = {0, 1, 3, 5}, widths[] = {1, 2, 2, 1};
+    for (int i = 0; i < 4; ++i)
+        for (const char *p = clusters[i]; *p; ++p)
+            check(!termole_vt_feed(vt, p, 1), "emoji byte");
+    check(!termole_vt_frame(vt, &frame) && frame->cursor_column == 6, "emoji cursor");
+    for (int i = 0; i < 4; ++i) {
+        char cluster[40];
+        cell_text(frame, 0, positions[i], cluster, sizeof cluster);
+        check(!strcmp(cluster, clusters[i]) && frame->cells[positions[i]].width == widths[i],
+              "fragmented selectors, skin tone and ZWJ");
+    }
+    termole_vt_set_width(vt, (termole_width_policy){.disable_shaping = 1});
+    const char *join = "\033c👩‍💻!";
+    termole_vt_feed(vt, join, strlen(join));
+    check(!termole_vt_frame(vt, &frame) && frame->cursor_column == 5, "configured shaping after RIS");
+    termole_vt_set_width(vt, (termole_width_policy){0});
+    termole_vt_feed(vt, join, strlen(join));
+    check(!termole_vt_frame(vt, &frame) && frame->cursor_column == 3, "restore shaping");
+    termole_vt_free(vt);
     if (failures != 0) {
         fprintf(stderr, "%d VT adapter check(s) failed\n", failures);
         return 1;

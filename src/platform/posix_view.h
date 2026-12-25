@@ -7,7 +7,8 @@ extern "C" {
 #endif
 typedef struct posix_view posix_view;
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui);
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy);
+void posix_set_width(posix_view *view, termole_width_policy policy);
 void posix_mouse(posix_view *view, const char *type, int x, int y);
 void posix_close(posix_view *view);
 bool posix_send(posix_view *view, const char *bytes, size_t size);

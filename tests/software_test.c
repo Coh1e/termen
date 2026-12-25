@@ -11,6 +11,14 @@ static const uint32_t *mask(void *ctx, const termole_cell *cell)
     return dots;
 }
 
+static const uint32_t *color(void *ctx, const termole_cell *cell)
+{
+    (void)ctx;
+    (void)cell;
+    static const uint32_t pixels[16] = {0x80800000, 0xff112233};
+    return pixels;
+}
+
 int main(void)
 {
     termole_font font = {2, 4, 0xffffff, 0, NULL, mask};
@@ -47,5 +55,9 @@ int main(void)
     font.style.palette[4] = 0x123456;
     CHECK(termole_render(padded, 8, 6, &font, &frame, false));
     CHECK(padded[9] == 0x123456);
+    font.color_glyph = color;
+    cells[0].background = 0x0000ff;
+    CHECK(termole_render(padded, 8, 6, &font, &frame, false));
+    CHECK(padded[9] == 0x80007f && padded[10] == 0x112233 && padded[11] == 0x0000ff);
     return 0;
 }

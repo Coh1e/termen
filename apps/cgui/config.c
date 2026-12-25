@@ -88,6 +88,13 @@ static bool import_path(startup_config *out, const char *text);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
     termole_style *style = &c->style;
+    if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-width-method")) {
+        if (!strcmp(s, "double-width")) c->width_policy.method = 0;
+        else if (!strcmp(s, "max")) c->width_policy.method = 1;
+        else if (!strcmp(s, "wcswidth")) c->width_policy.method = 2;
+        else return false;
+        return true;
+    }
     if (!strcmp(section, "cursor")) {
         if (!strcmp(key, "style")) {
             if (!strcmp(s, "beam")) style->cursor_shape = 1;
@@ -335,7 +342,7 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strcmp(section, "main") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "scrollback") && strcmp(section, "key-bindings"))) {
             fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
             ok = false;
@@ -349,6 +356,10 @@ static bool apply_table(toml_datum_t root, const char *theme, startup_config *ou
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
+                    next.width_policy.disable_shaping = !val.u.boolean;
+                    continue;
+                }
                 if (!strcmp(section, "main") && !strcmp(key, "locked-title") && val.type == TOML_BOOLEAN) {
                     next.locked_title = val.u.boolean;
                     continue;

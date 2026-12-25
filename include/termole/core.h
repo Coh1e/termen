@@ -77,6 +77,12 @@ typedef struct termole_frame {
 
 typedef struct termole_vt termole_vt;
 
+typedef struct termole_width_policy {
+    uint8_t method; /* 0 double-width, 1 max, 2 wcswidth */
+    uint8_t disable_shaping;
+} termole_width_policy;
+void termole_vt_set_width(termole_vt *vt, termole_width_policy policy);
+
 termole_core_status termole_vt_create(uint16_t columns, uint16_t rows, termole_vt** out_vt);
 void termole_vt_free(termole_vt* vt);
 

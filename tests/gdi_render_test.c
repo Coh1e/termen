@@ -91,6 +91,34 @@ int main(void)
     }
     check(ink > 20, "renderer paints non-background pixels");
 
+    termole_gdi_renderer *large = termole_gdi_create(L"Consolas, Segoe UI Emoji", 32, 0);
+    if (!large) return 1;
+    termole_gdi_colors(large, 0xffffff, 0);
+    termole_cell samples[8] = {0};
+    termole_frame sample = {.cells = samples, .columns = 8, .rows = 1};
+    for (int i = 0; i < 4; ++i) {
+        termole_cell *cell = &samples[i*2];
+        cell->codepoint_count = 1;
+        cell->codepoints[0] = i < 2 ? 'H' : 0x1f600;
+        cell->width = i < 2 ? 1 : 2;
+        cell->foreground = 0xffffff;
+        if (i & 1) cell->attributes = TERMOLE_CELL_BOLD;
+        if (i >= 2) samples[i*2+1].continuation = 1;
+    }
+    termole_gdi_paint(large, memory, &sample, 0);
+    int cw = (int)termole_gdi_cell_width(large), ch = (int)termole_gdi_cell_height(large);
+    int coverage[2] = {0}, yellow[2] = {0};
+    for (int i = 0; i < 4; ++i) for (int y = 0; y < ch; ++y)
+        for (int x = 0; x < cw * samples[2*i].width; ++x) {
+            COLORREF pixel = GetPixel(memory, i * 2 * cw + x, y);
+            if (i < 2) coverage[i] += GetGValue(pixel);
+            else if (GetRValue(pixel) > 180 && GetGValue(pixel) > 100 && GetBValue(pixel) < 100)
+                ++yellow[i-2];
+        }
+    printf("H coverage %d %d, emoji yellow pixels %d %d\n", coverage[0], coverage[1], yellow[0], yellow[1]);
+    check(coverage[0] > 0 && coverage[1] > coverage[0], "bold H increases coverage");
+    check(yellow[0] >= 4 && yellow[1] >= 4, "color emoji in regular and bold cells");
+    termole_gdi_destroy(large);
     SelectObject(memory, previous);
     DeleteObject(bitmap);
     DeleteDC(memory);

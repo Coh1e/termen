@@ -17,6 +17,14 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         session->stop();
         return nullptr;
     }
+    termole_vt_set_width(session->vt_, options.width_policy);
+    const termole_vt_callbacks callbacks = {
+        session.get(), [](void *ctx, const void *data, size_t size) {
+            auto *s = static_cast<PosixSession *>(ctx);
+            s->replies_.append(static_cast<const char *>(data), size);
+        }, nullptr, nullptr
+    };
+    termole_vt_set_callbacks(session->vt_, &callbacks);
     session->reader_ = std::thread([raw = session.get()] { raw->read_loop(); });
     return session;
 }
@@ -36,9 +44,18 @@ void PosixSession::read_loop()
     for (;;) {
         const ssize_t read = pty_ ? pty_->read(buffer, sizeof(buffer)) : 0;
         if (read <= 0) break;
-        std::lock_guard lock(mutex_);
-        if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
-        ++revision_;
+        std::string replies;
+        {
+            std::lock_guard lock(mutex_);
+            if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
+            replies.swap(replies_);
+            ++revision_;
+        }
+        // PTY writes may block, so never hold the frame lock across one.
+        if (!replies.empty()) {
+            std::string error;
+            if (!write(replies, error)) break;
+        }
     }
     const int code = pty_ ? pty_->wait() : -1;
     std::lock_guard lock(mutex_);
@@ -91,6 +108,12 @@ bool PosixSession::running() const
 {
     std::lock_guard lock(mutex_);
     return !stopped_;
+}
+
+void PosixSession::set_width(termole_width_policy policy)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_width(vt_, policy);
 }
 
 termole_modes PosixSession::modes() const
@@ -152,11 +175,12 @@ struct posix_view {
 };
 
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
-                       bool pipe_io, bool pipe_error, const tui_options *tui)
+                       bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
         if (termole_vt_create(cols, rows, &view->vt) != TERMOLE_CORE_OK) return nullptr;
+        termole_vt_set_width(view->vt, policy);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
             std::fputs("termole: TUI load failed\n", stderr);
@@ -172,6 +196,7 @@ try {
     }
     opts.columns = cols;
     opts.rows = rows;
+    opts.width_policy = policy;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
     std::string error;
@@ -182,6 +207,12 @@ try {
     }
     return view.release();
 } catch (...) { return nullptr; }
+
+void posix_set_width(posix_view *v, termole_width_policy policy)
+{
+    if (v->app) termole_vt_set_width(v->vt, policy);
+    else v->session->set_width(policy);
+}
 
 void posix_close(posix_view *v) { delete v; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }

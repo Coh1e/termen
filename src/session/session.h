@@ -48,6 +48,7 @@ public:
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
     [[nodiscard]] termole_modes modes() const;
+    void set_width(termole_width_policy policy);
     [[nodiscard]] std::pair<uint16_t, uint16_t> size() const;
     [[nodiscard]] std::string screen_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,

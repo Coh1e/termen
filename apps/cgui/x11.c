@@ -114,7 +114,7 @@ int main(int argc, char **argv)
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first, cols, rows,
-                               options.pipe_io, options.pipe_error, &options.tui);
+                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
     termole_frame frame = {0};
     XImage *image = NULL;
     bool focused = false, dirty = true, ime_disabled = false;
@@ -154,6 +154,8 @@ int main(int argc, char **argv)
                 release_font(&f);
                 f = candidate;
                 f.font.context = &f;
+                if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
+                    posix_set_width(v, next.width_policy);
                 options.config = next;
                 XSetWindowBackground(d, win, f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));

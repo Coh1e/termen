@@ -66,6 +66,12 @@ public:
     void reset();
     void resize(uint16_t columns, uint16_t rows);
     void input(char32_t codepoint);
+    enum class WidthMethod { DoubleWidth, Max, Wcswidth };
+    void width_method(WidthMethod method) { width_method_ = method; }
+    void grapheme_default(bool enabled) {
+        grapheme_default_ = grapheme_ = enabled;
+        join_next_ = false;
+    }
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text() const;
@@ -200,6 +206,8 @@ private:
     void change_title(std::wstring title);
     char32_t last_printed_ = U' ';
     bool join_next_ = false;
+    bool grapheme_default_ = true, grapheme_ = true;
+    WidthMethod width_method_ = WidthMethod::DoubleWidth;
 
     std::function<void(std::string_view)> respond_;
     std::function<void(std::wstring_view)> on_title_;

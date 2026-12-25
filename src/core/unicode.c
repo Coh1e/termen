@@ -70,13 +70,40 @@ int termole_codepoint_width(uint32_t codepoint)
     return 1;
 }
 
+bool termole_emoji_base(uint32_t cp)
+{
+    return cp == '#' || cp == '*' || in_range(cp, '0', '9') || cp == 0xa9 || cp == 0xae ||
+           cp == 0x203c || cp == 0x2049 || cp == 0x2122 || cp == 0x2139 ||
+           in_range(cp, 0x2194, 0x2199) || in_range(cp, 0x21a9, 0x21aa) ||
+           in_range(cp, 0x2300, 0x23ff) || in_range(cp, 0x25aa, 0x27bf) ||
+           in_range(cp, 0x2934, 0x2935) || in_range(cp, 0x2b00, 0x2bff) ||
+           cp == 0x3030 || cp == 0x303d || cp == 0x3297 || cp == 0x3299 ||
+           in_range(cp, 0x1f000, 0x1faff);
+}
+
 int termole_text_width(const char *bytes, size_t size)
 {
     termole_utf8_decoder decoder = {0};
     int width = 0;
-    uint32_t cp;
+    uint32_t cp, base = 0;
+    bool joined = false;
     while (termole_utf8_next(&decoder, &bytes, &size, &cp)) {
         int cells = termole_codepoint_width(cp);
+        if (cp == 0x200d) {
+            joined = termole_emoji_base(base);
+            continue;
+        }
+        if (cp == 0xfe0f && termole_emoji_base(base) && termole_codepoint_width(base) == 1) {
+            cells = 1;
+            base = 0;
+        } else if (cells) {
+            if (joined && termole_emoji_base(cp)) cells = 0;
+            base = cp;
+            joined = false;
+        } else if (cp < 0x20) {
+            base = 0;
+            joined = false;
+        }
         if (width > INT_MAX - cells) return INT_MAX;
         width += cells;
     }

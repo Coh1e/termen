@@ -124,6 +124,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
         return std::unexpected(win::system_error("CreateEventW", ::GetLastError()));
     }
     if (!session->vt_) return std::unexpected(make_error(TERMOLE_STATUS_OUT_OF_MEMORY, "VT creation failed"));
+    termole_vt_set_width(session->vt_, options.width_policy);
     if (options.tui) {
         termole_vt_set_callbacks(session->vt_, nullptr);
         session->tui_ = tui_open(options.tui, session->vt_, columns, rows);
@@ -446,6 +447,12 @@ std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision) const
     return SessionFrame{ revision_, frame->columns, frame->rows, frame->cursor_column,
                          frame->cursor_row, frame->cursor_visible != 0,
                          { frame->cells, frame->cells + count } };
+}
+
+void NativeSession::set_width(termole_width_policy policy)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_set_width(vt_, policy);
 }
 
 termole_modes NativeSession::modes() const

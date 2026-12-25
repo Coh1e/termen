@@ -29,14 +29,14 @@
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
 
-Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，GDI 栅格化仍为单色。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。原蓝色残块未定位，彩色 Emoji 未验收。
+Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字和原蓝色残块仍待核对。
 
 ## VT 核心
 
 - [ ] 对照 221 个 Zig VT 测试及旧 C 测试，覆盖 UTF-8、C0/C1、ESC/CSI/OSC/DCS、光标、换行、制表、编辑、边距、主备屏、DEC、SGR、颜色、宽字符、重排和历史。
 - [ ] 设备应答、鼠标、括号粘贴、焦点、同步输出、标题、链接、剪贴板、通知、OSC 133、Sixel、非法和截断输入、资源限制。流式用例按切分位置验证屏幕、属性、光标、模式、历史、应答和图文位置。
 
-terminal_modes 逐字节复现了 10 项 Zig 测试，核对 47、1047、1049 共享屏幕状态，1048 保存顺序，主备屏独立光标，模式应答顺序，超长列表和 128 层标题栈。其他模式、图形和命令输出仍按历史映射逐项验收。
+terminal_modes 逐字节复现了 10 项 Zig 测试，核对 47、1047、1049 共享屏幕状态，1048 保存顺序，主备屏独立光标，模式应答顺序，超长列表和 128 层标题栈。已验证 DEC 2027、组合 Emoji 分片、三种宽度算法及原点模式应答。x11_keys 通过真实 PTY 读取六列组合字符后的光标位置和模式报告。其他模式、图形和命令输出仍按历史映射逐项验收。
 
 ## 鼠标、剪贴板与搜索
 

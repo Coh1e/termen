@@ -5,6 +5,15 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[tweak]\ngrapheme-width-method='max'\ngrapheme-shaping=false", &cfg));
+    CHECK(cfg.width_policy.method == 1 && cfg.width_policy.disable_shaping);
+    CHECK(config_assign(&cfg, "tweak", "grapheme-width-method", "wcswidth"));
+    CHECK(cfg.width_policy.method == 2);
+    CHECK(!config_read_text("[tweak]\ngrapheme-width-method='wide'", &cfg));
+    CHECK(!config_read_text("[tweak]\ngrapheme-width-method=1", &cfg));
+    CHECK(!config_read_text("[tweak]\ngrapheme-shaping='yes'", &cfg));
+    CHECK(config_read_text("[main]", &cfg));
+    CHECK(!cfg.width_policy.method && !cfg.width_policy.disable_shaping);
     CHECK(config_read_text("[main]\nshell='test-shell --example'\nfont='Mono, Fallback:size=15'\n"
                     "initial-color-theme='light'\n[colors-light]\nbackground='f0f0f0'\n"
                     "[colors-dark]\nbackground='000000'\n[cursor]\nblink=true", &cfg));

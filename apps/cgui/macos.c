@@ -218,7 +218,7 @@ int main(int argc, char **argv)
     posix_view *v = posix_open(configured ? shell : argv + options.first,
                                configured ? 3 : argc - options.first,
                                options.config.columns, options.config.rows,
-                               options.pipe_io, options.pipe_error, &options.tui);
+                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy);
     if (!v) return 1;
     if (!share_listen()) { posix_close(v); return 1; }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
@@ -275,6 +275,8 @@ int main(int argc, char **argv)
                         release_font(&font);
                         font = candidate;
                         font.font.context = &font;
+                        if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
+                            posix_set_width(v, next.width_policy);
                         options.config = next;
                         strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                         set_title(window, shown_title);

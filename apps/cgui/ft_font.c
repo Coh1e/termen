@@ -4,10 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-FT_Face face_for(typeface *f, uint32_t cp)
+static FT_Face find_face(typeface *f, uint32_t cp, bool color)
 {
     for (int i = 0; i < f->matches->nfont; ++i) {
         FcPattern *p = f->matches->fonts[i];
+        FcBool colored = FcFalse;
+        if (color && (FcPatternGetBool(p, FC_COLOR, 0, &colored) != FcResultMatch || !colored))
+            continue;
         FcCharSet *charset = NULL;
         if (FcPatternGetCharSet(p, FC_CHARSET, 0, &charset) == FcResultMatch &&
             !FcCharSetHasChar(charset, cp)) continue;
@@ -18,7 +21,8 @@ FT_Face face_for(typeface *f, uint32_t cp)
             if (FcPatternGetString(p, FC_FILE, 0, &file) != FcResultMatch) continue;
             FT_Face face = NULL;
             if (FT_New_Face(f->library, (char *)file, index, &face)) continue;
-            if (FT_Set_Pixel_Sizes(face, 0, f->pixels)) {
+            if (FT_Set_Pixel_Sizes(face, 0, f->pixels) &&
+                (!face->num_fixed_sizes || FT_Select_Size(face, 0))) {
                 FT_Done_Face(face);
                 continue;
             }
@@ -27,6 +31,43 @@ FT_Face face_for(typeface *f, uint32_t cp)
         if (FT_Get_Char_Index(f->faces[i], cp)) return f->faces[i];
     }
     return NULL;
+}
+
+FT_Face face_for(typeface *f, uint32_t cp)
+{
+    return find_face(f, cp, false);
+}
+
+static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
+{
+    typeface *f = ctx;
+    uint32_t cp = cell->codepoints[0];
+    bool emoji = cp >= 0x1f000 && cp <= 0x1faff;
+    for (int i = 1; i < cell->codepoint_count; ++i) {
+        if (cell->codepoints[i] == 0xfe0e) return NULL;
+        if (cell->codepoints[i] == 0xfe0f) emoji = true;
+    }
+    if (!emoji) return NULL;
+    FT_Face face = find_face(f, cp, true);
+    if (!face || FT_Load_Char(face, cp, FT_LOAD_COLOR | FT_LOAD_RENDER)) return NULL;
+    FT_Bitmap *b = &face->glyph->bitmap;
+    if (b->pixel_mode != FT_PIXEL_MODE_BGRA || !b->width || !b->rows) return NULL;
+    unsigned stride = 2 * f->font.width, h = f->font.height;
+    unsigned w = cell->width == 2 ? stride : stride / 2;
+    unsigned dw = b->width, dh = b->rows;
+    if (dw > w) { dh = (unsigned)((uint64_t)dh * w / dw); dw = w; }
+    if (dh > h) { dw = (unsigned)((uint64_t)dw * h / dh); dh = h; }
+    if (!dw || !dh) return NULL;
+    memset(f->mask, 0, (size_t)stride * h * sizeof(*f->mask));
+    for (unsigned y = 0; y < dh; ++y) {
+        const unsigned char *row = b->buffer + (ptrdiff_t)((uint64_t)y * b->rows / dh) * b->pitch;
+        uint32_t *out = f->mask + ((h-dh)/2 + y) * stride + (w-dw)/2;
+        for (unsigned x = 0; x < dw; ++x) {
+            const unsigned char *p = row + 4 * ((uint64_t)x * b->width / dw);
+            out[x] = ((uint32_t)p[3]<<24) | (p[2]<<16) | (p[1]<<8) | p[0];
+        }
+    }
+    return f->mask;
 }
 
 static const uint32_t *glyph(void *ctx, const termole_cell *cell)
@@ -75,7 +116,7 @@ bool load_font(typeface *f, const startup_config *config)
     FcConfigSubstitute(NULL, pattern, FcMatchPattern);
     FcDefaultSubstitute(pattern);
     FcResult result;
-    f->matches = FcFontSort(NULL, pattern, FcTrue, NULL, &result);
+    f->matches = FcFontSort(NULL, pattern, FcFalse, NULL, &result);
     FcPatternDestroy(pattern);
     if (!f->matches || !f->matches->nfont) return false;
     f->faces = calloc((size_t)f->matches->nfont, sizeof(*f->faces));
@@ -87,7 +128,7 @@ bool load_font(typeface *f, const startup_config *config)
     f->ascent = (int)(m.ascender >> 6);
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));
     return f->mask != NULL;
 }

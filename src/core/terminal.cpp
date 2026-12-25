@@ -109,6 +109,8 @@ void Terminal::reset()
     ime_enabled_ = true;
     insert_mode_ = false;
     saved_modes_.clear();
+    grapheme_ = grapheme_default_;
+    join_next_ = false;
     cursor_column_ = 0;
     cursor_row_ = 0;
     cursor_visible_ = true;
@@ -168,6 +170,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
 
 void Terminal::input(char32_t codepoint)
 {
+    if (codepoint < 0x20) join_next_ = false;
     if (codepoint == 0x18 || codepoint == 0x1a) {
         state_ = State::Ground;
         osc_payload_.clear();
@@ -343,6 +346,7 @@ void Terminal::handle_csi(char32_t codepoint)
             const bool dec = private_marker_ == U'?';
             int status = dec ? private_status(current_param_) :
                          current_param_ == 4 ? (insert_mode_ ? 1 : 2) : 0;
+            if (dec && current_param_ == 2027 && width_method_ != WidthMethod::DoubleWidth) status = 4;
             char buffer[32];
             std::snprintf(buffer, sizeof buffer, "\x1b[%s%d;%d$y", dec ? "?" : "", current_param_, status);
             respond(buffer);
@@ -557,7 +561,14 @@ void Terminal::dispatch_csi(char32_t final)
         for (int index = 0; index < std::max(1, param(0, 1)); ++index) print(last_printed_);
         break;
     case U'c':
+        if (param(0, 0) != 0) break;
         if (private_marker_ == 0) respond("\x1b[?1;2c");
+        else if (private_marker_ == U'>') {
+            char buffer[40];
+            std::snprintf(buffer, sizeof buffer, "\x1b[>1;%02d%02d%02d;0c",
+                          TERMOLE_MAJOR, TERMOLE_MINOR, TERMOLE_PATCH);
+            respond(buffer);
+        } else if (private_marker_ == U'=') respond("\x1bP!|5445524d\x1b\\");
         break;
     case U'd':
         cursor_row_ = static_cast<uint16_t>(std::clamp(
@@ -591,7 +602,9 @@ void Terminal::dispatch_csi(char32_t final)
             respond("\x1b[0n");
         } else if (param(0, 0) == 6) {
             char buffer[32]{};
-            std::snprintf(buffer, sizeof(buffer), "\x1b[%d;%dR", cursor_row_ + 1, cursor_column_ + 1);
+            int row = cursor_row_ + 1 - (origin_mode_ ? scroll_top_ : 0);
+            std::snprintf(buffer, sizeof(buffer), "\x1b[%s%d;%dR",
+                          private_marker_ == U'?' ? "?" : "", std::max(1, row), cursor_column_ + 1);
             respond(buffer);
         }
         break;
@@ -715,7 +728,9 @@ void Terminal::append_combining(char32_t codepoint)
 {
     int column = static_cast<int>(cursor_column_);
     int row = static_cast<int>(cursor_row_);
-    if (column > 0) {
+    if (wrap_pending_) {
+        // The insertion point is still on the last printed cell.
+    } else if (column > 0) {
         --column;
     } else if (row > 0) {
         --row;
@@ -729,7 +744,21 @@ void Terminal::append_combining(char32_t codepoint)
         if (base.combining.size() < 16) base.combining.push_back(codepoint);
         return;
     }
-    if (cell.combining.size() < 16) cell.combining.push_back(codepoint);
+    if (cell.combining.size() >= 16) return;
+    cell.combining.push_back(codepoint);
+    if (grapheme_ && width_method_ == WidthMethod::DoubleWidth && codepoint == 0xfe0f &&
+        termole_emoji_base(cell.character) && cell.width == 1 && row == cursor_row_ && column + 1 < columns_) {
+        clear_cell(static_cast<uint16_t>(column + 1), cursor_row_);
+        cell.width = 2;
+        Cell& tail = at(static_cast<uint16_t>(column + 1), cursor_row_);
+        tail = Cell{};
+        tail.continuation = true;
+        tail.foreground = cell.foreground;
+        tail.background = cell.background;
+        tail.attributes = cell.attributes;
+        cursor_column_ = static_cast<uint16_t>(std::min(column + 2, columns_ - 1));
+        wrap_pending_ = auto_wrap_ && column + 2 >= columns_;
+    }
 }
 
 void Terminal::print(char32_t codepoint)
@@ -738,13 +767,15 @@ void Terminal::print(char32_t codepoint)
 
     if (codepoint == 0x200D) {
         append_combining(codepoint);
-        join_next_ = true;
+        join_next_ = grapheme_ && width_method_ != WidthMethod::Wcswidth;
         return;
     }
     if (join_next_) {
-        append_combining(codepoint);
         join_next_ = false;
-        return;
+        if (termole_emoji_base(codepoint) && termole_emoji_base(last_printed_)) {
+            append_combining(codepoint);
+            return;
+        }
     }
 
     int width = termole_codepoint_width(codepoint);
@@ -1046,6 +1077,7 @@ int Terminal::private_status(int mode) const
     case 1003: active = mouse_mode_ == 3; break;
     case 1006: active = sgr_mouse_; break;
     case 2004: active = bracketed_paste_; break;
+    case 2027: active = grapheme_; break;
     case 737769: active = ime_enabled_; break;
     default: return 0;
     }
@@ -1090,6 +1122,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
     }
     case 1006: sgr_mouse_ = enabled; break;
     case 2004: bracketed_paste_ = enabled; break;
+    case 2027: grapheme_ = enabled; join_next_ = false; break;
     case 737769: ime_enabled_ = enabled; break;
     }
 }

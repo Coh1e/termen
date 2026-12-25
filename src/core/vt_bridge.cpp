@@ -46,6 +46,13 @@ termole_core_status termole_vt_create(uint16_t cols, uint16_t rows, termole_vt**
 
 void termole_vt_free(termole_vt* vt) { delete vt; }
 
+void termole_vt_set_width(termole_vt *vt, termole_width_policy policy)
+{
+    if (!vt || policy.method > 2) return;
+    vt->screen.width_method(static_cast<termole::Terminal::WidthMethod>(policy.method));
+    vt->screen.grapheme_default(!policy.disable_shaping);
+}
+
 termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t size) {
     if (!vt || (!data && size)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {

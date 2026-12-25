@@ -22,6 +22,7 @@ struct PosixSessionOptions {
     unsigned short rows = 24;
     bool pipe_io = false;
     bool pipe_error = false;
+    termole_width_policy width_policy{};
 };
 
 using PosixFrame = SessionFrame;
@@ -44,6 +45,7 @@ public:
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
     termole_modes modes() const;
+    void set_width(termole_width_policy policy);
     bool running() const;
     int wait();
 
@@ -54,6 +56,7 @@ private:
 
     std::unique_ptr<Pty> pty_;
     termole_vt* vt_ = nullptr;
+    std::string replies_;
     mutable std::mutex mutex_;
     std::thread reader_;
     bool stopped_ = false;

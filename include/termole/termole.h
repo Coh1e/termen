@@ -157,6 +157,7 @@ typedef struct termole_session_options {
     HANDLE stdout_handle;
     HANDLE stderr_handle;
     const tui_options *tui;
+    termole_width_policy width_policy;
 } termole_session_options;
 
 #define TERMOLE_SESSION_OPTIONS_INIT \
@@ -234,6 +235,8 @@ termole_session_get_size(termole_session* session, uint16_t* out_columns, uint16
 /* Terminal modes mirrored from the VT core. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_get_modes(termole_session* session, termole_modes* out_modes);
+TERMOLE_API void TERMOLE_CALL
+termole_session_set_width(termole_session* session, termole_width_policy policy);
 /* Copies the viewport snapshot in full-screen coordinates (0 = oldest
    scrollback row). Call with cells = NULL to query out_required, then retry
    with capacity >= out_required. Returns INVALID_ARGUMENT when the buffer is

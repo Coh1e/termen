@@ -1,5 +1,6 @@
 #include "core/terminal.h"
 #include <iostream>
+#include <cstdio>
 #include <string>
 
 int main()
@@ -126,5 +127,51 @@ int main()
     changes = 0;
     feed("\033c");
     check(changes == 1 && t.title().empty(), "RIS title notification");
+    using Method = termole::Terminal::WidthMethod;
+    auto joined = [&]() { for (char32_t cp : std::u32string_view(U"👩‍💻")) t.input(cp); };
+    for (auto method : {Method::DoubleWidth, Method::Max, Method::Wcswidth}) {
+        t.width_method(method);
+        t.reset();
+        int width = method == Method::Wcswidth ? 4 : 2;
+        joined();
+        cursor(width, 0);
+        feed("\033]2;");
+        joined();
+        feed("\a");
+        t.input(0x2764);
+        t.input(0xfe0f);
+        cursor(width + (method == Method::DoubleWidth ? 2 : 1), 0);
+        check(t.text().starts_with("👩‍💻❤️"), "width method preserves text");
+        feed("\033c");
+        joined();
+        cursor(width, 0);
+        feed("\033[?2027l\r");
+        joined();
+        cursor(4, 0);
+        if (method != Method::DoubleWidth) {
+            feed("\033[?2027h\033[?2027s\033[?2027$p\033[?2027l\033[?2027$p");
+            reply("\033[?2027;4$y\033[?2027;4$y");
+            t.width_method(Method::DoubleWidth);
+            feed("\033[?2027$p\033[?2027r\033[?2027$p");
+            reply("\033[?2027;2$y\033[?2027;1$y");
+        }
+    }
+    t.grapheme_default(false);
+    t.reset();
+    joined(); t.input('!'); cursor(5, 0);
+    feed("\033[?2027h\r\n");
+    joined(); t.input('!'); cursor(3, 1);
+    feed("\033c");
+    joined(); t.input('!'); cursor(5, 0);
+    t.resize(40, 10);
+    feed("\033c\033[5n\033[4;9r\033[5;7H\033[6n\033[?6h\033[2;7H\033[6n\033[>c\033[=c");
+    int major = 0, minor = 0, patch = 0;
+    std::sscanf(TERMOLE_VERSION_STRING, "%d.%d.%d", &major, &minor, &patch);
+    char expected[120];
+    std::snprintf(expected, sizeof expected,
+        "\033[0n\033[5;7R\033[2;7R\033[>1;%02d%02d%02d;0c\033P!|5445524d\033\\", major, minor, patch);
+    reply(expected);
+    feed("\033[?6l\033[10;40H\033[6\030\033[9n\033[6n\033[5n");
+    reply("\033[10;40R\033[0n");
     return failures != 0;
 }

@@ -1,7 +1,8 @@
 #define COBJMACROS
 #include "gui/gdi_render.h"
 #include <initguid.h>
-#include <dwrite.h>
+#include <dwrite_2.h>
+#include "gui/color_font.h"
 #include "gui/software.h"
 
 #include <stdlib.h>
@@ -23,6 +24,7 @@ struct termole_gdi_renderer {
     font_family families[128];
     unsigned count;
     int ascent;
+    color_font *color;
     float cell_width;
     float cell_height;
     uint32_t default_foreground;
@@ -168,6 +170,7 @@ termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_si
     SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
+    renderer->color = color_font_create(font_size, 2 * (int)renderer->cell_width, (int)renderer->cell_height);
     return renderer;
 }
 
@@ -194,6 +197,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
+    color_font_destroy(renderer->color);
     free(renderer);
 }
 
@@ -219,6 +223,20 @@ static void append_codepoint(WCHAR* out, int* length, uint32_t codepoint)
     }
 }
 
+
+static const uint32_t *color_glyph(void *context, const termole_cell *cell)
+{
+    termole_gdi_renderer *renderer = context;
+    bool emoji = cell->codepoints[0] >= 0x1f000 && cell->codepoints[0] <= 0x1faff;
+    WCHAR text[TERMOLE_CELL_MAX_CODEPOINTS * 2];
+    int length = 0;
+    for (uint8_t i = 0; i < cell->codepoint_count; ++i) {
+        if (cell->codepoints[i] == 0xfe0e) return NULL;
+        if (cell->codepoints[i] == 0xfe0f || cell->codepoints[i] == 0x20e3) emoji = true;
+        append_codepoint(text, &length, cell->codepoints[i]);
+    }
+    return emoji ? color_font_draw(renderer->color, text, length, cell->width == 2 ? 2 : 1) : NULL;
+}
 
 static const uint32_t *glyph(void *context, const termole_cell *cell)
 {
@@ -260,7 +278,7 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (!r || !dc || !frame || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph};
     uint32_t *pixels = malloc((size_t)width * height * sizeof(*pixels));
     if (termole_render(pixels, width, height, &font, frame, focused)) {
         BITMAPINFO info = {0};
