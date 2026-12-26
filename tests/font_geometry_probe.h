@@ -1,6 +1,39 @@
 #pragma once
 #include "config.h"
 #include <stdio.h>
+#include <string.h>
+#include "common/diagnostic.h"
+
+static void count_width_warning(void *ctx,const char *line,size_t bytes)
+{
+    if (bytes && strstr(line,"primary font appears proportional")) ++*(int *)ctx;
+}
+
+static bool width_warning_probe(void)
+{
+    int warnings=0;
+    for (int i=0;i<3;++i) {
+        startup_config cfg;
+        if (!config_read_text(i==1 ? "[tweak]\nfont-monospace-warn=false" : "[main]",&cfg)) return false;
+        app_log_route(count_width_warning,&warnings);
+#ifdef _WIN32
+        termole_gdi_renderer *r=termole_gdi_create_sized(i==2 ? L"Consolas" : L"Arial",18,0,
+                                                         &cfg.face_sizes,(termole_zoom){0},96);
+        app_log_route(NULL,NULL);
+        if (!r) return false;
+        termole_gdi_destroy(r);
+#else
+        typeface f={0};
+        strcpy(cfg.families,i==2 ? "DejaVu Sans Mono" : "DejaVu Sans");
+        bool ok=load_font(&f,&cfg,96);
+        app_log_route(NULL,NULL);
+        release_font(&f);
+        if (!ok) return false;
+#endif
+        if (warnings!=1) return false;
+    }
+    return true;
+}
 
 static bool gamma_probe(void)
 {

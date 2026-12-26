@@ -802,6 +802,9 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"tweak.font-monospace-warn")) cfg->face_sizes.suppress_width_warning=!value;
+    else if (!strcmp(key,"main.box-drawings-uses-font-glyphs")) cfg->face_sizes.box_font=value;
+    else if (!strcmp(key,"tweak.box-drawing-solid-shades")) cfg->face_sizes.box_pattern=!value;
     else if (!strcmp(key,"main.gamma-correct-blending")) cfg->face_sizes.gamma_correct=value;
     else if (!strcmp(key,"main.dpi-aware")) cfg->face_sizes.dpi_aware=value;
     else if (!strcmp(key,"main.resize-by-cells")) cfg->layout.snap=value;
@@ -1305,7 +1308,8 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
                     val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
-                if ((!strcmp(section,"main") || !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
+                if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
+                    !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
                         config_assign_bool(&next,name,val.u.boolean)) continue;
@@ -1349,6 +1353,14 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     }
                     app_log(APP_ERROR,"termole: %s must be an integer from 0 to 16666666 ns\n",key);
                     return false;
+                }
+                if (!strcmp(section,"tweak") && !strcmp(key,"box-drawing-base-thickness")) {
+                    double n=val.type==TOML_INT64 ? (double)val.u.int64 :
+                             val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (!(n>=0 && n<=FLT_MAX)) return false;
+                    next.face_sizes.box_factor=(float)n;
+                    next.face_sizes.box_factor_set=1;
+                    continue;
                 }
                 if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
                     double n = val.type==TOML_INT64 ? (double)val.u.int64 :

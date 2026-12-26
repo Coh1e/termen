@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/box.h"
 #include "config.h"
 #include "core/links.h"
 #include "gui/unicode_input.h"
@@ -342,6 +343,57 @@ static const uint32_t *solid_block(void *ctx, const termole_cell *cell)
     return cell->codepoints[0]==0x2588 ? coverage : NULL;
 }
 
+static int boxes(void)
+{
+    CHECK(box_stroke(12,16,96,0.04f)==1 && box_stroke(12,16,192,0.04f)==2);
+    CHECK(box_stroke(10,16,192,100)==3 && box_stroke(1,2,96,0)==1);
+    startup_config cfg;
+    CHECK(config_read_text("[main]\nbox-drawings-uses-font-glyphs=true\n"
+        "[tweak]\nbox-drawing-base-thickness=0.08\nbox-drawing-solid-shades=false",&cfg));
+    CHECK(cfg.face_sizes.box_font && cfg.face_sizes.box_pattern &&
+          cfg.face_sizes.box_factor_set && cfg.face_sizes.box_factor==0.08f);
+    CHECK(!config_read_text("[tweak]\nbox-drawing-base-thickness=-1",&cfg));
+    CHECK(!config_read_text("[tweak]\nbox-drawing-base-thickness=nan",&cfg));
+    CHECK(!config_read_text("[main]\nbox-drawings-uses-font-glyphs=1",&cfg));
+    CHECK(!config_read_text("[tweak]\nbox-drawing-solid-shades=1",&cfg));
+    CHECK(!config_read_text("[tweak]\nfont-monospace-warn=1",&cfg));
+    CHECK(config_read_text("[main]",&cfg) && !cfg.face_sizes.suppress_width_warning);
+    termole_font font={.width=9,.height=15,.glyph=record,.foreground=0xffffff};
+    termole_cell cells[4]={0};
+    termole_frame frame={.columns=4,.rows=1,.cells=cells};
+    uint32_t pixels[36*15];
+    for (int i=0;i<4;++i)
+        cells[i]=(termole_cell){.foreground_is_default=1,.width=1,.codepoint_count=1,
+                               .codepoints={i<2 ? 0x2550 : i==2 ? 0x258c : 0x2590}};
+    CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,12,&font.width,&font.height,11,2,1,&font.placement));
+    glyph_count=0;
+    CHECK(termole_render(pixels,36,15,&font,&frame,false) && !glyph_count);
+    for (int y=0;y<15;++y) for (int x=0;x<36;++x) {
+        bool on=x<18 ? y==6 || y==8 : x<23 || x>=32;
+        CHECK(pixels[y*36+x]==(on ? 0xffffff : 0));
+    }
+    for (int i=0;i<4;++i) cells[i].codepoints[0]=0x2590+i;
+    CHECK(termole_render(pixels,36,15,&font,&frame,false));
+    CHECK(pixels[9]==0x404040 && pixels[18]==0x808080 && pixels[27]==0xbfbfbf);
+    font.placement.box_pattern=true;
+    CHECK(termole_render(pixels,36,15,&font,&frame,false));
+    for (int i=1;i<4;++i) {
+        int n=0;
+        for (int y=0;y<8;++y) for (int x=0;x<8;++x) n+=pixels[y*36+i*9+x]==0xffffff;
+        CHECK(n==i*16);
+    }
+    font.placement.box_font=true;
+    CHECK(termole_render(pixels,36,15,&font,&frame,false) && glyph_count==4);
+    for (unsigned cp=0x2500;cp<=0x1fb9b;++cp) {
+        if (!box_supported(cp)) continue;
+        int ink=0;
+        for (int y=0;y<24;++y) for (int x=0;x<16;++x)
+            ink+=box_coverage(cp,x,y,16,24,2,true)!=0;
+        CHECK((ink==0)==(cp==0x2800));
+    }
+    return 0;
+}
+
 static int short_rows(void)
 {
     uint32_t pixels[48*40],reference[48*40];
@@ -657,6 +709,7 @@ static int theme_defaults(void)
 int main(void)
 {
     CHECK(!geometry());
+    CHECK(!boxes());
     CHECK(!short_rows());
     CHECK(!grid_splits());
     CHECK(!live_intensity());

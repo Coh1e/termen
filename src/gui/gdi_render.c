@@ -6,6 +6,7 @@
 #include "gui/color_font.h"
 #include "gui/software.h"
 #include "gui/font_coverage.h"
+#include "common/diagnostic.h"
 
 #include <stdlib.h>
 #include <math.h>
@@ -214,6 +215,29 @@ static void init_ink(termole_gdi_renderer *r)
     IDWriteFactory_Release(factory);
 }
 
+static void check_advances(font_family *family)
+{
+    IDWriteFontFace *face=NULL;
+    if (FAILED(IDWriteFont_CreateFontFace(family->coverage,&face))) return;
+    const UINT32 sample[]={'a','i','l','M','W'};
+    UINT16 ids[5];
+    DWRITE_GLYPH_METRICS metrics[5];
+    if (SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,sample,5,ids)) &&
+        SUCCEEDED(IDWriteFontFace_GetDesignGlyphMetrics(face,ids,5,metrics,FALSE))) {
+        int first=-1;
+        for (int i=0;i<5;++i) if (ids[i]) {
+            if (first<0) first=i;
+            if (metrics[first].advanceWidth!=metrics[i].advanceWidth) {
+                char name[4*LF_FACESIZE]={0};
+                WideCharToMultiByte(CP_UTF8,0,family->name,-1,name,sizeof name,NULL,NULL);
+                app_log(APP_WARNING,"termole: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",name);
+                break;
+            }
+        }
+    }
+    IDWriteFontFace_Release(face);
+}
+
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme)
 {
     return termole_gdi_create_sized(font_family,em,theme,NULL,(termole_zoom){0},96);
@@ -296,6 +320,7 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
+    if (sizes && !sizes->suppress_width_warning) check_advances(&renderer->styles[0].families[0]);
     init_ink(renderer);
     return renderer;
 }

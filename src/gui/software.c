@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/box.h"
 #include "gui/cursor.h"
 #include "gui/unicode_input.h"
 #include "gui/find.h"
@@ -409,6 +410,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     int strike=font->placement.strike_height ? font->placement.strike : font->height/2;
     int strike_height=font->placement.strike_height ? font->placement.strike_height : 1;
     const int cw = font->width, ch = font->height;
+    int stroke=box_stroke(cw,ch,font->placement.box_dpi ? font->placement.box_dpi : 96,
+                          font->placement.box_dpi ? font->placement.box_factor : 0.04f);
     int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
     int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);
     /* The cursor follows the unclipped origin, independently of text thickness. */
@@ -462,6 +465,9 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             int columns=cell->width>=1 && cell->width<=7 ? cell->width : 1;
             if (columns>frame->columns-col) columns=frame->columns-col;
             int span=columns*cw;
+            unsigned box=draw && !font->placement.box_font && cell->codepoint_count==1 &&
+                box_supported(cell->codepoints[0]) ? cell->codepoints[0] : 0;
+            if (box) draw=false;
             bool sized=draw && (cell->sized || columns>2);
             size_t point_count=0;
             const uint32_t *points=sized || (draw && frame->extended && cell->codepoint_count==TERMOLE_CELL_MAX_CODEPOINTS) ?
@@ -505,7 +511,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,bg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
-            if (!scaled && !opaque && !cursor && !mask && !color && !attrs && bg == font->background) continue;
+            if (!box && !scaled && !opaque && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
@@ -521,6 +527,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
                              underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement))
                         dst[x] = line_color;
+                    else if (box) {
+                        unsigned alpha=box_coverage(box,x,y,span,ch,stroke,font->placement.box_pattern);
+                        dst[x]=blend(bg,fg,alpha);
+                    }
                     else if (opaque) {
                         uint32_t sample=opaque[(size_t)y*cw*2+x]&0xffffff;
                         dst[x]=font->placement.gamma_correct ? glyph_pixel(font,bg,fg,sample^paper) : sample;

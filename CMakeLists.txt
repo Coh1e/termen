@@ -19,6 +19,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 add_library(termole_core STATIC
   src/common/diagnostic.c
   src/gui/software.c
+  src/gui/box.c
   src/gui/find.c
   src/gui/keyboard.c
   src/gui/mouse.c

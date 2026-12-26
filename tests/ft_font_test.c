@@ -30,6 +30,7 @@ int main(int argc, char **argv)
 {
     if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    if (!width_warning_probe()) return 22;
     if (!gamma_probe()) return 21;
     if (!font_geometry_probe()) return 20;
     startup_config custom={0};

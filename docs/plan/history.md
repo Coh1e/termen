@@ -163,7 +163,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | 待映射 | 未测 |
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |
 | src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 通过 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
-| src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | 待映射 | 未测 |
+| src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | software、config、gdi_render、ft_font | 字体切换、0.08 线宽系数、点阵、非法类型和负数、混色布尔值。Arial 与 DejaVu Sans 实测等宽警告及关闭选项 |
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config、config_include、windows_reload、x11_wheel_reload | 两端通过，含嵌套方括号、空命令、缺失按键、数组目标替换与第二条命令分派 |
@@ -503,7 +503,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 通过 | software | 双端通过 |
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 通过 | config、x11_latency、visual_t21_latency-standalone | 100ns 向上取整、连续写入、过期不延长、下一批重新起算。两平台打包程序另测 0 和 12ms |
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | config | Windows 等待一次后再次等待超时，取消定时器、清除挂起批次、禁用后写入不排期 |
-| src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | 待映射 | 未测 |
+| src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | software | 96/192 DPI、超大系数、1×2 单元原四组断言及相邻双线无缝、奇数半格、三级点阵逐像素核对 |
 | src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
 | src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | software 已验 128 覆盖时正反向 188、187，半透明背景 source 待验 |
 | src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | 待映射 | 未测 |

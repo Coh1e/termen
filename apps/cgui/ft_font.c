@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "ft_font.h"
 #include "gui/font_coverage.h"
+#include "common/diagnostic.h"
 #include FT_SYNTHESIS_H
 #include <stdlib.h>
 #include <string.h>
@@ -256,6 +257,20 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     }
     FT_Face primary = face_for(f, 'M');
     if (!primary) return false;
+    if (!config->face_sizes.suppress_width_warning) {
+        FT_Pos advance=0;
+        for (const char *p="ailMW";*p;++p) {
+            FT_UInt index=FT_Get_Char_Index(primary,*p);
+            if (!index || FT_Load_Glyph(primary,index,FT_LOAD_NO_SCALE)) continue;
+            FT_Pos width=primary->glyph->metrics.horiAdvance;
+            if (advance && advance!=width) {
+                app_log(APP_WARNING,"termole: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",
+                        primary->family_name ? primary->family_name : "font");
+                break;
+            }
+            advance=width;
+        }
+    }
     FT_Size_Metrics m = primary->size->metrics;
     f->ascent = (int)(m.ascender >> 6);
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);

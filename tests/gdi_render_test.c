@@ -223,6 +223,7 @@ int main(int argc, char **argv)
     variants();
     fractional_grid();
     fractional_ink();
+    check(width_warning_probe(),"proportional font warning and opt-out");
     check(gamma_probe(),"linear edge blending on black and white");
     check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
     startup_config geometry;

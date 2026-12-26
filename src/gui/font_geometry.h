@@ -4,7 +4,9 @@
 
 typedef struct {
     int dx,dy,baseline;
-    bool gamma_correct;
+    bool gamma_correct,box_font,box_pattern;
+    float box_factor;
+    unsigned box_dpi;
     int underline_origin,font_line;
     int underline,underline_height,strike,strike_height;
 } glyph_placement;
@@ -33,6 +35,10 @@ static inline bool font_measure(const termole_face_sizes *sizes,termole_zoom zoo
     termole_font_layout layout={0};
     if (sizes) layout=sizes->layout;
     p->gamma_correct=sizes && sizes->gamma_correct;
+    p->box_font=sizes && sizes->box_font;
+    p->box_pattern=sizes && sizes->box_pattern;
+    p->box_factor=sizes && sizes->box_factor_set ? sizes->box_factor : 0.04f;
+    p->box_dpi=dpi;
     int w=*width+font_round(font_physical(layout.spacing,dpi));
     if (w<1) w=1;
     int h=*height;
