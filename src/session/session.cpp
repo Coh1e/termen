@@ -480,7 +480,7 @@ Snapshot NativeSession::snapshot(int scroll_offset) const
 std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision,int offset,bool force) const
 {
     std::lock_guard lock(mutex_);
-    if (!vt_ || (!force && revision_ == revision)) return std::nullopt;
+    if (!vt_ || (!force && revision_ == revision) || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (frame_at(vt_,offset,&frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
     return SessionFrame::copy(revision_,*frame);

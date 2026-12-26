@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <chrono>
 #include <array>
 #include <termole/core.h>
 #include <deque>
@@ -149,6 +150,7 @@ public:
     uint8_t modify_other_keys() const noexcept { return modify_other_keys_; }
     [[nodiscard]] bool application_cursor() const noexcept { return application_cursor_; }
 
+    [[nodiscard]] uint32_t render_delay() const;
     void commit_size(uint16_t width, uint16_t height, bool grid_changed);
     void set_response_handler(std::function<void(std::string_view)> handler)
     {
@@ -315,6 +317,7 @@ private:
     uint8_t modify_other_keys_ = 1;
     bool meta_high_bit_ = true, meta_escape_ = true;
     uint16_t cell_width_ = 0, cell_height_ = 0;
+    std::chrono::steady_clock::time_point render_deadline_{};
     bool report_size_ = false;
     void size_reply(int query);
     bool ime_enabled_ = true;

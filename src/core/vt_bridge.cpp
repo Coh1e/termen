@@ -170,6 +170,10 @@ int termole_vt_alternate_scroll(termole_vt* vt, int lines) {
     return consumed;
 }
 
+uint32_t termole_vt_render_delay(const termole_vt* vt) {
+    return vt ? vt->screen.render_delay() : 0;
+}
+
 termole_core_status termole_vt_visibility(termole_vt* vt, int visible) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] { vt->screen.visibility(visible != 0); });

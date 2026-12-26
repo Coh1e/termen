@@ -10,6 +10,45 @@
 #include <string>
 #include <thread>
 
+static bool synchronized_output()
+{
+    using namespace std::chrono_literals;
+    termole_vt *raw=nullptr;
+    if (termole_vt_create(20,3,&raw)!=TERMOLE_CORE_OK) return false;
+    std::unique_ptr<termole_vt,decltype(&termole_vt_free)> vt(raw,termole_vt_free);
+    std::string replies;
+    termole_vt_callbacks cb{};
+    cb.userdata=&replies;
+    cb.write_pty=[](void *p,const void *bytes,size_t n) {
+        static_cast<std::string*>(p)->append(static_cast<const char*>(bytes),n);
+    };
+    termole_vt_set_callbacks(raw,&cb);
+    auto send=[&](std::string_view seq) {
+        for (char byte : seq)
+            if (termole_vt_feed(raw,&byte,1)!=TERMOLE_CORE_OK) return false;
+        return true;
+    };
+    auto delay=[&] { return termole_vt_render_delay(raw); };
+    if (!send("\033P=1s\033\\") || !delay() || !send("\033P=2s\033\\") || delay()) return false;
+    if (!send("\033P=1s\030\033P=1sX\033\\\033P=3s\033\\") || delay()) return false;
+    if (!send("\033P=1s\033\\\033[?2026$p\033[?2026l") || delay() ||
+        replies!="\033[?2026;1$y") return false;
+    if (!send("\033[?2026h\033P=2s\033\\") || delay()) return false;
+    for (auto release : {"\033[?2026l","\033c"}) {
+        if (!send("\033[?2026htext") || !delay() || !send(release) || delay()) return false;
+    }
+    if (!send("\033[?2026h") || !delay() || termole_vt_resize_grid(raw,21,3,8,16) || delay()) return false;
+    for (auto start : {"\033P=1s\033\\","\033[?2026h"}) {
+        if (!send(start)) return false;
+        auto ms=delay();
+        if (!ms || ms>1000) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        replies.clear();
+        if (delay() || !send("\033[?2026$p") || replies!="\033[?2026;2$y") return false;
+    }
+    return send("\033[?2026h") && delay();
+}
+
 static bool retained_frame()
 {
     termole_vt *raw=nullptr;
@@ -37,6 +76,10 @@ static bool retained_frame()
 
 int main()
 {
+    if (!synchronized_output()) {
+        std::fputs("Synchronized output release or mode query failed\n",stderr);
+        return 1;
+    }
     if (!retained_frame()) {
         std::fputs("Lost extended text after reflow or reset\n",stderr);
         return 1;

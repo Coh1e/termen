@@ -163,7 +163,7 @@ bool PosixSession::resize(unsigned short columns, unsigned short rows, std::stri
 std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
 {
     std::lock_guard lock(mutex_);
-    if (revision_ == revision) return std::nullopt;
+    if (revision_ == revision || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
     return PosixFrame::copy(revision_,*frame);
@@ -639,7 +639,7 @@ bool posix_refresh(posix_view *v, termole_frame *frame)
 try {
     if (v->app) {
         auto revision = tui_revision(v->app);
-        if (revision == v->drawn) return false;
+        if (revision == v->drawn || termole_vt_render_delay(v->vt)) return false;
         const termole_frame *current = nullptr;
         if (termole_vt_frame(v->vt, &current) != TERMOLE_CORE_OK) return false;
         *frame = *current;

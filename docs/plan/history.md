@@ -475,8 +475,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | keyboard、control_keys、x11_keys | 第二级字节通过，Kitty 优先级及无效输入待测 |
 | src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | terminal_modes、x11_keys | 通过 |
 | src/vt.zig:9254 | keyboard protocol query replies | 通过 | terminal_modes | Windows、Linux 逐字节应答通过，版本号取当前构建 |
-| src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | 待映射 | 未测 |
-| src/vt.zig:9282 | synchronized output ends on reset, resize, explicit release or timeout | 通过 | 待映射 | 未测 |
+| src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | session_contract | 双端通过，逐字节 DCS、取消、非法序列、与 DEC 2026 互通及超时查询 |
+| src/vt.zig:9282 | synchronized output ends on reset, resize, explicit release or timeout | 通过 | session_contract、posix_interactive_contract | 双端通过显式解除、RIS、调整网格和超时，Linux PTY 验证静默后重新出帧 |
 | src/vt.zig:9303 | window reports distinguish client grid and monitor across splits, moves and RIS | 通过 | 待映射 | 未测 |
 | src/vt.zig:9326 | alternate scroll configuration sets the initial and reset mode without locking it | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:9339 | alternate scrolling obeys mode 1007 and application cursor keys | 通过 | terminal_modes、control_keys、x11_keys | 双端核心通过，X11 实测应用光标滚轮，Windows 实测普通滚轮 |

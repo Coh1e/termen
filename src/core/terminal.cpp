@@ -117,6 +117,7 @@ void Terminal::reset_modes()
     for (auto& keyboard : keyboard_) keyboard = {};
     modify_other_keys_ = 1;
     meta_high_bit_ = meta_escape_ = true;
+    render_deadline_ = {};
     report_size_ = false;
     ime_enabled_ = true;
     insert_mode_ = false;
@@ -183,6 +184,7 @@ void Terminal::reset()
 void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
 {
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
+    render_deadline_ = {};
 
     // Repack the primary screen and its history as one stream of logical
     // lines. The alternate screen stays a fixed grid for full-screen apps.
@@ -448,7 +450,12 @@ void Terminal::input(char32_t codepoint, bool malformed)
 void Terminal::finish_string()
 {
     state_ = State::Ground;
-    if (!dcs_ || !request_.starts_with("$q")) return;
+    if (!dcs_) return;
+    if (request_ == "=1s" || request_ == "=2s") {
+        set_private_mode(2026,request_[1]=='1');
+        return;
+    }
+    if (!request_.starts_with("$q")) return;
     std::string setting;
     if (request_ == "$q q") {
         int code = cursor_override_ ? cursor_override_ : cursor_default_;
@@ -2192,6 +2199,7 @@ int Terminal::private_status(int mode) const
     case 2004: active = bracketed_paste_; break;
     case 2031: active = report_theme_; break;
     case 2033: active = report_visibility_; break;
+    case 2026: active = render_delay() != 0; break;
     case 2027: active = grapheme_; break;
     case 737769: active = ime_enabled_; break;
     default: return 0;
@@ -2262,6 +2270,10 @@ void Terminal::set_private_mode(int mode, bool enabled)
         report_visibility_=enabled;
         if (enabled) report_visibility();
         break;
+    case 2026:
+        render_deadline_ = enabled ? std::chrono::steady_clock::now() + std::chrono::seconds(1)
+                                   : std::chrono::steady_clock::time_point{};
+        break;
     case 2027: grapheme_ = enabled; join_next_ = false; break;
     case 737769: ime_enabled_ = enabled; break;
     }
@@ -2285,6 +2297,15 @@ void Terminal::restore_cursor()
     wrap_pending_ = false;
 }
 
+uint32_t Terminal::render_delay() const
+{
+    using namespace std::chrono;
+    if (render_deadline_ == steady_clock::time_point{}) return 0;
+    const auto now = steady_clock::now();
+    if (now >= render_deadline_) return 0;
+    return static_cast<uint32_t>(ceil<milliseconds>(render_deadline_ - now).count());
+}
+
 void Terminal::commit_size(uint16_t width, uint16_t height, bool grid_changed)
 {
     if (width && height) {
@@ -2292,7 +2313,10 @@ void Terminal::commit_size(uint16_t width, uint16_t height, bool grid_changed)
         cell_width_ = width;
         cell_height_ = height;
     }
-    if (grid_changed && report_size_) size_reply(48);
+    if (grid_changed) {
+        render_deadline_ = {};
+        if (report_size_) size_reply(48);
+    }
 }
 
 void Terminal::size_reply(int query)

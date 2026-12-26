@@ -60,6 +60,13 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     check(sized, "pty resize reaches the child (stty size)");
+    check(session->write("printf '\\033[?2026hSYNC-%s' HELD\r",error),"start synchronized output");
+    for (int i=0;i<50 && session->text().find("SYNC-HELD")==std::string::npos;++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    check(session->text().find("SYNC-HELD")!=std::string::npos && !session->frame_after(0),
+          "parser consumes held output without presenting a partial frame");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1050));
+    check(session->frame_after(0).has_value(),"idle PTY publishes held frame after timeout");
     check(session->command_output().empty(),"no unmarked command output");
     check(session->write("printf '\\033]133;C\\007SESSION-OUT\\033]133;D;0\\007\\r\\033]133;A\\007OVERWRITTEN\\n'\r",error),
           "emit shell integration markers");
