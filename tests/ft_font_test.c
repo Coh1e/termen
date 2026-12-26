@@ -8,13 +8,21 @@ int main(int argc, char **argv)
     typeface sized={0};
     startup_config multiple={.families="TermoleMissingFont,DejaVu Sans Mono,DejaVu Sans",
         .pixels=16,.face_sizes={.points={12,0,9},.pixels={0,18}},.zoom={.pixels=2}};
-    if (!load_font(&sized,&multiple)) return 4;
+    if (!load_font(&sized,&multiple,96)) return 4;
     FT_Face primary=face_for(&sized,'M'), secondary=face_for(&sized,0x1f600);
     if (!primary || !secondary || primary->size->metrics.y_ppem!=20 || secondary->size->metrics.y_ppem!=14) return 5;
     release_font(&sized);
+    multiple.face_sizes.dpi_aware=1;
+    multiple.zoom=(termole_zoom){.points=1.5,.pixels=2};
+    typeface physical={0};
+    if (!load_font(&physical,&multiple,192)) return 6;
+    primary=face_for(&physical,'M');
+    secondary=face_for(&physical,0x1f600);
+    if (!primary || !secondary || primary->size->metrics.y_ppem!=24 || secondary->size->metrics.y_ppem!=30) return 7;
+    release_font(&physical);
     typeface font = {0};
     startup_config config = { .families = "DejaVu Sans Mono,DejaVu Sans", .pixels = 18 };
-    if (!load_font(&font, &config)) return 1;
+    if (!load_font(&font, &config,96)) return 1;
     FT_Face latin = face_for(&font, 'A');
     FT_Face emoji = face_for(&font, 0x1f600);
     if (!latin || !emoji || strcmp(latin->family_name, "DejaVu Sans Mono") ||

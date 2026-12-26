@@ -2,6 +2,7 @@
 #include "gui/gdi_render.h"
 #include <initguid.h>
 #include <dwrite_2.h>
+#include <shellscalingapi.h>
 #include "gui/color_font.h"
 #include "gui/software.h"
 #include "gui/font_coverage.h"
@@ -247,6 +248,15 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
 float termole_gdi_cell_width(const termole_gdi_renderer* renderer)
 {
     return renderer ? renderer->cell_width : 0.0f;
+}
+
+unsigned termole_gdi_font_dpi(HWND window,unsigned system,const termole_face_sizes *sizes)
+{
+    if (!sizes || !sizes->dpi_aware) return system;
+    HMONITOR monitor=MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST);
+    UINT x=0,y=0;
+    if (!monitor || FAILED(GetDpiForMonitor(monitor,MDT_RAW_DPI,&x,&y))) return system;
+    return termole_font_dpi(1,system,y);
 }
 
 int termole_gdi_baseline(const termole_gdi_renderer *renderer)

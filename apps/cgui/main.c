@@ -152,9 +152,11 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         return 0;
     }
     case WM_DISPLAYCHANGE:
+        cview_monitor_changed(g_view);
         update_pixels(window);
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_WINDOWPOSCHANGED:
+        if (!(((WINDOWPOS *)lparam)->flags & SWP_NOMOVE)) cview_monitor_changed(g_view);
         update_pixels(window);
         if (g_session) termole_session_visibility(g_session,IsWindowVisible(window) && !IsIconic(window));
         return DefWindowProcW(window,message,wparam,lparam);
@@ -260,8 +262,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         UINT dpi=GetDpiForWindow(window);
         bool pixels=cfg->client_width!=0;
         double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
+        UINT font_dpi=termole_gdi_font_dpi(window,dpi,&cfg->face_sizes);
         prepared=termole_gdi_create_sized(view_options.font_family,
-            termole_font_pixels(cfg->zoom,base,dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,dpi);
+            termole_font_pixels(cfg->zoom,base,font_dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,font_dpi);
         if (!prepared) { DestroyWindow(window); return 1; }
         RECT area;
         grid_layout layout;
@@ -455,7 +458,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             bool zooming=false;
             if (action!=ACTION_RELOAD) {
                 next=current;
-                zooming=config_zoom_action(&next,action,GetDpiForWindow(window),
+                zooming=config_zoom_action(&next,action,termole_gdi_font_dpi(window,GetDpiForWindow(window),&next.face_sizes),
                     fallback_size>=8 && fallback_size<=96 ? (unsigned)fallback_size : 20);
                 if (!zooming && !config_theme_action(&next,action)) continue;
             } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,options->directory,&current,&next,host,&replacement)) continue;

@@ -515,6 +515,21 @@ int main(void)
         CHECK(!config_read_text(bad[i], &cfg));
         CHECK(cfg.columns == 93 && cfg.foreground == 0xabcdef);
     }
+    CHECK(config_read_text("[main]\nfont='Consolas:size=12'",&cfg) && !cfg.face_sizes.dpi_aware);
+    termole_zoom plain={0};
+    CHECK(termole_font_dpi(0,144,192)==144 && termole_face_em(&cfg.face_sizes,0,plain,144,0)==24);
+    CHECK(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:size=12'",&cfg));
+    unsigned raw=termole_font_dpi(cfg.face_sizes.dpi_aware,144,192);
+    CHECK(raw==192 && termole_face_em(&cfg.face_sizes,0,plain,raw,0)==32);
+    CHECK(termole_font_dpi(1,144,47)==144 && termole_font_dpi(1,144,961)==144);
+    CHECK(config_assign(&cfg,"main","font","Consolas:pixelsize=16"));
+    CHECK(config_assign(&cfg,"main","font","Courier New"));
+    CHECK(termole_face_em(&cfg.face_sizes,0,plain,raw,0)==16);
+    CHECK(termole_face_em(&cfg.face_sizes,0,(termole_zoom){.points=1.5,.pixels=2},raw,0)==22);
+    CHECK(!config_read_text("[main]\ndpi-aware=1",&cfg));
+    CHECK(!config_read_text("[main]\ndpi-aware='true'",&cfg));
+    CHECK(config_read_text("[main]\nfont='Consolas:pixelsize=16'\ndpi-aware=true",&cfg));
+    CHECK(cfg.face_sizes.dpi_aware && cfg.face_sizes.pixels[0]==16);
     CHECK(config_read_text("[main]\nfont='TermoleMissingFont:size=12, Consolas:pixelsize=18, Courier New:size=9'",&cfg));
     CHECK(!strcmp(cfg.families,"TermoleMissingFont,Consolas,Courier New"));
     CHECK(cfg.points==12 && cfg.face_sizes.pixels[1]==18 && cfg.face_sizes.points[2]==9);
@@ -523,6 +538,8 @@ int main(void)
     CHECK(config_assign(&cfg,"main","font","Missing:pixelsize=96,Consolas:pixelsize=18"));
     CHECK(config_assign(&cfg,"main","font-size-adjustment","2px"));
     CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_face_em(&cfg.face_sizes,1,cfg.zoom,144,0)==29);
+    CHECK(config_assign_bool(&cfg,"main.dpi-aware",true));
     CHECK(termole_face_em(&cfg.face_sizes,1,cfg.zoom,144,0)==20);
     CHECK(config_read_text("[main]\nfont='monospace:pixelsize=18'", &cfg));
     CHECK(!cfg.face_sizes.points[2] && !cfg.face_sizes.pixels[1]);
@@ -533,7 +550,7 @@ int main(void)
 #define FILE_NAME(s) s
 #endif
     CHECK(config_script(FILE_NAME("window.js"), &cfg));
-    CHECK(cfg.hide_when_typing);
+    CHECK(cfg.hide_when_typing && cfg.face_sizes.dpi_aware);
     CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
     CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termole configuration test"));

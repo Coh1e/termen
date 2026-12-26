@@ -535,6 +535,14 @@ static termole_window_pixels window_pixels(Display *d,Window win,int w,int h)
     return p;
 }
 
+static unsigned font_dpi(Display *d,int screen,const startup_config *cfg)
+{
+    if (!cfg->face_sizes.dpi_aware) return 96;
+    int mm=DisplayHeightMM(d,screen);
+    unsigned physical=mm>0 ? (unsigned)(DisplayHeight(d,screen)*25.4/mm+0.5) : 0;
+    return termole_font_dpi(1,96,physical);
+}
+
 int main(int argc, char **argv)
 {
     cli_options options = {0};
@@ -549,7 +557,7 @@ int main(int argc, char **argv)
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
     if (visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 ||
-        visual->blue_mask != 255 || !load_font(&f, &options.config)) {
+        visual->blue_mask != 255 || !load_font(&f, &options.config,font_dpi(d,screen,&options.config))) {
         fputs("termole: unsupported visual or font unavailable\n", stderr);
         goto cleanup;
     }
@@ -881,7 +889,7 @@ int main(int argc, char **argv)
                         }
                         if (action!=ACTION_RELOAD) {
                             next=options.config;
-                            if (!config_zoom_action(&next,action,96,18)) continue;
+                            if (!config_zoom_action(&next,action,font_dpi(d,screen,&next),18)) continue;
                             settings=true;
                         }
                         reload_requested=true;
@@ -988,7 +996,7 @@ int main(int argc, char **argv)
                 script_host *replacement=NULL;
                 if (!settings && !config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) continue;
                 typeface candidate = {0};
-                if (!load_font(&candidate, &next)) {
+                if (!load_font(&candidate, &next,font_dpi(d,screen,&next))) {
                     script_close(replacement);
                     release_font(&candidate);
                     fputs("termole: could not reload font\n", stderr);

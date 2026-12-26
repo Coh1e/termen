@@ -4,6 +4,7 @@ if (duplicate.title !== title || globalThis.loadCount !== 1) throw Error("duplic
 termole.set("main.title", title);
 termole.set("mouse.hide-when-typing", true);
 termole.set("main.resize-keep-grid", false);
+termole.set("main.dpi-aware", true);
 termole.set("main.font-size-adjustment", "7.5%");
 termole.set("main.font-size-adjustment", 0.75);
 for (const step of [0, -1, "0px", "nan%", "%", "10em", false]) {

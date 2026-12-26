@@ -126,7 +126,7 @@ static const uint32_t *glyph(void *ctx, const termole_cell *cell)
     return cluster(ctx,cell,cell->codepoints,cell->codepoint_count,&colored);
 }
 
-bool load_font(typeface *f, const startup_config *config)
+bool load_font(typeface *f, const startup_config *config,unsigned dpi)
 {
     if (FT_Init_FreeType(&f->library)) return false;
     FcPattern *pattern = FcPatternCreate();
@@ -145,12 +145,14 @@ bool load_font(typeface *f, const startup_config *config)
     if (!f->matches || !f->matches->nfont) return false;
     f->faces = calloc((size_t)f->matches->nfont, sizeof(*f->faces));
     if (!f->faces) return false;
-    f->pixels = (unsigned)(config_font_pixels(config,18)+0.5);
+    double base=config->points ? config->points*96.0/72 : config->pixels ? config->pixels : 18;
+    double em=termole_face_em(&config->face_sizes,0,config->zoom,dpi,termole_font_pixels(config->zoom,base,dpi));
+    f->pixels = (unsigned)(em+0.5);
     f->face_pixels=calloc((size_t)f->matches->nfont,sizeof(*f->face_pixels));
     if (!f->face_pixels) return false;
     /* Fontconfig may omit or reorder families. Match sizes by requested name. */
     bool individual=false;
-    for (unsigned i=0;i<8;++i)
+    for (unsigned i=1;i<8;++i)
         if (config->face_sizes.points[i] || config->face_sizes.pixels[i]) individual=true;
     for (int i=0;i<f->matches->nfont;++i) {
         f->face_pixels[i]=f->pixels;
@@ -163,7 +165,7 @@ bool load_font(typeface *f, const startup_config *config)
             for (int j=0;FcPatternGetString(f->matches->fonts[i],FC_FAMILY,j,&family)==FcResultMatch;++j)
                 if (!FcStrCmpIgnoreCase(family,(const FcChar8 *)name)) { found=true; break; }
             if (found) {
-                f->face_pixels[i]=(unsigned)(termole_face_em(&config->face_sizes,slot,config->zoom,96,f->pixels)+0.5);
+                f->face_pixels[i]=(unsigned)(termole_face_em(&config->face_sizes,slot,config->zoom,dpi,em)+0.5);
                 break;
             }
         }

@@ -24,6 +24,7 @@ const wchar_t *termole_gdi_cluster_family(termole_gdi_renderer *r, const termole
 const wchar_t *termole_gdi_family(termole_gdi_renderer *renderer, uint32_t codepoint, unsigned style);
 float termole_gdi_cell_width(const termole_gdi_renderer* renderer);
 float termole_gdi_cell_height(const termole_gdi_renderer* renderer);
+unsigned termole_gdi_font_dpi(HWND window,unsigned system,const termole_face_sizes *sizes);
 int termole_gdi_baseline(const termole_gdi_renderer *renderer);
 /* Padding is already scaled. Pixel requests specify the whole client at 96 DPI. */
 bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout padding,

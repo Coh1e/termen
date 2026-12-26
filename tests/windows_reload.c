@@ -1,5 +1,6 @@
 #include "main.h"
 #include "gui/gdi_render.h"
+#include <shellscalingapi.h>
 #include "tray.h"
 #include "window_app_id.h"
 #include <termole/cview.h>
@@ -713,13 +714,16 @@ static int font_child(void)
     return 0;
 }
 
+static bool physical_test;
 static bool font_file(int size)
 {
     FILE *file=_wfopen(path,L"wb");
     if (!file) return false;
-    int n=fprintf(file,"[main]\nfont='TermoleMissingFont:pixelsize=16, Consolas:pixelsize=%d'\n"
+    bool points=physical_test && size==18;
+    int n=fprintf(file,"[main]\ndpi-aware=%s\nfont='TermoleMissingFont:pixelsize=16, Consolas:%s=%d'\n"
         "app-id='Termole.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
-        "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",size);
+        "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",
+        physical_test && !points ? "false" : "true",points ? "size" : "pixelsize",points ? 12 : size);
     return !fclose(file) && n>0;
 }
 
@@ -736,7 +740,14 @@ static void CALLBACK font_tick(HWND unused,UINT msg,UINT_PTR timer,DWORD now)
     GetClientRect(view,&client);
     if (!stage) original=client;
     if (!EqualRect(&client,&original)) goto fail;
-    termole_gdi_renderer *font=termole_gdi_create(L"Consolas",em[stage],0);
+    double expected_em=em[stage];
+    if (physical_test) {
+        UINT x=0,y=0,system=GetDpiForWindow(window);
+        if (FAILED(GetDpiForMonitor(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),MDT_RAW_DPI,&x,&y)) ||
+            y<48 || y>960) y=system;
+        expected_em=(stage<2 ? 12.0*y/72 : 14.0*system/96)+(stage==1 || stage==2 ? 2 : 0);
+    }
+    termole_gdi_renderer *font=termole_gdi_create(L"Consolas",expected_em,0);
     if (!font) goto fail;
     int cols=client.right/(int)termole_gdi_cell_width(font);
     int rows=client.bottom/(int)termole_gdi_cell_height(font);
@@ -749,7 +760,7 @@ static void CALLBACK font_tick(HWND unused,UINT msg,UINT_PTR timer,DWORD now)
         fprintf(stderr,"expected %ls got %ls or wrong app-id\n",expected,title);
         goto fail;
     }
-    fprintf(stderr,"%dpx %ls\n",em[stage],title);
+    fprintf(stderr,"window dpi=%u %gpx %ls\n",GetDpiForWindow(window),expected_em,title);
     if (stage==1 && !font_file(14)) goto fail;
     if (stage<3) {
         BYTE keys[256]={0};
@@ -800,7 +811,9 @@ int main(int argc, char **argv)
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
         !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path)) return 2;
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
-    if (argc==2 && !strcmp(argv[1],"font-reload")) {
+    physical_test=argc==2 && !strcmp(argv[1],"physical-reload");
+    if (physical_test || (argc==2 && !strcmp(argv[1],"font-reload"))) {
+        if (!SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 98;
         const wchar_t *child_args[]={L"font-child"};
         options.path=path;
         options.session.program=exe;

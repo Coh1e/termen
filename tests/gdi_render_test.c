@@ -70,7 +70,7 @@ int main(void)
     const termole_frame* frame = NULL;
     check(termole_vt_frame(vt, &frame) == TERMOLE_CORE_OK && frame != NULL, "frame");
 
-    termole_face_sizes sizes={.points={12,0,9},.pixels={0,18}};
+    termole_face_sizes sizes={.points={12,0,9},.pixels={0,18},.dpi_aware=1};
     for (int pass=0;pass<4;++pass) {
         sizes.pixels[1]=pass<2 ? 18 : 14;
         termole_zoom zoom={.pixels=pass==1 || pass==2 ? 2 : 0};

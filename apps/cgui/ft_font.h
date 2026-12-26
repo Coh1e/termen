@@ -16,7 +16,7 @@ typedef struct {
     termole_font font;
 } typeface;
 
-bool load_font(typeface *f, const startup_config *config);
+bool load_font(typeface *f, const startup_config *config,unsigned dpi);
 void release_font(typeface *f);
 FT_Face cluster_face(typeface *f, const termole_cell *cell);
 FT_Face face_for(typeface *f, uint32_t cp);

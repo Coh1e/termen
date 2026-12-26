@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充窗口尺寸边界测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 201 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 77/77、Linux 74/74 通过，均无跳过，见 build/history/fresh-dpi.xml 和 build/dpi-linux.xml。
+补充物理 DPI 重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 201 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-physical.xml 和 build/physical-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -111,9 +111,11 @@ Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-c
 
 ## 视觉与字体
 
+`main.dpi-aware` 默认关闭。开启后磅值按显示设备报告的物理 DPI 换算，像素字号固定。Windows 在 PerMonitorV2 下单独重复两组重载测试各三轮，窗口 DPI 为 120，物理 DPI 为 152，12pt 对应 25.33px。重载关闭该选项后 14px 对应 17.5px，见 build/history/physical-repeat.log。Xvfb 192 DPI 验证磅值网格增大、切换像素后复原，边距不变。X11 使用整块 X 屏幕报告的尺寸，未验证混合 DPI 多显示器。
+
 Windows 启动前用实际字体计算客户区，超出 1 至 32767 像素时拒绝创建会话。windows_oversize_grid 用 80×1000 和 36px 字体核对退出码、诊断及子进程未运行。gdi_render 逐组验证 96、120、144、168、192、288 DPI 和 0.5、1、1.1、2、3 倍缩放的网格往返，详见 build/history/grid-dpi-matrix.log。使用注入的 DPI 和系统字体，未验证多台物理显示器切换。
 
-Windows 固定窗口的首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。子进程三轮均回报 48×32、43×30、53×37、60×42，临时标识跨重载保留，见 build/history/face-reload-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合未完成。
+Windows 固定窗口开启 dpi-aware 且首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。PerMonitorV2 下子进程三轮均回报 60×40、54×37、66×47、75×52，临时标识跨重载保留，见 build/history/physical-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合未完成。
 
 Windows 的 cview_test 复现 WM_PRINTCLIENT 提前绘制待处理的选区并增加绘制计数。改为复用可见窗口同尺寸的已绘像素后通过。visual_preview_redraw 用子进程分段发送备用屏内容，检查隐藏光标期间的标题、选区、提交和恢复。仅在备用屏光标由可见变为隐藏且仍有旧文字时短暂等待，每 320 ms 检查旧字是否继续减少，最长 1600 ms。按用户确认恢复 ABI 3 的 termole_view_get_cell_metrics 像素语义，新增 termole_view_get_cell_metrics_dip。cview_test 验证 96 至 192 DPI 下两种单位和字体网格更新。首次全量 windows_ime 的第 7 个 UTF-16 单元为普通 a，预期 Ctrl+A。逐键设置模拟修饰键后全量通过，另连续通过 10 次，见 build/history/ime-repeat.log。未修改 v0.1.1 的 visual_test、termole.hpp 和采样逻辑，链接当前库后 alt-screen 通过，preview-redraw 从 13 条失败恢复为 34/34，日志见 build/history/current-{alt-screen,preview-redraw}.log。模拟 WM_DPICHANGED 不代表真实跨显示器验证。当前 GDI 路径没有运行旧版的 Direct2D 故障注入，旧程序仍在 09 阶段出现桌面采样与 WM_PRINTCLIENT 不符，见 fresh-visual.log。
 

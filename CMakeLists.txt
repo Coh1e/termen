@@ -38,7 +38,8 @@ target_compile_definitions(termole_core PRIVATE TERMOLE_MAJOR=${PROJECT_VERSION_
 if(WIN32)
   add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/color_font.c src/gui/win_clipboard.c)
   target_include_directories(termole_gdi PUBLIC src include)
-  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite)
+  target_compile_definitions(termole_gdi PRIVATE _WIN32_WINNT=0x0A00)
+  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite shcore)
 endif()
 
 include(CTest)
@@ -340,6 +341,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       target_link_libraries(x11_reload PRIVATE X11::Xfixes)
       target_compile_definitions(x11_reload PRIVATE TEST_CURSOR_IMAGE=1)
     endif()
+    add_test(NAME x11_physical_reload COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -dpi 192"
+      $<TARGET_FILE:x11_reload> $<TARGET_FILE:termole> dpi)
+    set_tests_properties(x11_physical_reload PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_reload_window COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
     add_test(NAME x11_wheel_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
@@ -595,7 +599,8 @@ if(BUILD_TESTING AND WIN32)
   target_link_libraries(windows_reload PRIVATE termole_session termole_gdi termole_config termole_share imm32 shell32 uuid ole32)
   add_test(NAME windows_reload COMMAND windows_reload)
   add_test(NAME windows_font_reload COMMAND windows_reload font-reload)
-  set_tests_properties(windows_reload windows_font_reload PROPERTIES TIMEOUT 12 LABELS desktop)
+  add_test(NAME windows_physical_reload COMMAND windows_reload physical-reload)
+  set_tests_properties(windows_reload windows_font_reload windows_physical_reload PROPERTIES TIMEOUT 12 LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='1x3x16x18 center'\n")
   add_test(NAME windows_default_grid COMMAND windows_title $<TARGET_FILE:termole>

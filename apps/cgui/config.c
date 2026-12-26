@@ -97,7 +97,11 @@ static bool parse_font(startup_config *c, const char *text)
         c->points=sizes.points[0];
         c->pixels=c->points ? (c->points*4+1)/3 : sizes.pixels[0];
     }
-    if (!individual) sizes=(termole_face_sizes){0};
+    sizes.dpi_aware=c->face_sizes.dpi_aware;
+    if (!sizes.points[0] && !sizes.pixels[0]) {
+        if (c->points) sizes.points[0]=c->points;
+        else sizes.pixels[0]=c->pixels;
+    }
     c->face_sizes=sizes;
     return true;
 }
@@ -184,6 +188,8 @@ bool config_zoom_action(startup_config *cfg,unsigned action,unsigned dpi,unsigne
     else z.points+=sign*step;
     double base=cfg->points ? cfg->points*96.0/72 : cfg->pixels ? cfg->pixels : fallback;
     double before=termole_font_pixels(cfg->zoom,base,dpi), after=termole_font_pixels(z,base,dpi);
+    before=termole_face_em(&cfg->face_sizes,0,cfg->zoom,dpi,before);
+    after=termole_face_em(&cfg->face_sizes,0,z,dpi,after);
     unsigned i=0;
     /* The first installed family can be a later entry with a different size. */
     while (i<8 && termole_face_em(&cfg->face_sizes,i,z,dpi,after)==
@@ -525,6 +531,7 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
 bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    else if (!strcmp(key,"main.dpi-aware")) cfg->face_sizes.dpi_aware=value;
     else if (!strcmp(key,"main.resize-by-cells")) cfg->layout.snap=value;
     else if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;
     else if (!strcmp(key,"mouse.alternate-scroll-mode")) cfg->disable_alternate_scroll=!value;

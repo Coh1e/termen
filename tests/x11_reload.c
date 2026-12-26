@@ -582,6 +582,45 @@ static int wait_class(Display *d,Window win,const char *expected)
     return 0;
 }
 
+static int dpi_config(int stage)
+{
+    char config[320];
+    snprintf(config,sizeof config,"[main]\ntitle='DPI%d'\nfont='DejaVu Sans Mono:%s'\n"
+        "dpi-aware=%s\npad='4x3'\ninitial-window-size-chars='40x12'\n",
+        stage,stage==2 ? "pixelsize=16" : "size=12",stage ? "true" : "false");
+    return save("dpi.toml",config);
+}
+
+static int dpi_probe(Display *d,Window win)
+{
+    XSizeHints original={0};
+    for (int stage=0;stage<3;++stage) {
+        if (stage && (!dpi_config(stage) || !reload(d,win,XK_F5))) return 80;
+        char expected[16];
+        snprintf(expected,sizeof expected,"DPI%d",stage);
+        int ready=0;
+        for (int retry=0;retry<100 && !ready;++retry) {
+            nanosleep(&(struct timespec){0,20000000},NULL);
+            char *title=NULL;
+            if (!XFetchName(d,win,&title)) continue;
+            ready=!strcmp(title,expected);
+            XFree(title);
+        }
+        XSizeHints hints;
+        long supplied;
+        XWindowAttributes attrs;
+        if (!ready || !XGetWMNormalHints(d,win,&hints,&supplied) || !(hints.flags&PResizeInc) ||
+            hints.base_width!=8 || hints.base_height!=6 || !XGetWindowAttributes(d,win,&attrs) ||
+            attrs.width!=40*hints.width_inc+8 || attrs.height!=12*hints.height_inc+6) return 81+stage;
+        if (!stage) original=hints;
+        if (stage==1 && (hints.height_inc<original.height_inc*2-2 ||
+                         hints.height_inc>original.height_inc*2+2)) return 84;
+        if (stage==2 && (hints.height_inc!=original.height_inc || hints.width_inc!=original.width_inc)) return 85;
+    }
+    XCloseDisplay(d);
+    return 0;
+}
+
 static int probe(int wheel)
 {
     Display *d = XOpenDisplay(NULL);
@@ -591,6 +630,7 @@ static int probe(int wheel)
     if (!XQueryTree(d, root, &root, &parent, &children, &count) || count != 1) return 3;
     Window win = children[0];
     XFree(children);
+    if (wheel==2) return dpi_probe(d,win);
     if (wheel) return wheel_probe(d,win);
     printf("\033[2J\033[H\033[41m    \033[0m");
     fflush(stdout);
@@ -642,9 +682,12 @@ int main(int argc, char **argv)
 {
     if (argc == 1) return probe(0);
     if (argc == 2 && !strcmp(argv[1],"wheel-child")) return probe(1);
+    if (argc==2 && !strcmp(argv[1],"dpi-child")) return probe(2);
+    int dpi=argc==3 && !strcmp(argv[2],"dpi");
     int wheel = argc == 3 && !strcmp(argv[2],"wheel");
     char folder[] = "/tmp/termole-reload-XXXXXX";
     if (!mkdtemp(folder) || chdir(folder)) return 11;
+    if (dpi && !dpi_config(0)) return 79;
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.app-id','Termole.Start');termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
@@ -664,7 +707,8 @@ int main(int argc, char **argv)
         "termole.text('selected')===null)termole.send(termole.text('command-output'));else termole.send('!');});")) return 42;
     pid_t child = fork();
     if (child == 0) {
-        if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
+        if (dpi) execl(argv[1],argv[1],"-c","dpi.toml","-e",argv[0],"dpi-child",(char *)NULL);
+        else if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
         else execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
         _exit(127);
     }
@@ -684,6 +728,7 @@ int main(int argc, char **argv)
         unlink("spawned.cwd");
         unlink("wheel.toml");
     }
+    if (dpi) unlink("dpi.toml");
     unlink("app.js");
     unlink("theme.js");
     if (chdir("/")) return 14;

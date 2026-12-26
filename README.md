@@ -136,7 +136,9 @@ Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+
 
 在 `[main]` 设置 `word-delimiters = "/:"` 会用斜杠和冒号替换默认分隔标点。例如双击 `dir/file` 中的 `dir` 只会选中 `dir`。设为 `""` 时只按空白分词，删除该项会恢复默认标点。此项支持热重载，最多接受 4095 个 UTF-8 字节。
 
-还可以在 `[main]` 中指定 `shell` 作为默认命令。Windows 按 Windows 命令行拆分，Linux 和 macOS 通过 `/bin/sh -c` 执行。显式指定的命令优先。请仅使用可信配置。`initial-color-theme` 可选 `dark` 或 `light`，分别从 `[colors-dark]` 或 `[colors-light]` 读取前景和背景色。字体列表只在末尾写 `:size=15` 或 `:pixelsize=18` 时共用字号。Windows 和 Linux 也支持分别设置最多八个字体的整数字号，例如 `font = "Missing:pixelsize=16, Consolas:pixelsize=18, DejaVu Sans Mono:size=12"`。缺失的字体不会占用下一个字体的字号。单独指定时 `size` 以磅为单位，`pixelsize` 以物理像素为单位。颜色使用六位十六进制字符串，可带 `#`。
+还可以在 `[main]` 中指定 `shell` 作为默认命令。Windows 按 Windows 命令行拆分，Linux 和 macOS 通过 `/bin/sh -c` 执行。显式指定的命令优先。请仅使用可信配置。`initial-color-theme` 可选 `dark` 或 `light`，分别从 `[colors-dark]` 或 `[colors-light]` 读取前景和背景色。字体列表只在末尾写 `:size=15` 或 `:pixelsize=18` 时共用字号。Windows 和 Linux 也支持分别设置最多八个字体的整数字号，例如 `font = "Missing:pixelsize=16, Consolas:pixelsize=18, DejaVu Sans Mono:size=12"`。缺失的字体不会占用下一个字体的字号。颜色使用六位十六进制字符串，可带 `#`。
+
+`[main]` 的 `dpi-aware` 默认为 `false`。Windows 默认按系统缩放换算 `size`（磅）和 `pixelsize`（像素），X11 默认按 96 DPI 换算。设为 `true` 后，`pixelsize` 固定为物理像素，`size` 和磅值缩放步长使用 Windows 当前显示器或 X11 屏幕报告的物理 DPI。报告值无效时回退到默认 DPI。此选项不改变窗口和边距的缩放规则。例如，Windows 在 125% 缩放下，`pixelsize=16` 默认显示为 20px，开启后为 16px。
 
 显式传入 `--script FILE` 可加载启动配置脚本。请只加载可信脚本。启动脚本在 TOML 之后执行，可用 `termole.set` 覆盖上述选项。脚本最大 1 MiB，运行时内存上限 16 MiB，执行预算约一秒。
 
