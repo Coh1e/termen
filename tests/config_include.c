@@ -29,6 +29,16 @@ int main(void)
 #define LAST_COMPONENT(s) (strrchr(s,'/')+1)
 #define SAME_PATH(a,b) (!strcmp(a,b))
 #endif
+    CHECK(save("delay.toml","[tweak]\ndelayed-render-lower=9000000\ndelayed-render-upper=10000000"));
+    const config_char *delays[]={PATH_ARG("tweak.delayed-render-upper=9000000"),
+        PATH_ARG("tweak.delayed-render-upper=0"),PATH_ARG("tweak.delayed-render-lower=0")};
+    CHECK(config_prepare(PATH_ARG("delay.toml"),NULL,NULL,&cfg));
+    CHECK(!config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,&cfg,&cfg,NULL,NULL,delays,1));
+    CHECK(cfg.render_upper_ns==10000000 && cfg.render_lower_ns==9000000);
+    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,delays,2));
+    CHECK(!cfg.render_upper_ns && cfg.render_lower_ns==9000000);
+    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,delays,3));
+    CHECK(!cfg.render_upper_ns && !cfg.render_lower_ns);
     const config_char *file_path=PATH_ARG("directory.toml"),*script=PATH_ARG("directory.js");
     CHECK(config_prepare(file_path,NULL,NULL,&cfg) && cfg.has_directory);
     CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("src")));

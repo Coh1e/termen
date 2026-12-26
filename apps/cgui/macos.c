@@ -319,6 +319,7 @@ int main(int argc, char **argv)
     termole_find find={0};
     bool focused = false, visible = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
+    posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
@@ -331,8 +332,10 @@ int main(int argc, char **argv)
                                     (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL,&shape);
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
-        id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
-                                    script_wait(options.host,16)/1000.0);
+        double wait=script_wait(options.host,16)/1000.0;
+        uint64_t ticks=posix_render_wait(v);
+        if (ticks) wait=fmin(wait,ticks/10000000.0);
+        id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),wait);
         id event = SEND(id, unsigned long, id, id, BOOL)(app,
             SEL_OF("nextEventMatchingMask:untilDate:inMode:dequeue:"), ~0UL, until,
             (id)kCFRunLoopDefaultMode, YES);
@@ -546,6 +549,7 @@ int main(int argc, char **argv)
                 if (options.config.hide_when_typing && !next.hide_when_typing)
                     SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),NO);
                 options.config = next;
+                posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (update!=SCRIPT_SETTINGS) {
                     script_close(options.host);
                     options.host=replacement;

@@ -27,6 +27,7 @@
         0x666666, 0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea }
 
 static const startup_config defaults = {
+    .render_lower_ns=500000, .render_upper_ns=8333333,
     .mouse=MOUSE_DEFAULTS,
     .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {APP_ANSI_COLORS, .insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
@@ -513,6 +514,15 @@ static bool bind_mode(termole_shortcuts *keys,bool url,const char *key,const cha
     }
     keys->modes=next;
     return true;
+}
+
+bool config_valid_settings(const startup_config *cfg)
+{
+    if (cfg->render_upper_ns && cfg->render_lower_ns>=cfg->render_upper_ns) {
+        app_log(APP_ERROR,"termole: delayed-render-lower must be below delayed-render-upper when enabled\n");
+        return false;
+    }
+    return config_valid_shortcuts(cfg);
 }
 
 bool config_valid_shortcuts(const startup_config *cfg)
@@ -1303,6 +1313,18 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     next.style.bold_bright = val.u.boolean;
                     continue;
                 }
+                if (!strcmp(section,"tweak") && (!strcmp(key,"delayed-render-lower") ||
+                                                 !strcmp(key,"delayed-render-upper"))) {
+                    double ns=val.type==TOML_INT64 ? (double)val.u.int64 :
+                              val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (ns>=0 && ns<=16666666 && (uint32_t)ns==ns) {
+                        if (!strcmp(key,"delayed-render-lower")) next.render_lower_ns=(uint32_t)ns;
+                        else next.render_upper_ns=(uint32_t)ns;
+                        continue;
+                    }
+                    app_log(APP_ERROR,"termole: %s must be an integer from 0 to 16666666 ns\n",key);
+                    return false;
+                }
                 if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
                     double n = val.type==TOML_INT64 ? (double)val.u.int64 :
                                val.type==TOML_FP64 ? val.u.fp64 : -1;
@@ -1421,7 +1443,7 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
 bool config_read(FILE *file, startup_config *out)
 {
     startup_config next;
-    if (!read_config(file,NULL,NULL,&next) || !config_valid_shortcuts(&next)) return false;
+    if (!read_config(file,NULL,NULL,&next) || !config_valid_settings(&next)) return false;
     *out=next;
     return true;
 }
@@ -1429,7 +1451,7 @@ bool config_read(FILE *file, startup_config *out)
 bool config_read_text(const char *text, startup_config *out)
 {
     startup_config next;
-    if (!read_config(NULL,NULL,text,&next) || !config_valid_shortcuts(&next)) return false;
+    if (!read_config(NULL,NULL,text,&next) || !config_valid_settings(&next)) return false;
     *out=next;
     return true;
 }
@@ -1644,7 +1666,7 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
         memcpy(candidate.directory,directory,(len+1)*sizeof *directory);
         candidate.has_directory=true;
     }
-    if (!config_resolve_directory(&candidate) || !config_valid_shortcuts(&candidate)) {
+    if (!config_resolve_directory(&candidate) || !config_valid_settings(&candidate)) {
         script_close(loaded);
         return false;
     }

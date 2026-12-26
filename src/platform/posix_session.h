@@ -2,6 +2,7 @@
 
 #include <termole/core.h>
 #include "core/links.h"
+#include "common/render_batch.h"
 #include "gui/find.h"
 
 #include "core/frame.h"
@@ -88,6 +89,8 @@ public:
     bool running() const;
     int wait();
     int output_fd();
+    void configure_render(uint32_t lower,uint32_t upper);
+    uint64_t render_wait() const;
 
 private:
     PosixSession() = default;
@@ -109,6 +112,7 @@ private:
     bool input_closed_ = false;
     bool stopped_ = false;
     int exit_code_ = -1;
+    mutable render_batch batch_{};
     uint64_t revision_ = 1;
 };
 

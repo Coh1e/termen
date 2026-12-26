@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include "common/diagnostic.h"
 #include "platform/posix_view.h"
@@ -647,6 +650,7 @@ static int window_entry(int argc, char **argv)
     posix_emit(options.host,v,"ready",cols,rows);
     app_log(APP_INFO,"termole: %s started\n",options.pipe_io ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
+    posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) break;
@@ -1066,6 +1070,7 @@ static int window_entry(int argc, char **argv)
                 }
                 if (!app_override && strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
                 options.config = next;
+                posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (!settings) {
                     desktop_clear(&desktop,true);
                     script_close(options.host);
@@ -1230,7 +1235,10 @@ static int window_entry(int argc, char **argv)
             int64_t remaining=edge_due-monotonic_ms();
             if (remaining<timeout) timeout=remaining<=0 ? 0 : (int)remaining;
         }
-        if (poll(events, 2, timeout) > 0 && (events[1].revents & POLLIN)) {
+        uint64_t wait=posix_render_wait(v);
+        struct timespec delay={0,(long)(wait*100)};
+        int ready=wait && wait<(uint64_t)timeout*10000 ? ppoll(events,2,&delay,NULL) : poll(events,2,timeout);
+        if (ready>0 && (events[1].revents & POLLIN)) {
             uint64_t count;
             ssize_t drained = read(events[1].fd, &count, sizeof count);
             (void)drained;

@@ -100,6 +100,12 @@ termole_status termole_view_status(termole_status status)
     });
 }
 
+uint64_t termole_view_delay(termole_session *session,HWND window,bool configure,uint32_t lower,uint32_t upper)
+{
+    if (!session || !session->implementation) return 0;
+    return session->implementation->view_delay(window,configure,lower,upper);
+}
+
 void termole_view_notify(termole_session *session, HWND window, view_notification action)
 {
     if (!session || !session->implementation) return;

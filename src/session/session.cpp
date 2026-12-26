@@ -171,6 +171,16 @@ void NativeSession::pump_tui()
     revision_ = tui_revision(tui_);
 }
 
+uint64_t NativeSession::view_delay(HWND window,bool configure,uint32_t lower,uint32_t upper)
+{
+    std::lock_guard lock(mutex_);
+    for (auto& observer : observers_) if (observer.window==window) {
+        if (configure) render_configure(&observer.batch,lower,upper);
+        return render_remaining(&observer.batch,render_ticks());
+    }
+    return 0;
+}
+
 void NativeSession::view_notify(HWND window, view_notification action)
 {
     std::lock_guard lock(mutex_);
@@ -180,7 +190,10 @@ void NativeSession::view_notify(HWND window, view_notification action)
         if (it == observers_.end()) observers_.push_back({window, false});
     } else if (it != observers_.end()) {
         if (action == VIEW_DETACH) observers_.erase(it);
-        else it->pending = false;
+        else {
+            it->pending=false;
+            it->batch.due=0;
+        }
     }
 }
 
@@ -213,9 +226,11 @@ void NativeSession::read_loop()
             ++revision_;
             // One wake-up per view until its next paint. Never synchronously
             // call a window procedure while holding the session lock.
-            for (auto& observer : observers_)
+            for (auto& observer : observers_) {
+                if (observer.batch.lower && observer.batch.upper) render_extend(&observer.batch,render_ticks());
                 if (!observer.pending)
                     observer.pending = ::PostMessageW(observer.window, TERMOLE_VIEW_OUTPUT, 0, 0) != FALSE;
+            }
         }
         if (data_event_) ::SetEvent(data_event_.get());
     }

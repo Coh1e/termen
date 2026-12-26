@@ -156,7 +156,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | 待映射 | 未测 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
-| src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | 待映射 | 未测 |
+| src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | 待映射 | 未测 |
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | 待映射 | 未测 |
@@ -501,8 +501,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | config、gdi_render、ft_font、windows_physical_reload、x11_physical_reload | 磅值与像素、混合步长、边距和热重载。Windows 192 DPI 下四种样式验证 16、32、18、16px。 |
 | src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | gdi_render、ft_font | 四组样式共用网格。显式常规字重在粗体单元逐像素相同，缺失粗斜体时自动回退。 |
 | src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 通过 | software | 双端通过 |
-| src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 通过 | 待映射 | 未测 |
-| src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | 待映射 | 未测 |
+| src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 通过 | config、x11_latency、visual_t21_latency-standalone | 100ns 向上取整、连续写入、过期不延长、下一批重新起算。两平台打包程序另测 0 和 12ms |
+| src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | config | Windows 等待一次后再次等待超时，取消定时器、清除挂起批次、禁用后写入不排期 |
 | src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | 待映射 | 未测 |
 | src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
 | src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | 未测 |

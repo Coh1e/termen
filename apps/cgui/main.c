@@ -1,4 +1,6 @@
 #include "common/diagnostic.h"
+#include "common/render_batch.h"
+#include "session/view_notify.h"
 #include "main.h"
 #include "terminal_spawn.h"
 #include "tray.h"
@@ -401,6 +403,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bell_state bell={0};
     ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
     bool closed_by_user=false;
+    HANDLE render_timer=CreateWaitableTimerExW(NULL,NULL,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
+    if (!render_timer) render_timer=CreateWaitableTimerW(NULL,FALSE,NULL);
+    HWND canvas=termole_cview_hwnd(g_view);
+    termole_view_delay(g_session,canvas,true,current.render_lower_ns,current.render_upper_ns);
+    bool waiting=false;
     bool service_messages=false;
     for (;;) {
         startup_config next;
@@ -440,14 +447,27 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (service_messages) {
             message=(MSG){termole_cview_hwnd(g_view),TERMOLE_CVIEW_ACTION,ACTION_RELOAD,0};
         } else {
-            if (host) {
-                DWORD wait=MsgWaitForMultipleObjectsEx(0,NULL,(DWORD)script_wait(host,INT32_MAX),
-                                                       QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+            if (host || waiting) {
+                DWORD wait=MsgWaitForMultipleObjectsEx(waiting ? 1 : 0,waiting ? &render_timer : NULL,
+                                                       (DWORD)script_wait(host,INT32_MAX),QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+                if (waiting && wait==WAIT_OBJECT_0) {
+                    waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));
+                    if (!waiting && IsWindow(canvas)) RedrawWindow(canvas,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW);
+                    continue;
+                }
                 if (wait==WAIT_TIMEOUT) continue;
                 if (wait==WAIT_FAILED) break;
                 if (!PeekMessageW(&message,NULL,0,0,PM_REMOVE)) continue;
                 if (message.message==WM_QUIT) break;
             } else if (GetMessageW(&message,NULL,0,0)<=0) break;
+        }
+        if (message.hwnd==canvas && message.message==TERMOLE_VIEW_OUTPUT) {
+            waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));
+            if (waiting) continue;
+        }
+        if (waiting && message.hwnd==canvas && message.message==WM_PAINT) {
+            CancelWaitableTimer(render_timer);
+            waiting=false;
         }
         if (message.message==TERMOLE_TRAY_DISPATCH && message.hwnd==window) {
             tray_event(&tray,host,message.wParam,message.lParam);
@@ -559,6 +579,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 termole_session_set_width(g_session, next.width_policy);
             if (current.disable_alternate_scroll != next.disable_alternate_scroll)
                 termole_session_set_alternate_scroll(g_session, !next.disable_alternate_scroll);
+            if (waiting) {
+                CancelWaitableTimer(render_timer);
+                waiting=false;
+                InvalidateRect(canvas,NULL,FALSE);
+            }
+            termole_view_delay(g_session,canvas,true,next.render_lower_ns,next.render_upper_ns);
             termole_cview_set_shortcuts(g_view,&next.shortcuts);
             cview_mouse_bindings(g_view,&next.mouse);
             termole_cview_set_selection_target(g_view, next.selection_target);
@@ -592,6 +618,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    if (render_timer) CloseHandle(render_timer);
     tray_clear(&tray,false);
     bell_close(&bell);
     if (!options->host) script_close(host);

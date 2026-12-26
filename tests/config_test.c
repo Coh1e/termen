@@ -1,4 +1,8 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "config.h"
+#include "common/render_batch.h"
 #include "standalone_palette.h"
 #include "terminal_spawn.h"
 #include <string.h>
@@ -7,6 +11,39 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("",&cfg) && cfg.render_lower_ns==500000 && cfg.render_upper_ns==8333333);
+    CHECK(!config_read_text("[tweak]\ndelayed-render-lower=-1",&cfg));
+    CHECK(!config_read_text("[tweak]\ndelayed-render-lower=0.5",&cfg));
+    CHECK(!config_read_text("[tweak]\ndelayed-render-lower=16666667",&cfg));
+    CHECK(!config_read_text("[tweak]\ndelayed-render-upper=500000",&cfg));
+    CHECK(config_read_text("[tweak]\ndelayed-render-upper=16666666\ndelayed-render-lower=0",&cfg));
+    render_batch timing;
+    render_configure(&timing,250,701);
+    render_extend(&timing,10);
+    CHECK(timing.due==13);
+    render_extend(&timing,12);
+    CHECK(timing.due==15);
+    render_extend(&timing,14);
+    render_extend(&timing,16);
+    CHECK(timing.due==18);
+    render_extend(&timing,20);
+    CHECK(timing.due==18 && !render_remaining(&timing,20));
+    render_extend(&timing,22);
+    CHECK(timing.due==25);
+#ifdef _WIN32
+    HANDLE timer=CreateWaitableTimerW(NULL,FALSE,NULL);
+    CHECK(timer && render_arm(timer,5000));
+    CHECK(WaitForSingleObject(timer,1000)==WAIT_OBJECT_0);
+    CHECK(WaitForSingleObject(timer,2)==WAIT_TIMEOUT);
+    CHECK(render_arm(timer,1000000) && CancelWaitableTimer(timer));
+    CloseHandle(timer);
+#endif
+    render_configure(&timing,0,701);
+    render_extend(&timing,22);
+    CHECK(!timing.due);
+    render_configure(&timing,250,0);
+    render_extend(&timing,22);
+    CHECK(!timing.due);
     CHECK(config_read_text("[main]",&cfg) && !cfg.login_shell);
     CHECK(config_read_text("[main]\nlogin-shell=true",&cfg) && cfg.login_shell);
     CHECK(!config_read_text("[main]\nlogin-shell='yes'",&cfg));

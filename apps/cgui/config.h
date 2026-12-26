@@ -35,6 +35,7 @@ typedef struct {
     const config_char *const *overrides;
     size_t override_count;
     initial_window_mode initial_mode;
+    uint32_t render_lower_ns,render_upper_ns;
     termole_selection_target selection_target;
     bool has_word_delimiters;
     char word_delimiters[4096];
@@ -115,6 +116,7 @@ enum script_update { SCRIPT_NONE, SCRIPT_SETTINGS, SCRIPT_RELOAD };
 void script_bind(script_host *host,const startup_config *current);
 enum script_update script_take(script_host *host,startup_config *next);
 bool config_valid_shortcuts(const startup_config *cfg);
+bool config_valid_settings(const startup_config *cfg);
 void config_set_theme(startup_config *cfg, bool light);
 bool config_zoom_action(startup_config *cfg, unsigned action,unsigned dpi,unsigned fallback);
 bool config_font_step(startup_config *cfg,double value,const char *unit);

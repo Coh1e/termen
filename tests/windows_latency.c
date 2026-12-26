@@ -161,7 +161,7 @@ int wmain(int argc,wchar_t **argv)
         if (!GetTempPathW(MAX_PATH,folder) || !GetTempFileNameW(folder,L"t21",0,path)) return 2;
         swprintf(title,80,L"T21 latency %lu",(unsigned long)GetCurrentProcessId());
         int n=swprintf(cmd,2048,L"\"%ls\" --config \"%ls\" --borderless --title \"%ls\" -e \"%ls\" --latency",
-                        argv[1],path,title,program);
+                        argv[1],argc==5 && !wcscmp(argv[3],L"--config") ? argv[4] : path,title,program);
         STARTUPINFOW si={0};
         si.cb=sizeof si;
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit={0};

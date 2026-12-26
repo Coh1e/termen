@@ -88,6 +88,7 @@ void PosixSession::read_loop()
         std::lock_guard lock(mutex_);
         if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
         ++revision_;
+        if (batch_.lower && batch_.upper) render_extend(&batch_,render_ticks());
         notify_output();
     }
     cancel_writes();
@@ -95,6 +96,7 @@ void PosixSession::read_loop()
     std::lock_guard lock(mutex_);
     exit_code_ = code;
     stopped_ = true;
+    batch_.due=0;
     notify_output();
 }
 
@@ -165,9 +167,25 @@ bool PosixSession::resize(unsigned short columns, unsigned short rows, std::stri
     return true;
 }
 
+void PosixSession::configure_render(uint32_t lower,uint32_t upper)
+{
+    std::lock_guard lock(mutex_);
+    render_configure(&batch_,lower,upper);
+}
+
+uint64_t PosixSession::render_wait() const
+{
+    std::lock_guard lock(mutex_);
+    if (!batch_.due) return 0;
+    uint64_t now=render_ticks();
+    // An expired deadline between frame_after and poll needs an immediate retry.
+    return now>=batch_.due ? 1 : batch_.due-now;
+}
+
 std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
 {
     std::lock_guard lock(mutex_);
+    if (batch_.due && render_remaining(&batch_,render_ticks())) return std::nullopt;
     if (revision_ == revision || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
@@ -662,6 +680,11 @@ void posix_set_width(posix_view *v, termole_width_policy policy)
 }
 
 void posix_close(posix_view *v) { delete v; }
+void posix_configure_render(posix_view *v,uint32_t lower,uint32_t upper)
+{
+    if (v->session) v->session->configure_render(lower,upper);
+}
+uint64_t posix_render_wait(posix_view *v) { return v->session ? v->session->render_wait() : 0; }
 int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd() : -1; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
