@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入客户区和显示器查询回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 69 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 48/48、Linux 53/53 只说明已编入的测试通过。
+加入 Windows 真实 fzf 回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 66 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 50/50、Linux 53/53 只说明已编入的测试通过。
 
 ### 第一轮先复现用户现场
 
@@ -213,6 +213,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 
 ## 应用验收
+
+Windows 配置 CMake 时找到 `fzf.exe` 后启用 `t06_fzf` 和 `visual_fzf_interaction`。0.75.0 实测真实 ConPTY，按上下键切换高亮，Esc 返回 130，第二次输入 `ban` 只剩 `banana`，Enter 返回 0，随后 CMD 收到 `hello` 并正常退出。`build/audit-win/fz-*.bmp` 记录嵌入窗口主屏、移动、筛选和恢复，取消和确认后下半区非背景像素均为零。旧版光标单独像素断言、独立窗口仍待验。Ubuntu 未找到 fzf 或 nvim，已找到 tmux。全套 Windows 50/50、Linux 53/53。
 
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
