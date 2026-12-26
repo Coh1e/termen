@@ -121,7 +121,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 |---|---|---|---|---|
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
 | src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
-| src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
+| src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | 待映射 | 未测 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | 待映射 | 未测 |
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
@@ -168,10 +168,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config | 两端通过，含嵌套方括号、空命令与缺失按键 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
-| src/main.zig:12 | 匿名导入测试 | 未测 | 待映射 | 未测 |
-| src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 未测 | 待映射 | 未测 |
-| src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 未测 | 待映射 | 未测 |
-| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 未测 | 待映射 | 未测 |
+| src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
+| src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | 待映射 | 未测 |
+| src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | 待映射 | 未测 |
+| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | 待映射 | 未测 |
 | src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |
 | src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | 待映射 | 未测 |
 | src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | 待映射 | 未测 |
@@ -231,7 +231,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | 待映射 | 未测 |
 | src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | 待映射 | 未测 |
 | src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | 待映射 | 未测 |
-| src/server.zig:166 | client environment validates the full Windows block before decoding | 未测 | 待映射 | 未测 |
+| src/server.zig:166 | client environment validates the full Windows block before decoding | 通过 | 待映射 | 未测 |
 | src/session.zig:322 | login command resolves the image before prefixing only argv zero | 通过 | 待映射 | 未测 |
 | src/session.zig:552 | a broken input pipe rejects further sends and still joins | 通过 | 待映射 | 未测 |
 | src/session.zig:565 | diagnostic shutdown preserves a stream while its reader keeps making progress | 通过 | 待映射 | 未测 |
@@ -500,34 +500,34 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | config、gdi_render、ft_font | 缺失首选字体时按原位置取字号，Windows 192 DPI 下四组回退字号为 24、15、24、24px。 |
 | src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | config、gdi_render、ft_font、windows_physical_reload、x11_physical_reload | 磅值与像素、混合步长、边距和热重载。Windows 192 DPI 下四种样式验证 16、32、18、16px。 |
 | src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | gdi_render、ft_font | 四组样式共用网格。显式常规字重在粗体单元逐像素相同，缺失粗斜体时自动回退。 |
-| src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | software | 双端通过 |
-| src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
-| src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 未测 | 待映射 | 未测 |
-| src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 未测 | 待映射 | 未测 |
-| src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 未测 | 待映射 | 未测 |
-| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 未测 | 待映射 | 未测 |
-| src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 未测 | 待映射 | 未测 |
-| src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 未测 | 待映射 | 未测 |
-| src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 未测 | 待映射 | 未测 |
-| src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 未测 | 待映射 | 未测 |
-| src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 未测 | 待映射 | 未测 |
-| src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 未测 | 待映射 | 未测 |
-| src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 未测 | 待映射 | 未测 |
-| src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 未测 | 待映射 | 未测 |
-| src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 未测 | 待映射 | 未测 |
+| src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 通过 | software | 双端通过 |
+| src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 通过 | 待映射 | 未测 |
+| src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | 待映射 | 未测 |
+| src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | 待映射 | 未测 |
+| src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
+| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | 未测 |
+| src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | 待映射 | 未测 |
+| src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | 待映射 | 未测 |
+| src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | 待映射 | 未测 |
+| src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 通过 | 待映射 | 未测 |
+| src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | 待映射 | 未测 |
+| src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
+| src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 通过 | 待映射 | 未测 |
+| src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 通过 | 待映射 | 未测 |
+| src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 通过 | 待映射 | 未测 |
 | src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software、windows_overlay_palette、x11_overlay_palette、windows_reload、x11_wheel_reload | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。另用 Windows 隐藏窗口和 Xvfb 核对动态色与显式色，X11 同时验证链接确认框。 |
 | src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 通过 | gdi_render、software | GDI 逐像素比较 ä、é 和筛选 äé 后的 é，未命中标签无红色墨迹。双端检查中文双宽后缀、邻格和最终 URI。 |
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
-| src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
+| src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 通过 | 待映射 | 未测 |
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
-| src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
-| src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |
-| src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 未测 | 待映射 | 未测 |
+| src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | 待映射 | 未测 |
+| src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 通过 | 待映射 | 未测 |
+| src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | 待映射 | 未测 |
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 通过 | windows_grid_resize、windows_reload | 拖动延迟、缩放与字体重载，使用 GDI，未逐帧比对 Direct2D |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 通过 | software | 同一 VT 帧按旧版顺序重载 TOML 和触发 F6/F7/F8，检查 10 组共 40 个色块中心像素。使用实心字形掩码，字体栅格化另测。 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
@@ -536,36 +536,36 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
-| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
+| src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
-| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
-| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
-| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
+| src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
+| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
-| src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 未测 | 待映射 | 未测 |
-| src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 未测 | 待映射 | 未测 |
-| src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 未测 | 待映射 | 未测 |
-| src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 未测 | 待映射 | 未测 |
-| src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 未测 | 待映射 | 未测 |
-| src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 未测 | gdi_render、ft_font | 字重与黄色像素通过，闪烁和伽马待测 |
-| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 未测 | 待映射 | 未测 |
-| src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 未测 | 待映射 | 未测 |
-| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 未测 | 待映射 | 未测 |
+| src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 通过 | 待映射 | 未测 |
+| src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | 待映射 | 未测 |
+| src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 通过 | 待映射 | 未测 |
+| src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | 待映射 | 未测 |
+| src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | 待映射 | 未测 |
+| src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 常规与粗体彩色字形暗相隐藏且保留下划线，Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度，伽马开关与资源恢复待测 |
+| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 未测 |
+| src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | 待映射 | 未测 |
+| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | 待映射 | 未测 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 未测 | 待映射 | 未测 |
 | src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 未测 | 待映射 | 未测 |
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 通过 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 通过 | search | 双端通过 CRLF 归一、连续空格及 4096 字节容量 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 通过 | search | 双端通过中文空格、表情、按词移动及容量边界 |
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
-| src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
-| src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
-| src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
+| src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 通过 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
+| src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 通过 | keyboard | 双端 12 步通过 |
+| src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 通过 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |
-| src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 未测 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
-| src/window.zig:9485 | only active notification clicks request activation | 未测 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
-| src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 未测 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
+| src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
+| src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
+| src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 未测 | links、x11_wheel_reload | URL 末键及插入开关、Linux PTY 通过，命名正则待验 |
 | src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 未测 | 待映射 | 未测 |
 | src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 未测 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
@@ -585,8 +585,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |
 | src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | config、software、windows_reload、x11_wheel_reload | 双端配置测试通过焦点条件、200 毫秒响铃和各 1 秒的命令与通知限制。真实窗口验证命令执行、闪屏、通知抑制和恢复，系统弹窗待测 |
 | src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |
-| src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 未测 | 待映射 | 未测 |
-| src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 未测 | 待映射 | 未测 |
+| src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
+| src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | 待映射 | 未测 |
 | src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 未测 | 待映射 | 未测 |
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 未测 | 待映射 | 未测 |
 | src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 未测 | 待映射 | 未测 |

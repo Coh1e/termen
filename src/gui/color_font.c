@@ -9,7 +9,7 @@ struct color_font {
     IDWriteTextRenderer renderer;
     IDWriteFactory2 *factory;
     IDWriteTextFormat *format;
-    int width, height;
+    int width, height, aliased;
     uint32_t *pixels;
     BYTE *coverage;
     BOOL drew;
@@ -59,7 +59,8 @@ static HRESULT layer(color_font *font, const DWRITE_COLOR_GLYPH_RUN *run)
     if (run->paletteIndex == 0xffff) return E_NOTIMPL;
     IDWriteGlyphRunAnalysis *analysis = NULL;
     HRESULT hr = IDWriteFactory2_CreateGlyphRunAnalysis(font->factory, &run->glyphRun,
-        NULL, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_MEASURING_MODE_NATURAL,
+        NULL, font->aliased ? DWRITE_RENDERING_MODE_ALIASED : DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+        DWRITE_MEASURING_MODE_NATURAL,
         DWRITE_GRID_FIT_MODE_DISABLED, DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
         run->baselineOriginX, run->baselineOriginY, &analysis);
     if (FAILED(hr)) return hr;
@@ -124,11 +125,12 @@ void color_font_destroy(color_font *font)
     free(font);
 }
 
-color_font *color_font_create(int size, int width, int height)
+color_font *color_font_create(float size, int width, int height, int baseline, int aliased)
 {
     color_font *font = calloc(1, sizeof *font);
     if (!font) return NULL;
     font->renderer.lpVtbl = &callbacks;
+    font->aliased = aliased;
     font->width = width;
     font->height = height;
     font->coverage = malloc((size_t)width * height);
@@ -143,8 +145,12 @@ color_font *color_font_create(int size, int width, int height)
         return NULL;
     }
     IDWriteTextFormat_SetWordWrapping(font->format, DWRITE_WORD_WRAPPING_NO_WRAP);
-    IDWriteTextFormat_SetTextAlignment(font->format, DWRITE_TEXT_ALIGNMENT_CENTER);
-    IDWriteTextFormat_SetParagraphAlignment(font->format, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    /* Use the same cell origin and baseline as monochrome text. */
+    if (FAILED(IDWriteTextFormat_SetLineSpacing(font->format,DWRITE_LINE_SPACING_METHOD_UNIFORM,
+                                                (FLOAT)height,(FLOAT)baseline))) {
+        color_font_destroy(font);
+        return NULL;
+    }
     return font;
 }
 

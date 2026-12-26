@@ -209,6 +209,37 @@ static const uint32_t *long_mask(void *ctx,const termole_cell *cell,const uint32
     return mask;
 }
 
+static const uint32_t *emoji_ink(void *ctx,const termole_cell *cell)
+{
+    (void)ctx;
+    static uint32_t ink[8*6];
+    if (cell->codepoints[0]!=0x1f600) return NULL;
+    for (unsigned i=0;i<48;i++) ink[i]=0xffffcc00;
+    return ink;
+}
+
+static void blink_clusters(void)
+{
+    termole_font font={4,6,0xffffff,0,NULL,coverage};
+    font.style.dim_amount=2;
+    font.color_glyph=emoji_ink;
+    uint32_t pixels[160*18];
+    for (int order=0;order<2;order++) for (int cols=2;cols<=5;cols+=3) {
+        char bytes[128];
+        snprintf(bytes,sizeof bytes,"\033c\033[?25l\033[5m\033]66;w=%d;%s\a",cols,order?"X😀":"😀X");
+        termole_frame frame=*feed(bytes);
+        CHECK(frame.cells[0].sized && frame.cells[0].width==cols);
+        for (int off=0;off<2;off++) {
+            frame.text_dim=off;
+            CHECK(termole_render(pixels,160,18,&font,&frame,false));
+            for (int x=0;x<4*cols;++x) {
+                int emoji=order ? x>=4*cols/3 : x<8*cols/3;
+                CHECK(pixels[x]==(emoji ? (off ? 0 : 0xffcc00) : (off ? 0x7f7f7f : 0xffffff)));
+            }
+        }
+    }
+}
+
 static void pixels(void)
 {
     const termole_frame *f=feed("\033c\033[?25l\033]66;w=7;X \a!\033]66;w=1; X\a");
@@ -391,6 +422,7 @@ int main(void)
     document_cells();
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
     replacements();
+    blink_clusters();
     pixels();
     CHECK(feed("\033]66;w=0;abc\a")->cursor_column==3);
     CHECK(feed("\033]66;w=7;X\033\\")->cursor_column==10);

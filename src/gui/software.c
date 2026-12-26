@@ -292,6 +292,8 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
         if (left==right) continue;
         bool colored;
         const uint32_t *image=draw_cluster(font,&glyph,points+start,i-start,&colored);
+        /* Keep the advance of a hidden color cluster in a mixed OSC 66 run. */
+        if (dim && colored) continue;
         const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
         for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
             int sx=(int)((int64_t)(x-left)*width*cw/(right-left));
@@ -300,7 +302,6 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
             uint32_t sample=mask ? mask[src] : 0;
             unsigned a=font->rgb_coverage ? ((sample&255)+2*((sample>>8)&255)+((sample>>16)&255)+2)/4 : sample&255;
             uint32_t value=color ? color[src] : (a<<24)|blend(0,fg,a);
-            if (color && dim) value=(value&0xff000000)|intensity(value,false,font->style.dim_amount);
             pixels[(size_t)y*span+x]=value;
         }
     }
@@ -390,6 +391,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
             bool colored=false;
             const uint32_t *image=draw && !sized ? draw_cluster(font,cell,points,point_count,&colored) : NULL;
+            if (dim && colored) image=NULL;
             const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
             bool cursor = (focused || style->unfocused_cursor) && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
@@ -436,7 +438,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         dst[x]=(src&0xffffff)+blend(bg,0,src>>24);
                     } else if (color) {
                         uint32_t src = color[(size_t)y * cw * 2 + x];
-                        dst[x] = (dim ? intensity(src,false,style->dim_amount) : (src & 0xffffff)) + blend(bg, 0, src >> 24);
+                        dst[x] = (src & 0xffffff) + blend(bg, 0, src >> 24);
                     } else dst[x] = coverage ? glyph_pixel(font, bg, fg, coverage) : bg;
                 }
             }

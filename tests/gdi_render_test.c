@@ -312,6 +312,46 @@ int main(int argc, char **argv)
     printf("H coverage %d %d, emoji yellow pixels %d %d\n", coverage[0], coverage[1], yellow[0], yellow[1]);
     check(coverage[0] > 0 && coverage[1] > coverage[0], "bold H increases coverage");
     check(yellow[0] >= 4 && yellow[1] >= 4, "color emoji in regular and bold cells");
+    for (int i=4;i<=6;i+=2) {
+        samples[i].attributes|=TERMOLE_CELL_BLINK|TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_UNDERLINE_RGB;
+        samples[i].underline_green=255;
+    }
+    sample.text_dim=1;
+    termole_gdi_style(large,&(termole_style){.dim_amount=2});
+    termole_gdi_paint(large,memory,&sample,0);
+    for (int i=4;i<=6;i+=2) {
+        int green=0,other=0;
+        for (int y=0;y<ch;y++) for (int x=0;x<2*cw;x++) {
+            COLORREF pixel=GetPixel(memory,i*cw+x,y);
+            green+=GetGValue(pixel)>0;
+            other+=GetRValue(pixel)!=0 || GetBValue(pixel)!=0;
+        }
+        check(green && !other,"blink off hides emoji ink but preserves the green underline");
+    }
+    sample.text_dim=0;
+    startup_config emoji_sizes={0};
+    check(config_read_text("[main]\nfont='Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=12'\n"
+        "font-bold='Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=24'",&emoji_sizes),"emoji fallback sizes");
+    termole_gdi_renderer *sized=termole_gdi_create_sized(L"Consolas, Segoe UI Emoji",32,0,
+        &emoji_sizes.face_sizes,(termole_zoom){0},96);
+    if (!sized) return 1;
+    termole_gdi_colors(sized,0xffffff,0);
+    samples[4].attributes=0;
+    samples[6].attributes=TERMOLE_CELL_BOLD;
+    termole_gdi_paint(sized,memory,&sample,0);
+    int areas[2]={0},top[2]={ch,ch},left[2]={2*cw,2*cw};
+    for (int i=0;i<2;i++) {
+        for (int y=0;y<ch;y++) for (int x=0;x<2*cw;x++) {
+            COLORREF pixel=GetPixel(memory,(4+2*i)*cw+x,y);
+            if (!GetRValue(pixel) && !GetGValue(pixel)) continue;
+            ++areas[i];
+            if (y<top[i]) top[i]=y;
+            if (x<left[i]) left[i]=x;
+        }
+    }
+    check(areas[0]>0 && areas[1]>areas[0]*2,"color glyphs use the configured style size");
+    check(top[0]>top[1] && left[0]<left[1],"emoji layout uses the grid baseline and left origin");
+    termole_gdi_destroy(sized);
     startup_config custom={0};
     check(config_read_text("[main]\nfont-bold='Consolas'",&custom),"regular face for bold cells");
     termole_gdi_renderer *plain=termole_gdi_create_sized(L"Consolas",32,0,&custom.face_sizes,(termole_zoom){0},96);

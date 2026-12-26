@@ -35,7 +35,8 @@ struct termole_gdi_renderer {
     int width, height;
     font_list styles[4];
     int ascent;
-    color_font *color;
+    color_font *color[4];
+    bool color_checked[4];
     float cell_width;
     float cell_height;
     uint32_t default_foreground;
@@ -197,7 +198,6 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     }
 
     em=renderer->styles[0].families[0].em;
-    int font_size=(int)(em+0.5);
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) {
         termole_gdi_destroy(renderer);
@@ -253,7 +253,6 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
-    renderer->color = color_font_create(font_size, 2 * (int)renderer->cell_width, (int)renderer->cell_height);
     return renderer;
 }
 
@@ -281,7 +280,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
-    color_font_destroy(renderer->color);
+    for (unsigned i=0;i<4;++i) color_font_destroy(renderer->color[i]);
     free(renderer->pixels);
     free(renderer);
 }
@@ -350,6 +349,23 @@ static void append_codepoint(WCHAR* out, int* length, uint32_t codepoint)
 }
 
 
+static color_font *emoji_font(termole_gdi_renderer *r,const termole_cell *cell)
+{
+    unsigned style=!!(cell->attributes&TERMOLE_CELL_BOLD) | (!!(cell->attributes&TERMOLE_CELL_ITALIC)<<1);
+    if (!r->color_checked[style]) {
+        font_list *list=&r->styles[style];
+        for (unsigned i=0;i<list->count;++i) {
+            font_family *face=&list->families[i];
+            if (_wcsicmp(face->name,L"Segoe UI Emoji")) continue;
+            r->color[style]=color_font_create((float)face->em,2*(int)r->cell_width,
+                (int)r->cell_height,r->ascent,face->request.no_antialias);
+            break;
+        }
+        r->color_checked[style]=true;
+    }
+    return r->color[style];
+}
+
 static const uint32_t *color_glyph(void *context, const termole_cell *cell)
 {
     termole_gdi_renderer *renderer = context;
@@ -361,7 +377,7 @@ static const uint32_t *color_glyph(void *context, const termole_cell *cell)
         if (cell->codepoints[i] == 0xfe0f || cell->codepoints[i] == 0x20e3) emoji = true;
         append_codepoint(text, &length, cell->codepoints[i]);
     }
-    return emoji ? color_font_draw(renderer->color, text, length, cell->width == 2 ? 2 : 1) : NULL;
+    return emoji ? color_font_draw(emoji_font(renderer,cell), text, length, cell->width == 2 ? 2 : 1) : NULL;
 }
 
 static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_cell *cell,
@@ -416,7 +432,7 @@ static const uint32_t *cluster(void *context, const termole_cell *cell, const ui
         if (points[i]==0xfe0f || points[i]==0x20e3) emoji=true;
         append_codepoint(text,&length,points[i]);
     }
-    const uint32_t *image=emoji && !plain ? color_font_draw(r->color,text,length,cell->width==2 ? 2 : 1) : NULL;
+    const uint32_t *image=emoji && !plain ? color_font_draw(emoji_font(r,cell),text,length,cell->width==2 ? 2 : 1) : NULL;
     *colored=image!=NULL;
     if (!image) image=draw_text(r,cell,points,(unsigned)count,text,length);
     if (text!=local) free(text);

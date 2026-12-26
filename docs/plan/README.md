@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-lcd.xml 和 build/lcd-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-emoji.xml 和 build/emoji-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -54,6 +54,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 
 ## 历史基线
+
+v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log`、`zig-render-batch-names.log`、`zig-render-extra-names.log` 分别为 2/2、20/20、26/26。去重后共 45 项具名测试和一个共同入口 `main.test_0`。第二批压缩文本与 Sixel 用例出现忽略 C0 0x18 的警告，具名结果 OK，进程退出码 0。仅更新原版结果，当前实现的覆盖另见 [逐项表](history.md)。
 
 - [x] GitHub 恢复 v0.2.9 为最新稳定版，v0.3.0 标记为预发布，保留下载资产。
 - [ ] 核对[历史测试映射](history.md)、旧验收文档和已知缺陷，分别构建 v0.1.1、v0.2.9 并保存原始测试、截图和性能证据。
@@ -110,6 +112,8 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
+
+Windows 彩色 Emoji 改用主网格基线和左起点，按常规、粗体、斜体和粗斜体各自的 Segoe UI Emoji 字号排版。120 DPI、80×24、实际 TOML 的三版对照见 build/history/desktop/emoji-release-chart/report.json。measure-emoji.ps1 按与背景 RGB 绝对差之和大于 35 测量，笑脸与火箭从 x=2..29、y=4..30 移至 x=5..31、y=2..28，和 Zig 的矩形边界一致。心形底边仍比 Zig 多 1 像素，图层覆盖未完全相同。原版 WARP 闪烁用例见 build/history/zig-emoji-blink-names.log。当前版初测两个字重暗相残留，见 emoji-off-first.log。修复后 gdi_render 读回绿色下划线且无红蓝残留，sized_text 检查双向次序的 Emoji 与文字在 2 列和 5 列中的位置。增量预览在 build/history/emoji-preview，已核对哈希和管道。
 
 Windows GDI 在系统开启 ClearType 时保留 RGB 各通道覆盖率，普通网格与浮层逐通道混合，OSC 66 缩放前转换为灰度。software、sized_text 和 gdi_render 核对独立通道、缩放、关闭抗锯齿和 Emoji。实测 120 DPI、80×24、相同 TOML 和 fastfetch，固定区域相对 Zig 的 RGB 绝对误差总和从 211049 降至 58927（Kernel 行）、280565 降至 41476（中文区域）、146152 降至 33549（字段标签），见 build/history/desktop/measure-lcd.log，区域定义见 measure-lcd.ps1。比较不含动态数字，分数只反映本机截图。scripts/compare-chart.ps1 三版输入相同，Zig 和当前版均 1300×764 且 16 色一致，旧 C 为 1245×762。实际字体链中两个私用区图标在 Zig 和当前版均缺字，彩色 Emoji 的位置与细节仍有差异，见 build/history/desktop/lcd-chart/report.json 与同目录截图。build/history/lcd-preview 下的两端增量 Release 预览已验证哈希、管道与窗口，尚未正式发布。
 
