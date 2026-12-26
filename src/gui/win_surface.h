@@ -1,0 +1,20 @@
+#pragma once
+#include <windows.h>
+#include <d3d11.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+typedef struct {
+    IDXGISwapChain *chain;
+    ID3D11Device *device;
+    ID3D11DeviceContext *context;
+    HWND window;
+    int width,height;
+    unsigned depth;
+    void *upload;
+    bool failed;
+} win_surface;
+
+void win_surface_close(win_surface *s);
+bool win_surface_draw(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
+                      unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver);

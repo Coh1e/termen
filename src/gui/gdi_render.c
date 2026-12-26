@@ -5,6 +5,7 @@
 #include <shellscalingapi.h>
 #include "gui/color_font.h"
 #include "gui/software.h"
+#include "gui/win_surface.h"
 #include "gui/bitmap.h"
 #include "gui/font_coverage.h"
 #include "common/diagnostic.h"
@@ -37,6 +38,8 @@ typedef struct {
 } strike_entry;
 
 struct termole_gdi_renderer {
+    win_surface surface;
+    unsigned depth;
     strike_entry strikes[32][4];
     unsigned next[32];
     termole_style style;
@@ -332,6 +335,8 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
     if (sizes && !sizes->suppress_width_warning) check_advances(&renderer->styles[0].families[0]);
+    renderer->depth=sizes ? sizes->surface_depth : 0;
+    if (!renderer->depth && renderer->placement.gamma_correct) renderer->depth=16;
     init_ink(renderer);
     return renderer;
 }
@@ -367,6 +372,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->scratch) DeleteDC(renderer->scratch);
     for (unsigned i=0;i<4;++i) color_font_destroy(renderer->color[i]);
     render_cache_reset(&renderer->cache);
+    win_surface_close(&renderer->surface);
     free(renderer->pixels);
     free(renderer);
 }
@@ -689,8 +695,18 @@ int termole_gdi_replay(const termole_gdi_renderer *r, HDC dc, int width, int hei
 void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_frame *frame,
                               int focused, int width, int height)
 {
-    if (!r || !dc || !frame || width <= 0 || height <= 0 ||
+    termole_gdi_present(r,NULL,dc,frame,focused,width,height);
+}
+
+void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const termole_frame *frame,
+                         int focused, int width, int height)
+{
+    if (!r || !dc || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
+    if (!frame) {
+        if (!r->pixels || width!=r->width || height!=r->height) return;
+        goto present;
+    }
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
                          r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph};
     if (width != r->width || height != r->height) {
@@ -705,5 +721,10 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     }
     r->width = width;
     r->height = height;
+present:
+    /* PrintWindow can supply a redirected window DC. Only an explicit
+       on-screen WM_PAINT may present through the swap chain. */
+    if (window && r->depth && win_surface_draw(&r->surface,window,r->pixels,width,height,r->depth,
+                                              r->placement.workers,D3D_DRIVER_TYPE_HARDWARE)) return;
     termole_gdi_replay(r, dc, width, height);
 }

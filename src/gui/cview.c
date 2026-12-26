@@ -880,7 +880,7 @@ static bool repaint_due(const termole_cview *view)
            text_update(&text,&frame,view->style.dim_amount,false,now);
 }
 
-static void paint(termole_cview* view, HDC hdc)
+static void paint(termole_cview* view, HWND target, HDC hdc)
 {
     RECT client;
     if (!GetClientRect(view->window, &client)) return;
@@ -891,7 +891,7 @@ static void paint(termole_cview* view, HDC hdc)
     termole_frame frame;
     int state = termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame);
     if (state != PAINT_NEW) {
-        termole_gdi_replay(view->renderer, hdc, client.right, client.bottom);
+        termole_gdi_present(view->renderer,target,hdc,NULL,0,client.right,client.bottom);
         return;
     }
     uint16_t session_columns=frame.columns, session_rows=frame.rows;
@@ -944,7 +944,7 @@ static void paint(termole_cview* view, HDC hdc)
         sync_ime(view);
     }
     paste_draw(&view->paste, &frame);
-    termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
+    termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
 }
 
 static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi, UINT font_dpi,
@@ -1205,7 +1205,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             RECT area;
             if (!IsWindowVisible(window) || !GetClientRect(window, &area) ||
                 !termole_gdi_replay(view->renderer, (HDC)wparam, area.right, area.bottom))
-                paint(view, (HDC)wparam);
+                paint(view, NULL, (HDC)wparam);
         }
         return 0;
     case WM_PAINT: {
@@ -1213,7 +1213,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         HDC hdc = BeginPaint(window, &state);
         if (view) {
             termole_view_notify(view->session,window,VIEW_PAINT);
-            paint(view, hdc);
+            /* PrintWindow redirects a synchronous WM_PAINT to its own DC.
+               Presenting the swap chain here bypasses the caller's bitmap. */
+            paint(view, (InSendMessageEx(NULL)&ISMEX_SEND) ? NULL : window, hdc);
             ++view->paint_count;
         }
         EndPaint(window, &state);

@@ -160,7 +160,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | software、gdi_render、ft_font、hosted_io | 四种模式、拒绝 stdout 和布尔值、右上角文字与底色、日志隔离和关闭后恢复局部绘制 |
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | config | 默认 lanczos3，十一种名称和错误类型、未知名称 |
-| src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | 待映射 | 未测 |
+| src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | config | auto、8-bit、10-bit、16-bit 均通过，拒绝 12-bit 和数值 8 |
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |
 | src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 通过 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | software、config、gdi_render、ft_font | 字体切换、0.08 线宽系数、点阵、非法类型和负数、混色布尔值。Arial 与 DejaVu Sans 实测等宽警告及关闭选项 |
@@ -508,7 +508,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | software 已验 128 覆盖时正反向 188、187，半透明背景 source 待验 |
 | src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | bitmap | 513×517 到 257×259，十种滤镜 0/4 线程输出逐像素相同，检查预乘通道和每行两个填充像素 |
 | src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | bitmap | 128 行、8 块，串行、2、4、自动、UINT32_MAX 逐行一次，峰值不超过线程限制，返回无活动回调 |
-| src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | 待映射 | 未测 |
+| src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | bitmap | 1919×1081 非对齐 FP16 输入，1920 像素行距，五组线程数逐字节一致，填充不变，另独立核对全部 65536 种半精度编码 |
 | src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 通过 | 待映射 | 未测 |
 | src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | gdi_render | Calibri 10px 最近邻和 Lanczos3 区分、蓝底保留、换色及重绘像素通过。缓存仅存覆盖率，原按前景色轮换的内部槽位断言不适用 |
 | src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
@@ -548,9 +548,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | 待映射 | 未测 |
 | src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | gdi_render、ft_font、software | 双端实测黑白互换的 A，边缘绿色通道总值增加，端点不变。另测灰阶、LCD 和预乘彩色像素 |
 | src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 常规与粗体彩色字形暗相隐藏且保留下划线，Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度，伽马开关与资源恢复待测 |
-| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 未测 |
-| src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | 待映射 | 未测 |
-| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | 待映射 | 未测 |
+| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 8/10/16 位 WARP 纹理格式、首末像素与缩放已测，含 Sixel 的组合画面待验 |
+| src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | gdi_render | WARP 保留旧纹理从 160×84 调整至 180×96，10/16 位新交换链格式、首末像素读回通过 |
+| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | 待映射 | 已验证 8 位旧纹理阻塞缩放后释放链与上传缓冲，软件透明度往返待验 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | 待映射 | 未测 |
 | src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 通过 | 待映射 | 未测 |
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 通过 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |

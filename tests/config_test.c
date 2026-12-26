@@ -30,6 +30,12 @@ int main(void)
     }
     CHECK(!config_read_text("[tweak]\nscaling-filter='unknown'",&cfg));
     CHECK(!config_read_text("[tweak]\nscaling-filter=1",&cfg));
+    CHECK(config_read_text("[tweak]\nsurface-bit-depth='auto'",&cfg) && !cfg.face_sizes.surface_depth);
+    CHECK(config_read_text("[tweak]\nsurface-bit-depth='8-bit'",&cfg) && cfg.face_sizes.surface_depth==8);
+    CHECK(config_read_text("[tweak]\nsurface-bit-depth='10-bit'",&cfg) && cfg.face_sizes.surface_depth==10);
+    CHECK(config_read_text("[tweak]\nsurface-bit-depth='16-bit'",&cfg) && cfg.face_sizes.surface_depth==16);
+    CHECK(!config_read_text("[tweak]\nsurface-bit-depth='12-bit'",&cfg));
+    CHECK(!config_read_text("[tweak]\nsurface-bit-depth=8",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=-1",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=0.5",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=16666667",&cfg));

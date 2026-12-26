@@ -9,6 +9,7 @@
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
+#include "gui/surface.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
 #include "gui/cursor.h"
@@ -557,11 +558,15 @@ static int window_entry(int argc, char **argv)
     bool retained = false;
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
-    if (visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 ||
-        visual->blue_mask != 255 || !load_font(&f, &options.config,font_dpi(d,screen,&options.config))) {
+    bool rgb30=DefaultDepth(d,screen)==30 && visual->red_mask==0x3ff00000 &&
+               visual->green_mask==0xffc00 && visual->blue_mask==1023;
+    bool rgb24=visual->red_mask==0xff0000 && visual->green_mask==0xff00 && visual->blue_mask==255;
+    if ((!rgb30 && !rgb24) || !load_font(&f, &options.config,font_dpi(d,screen,&options.config))) {
         app_log(APP_ERROR,"termole: unsupported visual or font unavailable\n");
         goto cleanup;
     }
+    if (options.config.face_sizes.surface_depth && options.config.face_sizes.surface_depth!=(rgb30 ? 10u : 8u))
+        app_log(APP_WARNING,"termole: X11 default visual uses %u bits per channel\n",rgb30 ? 10u : 8u);
     int cols = options.config.columns, rows = options.config.rows;
     int w = cols * f.font.width + grid_horizontal(options.config.layout), h = rows * f.font.height + grid_vertical(options.config.layout);
     if (options.config.client_width) {
@@ -574,7 +579,7 @@ static int window_entry(int argc, char **argv)
         app_log(APP_ERROR,"termole: initial grid exceeds X11 window dimensions\n");
         goto cleanup;
     }
-    Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
+    Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
     unsigned pointer_shape=TERMOLE_POINTER_TEXT;
     Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
     XDefineCursor(d,win,shown_pointer);
@@ -641,6 +646,7 @@ static int window_entry(int argc, char **argv)
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
+    uint32_t *xrgb=NULL;
     render_cache cache={0};
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win};
@@ -1008,7 +1014,7 @@ static int window_entry(int argc, char **argv)
                     posix_set_light_theme(v,options.config.light);
                     f.font.foreground=options.config.foreground;
                     f.font.background=options.config.background;
-                    XSetWindowBackground(d,win,f.font.background);
+                    XSetWindowBackground(d,win,rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
                     dirty=true;
                 }
                 if (action!=ACTION_RELOAD) {
@@ -1082,7 +1088,7 @@ static int window_entry(int argc, char **argv)
                     posix_reset_shell_events(v,options.host!=NULL);
                     posix_emit(options.host,v,"reload",cols,rows);
                 }
-                XSetWindowBackground(d, win, f.font.background);
+                XSetWindowBackground(d, win, rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(d, win, shown_title);
                 dirty = true;
@@ -1195,9 +1201,12 @@ static int window_entry(int argc, char **argv)
             if (!image || image->width != w || image->height != h) {
                 render_cache_reset(&cache);
                 if (image) XDestroyImage(image);
+                free(xrgb);
+                xrgb=NULL;
                 image = XCreateImage(d, visual, DefaultDepth(d, screen), ZPixmap, 0, NULL, w, h, 32, 0);
                 if (!image || image->bits_per_pixel != 32 || image->bytes_per_line != 4*w ||
-                    (size_t)w * h > 64000000 || !(image->data = calloc(h, image->bytes_per_line)))
+                    (size_t)w * h > 64000000 || !(image->data = calloc(h, image->bytes_per_line)) ||
+                    (rgb30 && !(xrgb=calloc(h,image->bytes_per_line))))
                     goto done;
             }
             termole_frame shown = frame;
@@ -1216,9 +1225,14 @@ static int window_entry(int argc, char **argv)
                 shown.scroll_offset = 0;
                 paste_draw(&paste, &shown);
             }
-            bool rendered = render_cached(&cache,(uint32_t *)image->data, w, h, &f.font, &shown, focused);
+            bool rendered = render_cached(&cache,rgb30 ? xrgb : (uint32_t *)image->data, w, h, &f.font, &shown, focused);
             if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;
+            if (rgb30 && cache.bottom>cache.top) {
+                size_t offset=(size_t)cache.top*w;
+                surface_convert(xrgb+offset,(uint32_t *)image->data+offset,w,cache.bottom-cache.top,
+                                10,true,f.font.placement.workers);
+            }
             XPutImage(d, win, DefaultGC(d, screen), image, 0, 0, 0, 0, w, h);
             XFlush(d);
             dirty = false;
@@ -1259,6 +1273,7 @@ done:
     if (!hosted_mode) share_stop();
     posix_close(v);
     render_cache_reset(&cache);
+    free(xrgb);
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
     if (im) XCloseIM(im);

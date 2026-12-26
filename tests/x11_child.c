@@ -131,6 +131,8 @@ int main(int argc, char **argv)
         XCloseDisplay(display);
         return ok ? 0 : 12;
     }
+    int rgb30=argc==2 && !strcmp(argv[1],"rgb30");
+    if (rgb30 && DefaultDepth(display,DefaultScreen(display))!=30) return 13;
     const int locked = argc == 2 && !strcmp(argv[1], "locked");
     printf("\033[22;2t\033]2;Nested program\a");
     fflush(stdout);
@@ -148,6 +150,12 @@ int main(int argc, char **argv)
         for (int y = 0; y < 20; ++y) {
             for (int x = 0; x < 100; ++x) {
                 unsigned long pixel = XGetPixel(image, x, y);
+                if (rgb30) {
+                    if (pixel==0x04834559) ++background;
+                    if (pixel==0x33266599) ++red;
+                    if ((pixel&1023)>542 && ((pixel>>10)&1023)>542) ++white;
+                    continue;
+                }
                 if (pixel == 0x123456) ++background;
                 if (pixel == 0xcc6666) ++red;
                 if ((pixel & 255) > 135 && ((pixel >> 8) & 255) > 135) ++white;

@@ -234,7 +234,9 @@ Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+
 
 默认按单元格绘制框线、色块、盲文和部分传统计算符号。在 `[main]` 设置 `box-drawings-uses-font-glyphs = true` 可改用字体字形。在 `[tweak]` 中，`box-drawing-base-thickness` 默认为 `0.04`，线宽随网格对角线和 DPI 换算，最细为一个像素。`box-drawing-solid-shades = false` 将浅、中、深色块改为点阵。Windows 和 Linux 检测到主字体的字母宽度不一致时会发出警告，可用 `font-monospace-warn = false` 关闭。
 
-在 `[main]` 设置 `gamma-correct-blending = true` 可在线性光空间混合字形边缘，黑底白字和白底黑字的边缘都会变亮。默认关闭。Windows 和 Linux 目前仍输出 8 位 sRGB 通道。
+在 `[main]` 设置 `gamma-correct-blending = true` 可在线性光空间混合字形边缘，黑底白字和白底黑字的边缘都会变亮。默认关闭。软件渲染器目前仍按每通道 8 位合成画面。
+
+`[tweak]` 的 `surface-bit-depth` 可设为 `"auto"`（默认）、`"8-bit"`、`"10-bit"` 或 `"16-bit"`。Windows 在自动模式下通常使用 GDI，开启线性混色时请求 16 位浮点交换链。显式指定位深时使用 DXGI，提交失败可退回 GDI。Linux X11 使用服务器默认的 24 位或 30 位 TrueColor 格式。更高的输出位深不会恢复合成时已经舍入的颜色。
 
 `[main]` 的 `dpi-aware` 默认为 `false`。Windows 默认按系统缩放换算 `size`（磅）和 `pixelsize`（像素），X11 默认按 96 DPI 换算。设为 `true` 后，`pixelsize` 固定为物理像素，`size` 和磅值缩放步长使用 Windows 当前显示器或 X11 屏幕报告的物理 DPI。报告值无效时回退到默认 DPI。此选项不改变窗口和边距的缩放规则。例如，Windows 在 125% 缩放下，`pixelsize=16` 默认显示为 20px，开启后为 16px。
 

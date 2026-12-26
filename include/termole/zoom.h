@@ -33,7 +33,7 @@ typedef struct termole_face_sizes {
     int dpi_aware, gamma_correct;
     termole_font_layout layout;
     unsigned render_timer,damage_whole_window;
-    unsigned workers,workers_set,scaling_filter;
+    unsigned workers,workers_set,scaling_filter,surface_depth;
     float box_factor;
     int box_factor_set, box_font, box_pattern, suppress_width_warning;
 } termole_face_sizes;

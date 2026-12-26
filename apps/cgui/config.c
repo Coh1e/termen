@@ -941,6 +941,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         style->bold_bright = 2;
         return true;
     }
+    if (!strcmp(section,"tweak") && !strcmp(key,"surface-bit-depth")) {
+        if (!strcmp(s,"auto")) c->face_sizes.surface_depth=0;
+        else if (!strcmp(s,"8-bit")) c->face_sizes.surface_depth=8;
+        else if (!strcmp(s,"10-bit")) c->face_sizes.surface_depth=10;
+        else if (!strcmp(s,"16-bit")) c->face_sizes.surface_depth=16;
+        else return false;
+        return true;
+    }
     if (!strcmp(section,"tweak") && !strcmp(key,"scaling-filter")) {
         static const char *const names[FILTER_COUNT]={
             "lanczos3","none","nearest","bilinear","impulse","box","linear",

@@ -1,6 +1,7 @@
 #define COBJMACROS
 #include "gui/gdi_render.h"
 #include <dwrite.h>
+#include "gui/win_surface.h"
 #include "core/links.h"
 #include "config.h"
 #include "font_geometry_probe.h"
@@ -151,6 +152,79 @@ static void label_suffixes(HDC dc)
     termole_gdi_destroy(r);
 }
 
+static bool read_surface(win_surface *s,unsigned depth)
+{
+    ID3D11Texture2D *texture=NULL,*read=NULL;
+    if (FAILED(IDXGISwapChain_GetBuffer(s->chain,0,&IID_ID3D11Texture2D,(void **)&texture))) return false;
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(texture,&desc);
+    DXGI_FORMAT format=depth==8 ? DXGI_FORMAT_B8G8R8A8_UNORM :
+        depth==10 ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R16G16B16A16_FLOAT;
+    bool ok=desc.Width==(UINT)s->width && desc.Height==(UINT)s->height && desc.Format==format;
+    desc.Usage=D3D11_USAGE_STAGING;
+    desc.BindFlags=desc.MiscFlags=0;
+    desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+    if (FAILED(ID3D11Device_CreateTexture2D(s->device,&desc,NULL,&read))) ok=false;
+    if (ok) {
+        ID3D11DeviceContext_CopyResource(s->context,(ID3D11Resource *)read,(ID3D11Resource *)texture);
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        if (FAILED(ID3D11DeviceContext_Map(s->context,(ID3D11Resource *)read,0,D3D11_MAP_READ,0,&mapped))) ok=false;
+        else {
+            uint32_t *first=mapped.pData;
+            uint32_t *last=(uint32_t *)((BYTE *)mapped.pData+(s->height-1)*mapped.RowPitch);
+            if (depth==16) {
+                uint16_t *red=(uint16_t *)first,*blue=(uint16_t *)last+4*(s->width-1);
+                ok=red[0]==0x3c00 && !red[1] && !red[2] && red[3]==0x3c00 &&
+                   !blue[0] && !blue[1] && blue[2]==0x3c00 && blue[3]==0x3c00;
+            } else if (depth==10) ok=first[0]==0xc00003ffu && last[s->width-1]==0xfff00000u;
+            else ok=(first[0]&0xffffff)==0xff0000 && (last[s->width-1]&0xffffff)==255;
+            ID3D11DeviceContext_Unmap(s->context,(ID3D11Resource *)read,0);
+        }
+    }
+    if (read) ID3D11Texture2D_Release(read);
+    ID3D11Texture2D_Release(texture);
+    return ok;
+}
+
+static void surface_probe(void)
+{
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"depth",WS_POPUP,0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    check(window!=NULL,"offscreen depth window");
+    if (!window) return;
+    unsigned depths[]={8,10,16};
+    uint32_t pixels[180*96]={0xff0000};
+    win_surface s={0};
+    for (int i=0;i<3;++i) {
+        for (int j=0;j<2;++j) {
+            int w=j ? 180 : 160,h=j ? 96 : 84;
+            pixels[w*h-1]=255;
+            bool rendered=win_surface_draw(&s,window,pixels,w,h,depths[i],4,D3D_DRIVER_TYPE_WARP);
+            printf("WARP %u-bit %dx%d\n",depths[i],w,h);
+            check(rendered && read_surface(&s,depths[i]),"swap chain format, dimensions and pixel readback");
+        }
+    }
+    ID3D11Texture2D *held=NULL;
+    for (unsigned depth=10;depth<=16;depth+=6) {
+        bool ready=win_surface_draw(&s,window,pixels,160,84,depth,4,D3D_DRIVER_TYPE_WARP);
+        if (!ready || FAILED(IDXGISwapChain_GetBuffer(s.chain,0,&IID_ID3D11Texture2D,(void **)&held))) {
+            check(0,"retain high precision texture");
+            break;
+        }
+        check(win_surface_draw(&s,window,pixels,180,96,depth,4,D3D_DRIVER_TYPE_WARP) &&
+              read_surface(&s,depth),"retained buffer preserves precision on a fresh swap chain");
+        ID3D11Texture2D_Release(held);
+        held=NULL;
+    }
+    check(win_surface_draw(&s,window,pixels,180,96,8,4,D3D_DRIVER_TYPE_WARP),"8-bit fallback setup");
+    if (s.chain && SUCCEEDED(IDXGISwapChain_GetBuffer(s.chain,0,&IID_ID3D11Texture2D,(void **)&held))) {
+        check(!win_surface_draw(&s,window,pixels,160,84,8,4,D3D_DRIVER_TYPE_WARP) &&
+              s.failed && !s.chain && !s.upload,"retained texture forces safe resize fallback");
+        ID3D11Texture2D_Release(held);
+    } else check(0,"retain texture across resize");
+    win_surface_close(&s);
+    DestroyWindow(window);
+}
+
 static bool strike_probe(void)
 {
     HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
@@ -273,6 +347,7 @@ int main(int argc, char **argv)
     variants();
     fractional_grid();
     fractional_ink();
+    surface_probe();
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");
     check(width_warning_probe(),"proportional font warning and opt-out");
     check(timer_probe(),"frame timer at the top right");

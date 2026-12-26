@@ -21,6 +21,7 @@ add_library(termole_core STATIC
   src/gui/software.c
   src/gui/box.c
   src/gui/bitmap.c
+  src/gui/surface.c
   src/gui/render_rows.c
   src/gui/find.c
   src/gui/keyboard.c
@@ -44,10 +45,10 @@ target_compile_definitions(termole_core PRIVATE TERMOLE_MAJOR=${PROJECT_VERSION_
   TERMOLE_MINOR=${PROJECT_VERSION_MINOR} TERMOLE_PATCH=${PROJECT_VERSION_PATCH})
 
 if(WIN32)
-  add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/color_font.c src/gui/win_clipboard.c)
+  add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/win_surface.c src/gui/color_font.c src/gui/win_clipboard.c)
   target_include_directories(termole_gdi PUBLIC src include)
   target_compile_definitions(termole_gdi PRIVATE _WIN32_WINNT=0x0A00)
-  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite shcore)
+  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite shcore d3d11 dxguid)
 endif()
 
 include(CTest)
@@ -301,6 +302,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -e $<TARGET_FILE:x11_child> maximized)
     set_tests_properties(x11_padding x11_client_size x11_fullscreen x11_maximized PROPERTIES TIMEOUT 10 LABELS desktop)
+    add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
+    set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -814,6 +818,11 @@ args=[4]
   set_tests_properties(windows_host_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
   add_test(NAME windows_client_size COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" client)
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edge_settings)
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/depth-grid.toml" "${edge_settings}\n[tweak]\nsurface-bit-depth='10-bit'\n")
+  add_test(NAME windows_depth_grid COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_BINARY_DIR}/depth-grid.toml" edges)
+  set_tests_properties(windows_depth_grid PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
   foreach(mode fullscreen maximized)
