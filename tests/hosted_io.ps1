@@ -45,6 +45,22 @@ try {
     $server = Start-HostedProbe @('--server','--print-pid=1')
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
+    Copy-Item "$PSScriptRoot/hosted_gate.js" "$root/gate.js"
+    [IO.File]::WriteAllText("$root/release","wait")
+    $pending = Start-HostedProbe @('--client',"$($server.Id)",'--script','gate.js',
+        '--','cmd.exe','/d','/c','echo unexpected>orphan')
+    try {
+        for ($n=0; $n -lt 200 -and !(Test-Path "$root/waiting"); ++$n) { Start-Sleep -Milliseconds 10 }
+        if (!(Test-Path "$root/waiting") -or $pending.HasExited) { throw 'missing startup gate' }
+        $pending.Kill()
+        $pending.WaitForExit()
+        [IO.File]::WriteAllText("$root/release","go")
+        for ($n=0; $n -lt 200 -and !(Test-Path "$root/released"); ++$n) { Start-Sleep -Milliseconds 10 }
+        if (!(Test-Path "$root/released")) { throw 'startup gate did not finish' }
+    } finally {
+        if (!$pending.HasExited) { $pending.Kill(); $pending.WaitForExit() }
+        $pending.Dispose()
+    }
     $WindowProbe = (Resolve-Path $WindowProbe).Path
     $title = "IPC-$PID-$($server.Id)"
     Set-Content "$root/visual.toml" "[main]" -Encoding utf8NoBOM
@@ -58,6 +74,7 @@ try {
         if (!$visual.HasExited) { $visual.Kill(); $visual.WaitForExit() }
         $visual.Dispose()
     }
+    if (Test-Path "$root/orphan") { throw 'command started after client disconnect' }
     foreach ($i in 0,1,2) {
         $token = "TUI-$PID-$i"
         $p = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--stderr','-T',$token,
@@ -183,6 +200,48 @@ TERMOLE_VALUE='中文=a=b'
     $blocked.WaitForExit()
     if (!$child.WaitForExit(4000) -or $blocked.StandardError.ReadToEnd()) {
         throw 'external child survived client or stderr leaked'
+    }
+    # Keep the descendant off the pseudoconsole. Its lifetime must be
+    # bounded by the session job, even when the root exits successfully.
+    $treeCommand = @'
+$info = [Diagnostics.ProcessStartInfo]::new('powershell.exe','-NoProfile -NonInteractive -Command Start-Sleep 30')
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+$leaf = [Diagnostics.Process]::Start($info)
+[Console]::WriteLine("$PID $($leaf.Id)")
+if ([Console]::ReadLine() -eq 'finish') { exit 19 }
+exit 21
+'@
+    foreach ($finish in $true,$false) {
+        $tree = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--',
+            'powershell.exe','-NoProfile','-NonInteractive','-Command',$treeCommand)
+        $clients += $tree
+        $ids = $tree.StandardOutput.ReadLineAsync()
+        if (!$ids.Wait(5000) -or $ids.Result -notmatch '^(\d+) (\d+)$') { throw 'no process tree' }
+        $parent = [Diagnostics.Process]::GetProcessById([int]$Matches[1])
+        $leaf = [Diagnostics.Process]::GetProcessById([int]$Matches[2])
+        try {
+            # Retain actual handles so the root status remains queryable after exit.
+            $null = $parent.Handle
+            $null = $leaf.Handle
+            if ($leaf.HasExited -or $parent.HasExited) { throw 'missing live descendant' }
+            if ($finish) {
+                $tree.StandardInput.WriteLine('finish')
+                $tree.StandardInput.Flush()
+            } else {
+                $tree.Kill()
+            }
+            if (!$tree.WaitForExit(5000) -or !$parent.WaitForExit(5000) -or !$leaf.WaitForExit(5000)) {
+                throw "process tree survived finish=$finish exited client=$($tree.HasExited) root=$($parent.HasExited) leaf=$($leaf.HasExited)"
+            }
+            if ($finish -and ($tree.ExitCode -ne 19 -or $parent.ExitCode -ne 19)) {
+                throw "lost root status, client=$($tree.ExitCode) root=$($parent.ExitCode)"
+            }
+            if ($clients[0].HasExited -or $clients[1].HasExited) { throw 'unrelated session closed' }
+        } finally {
+            $parent.Dispose()
+            $leaf.Dispose()
+        }
     }
     $clients[2].Kill()
     $clients[2].WaitForExit()

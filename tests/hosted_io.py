@@ -50,6 +50,23 @@ with tempfile.TemporaryDirectory() as directory:
     clients = []
     try:
         assert server.stdout.read() == f"{server.pid}\n".encode()
+        (root / "gate.js").write_bytes(Path(__file__).with_name("hosted_gate.js").read_bytes())
+        (root / "release").write_text("wait")
+        with sp.Popen([exe, "--client", str(server.pid), "--script", "gate.js",
+                       "--", "/usr/bin/touch", "orphan"], cwd=root, env=env) as pending:
+            for _ in range(200):
+                if (root / "waiting").exists():
+                    break
+                time.sleep(.01)
+            assert (root / "waiting").exists() and pending.poll() is None
+            pending.kill()
+            pending.wait(timeout=2)
+            (root / "release").write_text("go")
+            for _ in range(200):
+                if (root / "released").exists():
+                    break
+                time.sleep(.01)
+            assert (root / "released").exists()
         probe = Path(sys.argv[2]).resolve()
         title = f"IPC-{server.pid}"
         (root / "visual.toml").write_text("[main]\n", encoding="utf-8")
@@ -62,6 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
             if visual.poll() is None:
                 visual.kill()
             visual.wait()
+        assert not (root / "orphan").exists(), "command started after client disconnect"
         for i in range(3):
             client = sp.Popen([exe, "--client", str(server.pid), "--pipe", "--stderr",
                                "-T", f"TUI-{i}", "--js", "托管 script.js", "--",
@@ -163,6 +181,45 @@ with tempfile.TemporaryDirectory() as directory:
         else:
             raise AssertionError("external pipe child survived client")
         assert blocked.stderr.read() == b""
+        # A descendant holding the PTY and caller streams must not delay
+        # delivery of the root exit code, even if it ignores the hangup.
+        for finish in (True, False):
+            program = """
+import os, signal, sys, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+child = os.fork()
+if child == 0:
+    time.sleep(15)
+    os._exit(1)
+print(os.getpid(), child, flush=True)
+sys.exit(19 if sys.stdin.readline().strip() == 'finish' else 21)
+"""
+            tree = sp.Popen(prefix + ["--pipe", sys.executable, "-c", program],
+                            cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+            clients.append(tree)
+            assert select.select([tree.stdout], [], [], 4)[0]
+            parent, leaf = map(int, tree.stdout.readline().split())
+            def alive(pid):
+                try:
+                    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+                except FileNotFoundError:
+                    return False
+            assert alive(parent) and alive(leaf)
+            if finish:
+                tree.stdin.write(b"finish\n")
+                tree.stdin.flush()
+                assert tree.wait(timeout=4) == 19
+            else:
+                tree.kill()
+                tree.wait(timeout=4)
+            for _ in range(150):
+                if not alive(parent) and not alive(leaf):
+                    break
+                time.sleep(.02)
+            else:
+                raise AssertionError(f"tree survived finish={finish}")
+            assert tree.stdout.read() == b""
+            assert all(p.poll() is None for p in clients[:2])
         clients[2].kill()
         clients[2].wait()
         for _ in range(100):

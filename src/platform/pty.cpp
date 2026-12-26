@@ -18,6 +18,9 @@ std::unique_ptr<Pty> Pty::spawn(const PtyOptions& options, std::string& error)
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -43,6 +46,7 @@ public:
     {
         close();
         (void)wait();
+        if (root_fd_ >= 0) ::close(root_fd_);
         if (pty_.master >= 0) ::close(pty_.master);
         if (cancel_[0] >= 0) ::close(cancel_[0]);
         if (cancel_[1] >= 0) ::close(cancel_[1]);
@@ -103,6 +107,9 @@ public:
             options.columns, options.rows, options.pipe_io, options.pipe_error,
             environment.data(), options.confirm_exec, options.streams, image};
         if (spawn_posix_pty(&request, &pty_)) {
+#if defined(__linux__) && defined(SYS_pidfd_open)
+            root_fd_ = static_cast<int>(::syscall(SYS_pidfd_open,pty_.child,0));
+#endif
             int flags = ::fcntl(pty_.master, F_GETFL);
             if (flags >= 0 && ::fcntl(pty_.master, F_SETFL, flags | O_NONBLOCK) == 0) return true;
             error = std::string("fcntl PTY: ") + std::strerror(errno);
@@ -115,11 +122,19 @@ public:
     ssize_t read(void* buffer, size_t capacity) override
     {
         while (!closed_.load()) {
-            pollfd sources[]{ { cancel_[0], POLLIN, 0 }, { pty_.master, POLLIN, 0 } };
-            const int ready = ::poll(sources, 2, -1);
+            // The slave can stay open in descendants after the shell dies.
+            // On older kernels without pidfds, check for exit on idle polls.
+            pollfd sources[]{ { cancel_[0], POLLIN, 0 }, { pty_.master, POLLIN, 0 },
+                              { root_exited_ ? -1 : root_fd_, POLLIN, 0 } };
+            const int ready = ::poll(sources, 3, root_fd_ < 0 && !root_exited_ ? 250 : -1);
             if (ready < 0 && errno == EINTR) continue;
-            if (ready <= 0) return -1;
+            if (ready < 0) return -1;
             if (sources[0].revents) return 0;
+            if (!root_exited_ && (sources[2].revents || root_fd_ < 0)) {
+                std::lock_guard lock(child_mutex_);
+                root_exited_ = stop_remaining_group();
+            }
+            if (!sources[1].revents) continue;
             const auto bytes = ::read(pty_.master, buffer, capacity);
             if (bytes < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             return bytes < 0 && errno == EIO ? 0 : bytes;
@@ -158,7 +173,7 @@ public:
                 std::lock_guard lock(child_mutex_);
                 if (pty_.child <= 0) return exit_code_;
                 int status = 0;
-                const pid_t waited = ::waitpid(pty_.child, &status, WNOHANG);
+                const pid_t waited = stop_remaining_group() ? ::waitpid(pty_.child, &status, WNOHANG) : 0;
                 if (waited == pty_.child || (waited == -1 && errno != EINTR)) {
                     pty_.child = -1;
                     if (waited > 0 && WIFEXITED(status)) exit_code_ = WEXITSTATUS(status);
@@ -189,6 +204,23 @@ public:
     }
 
 private:
+    // Hold child_mutex_ and leave the leader unreaped while signaling its
+    // own process group. Its PID cannot be reused during this interval.
+    bool stop_remaining_group()
+    {
+        if (pty_.child <= 0) return true;
+        siginfo_t info{};
+        if (::waitid(P_PID,pty_.child,&info,WEXITED|WNOHANG|WNOWAIT) < 0) {
+            // If the OS cannot peek, fall back to waitpid. Never signal a
+            // group whose leader we could not verify as our exited child.
+            return errno != EINTR;
+        }
+        if (info.si_pid != pty_.child) return false;
+        (void)::kill(-pty_.child,SIGKILL);
+        return true;
+    }
+    int root_fd_ = -1;
+    bool root_exited_ = false; // reader only
     PosixPty pty_{-1, -1};
     int cancel_[2]{ -1, -1 };
     std::atomic<bool> closed_{ false };

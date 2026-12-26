@@ -124,21 +124,21 @@ const char* TERMOLE_CALL termole_last_error(void)
     return last_error.c_str();
 }
 
-static termole_status create_session(const termole_session_options*,termole_session**,bool,bool,sixel_config);
+static termole_status create_session(const termole_session_options*,termole_session**,bool,bool,sixel_config,const hosted_io*);
 
-termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell,sixel_config graphics)
+termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell,sixel_config graphics,const hosted_io *host)
 {
-    return create_session(options,out,true,login_shell!=0,graphics);
+    return create_session(options,out,true,login_shell!=0,graphics,host);
 }
 
 termole_status TERMOLE_CALL termole_session_create(const termole_session_options* options,
                                                    termole_session** out_session)
 {
-    return create_session(options,out_session,false,false,{});
+    return create_session(options,out_session,false,false,{},nullptr);
 }
 
 static termole_status create_session(const termole_session_options* options,
-                                     termole_session** out_session,bool tray,bool login_shell,sixel_config graphics)
+                                     termole_session** out_session,bool tray,bool login_shell,sixel_config graphics,const hosted_io *host)
 {
     return guard([&]() -> termole_status {
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
@@ -161,6 +161,10 @@ static termole_status create_session(const termole_session_options* options,
         if (options->size >= offsetof(termole_session_options, scrollback_lines))
             internal.light_theme = options->light_theme != 0;
         if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
+        if (host) {
+            internal.owner_alive = host->alive;
+            internal.owner_context = host->context;
+        }
         internal.tray_controls = tray;
         internal.login_shell = login_shell;
         if (options->size >= sizeof(termole_session_options)) internal.shell_events = options->shell_events != 0;

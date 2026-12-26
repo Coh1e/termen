@@ -26,6 +26,9 @@ struct WindowsPtyOptions {
     bool shell_events = false;
     bool tray_controls = false;
     bool login_shell = false;
+    // Borrowed only for the synchronous launch, before ResumeThread.
+    bool (*owner_alive)(void *) = nullptr;
+    void *owner_context = nullptr;
     std::wstring program;
     std::wstring command_line;
     std::vector<std::wstring> arguments;

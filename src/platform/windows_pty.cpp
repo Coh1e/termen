@@ -574,6 +574,11 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         }
     }
 
+    if (options.owner_alive && !options.owner_alive(options.owner_context)) {
+        ::TerminateProcess(process.get(), 1);
+        return std::unexpected(make_error(TERMOLE_STATUS_INVALID_STATE,
+                                          "hosted client exited before command startup"));
+    }
     if (::ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
         const DWORD error = ::GetLastError();
         ::TerminateProcess(process.get(), 1);

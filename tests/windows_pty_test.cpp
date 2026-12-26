@@ -199,6 +199,19 @@ int main(int argc, char **argv)
         if (runtime.create != ::CreatePseudoConsole) probe_focus();
     }
     probe_sized();
+    WindowsPtyOptions owned;
+    owned.program=L"cmd.exe";
+    owned.arguments={L"/d",L"/q",L"/c",L"exit 7"};
+    bool live=false;
+    owned.owner_context=&live;
+    owned.owner_alive=[](void *p) { return *static_cast<bool *>(p); };
+    auto rejected=WindowsPty::spawn_native(owned);
+    check(!rejected && rejected.error().status==TERMOLE_STATUS_INVALID_STATE,
+          "reject disconnected owner before command resumes");
+    live=true;
+    auto accepted=WindowsPty::spawn_native(owned);
+    check(accepted && (*accepted)->wait()==7,"live owner can still launch");
+    if (accepted) (*accepted)->close();
     WindowsPtyOptions invalid;
     invalid.program = L"cmd.exe";
     for (int i=0;i<4;++i) {

@@ -247,6 +247,10 @@ void NativeSession::read_loop()
 void NativeSession::exit_loop()
 {
     (void)pty_->wait_for_exit();
+    // A descendant can inherit the PTY output writer as stderr. Waiting
+    // for EOF before terminating the job would then block session exit.
+    // The root has already exited, so its status is immutable.
+    (void)pty_->terminate_process(false);
     // Closing the pseudoconsole lets the reader drain the final bytes before
     // the session reports completion.
     pty_->close_console();

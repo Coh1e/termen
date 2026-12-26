@@ -320,7 +320,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(prepared));
         }
     }
-    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_sixel(&options->config)) != TERMOLE_STATUS_OK) {
+    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_sixel(&options->config),hosted_mode) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         app_log(APP_ERROR,"termole: %s\n", termole_last_error());
         DestroyWindow(window);
