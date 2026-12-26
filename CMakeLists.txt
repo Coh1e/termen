@@ -666,7 +666,9 @@ if(BUILD_TESTING AND WIN32)
   add_test(NAME windows_oversize_grid COMMAND ${CMAKE_COMMAND}
     "-DAPP=$<TARGET_FILE:termole>" "-DCONFIG=${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/oversize_grid.cmake")
-  target_link_libraries(windows_title PRIVATE termole_gdi)
+  target_link_libraries(windows_title PRIVATE termole_gdi termole_session)
+  add_test(NAME windows_host_mouse_wire COMMAND windows_title host-mouse)
+  set_tests_properties(windows_host_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
   add_test(NAME windows_client_size COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" client)
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>

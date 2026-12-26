@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <stdio.h>
 #include "gui/gdi_render.h"
+#include <termole/termole.h>
+#include "windows_input_desktop.h"
 #include <wchar.h>
 #include <string.h>
 
@@ -108,18 +110,66 @@ static int verify_mouse(void)
         {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
         {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
         {"\033[?1l\033]2;Mouse5\a","\033[B"},
-        {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"}
+        {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"},
+        {"\033[?1000l\033[?1002;1006h\033]2;Mouse7\a",""},
+        {"\033[2J\033[?25l\033[2;4H\033[48;2;1;221;33m \033[27;93H \033[0m\033]2;Mouse8\a",
+         "\033[<0;4;2M\033[<0;4;2m\033[<0;93;27M\033[<0;93;27m"},
+        {"\033[2;4H\033[48;2;221;33;1m \033[27;93H \033[0m\033]2;Mouse9\a","\033[B"}
     };
     for (unsigned i=0;i<ARRAYSIZE(phases);i++) {
+        if (i<6) {
+            // A different background for each phase detects stale captures.
+            char marker[128];
+            int length=snprintf(marker,sizeof marker,
+                "\033[?25l\033[2;4H\033[48;2;%u;101;177m \033[24;80H \033[0m",31+i);
+            DWORD written;
+            if (length<=0 || length>=(int)sizeof marker ||
+                !WriteFile(out,marker,(DWORD)length,&written,NULL) || written!=(DWORD)length) return 54;
+        }
+        if (i==7) {
+            ULONGLONG deadline=GetTickCount64()+3000;
+            for (;;) {
+                CONSOLE_SCREEN_BUFFER_INFO info;
+                if (!GetConsoleScreenBufferInfo(out,&info)) return 52;
+                if (info.srWindow.Right-info.srWindow.Left+1==93 &&
+                    info.srWindow.Bottom-info.srWindow.Top+1==27) break;
+                if (GetTickCount64()>=deadline) return 53;
+                Sleep(10);
+            }
+        }
         DWORD n,len=(DWORD)strlen(phases[i].send);
         if (!WriteFile(out,phases[i].send,len,&n,NULL) || n!=len) return 51;
         for (unsigned j=0;phases[i].expect[j];j++) {
             char byte;
-            if (!ReadFile(in,&byte,1,&n,NULL) || n!=1 || byte!=phases[i].expect[j])
-                return 100*(i+1)+j;
+            if (!ReadFile(in,&byte,1,&n,NULL) || n!=1) return 55;
+            if (byte!=phases[i].expect[j])
+                return (100*(i+1)+j)*256+(unsigned char)byte;
         }
     }
     return 0;
+}
+
+static int mouse_pixels(HWND view,RECT r,int cw,int ch,COLORREF expected)
+{
+    HDC screen=GetDC(view);
+    if (!screen) return 0;
+    HDC copy=CreateCompatibleDC(screen);
+    HBITMAP image=CreateCompatibleBitmap(screen,r.right,r.bottom);
+    HGDIOBJ old=copy && image ? SelectObject(copy,image) : NULL;
+    int ok=old && old!=HGDI_ERROR && PatBlt(copy,0,0,r.right,r.bottom,BLACKNESS) &&
+        PrintWindow(view,copy,PW_CLIENTONLY) &&
+        GetPixel(copy,3*cw+cw/2,ch+ch/2)==expected &&
+        GetPixel(copy,r.right-cw/2,r.bottom-ch/2)==expected &&
+        GetPixel(copy,2*cw+cw/2,ch+ch/2)!=expected;
+    static int logged;
+    if (!ok && !logged++) fprintf(stderr,"mouse pixels %ldx%ld cell %dx%d got %06lx %06lx expected %06lx\n",
+        r.right,r.bottom,cw,ch,(long)GetPixel(copy,3*cw+cw/2,ch+ch/2),
+        (long)GetPixel(copy,r.right-cw/2,r.bottom-ch/2),(long)expected);
+    if (old && old!=HGDI_ERROR) SelectObject(copy,old);
+    if (image) DeleteObject(image);
+    if (copy) DeleteDC(copy);
+    ReleaseDC(view,screen);
+    return ok;
 }
 
 static int send_mouse_phase(HWND window,int phase)
@@ -128,6 +178,31 @@ static int send_mouse_phase(HWND window,int phase)
     RECT r;
     if (!view || !GetClientRect(view,&r) || r.right<80 || r.bottom<24) return 0;
     int cw=r.right/80,ch=r.bottom/24;
+    if (phase<=6 && !mouse_pixels(view,r,cw,ch,RGB(30+phase,101,177))) return 0;
+    if (phase==7) {
+        RECT bounds;
+        if (!GetWindowRect(window,&bounds)) return 0;
+        return SetWindowPos(window,NULL,0,0,bounds.right-bounds.left+13*cw,
+                            bounds.bottom-bounds.top+3*ch,
+                            SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    }
+    if (phase>=8) {
+        cw=r.right/93;
+        ch=r.bottom/27;
+        if (!cw || !ch || r.right%93 || r.bottom%27 ||
+            !mouse_pixels(view,r,cw,ch,phase==8 ? RGB(1,221,33) : RGB(221,33,1))) return 0;
+        if (phase==8) {
+            LPARAM points[]={MAKELPARAM(3*cw+cw/2,ch+ch/2),
+                             MAKELPARAM(r.right-1,r.bottom-1)};
+            for (unsigned i=0;i<ARRAYSIZE(points);i++) {
+                // Queue each pair together so capture-generated mouse motion
+                // cannot be dispatched between two cross-thread SendMessage calls.
+                if (!PostMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,points[i]) ||
+                    !PostMessageW(view,WM_LBUTTONUP,0,points[i])) return 0;
+            }
+            return 1;
+        }
+    }
     POINT pt={3*cw+cw/2,2*ch+ch/2};
     LPARAM from=MAKELPARAM(pt.x,pt.y),to=MAKELPARAM(pt.x+3*cw,pt.y);
     if (phase==6) {
@@ -152,8 +227,65 @@ static int send_mouse_phase(HWND window,int phase)
     return 1;
 }
 
+static int host_mouse(void)
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    wchar_t path[MAX_PATH];
+    DWORD n=GetModuleFileNameW(NULL,path,MAX_PATH);
+    if (!n || n>=MAX_PATH) return 1;
+    HWND parent=CreateWindowExW(0,L"STATIC",L"Mouse host",WS_POPUP,0,0,640,400,
+                                NULL,NULL,GetModuleHandleW(NULL),NULL);
+    if (!parent) return 2;
+    termole_session_options options=TERMOLE_SESSION_OPTIONS_INIT;
+    const wchar_t *args[]={L"verify-mouse"};
+    options.program=path;
+    options.arguments=args;
+    options.argument_count=1;
+    options.columns=80;
+    options.rows=24;
+    termole_session *session=NULL;
+    termole_view_options style=TERMOLE_VIEW_OPTIONS_INIT;
+    termole_view *host=NULL;
+    float cw,ch;
+    int phase=0,sent=0;
+    int32_t code=-1;
+    if (termole_session_create(&options,&session) ||
+        termole_view_create(session,parent,&style,&host) ||
+        termole_view_get_cell_metrics(host,&cw,&ch)) goto done;
+    HWND view=termole_view_hwnd(host);
+    MoveWindow(parent,0,0,(int)cw*80,(int)ch*24,FALSE);
+    MoveWindow(view,0,0,(int)cw*80,(int)ch*24,TRUE);
+    ShowWindow(parent,SW_SHOWNOACTIVATE);
+    ShowWindow(view,SW_SHOWNA);
+    ULONGLONG deadline=GetTickCount64()+7000;
+    while (GetTickCount64()<deadline) {
+        MSG msg;
+        while (PeekMessageW(&msg,NULL,0,0,PM_REMOVE)) DispatchMessageW(&msg);
+        termole_event event=TERMOLE_EVENT_INIT;
+        while (termole_session_poll_event(session,&event)==TERMOLE_STATUS_OK) {
+            if (event.type==TERMOLE_EVENT_TITLE_CHANGED && event.text)
+                sscanf(event.text,"Mouse%d",&phase);
+            termole_free(event.text);
+            event.text=NULL;
+        }
+        if (phase==sent+1 && send_mouse_phase(parent,phase)) {
+            if (phase==7) MoveWindow(view,0,0,(int)cw*93,(int)ch*27,TRUE);
+            ++sent;
+        }
+        if (termole_session_get_exit_code(session,&code)==TERMOLE_STATUS_OK) break;
+        Sleep(5);
+    }
+done:
+    fprintf(stderr,"host mouse phase=%d sent=%d exit=%ld\n",phase,sent,(long)code);
+    termole_view_destroy(host);
+    termole_session_destroy(session);
+    DestroyWindow(parent);
+    return sent!=9 || code!=0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"host-mouse")) return isolate_test_desktop() ? host_mouse() : 5;
     if (argc==2 && !strcmp(argv[1],"verify-mouse")) return verify_mouse();
     if (argc==2 && !strcmp(argv[1],"verify-mode")) {
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
@@ -250,7 +382,10 @@ int main(int argc, char **argv)
         swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
     int mouse=!strcmp(argv[3],"mouse");
-    if (mouse) wcscat(command,L" verify-mouse");
+    if (mouse) {
+        if (!isolate_test_desktop()) return 5;
+        wcscat(command,L" verify-mouse");
+    }
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
@@ -274,7 +409,8 @@ int main(int argc, char **argv)
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
     /* Hidden windows never paint and would retain the initial PTY size. */
-    si.wShowWindow = (grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
+    if (mouse) si.lpDesktop=desktop_name;
+    si.wShowWindow = (mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
@@ -359,7 +495,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (full || maximized) return code || samples!=2 || changed!=2;
-    if (mouse) return code || samples!=6;
+    if (mouse) return code || samples!=9;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);
     if (directory) return code!=0;

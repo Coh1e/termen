@@ -1,4 +1,5 @@
 #include "main.h"
+#include "windows_input_desktop.h"
 #include "gui/gdi_render.h"
 #include <shellscalingapi.h>
 #include "tray.h"
@@ -933,6 +934,7 @@ int main(int argc, char **argv)
     }
     if (argc==2 && !strcmp(argv[1],"font-child")) return font_child();
     if (argc == 2 && !strcmp(argv[1],"child")) return child();
+    if (!isolate_test_desktop()) return 99;
     wchar_t dir[MAX_PATH], exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
         !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path) ||
