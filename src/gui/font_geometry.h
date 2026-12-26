@@ -4,6 +4,7 @@
 
 typedef struct {
     int dx,dy,baseline;
+    int underline_origin,font_line;
     int underline,underline_height,strike,strike_height;
 } glyph_placement;
 
@@ -26,7 +27,7 @@ static inline int font_clamp(int n,int min,int max)
    their specified point or device pixel size as the face changes. */
 static inline bool font_measure(const termole_face_sizes *sizes,termole_zoom zoom,
                                 unsigned dpi,double em,int *width,int *height,
-                                int ascent,glyph_placement *p)
+                                int ascent,double line_offset,double line_width,glyph_placement *p)
 {
     termole_font_layout layout={0};
     if (sizes) layout=sizes->layout;
@@ -47,9 +48,13 @@ static inline bool font_measure(const termole_face_sizes *sizes,termole_zoom zoo
     p->baseline=font_clamp(font_round(ascent+(h-*height)*0.5),0,h);
     p->dx=font_round(font_physical(layout.x,dpi));
     p->dy=font_round(font_physical(layout.y,dpi));
-    p->underline_height=font_clamp(font_round(font_physical(layout.underline,dpi)),1,h);
+    p->font_line=font_clamp(font_round(line_width),1,h);
+    p->underline_height=layout.underline.set ?
+        font_clamp(font_round(font_physical(layout.underline,dpi)),1,h) : p->font_line;
     int line=layout.underline_offset.set ?
-        p->baseline+font_round(font_physical(layout.underline_offset,dpi)) : h*84/100;
+        p->baseline+font_round(font_physical(layout.underline_offset,dpi)) :
+        p->baseline+font_round(line_offset);
+    p->underline_origin=line;
     p->underline=font_clamp(line,0,h-p->underline_height);
     p->strike_height=font_clamp(font_round(font_physical(layout.strike,dpi)),1,h);
     p->strike=font_clamp(h/2,0,h-p->strike_height);

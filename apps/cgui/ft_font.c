@@ -261,7 +261,9 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
     glyph_placement placement;
-    if (!font_measure(&config->face_sizes,config->zoom,dpi,em,&w,&h,f->ascent,&placement)) return false;
+    if (!font_measure(&config->face_sizes,config->zoom,dpi,em,&w,&h,f->ascent,
+                      -FT_MulFix(primary->underline_position,m.y_scale)/64.0,
+                      FT_MulFix(primary->underline_thickness,m.y_scale)/64.0,&placement)) return false;
     f->ascent=placement.baseline;
     f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster, false, placement};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));

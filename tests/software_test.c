@@ -369,7 +369,7 @@ static int geometry(void)
         "underline-thickness='2px'\nstrikeout-thickness='3px'",&cfg));
     int w=11,h=24;
     glyph_placement p;
-    CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,20,&w,&h,18,&p));
+    CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,20,&w,&h,18,2,1,&p));
     CHECK(w==14 && h==32 && p.dx==-2 && p.dy==3 && p.underline==p.baseline+2 &&
           p.underline_height==2 && p.strike_height==3);
     termole_font font={.width=w,.height=h,.foreground=0xffffff,.glyph=record,.placement=p};
@@ -382,13 +382,36 @@ static int geometry(void)
         CHECK(pixels[y*28+x]==(ink ? 0xffffff : 0));
     }
     termole_zoom zoom={.factor=1.5};
-    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p));
+    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,2,1,&p));
     CHECK(h==48 && p.dx==-3 && p.dy==3);
     layout->spacing.size=-200;
     layout->underline_offset.size=400;
-    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p) && w==1 && p.underline==46);
+    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,2,1,&p) && w==1 && p.underline==46);
     layout->line_height.size=32767;
-    CHECK(!font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p));
+    CHECK(!font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,2,1,&p));
+    CHECK(config_read_text("[main]\nline-height='40px'\nunderline-offset='1px'\n"
+                           "underline-thickness='6px'",&cfg));
+    int cw=10,ch=20;
+    CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,16,&cw,&ch,14,3,2,&font.placement));
+    CHECK(font.placement.underline_height==6 && font.placement.baseline==24);
+    font.width=cw;
+    font.height=ch;
+    cells[0].attributes=0;
+    frame.cursor_visible=true;
+    frame.columns=frame.rows=1;
+    const int thickness[]={0,3,20,3};
+    for (int i=0;i<4;++i) {
+        frame.cursor_code=i==3 ? 6 : 4;
+        font.style.beam=3;
+        font.style.underline_thickness=(float)thickness[i];
+        CHECK(termole_render(pixels,cw,ch,&font,&frame,true));
+        int size=i ? thickness[i] : 2;
+        int start=i==2 ? 20 : 25+size;
+        for (int y=0;y<ch;++y) for (int x=0;x<cw;++x) {
+            bool ink=i==3 ? x<3 : y>=start && y<start+size;
+            CHECK(pixels[y*cw+x]==(ink ? 0xffffff : 0));
+        }
+    }
     return 0;
 }
 

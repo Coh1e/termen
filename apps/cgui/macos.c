@@ -138,7 +138,8 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
     glyph_placement placement;
     if (!font_measure(&config->face_sizes,config->zoom,96,size,&w,&h,
-                      (int)ceil(CTFontGetAscent(f->face)),&placement)) return false;
+                      (int)ceil(CTFontGetAscent(f->face)),-CTFontGetUnderlinePosition(f->face),
+                      CTFontGetUnderlineThickness(f->face),&placement)) return false;
     f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, NULL, cluster, false, placement};
     f->scratch = CGBitmapContextCreate(NULL, 2*w, h, 8, 8*w, rgb,
         kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);

@@ -348,8 +348,16 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         for (unsigned i=0;i<16;++i) ansi[i]=frame_overlay_color(frame,style,i);
     int strike=font->placement.strike_height ? font->placement.strike : font->height/2;
     int strike_height=font->placement.strike_height ? font->placement.strike_height : 1;
+    const int cw = font->width, ch = font->height;
     int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
     int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);
+    /* The cursor follows the unclipped origin, independently of text thickness. */
+    if (!style->underline_thickness && font->placement.font_line)
+        underline=font->placement.font_line;
+    if (underline>ch) underline=ch;
+    int cursor_top=font->placement.font_line ?
+        font_clamp(font->placement.underline_origin+underline,0,ch-underline) : ch-underline;
+    int overline=font->placement.underline_height ? font->placement.underline_height : 1;
     unsigned shape = style->cursor_shape;
     if (frame->cursor_code)
         shape = frame->cursor_code <= 2 ? 3 : frame->cursor_code <= 4 ? 2 :
@@ -359,7 +367,6 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     uint32_t *surface=pixels;
     const size_t count=(size_t)width*height;
     const int stride = width;
-    const int cw = font->width, ch = font->height;
     for (size_t i = 0; i < (size_t)width * height; ++i) pixels[i] = font->background;
     width -= 2 * left;
     height -= 2 * top;
@@ -430,12 +437,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
-                bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y == 0)
+                bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
                     uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
-                                shape == 2 ? y >= ch - underline :
+                                shape == 2 ? y >= cursor_top && y < cursor_top+underline :
                                 shape == 3 ? false :
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
                     if (cursor && edge) dst[x] = cursor_color;

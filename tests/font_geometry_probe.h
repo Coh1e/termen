@@ -6,12 +6,13 @@
    Compare physical ink coordinates, not only the calculated grid dimensions. */
 static bool font_geometry_probe(void)
 {
-    termole_cell cells[2]={
+    termole_cell cells[3]={
         {.foreground=0xffffff,.width=1,.codepoints={'I'},.codepoint_count=1},
         {.foreground=0xffffff,.width=1,.codepoints={' '},.codepoint_count=1,
-         .attributes=TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_STRIKETHROUGH}
+         .attributes=TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_STRIKETHROUGH},
+        {.foreground=0xffffff,.width=1,.attributes=TERMOLE_CELL_OVERLINE}
     };
-    termole_frame frame={.columns=2,.rows=1,.cells=cells};
+    termole_frame frame={.columns=3,.rows=1,.cells=cells,.cursor_visible=true,.cursor_column=2,.cursor_code=4};
     for (int step=2;step<=4;++step) {
         unsigned dpi=step*48;
         int origin_x=0,origin_y=0,advance=0;
@@ -22,6 +23,7 @@ static bool font_geometry_probe(void)
                      "underline-thickness=1.5\nstrikeout-thickness='1px'\n%s",
                      shifted ? "letter-spacing=3\nhorizontal-letter-offset=1.5\nvertical-letter-offset=-1.5" : "");
             if (!config_read_text(text,&cfg)) return false;
+            termole_style style={.has_cursor=1,.cursor_color=0xffffff,.underline_thickness=3};
             uint32_t pixels[128*96];
 #ifdef _WIN32
             termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",step*8,0,&cfg.face_sizes,(termole_zoom){0},dpi);
@@ -31,7 +33,8 @@ static bool font_geometry_probe(void)
             HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
             HBITMAP bitmap=CreateCompatibleBitmap(screen,128,96);
             HGDIOBJ old=SelectObject(dc,bitmap);
-            termole_gdi_paint_client(r,dc,&frame,0,128,96);
+            termole_gdi_style(r,&style);
+            termole_gdi_paint_client(r,dc,&frame,1,128,96);
             for (int y=0;y<96;++y) for (int x=0;x<128;++x)
                 pixels[y*128+x]=GetPixel(dc,x,y);
             SelectObject(dc,old);
@@ -43,16 +46,24 @@ static bool font_geometry_probe(void)
             typeface f={0};
             if (!load_font(&f,&cfg,dpi)) return false;
             int w=f.font.width,h=f.font.height,baseline=f.ascent;
-            bool rendered=termole_render(pixels,128,96,&f.font,&frame,false);
+            f.font.style=style;
+            bool rendered=termole_render(pixels,128,96,&f.font,&frame,true);
             release_font(&f);
             if (!rendered) return false;
 #endif
-            if (w<1 || w>64 || h!=step*16) return false;
+            if (w<1 || w>128/3 || h!=step*16) return false;
             int left=w,top=h;
             for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
                 if (pixels[y*128+x]) {
                     if (x<left) left=x;
                     if (y<top) top=y;
+                }
+                int start=baseline+step+3;
+                if (start>h-3) start=h-3;
+                bool lit=y<step || (y>=start && y<start+3);
+                if (pixels[y*128+x+2*w]!=(lit ? 0xffffffu : 0u)) {
+                    fprintf(stderr,"cursor/overline at %d,%d dpi=%u baseline=%d\n",x,y,dpi,baseline);
+                    return false;
                 }
                 bool line=y==h/2 || (y>=baseline+step && y<baseline+2*step);
                 if (pixels[y*128+x+w]!=(line ? 0xffffffu : 0u)) {

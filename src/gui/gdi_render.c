@@ -226,7 +226,9 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     DeleteDC(dc);
 
     int w=(int)renderer->cell_width,h=(int)renderer->cell_height;
-    if (w<=0 || h<=0 || !font_measure(sizes,zoom,dpi,em,&w,&h,renderer->ascent,&renderer->placement)) {
+    if (w<=0 || h<=0 || !font_measure(sizes,zoom,dpi,em,&w,&h,renderer->ascent,
+        fm.designUnitsPerEm ? -em*fm.underlinePosition/fm.designUnitsPerEm : 0,
+        fm.designUnitsPerEm ? em*fm.underlineThickness/fm.designUnitsPerEm : 1,&renderer->placement)) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
