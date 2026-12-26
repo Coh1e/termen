@@ -521,6 +521,9 @@ void Terminal::handle_escape(char32_t codepoint)
 
 void Terminal::handle_csi(char32_t codepoint)
 {
+    // Only REP accepts a five-digit ordinary first parameter.
+    if (!private_marker_ && codepoint!=U'b' && (codepoint<U'0' || codepoint>U'9'))
+        current_param_=std::min(current_param_,9999);
     if (codepoint == 0x1B) {
         state_ = State::Escape;
         return;
@@ -587,7 +590,7 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (codepoint >= U'0' && codepoint <= U'9') {
-        const int limit = private_marker_ == U'?' ? 1000000 : 9999;
+        const int limit = private_marker_ == U'?' ? 1000000 : !private_marker_ && params_.empty() ? 65535 : 9999;
         current_param_ = std::min(limit, current_param_ * 10 + static_cast<int>(codepoint - U'0'));
         have_current_param_ = true;
         return;
@@ -884,7 +887,7 @@ void Terminal::dispatch_csi(char32_t final)
         wrap_pending_ = false;
         break;
     case U'b':
-        for (int index = 0; index < std::max(1, param(0, 1)); ++index) print(last_printed_);
+        repeat_character(param(0,1));
         break;
     case U'c':
         if (param(0, 0) != 0) break;
@@ -1605,7 +1608,7 @@ void Terminal::sized_text()
     auto text = packet.substr(split+1);
     if (width) {
         join_next_ = false;
-        place(text.front(),std::min<int>(columns_,width),text);
+        place(text.front(),std::min<int>(columns_,width),text.substr(1),true);
     } else for (auto cp : text) print(cp);
 }
 
@@ -1635,7 +1638,27 @@ void Terminal::print(char32_t codepoint)
     place(codepoint,width);
 }
 
-void Terminal::place(char32_t codepoint, int width, std::u32string_view payload)
+void Terminal::repeat_character(int requested)
+{
+    const int count=std::clamp(requested,1,std::min(65535,int(columns_)*rows_));
+    if (wrap_pending_ || cursor_column_) {
+        int x=cursor_column_-(wrap_pending_ ? 0 : 1);
+        while (x && at(x,cursor_row_).continuation) --x;
+        const Cell& previous=at(x,cursor_row_);
+        if (previous.character && (previous.sized || !previous.combining.empty())) {
+            // Copy before place() overwrites the source or scrolls its row away.
+            const auto head=previous.character;
+            const auto suffix=previous.combining;
+            const auto width=previous.width;
+            const bool sized=previous.sized;
+            for (int i=0;i<count;++i) place(head,width,suffix,sized);
+            return;
+        }
+    }
+    for (int i=0;i<count;++i) print(last_printed_);
+}
+
+void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, bool sized)
 {
     if (wrap_pending_) {
         if (auto_wrap_) {
@@ -1662,10 +1685,8 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view payload)
     cell.protected_cell = protected_;
     cell.link = link_;
     cell.width = static_cast<uint8_t>(width);
-    if (!payload.empty()) {
-        cell.sized = true;
-        cell.combining.assign(payload.substr(1));
-    }
+    cell.sized = sized;
+    if (!suffix.empty()) cell.combining.assign(suffix);
     for (int i=1;i<width;++i) {
         Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + i), cursor_row_);
         continuation = Cell{};

@@ -224,8 +224,106 @@ static void pixels(void)
     termole_links_free(frozen);
 }
 
+static void repeat_character(void)
+{
+    CHECK(!termole_vt_create(20,4,&vt));
+    const char *inputs[]={"A","中","e\u0301","\033]66;w=3;AB\a","👩‍💻","❤️"};
+    const char *glyphs[]={"A","中","e\u0301","AB","👩‍💻","❤️"};
+    const int widths[]={1,2,1,3,2,2};
+    for (int i=0;i<6;++i) {
+        feed("\033c");
+        feed(inputs[i]);
+        const termole_frame *f=feed("\033[2b");
+        CHECK(f->cursor_column==3*widths[i]);
+        for (int j=0;j<3;++j) check_cell(0,j*widths[i],glyphs[i]);
+        char expected[128];
+        snprintf(expected,sizeof expected,"%s%s%s",glyphs[i],glyphs[i],glyphs[i]);
+        text(expected);
+    }
+    for (int i=0;i<3;++i) {
+        feed("\033c");
+        CHECK(!termole_vt_resize(vt,20,8) && !termole_vt_resize(vt,6,3));
+        feed(inputs[i]);
+        feed("\033[999");
+        feed("99b!");
+        char all[256],expected[256]={0};
+        for (int j=0;j<19;++j) strcat(expected,glyphs[i]);
+        strcat(expected,"!");
+        CHECK(!termole_vt_text_at(vt,-1,all,sizeof all,NULL) && !strcmp(all,expected));
+    }
+    const termole_frame *f=feed("\033c\033]66;w=3;abcdefghijklmnopqrstuvwxyz\033\\\033[b\033[0b!");
+    CHECK(f->cursor_column==4 && f->cursor_row==1);
+    text("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz!");
+    f=feed("\033ce\u0301\033[99999999b");
+    CHECK(f->cursor_column==1 && f->cursor_row==2);
+    char all[128];
+    CHECK(!termole_vt_text_at(vt,-1,all,sizeof all,NULL) && strlen(all)==19*3);
+    for (int i=0;i<19;++i) CHECK(!memcmp(all+i*3,"e\u0301",3));
+    CHECK(!termole_vt_resize(vt,256,257));
+    f=feed("\033cx\033[99999999b");
+    CHECK(f->cursor_column==255 && f->cursor_row==255 && !f->history_rows);
+    CHECK(f->cells[65535].codepoints[0]=='x' && !f->cells[65536].codepoint_count);
+    termole_vt_free(vt);
+}
+
+static const uint32_t *half_ink(void *context,const termole_cell *cell)
+{
+    (void)context;
+    (void)cell;
+    static const uint32_t ink[32]={255};
+    return ink;
+}
+
+static void grid_clusters(void)
+{
+    CHECK(!termole_vt_create(12,2,&vt));
+    const termole_frame *f=feed("\033[1;3;4;9;38;2;255;64;32;48;2;10;20;30mA\033[7mB\033[0m中e\u0301!");
+    const termole_cell *c=f->cells;
+    const unsigned style=TERMOLE_CELL_BOLD|TERMOLE_CELL_ITALIC|TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_STRIKETHROUGH;
+    CHECK((c[0].attributes&style)==style && c[0].foreground==0xff4020 && c[0].background==0x0a141e);
+    CHECK((c[1].attributes&TERMOLE_CELL_INVERSE) && c[2].width==2 && c[3].continuation);
+    check_cell(0,4,"e\u0301");
+    check_cell(0,5,"!");
+    termole_font font={2,8,0xffffff,0,NULL,half_ink};
+    uint32_t pixels[24*16];
+    CHECK(termole_render(pixels,24,16,&font,f,true));
+    CHECK(pixels[0]==0xff4020 && pixels[1]==0x0a141e && pixels[2]==pixels[1] && pixels[3]==pixels[0]);
+    CHECK(!termole_vt_resize(vt,40,4));
+    f=feed("\033c©︎©️👩🏽‍💻!");
+    CHECK(f->cells[0].width==1 && f->cells[1].width==2 && f->cells[3].width==2 && f->cells[5].width==1);
+    check_cell(0,0,"©︎");
+    check_cell(0,1,"©️");
+    check_cell(0,3,"👩🏽‍💻");
+    check_cell(0,5,"!");
+    feed("\033c👩");
+    f=feed("‍💻!");
+    CHECK(f->cells[0].width==2 && f->cells[2].width==1);
+    check_cell(0,0,"👩‍💻");
+    check_cell(0,2,"!");
+    CHECK(feed("\033[?2027l\r\n👩‍💻!")->cursor_column==5);
+    CHECK(feed("\033c👩‍💻!")->cursor_column==3);
+    termole_vt_set_width(vt,(termole_width_policy){.disable_shaping=true});
+    CHECK(feed("\r\n👩‍💻!")->cursor_column==5);
+    CHECK(feed("\033[?2027h\r\n👩‍💻!")->cursor_column==3);
+    CHECK(feed("\033c👩‍💻!")->cursor_column==5);
+    for (int method=0;method<3;++method) {
+        termole_vt_set_width(vt,(termole_width_policy){.method=method});
+        int joined=method==2 ? 4 : 2;
+        CHECK(feed("\033c👩‍💻")->cursor_column==joined);
+        CHECK(feed("\033]2;👩‍💻\a❤️")->cursor_column==joined+(method ? 1 : 2));
+        char title[64];
+        CHECK(!termole_vt_title(vt,title,sizeof title,NULL) && !strcmp(title,"👩‍💻"));
+        text("👩‍💻❤️");
+        CHECK(feed("\033c👩‍💻")->cursor_column==joined);
+        CHECK(feed("\033[?2027l\r👩‍💻")->cursor_column==4);
+    }
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    grid_clusters();
+    repeat_character();
     sized_selection();
     rectangular_selection();
     document_cells();

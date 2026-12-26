@@ -309,7 +309,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
 | src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符、非法目标和逐格命中 |
 | src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
-| src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
+| src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | sized_text | 双端通过样式、真彩色、反色像素、宽字尾格及重音原文 |
 | src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |
 | src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | software、sized_text | 双端验证隐藏文字矩形复制、宽尾和五列组合的显示、下划线、上划线及清除 |
@@ -326,8 +326,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | windows_reload、x11_wheel_reload | 双端重载，X11 应用改色跨主题保留与复位通过 |
 | src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | 待映射 | 未测 |
 | src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
-| src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys | 通过 |
-| src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes | 组合宽度、复位及默认值通过，完整分段断言待核对 |
+| src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys、sized_text | 双端通过逐字节输入及各簇原文、起始列与宽度 |
+| src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes、sized_text | 双端通过逐字节连字、宽尾定位、DEC 2027、默认值及复位 |
 | src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | 待映射 | 未测 |
 | src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | reflow | 双端整包及拆分通过 |
@@ -373,10 +373,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
 | src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | terminal_modes | 通过 |
-| src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | terminal_modes | 宽度和可见文本通过，OSC 标题待逐项核对 |
-| src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | 待映射 | 未测 |
-| src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | 待映射 | 未测 |
-| src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | 待映射 | 未测 |
+| src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | terminal_modes、sized_text | 双端通过三种宽度、OSC 2 标题、可见文本、复位和 DEC 2027 |
+| src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | sized_text | 双端通过单字、中文、组合重音、OSC 66、连字及变体选择符 |
+| src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | sized_text | 双端通过重设为 6×3 后逐字节超长参数，含历史共 19 个原字形及一个感叹号 |
+| src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | sized_text | 双端通过待折行、26 字符载荷、缺省与零次数、过大次数及 65535 上限 |
 | src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
 | src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，五列逐格选择、完整复制及整段重排通过，重排后反向选区待验 |
