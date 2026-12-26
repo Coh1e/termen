@@ -272,10 +272,7 @@ static uint32_t layout_char(const MSG *msg, BYTE state[256])
     WCHAR units[4];
     int len = ToUnicodeEx((UINT)msg->wParam, (msg->lParam >> 16) & 255, state, units, 4,
                           4, GetKeyboardLayout(0));
-    if (len == 1) return units[0];
-    if (len == 2 && IS_HIGH_SURROGATE(units[0]) && IS_LOW_SURROGATE(units[1]))
-        return 0x10000 + ((units[0] - 0xd800) << 10) + units[1] - 0xdc00;
-    return 0;
+    return layout_scalar(units,len);
 }
 
 static unsigned shortcut_key(WPARAM key,LPARAM flags)

@@ -15,8 +15,40 @@ static void check(int key, unsigned mods, int app, const char *expected)
     }
 }
 
+static void modified_keys(void)
+{
+    const uint16_t pair[]={0xd83d,0xde42,0,0};
+    if (layout_scalar(pair,2)!=0x1f642 || layout_scalar((uint16_t[]){0x4e2d},1)!=0x4e2d ||
+        layout_scalar(pair+1,1) || layout_scalar((uint16_t[]){0xd83d,'a'},2) ||
+        layout_scalar((uint16_t[]){'a','b'},2)) ++failures;
+    for (int count=-1;count<=5;++count)
+        if (count!=2 && layout_scalar(pair,count)) ++failures;
+    const struct { int key; unsigned mods; const char *sequence[2]; } cases[]={
+        {SK_ENTER,KM_SUPER,{"\033[27;9;13~","\033[27;9;13~"}},
+        {SK_ENTER,KM_ALT,{"\033\r","\033[27;3;13~"}},
+        {SK_ESCAPE,KM_ALT,{"\033\033","\033\033"}},
+        {SK_ESCAPE,KM_SHIFT|KM_SUPER,{"\033[27;10;27~","\033[27;10;27~"}},
+        {SK_BACKSPACE,KM_CTRL,{"\b","\b"}},
+        {SK_BACKSPACE,KM_SUPER,{"\177","\033[27;9;127~"}},
+        {SK_BACKSPACE,KM_ALT|KM_CTRL,{"\033\b","\033[27;7;8~"}}
+    };
+    char out[64];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;++i) {
+        for (int level=1;level<=2;++level) {
+            const char *want=cases[i].sequence[level-1];
+            termole_modes modes={.modify_other_keys=level};
+            size_t n=encode_special_key(cases[i].key,cases[i].mods,modes,0,out,sizeof out);
+            if (n!=strlen(want) || memcmp(out,want,n)) ++failures;
+        }
+        if (encode_kitty_key(cases[i].key,cases[i].mods,0,0,KEY_RELEASE,out,sizeof out)) ++failures;
+    }
+    size_t n=encode_kitty_key(SK_TAB,KM_SUPER,0,KITTY_DISAMBIGUATE,KEY_PRESS,out,sizeof out);
+    if (n!=6 || memcmp(out,"\033[9;9u",6)) ++failures;
+}
+
 int main(void)
 {
+    modified_keys();
     wheel_state wheel = {0};
     const struct { enum wheel_target target; unsigned mods; int delta; float scale; int expected; } cases[] = {
         {WHEEL_PRIMARY,0,39,3,0}, {WHEEL_PRIMARY,0,1,3,1},

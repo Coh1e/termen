@@ -26,6 +26,8 @@ macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，�
 
 ## 运行
 
+默认普通模式下 Ctrl+R 交给当前 Shell。Windows 上使用 Clink 时，按 Ctrl+R 后输入历史命令的一部分，回车执行，Ctrl+G 取消。纯 CMD 的历史功能与 Clink 不同。终端自身的回滚搜索默认使用 Ctrl+Shift+R。
+
 Windows 上，旧 C 的启动命令可用 `termole.exe --c-gui --config=window.toml --program=cmd.exe -- /d`。这个入口只读取显式指定的旧式 `[window]` 表，支持 `width`、`height`、`columns`、`rows`、`title`、`font`、`font_size`、`theme`、`center`、`decorations`、`borderless` 和 `opacity`。外框宽高按 96 DPI 换算，命令行参数优先。可加 `--smoke` 让窗口约 1.2 秒后自动关闭。此入口不支持配置重载、旧插件和配置档案。下文的常规命令使用当前配置格式。
 
 Windows 可用 `termole.exe --gui --columns 40 --rows 12 --center --opacity 80 --borderless -- cmd.exe` 启动居中的无边框窗口。透明度参数表示不透明度百分比，范围为 10 至 100。

@@ -2,6 +2,8 @@
 
 按受影响平台验证。注明 Windows、Linux 和 macOS 各自的实测范围。
 
+Windows 配置时若 PATH 中有 Clink，运行 `ctest --test-dir <构建目录> -R "^(windows_clink|control_keys|keyboard)$" --repeat until-fail:5 --output-on-failure`。检查输出中确有 `windows_clink`。它在独立桌面用 CMD /d、临时 Clink 配置和历史启动，向 C 视图发送按键，检查两次反向搜索提示及匹配命令。第一次按 Ctrl+G 取消后执行新命令，第二次按回车后再执行结束标记，核对文件内容严格按 hit、cancel、hit、done 排列。此用例不读取用户的 CMD 启动脚本。
+
 Windows 可在配置 CMake 时传入 `-DTERMOLE_LEGACY_TEST_ROOT=<v0.1.1 源码绝对路径>`，再构建并运行 `ctest --test-dir <构建目录> -R "^(cgui_smoke|t01_host_smoke|t01_standalone_smoke|t13_cli_applet|t14_cli_config|script_abi_stub|conventions_quickjs_size|legacy_window|cgui_product_.*)$" --output-on-failure`。前两个目标用旧头文件和宿主源码链接当前实现。`t13_cli_applet` 和 `t14_cli_config` 编译旧版 `cli_report_helper.cpp` 并用原 CMake 脚本检查当前程序，分别覆盖窗口参数与档案优先级、管道绑定诊断和错误回退。独立程序通过测试脚本向默认 Shell 输入拆分的标记，使用旧版 run_smoke.cmake 检查屏幕快照。`script_abi_stub` 使用原头文件、示例和 C 测试并启用 QuickJS，Release 下 `conventions_quickjs_size` 用原脚本检查该测试程序的 8 MiB 上限。常规 `script_abi` 使用当前头文件在 Windows 和 Linux 运行。`windows_plugins` 用隔离的剪贴板和确定的菜单选择验证右键、菜单键、复制结果、取消与异常回滚。`windows_plugin_popup` 在独立桌面运行当前 GUI，确认拖选和右键后目标线程进入原生菜单，再取消。独立桌面仍共享系统剪贴板，弹窗测试不执行复制。旧驱动按标题查找窗口，手工复跑该驱动时应先排除同名窗口。仓库自带的 legacy_window 按进程 ID 查找窗口并检查客户区像素。
 
 1. 修复缺陷前尽量复现。行为变化用现有测试框架补充正常、边界和失败路径。

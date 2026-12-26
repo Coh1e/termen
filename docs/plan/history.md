@@ -469,7 +469,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
 | src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |
-| src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | 待映射 | 未测 |
+| src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | keyboard | 七组修饰键在两个 modifyOtherKeys 等级的编码、无事件报告时释放静默及 Kitty Super+Tab |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
 | src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过 | keyboard、control_keys、x11_keys | 第二级字节通过，Kitty 优先级及无效输入待测 |
@@ -534,7 +534,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 通过 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 见 build/history/zig-recolor-names.log |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | windows_font_reload、gdi_render | 缺失首选字体时按 Consolas 的 18、20、16、14px 核对固定窗口内 PTY 行列，跨重载保留临时标识并恢复新值。 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 通过 | 待映射 | 未测 |
-| src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 通过 | 待映射 | 未测 |
+| src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 通过 | keyboard | ToUnicodeEx 返回值解析，中文、代理对、孤立代理项、两个字符、死键和异常长度 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |

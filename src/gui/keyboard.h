@@ -2,6 +2,17 @@
 #include <stddef.h>
 #include <termole/core.h>
 
+/* ToUnicodeEx can return a dead key, a UTF-16 pair, or several characters.
+   A modified key event carries exactly one Unicode scalar. */
+static inline uint32_t layout_scalar(const uint16_t *units,int count)
+{
+    if (count==1 && (units[0]<0xd800 || units[0]>0xdfff)) return units[0];
+    if (count==2 && units[0]>=0xd800 && units[0]<=0xdbff &&
+        units[1]>=0xdc00 && units[1]<=0xdfff)
+        return 0x10000u+((units[0]-0xd800u)<<10)+(units[1]-0xdc00u);
+    return 0;
+}
+
 enum special_key {
     SK_NONE, SK_UP, SK_DOWN, SK_RIGHT, SK_LEFT, SK_CENTER, SK_END, SK_HOME,
     SK_INSERT, SK_DELETE, SK_PAGE_UP, SK_PAGE_DOWN,
