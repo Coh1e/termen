@@ -76,6 +76,8 @@ typedef struct {
 } startup_config;
 
 bool config_mouse_targets(startup_config *cfg,const char *key,const char *const *items,size_t count);
+enum { CONFIG_MAX_FILES=128 };
+bool config_import_paths(startup_config *out,const char *const *paths,size_t count);
 bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *items,size_t count);
 static inline const char *config_pipe_command(const startup_config *cfg,unsigned action)
 {

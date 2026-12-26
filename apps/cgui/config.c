@@ -1134,7 +1134,7 @@ static bool absolute(const char *p) { return p && *p == '/'; }
 
 /* Keep included files in postorder. Theme selection is resolved across
    the entire tree before applying any color table. */
-enum { MAX_FILES = 128, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
+enum { MAX_FILES = CONFIG_MAX_FILES, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
 typedef struct {
     toml_result_t layers[MAX_FILES];
     char *active[MAX_DEPTH];
@@ -1394,10 +1394,18 @@ static bool finish_load(config_loader *loader, bool ok, const startup_config *ba
 
 static bool import_path(startup_config *out, const char *text)
 {
+    return config_import_paths(out,&text,1);
+}
+
+bool config_import_paths(startup_config *out,const char *const *paths,size_t count)
+{
+    if (count>MAX_FILES) return false;
+    if (!count) return true;
     config_loader *loader = calloc(1, sizeof(*loader));
     if (!loader) return false;
     loader->theme = out->initial_light ? "colors-light" : "colors-dark";
-    bool ok = include_path(loader, text, 0);
+    bool ok=true;
+    for (size_t i=0;ok && i<count;++i) ok=include_path(loader,paths[i],0);
     return finish_load(loader, ok, out, out);
 }
 
@@ -1549,12 +1557,14 @@ static bool apply_override(startup_config *cfg,char *item)
         if (ok && !include) ok=pipe_array(cfg,!strcmp(section,"mouse-bindings"),key,toml_seek(parsed.toptab,"value"));
         else if (ok) {
             toml_datum_t paths=toml_seek(parsed.toptab,"value");
-            ok=paths.type==TOML_ARRAY;
+            const char *items[MAX_FILES];
+            ok=paths.type==TOML_ARRAY && (size_t)paths.u.arr.size<=MAX_FILES;
             for (int i=0;ok && i<paths.u.arr.size;++i) {
                 toml_datum_t path=paths.u.arr.elem[i];
-                ok=path.type==TOML_STRING && strlen(path.u.s)==(size_t)path.u.str.len &&
-                   import_path(cfg,path.u.s);
+                ok=path.type==TOML_STRING && strlen(path.u.s)==(size_t)path.u.str.len;
+                if (ok) items[i]=path.u.s;
             }
+            if (ok) ok=config_import_paths(cfg,items,paths.u.arr.size);
         }
         toml_free(parsed);
         free(text);

@@ -188,13 +188,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | 待映射 | 未测 |
 | src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | 待映射 | 未测 |
 | src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | script_diagnostics、timer_script | 控制符替换、UTF-8 边界、拒绝 getter、连续回调清空旧消息和单条诊断通过 |
-| src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | 待映射 | 未测 |
-| src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | 待映射 | 未测 |
-| src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | 待映射 | 未测 |
+| src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | script_files | Windows 259/260 单元、代理对、UNC 和扩展名称、超长路径拒绝均通过，UNC 只测转换 |
+| src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | script_files | 两端 13 级子目录、回调替换与临时文件清理通过，Windows 锁定替换失败保留原文 |
+| src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | script_files | 两端脚本环境、二进制子视图、大小限制、非法输入、回调读取及 7 字节含 NUL 文本通过。Windows 包复用旧 JS 启动段 |
 | src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | shared_script | 双端独立全局对象、语法错误、无效配置回滚通过 |
 | src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过 |
 | src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | 待映射 | 未测 |
-| src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | 待映射 | 未测 |
+| src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | config_include | 两端脚本顺序、四类无效数组回滚、环境变量和滚动倍率保持、命令行反序覆盖通过 |
 | src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
 | src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | 待映射 | 未测 |
 | src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | config_include | 删除启动目录后更新标题、拒绝失效目录及切换有效目录通过 |

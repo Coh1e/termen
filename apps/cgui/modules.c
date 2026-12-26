@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "modules.h"
 #include "module_url.h"
+#include "script_files.h"
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
@@ -25,7 +26,10 @@ static wchar_t *wide_path(const char *name)
 char *script_path(const config_char *path)
 {
 #ifdef _WIN32
-    wchar_t *absolute = _wfullpath(NULL, path, 0);
+    wchar_t *full=_wfullpath(NULL,path,32768);
+    if (!full) return NULL;
+    wchar_t *absolute=script_extended_path(full);
+    free(full);
     if (!absolute) return NULL;
     HANDLE file = CreateFileW(absolute, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE |
         FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -78,7 +82,8 @@ char *script_source(const char *name, size_t *length)
     return source;
 }
 
-static char *resolve_file(JSContext *ctx,const char *base,const char *name,bool module)
+enum file_mode { MODULE_IMPORT, FILE_READ_PATH, FILE_WRITE_PATH };
+static char *resolve_file(JSContext *ctx,const char *base,const char *name,enum file_mode mode)
 {
     if (!module_utf8(name,strlen(name))) {
         JS_ThrowReferenceError(ctx,"invalid UTF-8 path");
@@ -93,7 +98,7 @@ static char *resolve_file(JSContext *ctx,const char *base,const char *name,bool 
 #else
     bool absolute=name[0]=='/';
 #endif
-    if (!module && !absolute) {
+    if (mode!=MODULE_IMPORT && !absolute) {
         if (strchr(name,':') || *name=='/' || *name=='\\') {
             JS_ThrowTypeError(ctx,"expected entry-relative file path");
             return NULL;
@@ -130,10 +135,15 @@ static char *resolve_file(JSContext *ctx,const char *base,const char *name,bool 
         joined[6] = '/';
         plain += 6;
     } else if (!strncmp(joined, "//?/", 4)) plain += 4;
+    if (mode==FILE_WRITE_PATH) {
+        if (plain!=joined) memmove(joined,plain,strlen(plain)+1);
+        return joined;
+    }
     wchar_t *wide = wide_path(plain);
     char *canonical = wide ? script_path(wide) : NULL;
     free(wide);
 #else
+    if (mode==FILE_WRITE_PATH) return joined;
     char *canonical = script_path(joined);
 #endif
     js_free(ctx, joined);
@@ -149,7 +159,26 @@ static char *resolve_file(JSContext *ctx,const char *base,const char *name,bool 
 static char *normalize(JSContext *ctx,const char *base,const char *name,void *opaque)
 {
     (void)opaque;
-    return resolve_file(ctx,base,name,true);
+    return resolve_file(ctx,base,name,MODULE_IMPORT);
+}
+
+JSValue script_write_file(JSContext *ctx,const char *entry,const char *path,const char *bytes,size_t length)
+{
+    if (length>1024*1024) return JS_ThrowRangeError(ctx,"file exceeds 1 MiB");
+    size_t n=strlen(path);
+    if (!n || strchr("/\\ .",path[n-1])) return JS_ThrowTypeError(ctx,"ambiguous file name");
+#ifdef _WIN32
+    const char *root=(!strncmp(path,"\\\\?\\",4) || !strncmp(path,"//?/",4)) ? path+4 : path;
+    const char *colon=strchr(root,':');
+    if (colon && (colon!=root+1 || strchr(colon+1,':')))
+        return JS_ThrowTypeError(ctx,"invalid file path");
+#endif
+    char *target=resolve_file(ctx,entry,path,FILE_WRITE_PATH);
+    if (!target) return JS_EXCEPTION;
+    const char *error=script_replace_file(target,bytes,length);
+    js_free(ctx,target);
+    if (error) return JS_ThrowInternalError(ctx,"writeFile: %s",error);
+    return JS_UNDEFINED;
 }
 
 JSValue script_read_file(JSContext *ctx,const char *entry,const char *path,bool text)
@@ -159,7 +188,7 @@ JSValue script_read_file(JSContext *ctx,const char *entry,const char *path,bool 
         if (*p=='/' || *p=='\\') leaf=p+1;
     if (!*leaf || !strcmp(leaf,".") || !strcmp(leaf,".."))
         return JS_ThrowTypeError(ctx,"expected file path");
-    char *name=resolve_file(ctx,entry,path,false);
+    char *name=resolve_file(ctx,entry,path,FILE_READ_PATH);
     if (!name) return JS_EXCEPTION;
     FILE *file=open_source(name);
     js_free(ctx,name);

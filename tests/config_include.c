@@ -107,6 +107,28 @@ int main(void)
     CHECK(config_read_text("[main]\ninclude='~/level14.toml'", &cfg));
     CHECK(!config_read_text("[main]\ninclude='~/level15.toml'", &cfg));
     CHECK(!strcmp(cfg.title, "deep"));
+    CHECK(save("second.toml","[environment]\nFROM='second'\n[scrollback]\nmultiplier=7"));
+    CHECK(save("invalid-layer.toml","[environment]\nFROM='bad'\n[main]\nunknown=true"));
+    CHECK(save("blank.toml","[main]"));
+    CHECK(save("layers.js",
+        "const base='~/基本.toml', second='~/second.toml', bad='~/invalid-layer.toml';"
+        "termole.set('main.include',[]);termole.set('main.include',[base,second]);"
+        "termole.on('ready',()=>{"
+        "for (const paths of [[base,bad],[base,42],[base,'relative.toml'],Array(129).fill(base)]) {"
+        "try {termole.set('main.include',paths);}catch {continue;} throw Error('invalid include accepted');}"
+        "termole.set('main.title','kept');});"));
+    host=NULL;
+    CHECK(config_prepare_live(PATH_ARG("blank.toml"),PATH_ARG("layers.js"),NULL,NULL,&cfg,NULL,&host));
+    CHECK(cfg.scroll_multiplier==7 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=base"),"FROM=second"));
+    script_bind(host,&cfg);
+    CHECK(script_queue(host,"ready",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&cfg)==SCRIPT_SETTINGS && !strcmp(cfg.title,"kept"));
+    CHECK(cfg.scroll_multiplier==7 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=base"),"FROM=second"));
+    script_close(host);
+    const config_char *layers[]={PATH_ARG("main.include=['~/second.toml','~/基本.toml']")};
+    CHECK(config_prepare_options(PATH_ARG("blank.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,layers,1));
+    CHECK(cfg.scroll_multiplier==3 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=second"),"FROM=base"));
     CHECK(save("override.toml","[main]\ntitle='file'\nlocked-title=false"));
     CHECK(save("override.js","termole.set('main.title','script');"));
     const config_char *items[]={

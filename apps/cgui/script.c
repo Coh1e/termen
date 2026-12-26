@@ -517,6 +517,46 @@ static JSValue select_text(JSContext *ctx,JSValueConst self,int argc,JSValueCons
     return JS_UNDEFINED;
 }
 
+static JSValue output_data(JSContext *ctx,const char *path,const char *bytes,size_t length)
+{
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (path) return script_write_file(ctx,host->entry,path,bytes,length);
+    if (length && !host->io->send(host->io->view,bytes,length))
+        return JS_ThrowInternalError(ctx,"cannot queue terminal input");
+    return JS_UNDEFINED;
+}
+
+// Both operations consume the view synchronously and never retain its buffer.
+static JSValue send_data(JSContext *ctx,const char *path,JSValueConst data)
+{
+    size_t size=0;
+    if (JS_IsString(data)) {
+        const char *bytes=JS_ToCStringLen(ctx,&size,data);
+        if (!bytes) return JS_EXCEPTION;
+        JSValue result=valid_string(bytes,size) ? output_data(ctx,path,bytes,size) :
+            JS_ThrowTypeError(ctx,"invalid Unicode string");
+        JS_FreeCString(ctx,bytes);
+        return result;
+    }
+    size_t offset=0,length=0;
+    JSValue buffer=JS_GetTypedArrayBuffer(ctx,data,&offset,&length,NULL);
+    bool typed=!JS_IsException(buffer);
+    if (!typed) {
+        JS_FreeValue(ctx,JS_GetException(ctx));
+        buffer=JS_DupValue(ctx,data);
+    }
+    uint8_t *bytes=JS_GetArrayBuffer(ctx,&size,buffer);
+    if (!typed) length=size;
+    JSValue result=JS_EXCEPTION;
+    if (bytes) {
+        if (offset<=size && length<=size-offset)
+            result=output_data(ctx,path,(const char *)bytes+offset,length);
+        else result=JS_ThrowRangeError(ctx,"invalid data view");
+    }
+    JS_FreeValue(ctx,buffer);
+    return result;
+}
+
 static JSValue send_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
 {
     (void)self;
@@ -524,55 +564,87 @@ static JSValue send_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst 
     if (!host->io) return JS_ThrowTypeError(ctx,"session not active");
     if (argc==2) return JS_ThrowRangeError(ctx,"unknown session");
     if (argc!=1) return JS_ThrowTypeError(ctx,"expected input data");
-    size_t size=0;
-    bool ok=false;
-    if (JS_IsString(argv[0])) {
-        const char *bytes=JS_ToCStringLen(ctx,&size,argv[0]);
-        if (!bytes) return JS_EXCEPTION;
-        // QuickJS encodes unpaired UTF-16 surrogates as WTF-8. Reject these
-        // in strings while preserving arbitrary bytes in binary inputs.
-        for (size_t i=0;i+2<size;++i) {
-            if ((unsigned char)bytes[i]==0xed && (unsigned char)bytes[i+1]>=0xa0) {
-                JS_FreeCString(ctx,bytes);
-                return JS_ThrowTypeError(ctx,"invalid Unicode string");
-            }
-        }
-        ok=!size || host->io->send(host->io->view,bytes,size);
-        JS_FreeCString(ctx,bytes);
-    } else {
-        size_t offset=0,length=0;
-        JSValue buffer=JS_GetTypedArrayBuffer(ctx,argv[0],&offset,&length,NULL);
-        bool typed=!JS_IsException(buffer);
-        if (!typed) {
-            JS_FreeValue(ctx,JS_GetException(ctx));
-            buffer=JS_DupValue(ctx,argv[0]);
-        }
-        uint8_t *bytes=JS_GetArrayBuffer(ctx,&size,buffer);
-        if (!typed) length=size;
-        if (bytes && offset<=size && length<=size-offset)
-            ok=!length || host->io->send(host->io->view,(const char *)bytes+offset,length);
-        JS_FreeValue(ctx,buffer);
-        if (!bytes) return JS_EXCEPTION;
-    }
-    if (!ok) return JS_ThrowInternalError(ctx,"cannot queue terminal input");
-    return JS_UNDEFINED;
+    return send_data(ctx,NULL,argv[0]);
 }
 
-static JSValue set_pipe_array(JSContext *ctx,script_host *host,JSValueConst name,JSValueConst array)
+static JSValue write_file(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    if (argc!=2 || !JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"expected a file path and data");
+    size_t length;
+    const char *path=JS_ToCStringLen(ctx,&length,argv[0]);
+    if (!path) return JS_EXCEPTION;
+    JSValue result=length && length==strlen(path) && valid_string(path,length) ?
+        send_data(ctx,path,argv[1]) : JS_ThrowTypeError(ctx,"invalid file path");
+    JS_FreeCString(ctx,path);
+    return result;
+}
+
+static JSValue lookup_env(JSContext *ctx,const char *key)
+{
+#ifdef _WIN32
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,key,-1,NULL,0);
+    if (!n || n>32767) return JS_ThrowTypeError(ctx,"invalid environment variable name");
+    wchar_t *wide=js_malloc(ctx,(32768+n)*sizeof *wide);
+    if (!wide) return JS_EXCEPTION;
+    wchar_t *value=wide+n;
+    MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,key,-1,wide,n);
+    SetLastError(ERROR_SUCCESS);
+    DWORD length=GetEnvironmentVariableW(wide,value,32768);
+    DWORD error=GetLastError();
+    JSValue result;
+    if (!length && error==ERROR_ENVVAR_NOT_FOUND) result=JS_NULL;
+    else if (!length && !error) result=JS_NewString(ctx,"");
+    else if (!length || length>=32768) result=JS_ThrowInternalError(ctx,"environment lookup failed");
+    else {
+        int cap=(int)length*3;
+        char *bytes=js_malloc(ctx,cap);
+        if (!bytes) result=JS_EXCEPTION;
+        else {
+            int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value,(int)length,bytes,cap,NULL,NULL);
+            result=size ? JS_NewStringLen(ctx,bytes,size) : JS_ThrowTypeError(ctx,"invalid environment value");
+            js_free(ctx,bytes);
+        }
+    }
+    js_free(ctx,wide);
+    return result;
+#else
+    const char *value=getenv(key);
+    return value ? JS_NewString(ctx,value) : JS_NULL;
+#endif
+}
+
+static JSValue script_getenv(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    if (argc!=1 || !JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"expected environment variable name");
+    size_t length;
+    const char *key=JS_ToCStringLen(ctx,&length,argv[0]);
+    if (!key) return JS_EXCEPTION;
+    JSValue result=length && length==strlen(key) && !strchr(key,'=') && valid_string(key,length) ?
+        lookup_env(ctx,key) : JS_ThrowTypeError(ctx,"invalid environment variable name");
+    JS_FreeCString(ctx,key);
+    return result;
+}
+
+static JSValue set_option_array(JSContext *ctx,script_host *host,JSValueConst name,JSValueConst array)
 {
     JSValue length=JS_GetPropertyStr(ctx,array,"length");
     uint64_t count=0;
     int status=JS_ToIndex(ctx,&count,length);
     JS_FreeValue(ctx,length);
     if (status<0) return JS_EXCEPTION;
-    if (!count || count>TERMOLE_PIPE_TARGETS)
-        return JS_ThrowRangeError(ctx,"invalid command count");
     size_t n;
     const char *key=JS_ToCStringLen(ctx,&n,name);
     if (!key) return JS_EXCEPTION;
     const char *items[TERMOLE_PIPE_TARGETS]={0};
     bool mouse=!strncmp(key,"mouse-bindings.",15);
-    bool valid=strlen(key)==n && (mouse || !strncmp(key,"key-bindings.",13));
+    bool include=!strcmp(key,"main.include");
+    if (include ? count>CONFIG_MAX_FILES : (!count || count>TERMOLE_PIPE_TARGETS)) {
+        JS_FreeCString(ctx,key);
+        return JS_ThrowRangeError(ctx,"invalid configuration array length");
+    }
+    bool valid=strlen(key)==n && (include || mouse || !strncmp(key,"key-bindings.",13));
     bool exception=false;
     for (uint32_t i=0;valid && i<count;++i) {
         JSValue line=JS_GetPropertyUint32(ctx,array,i);
@@ -586,12 +658,13 @@ static JSValue set_pipe_array(JSContext *ctx,script_host *host,JSValueConst name
         }
         JS_FreeValue(ctx,line);
     }
-    if (valid) valid=mouse ? config_mouse_targets(host->config,key+15,items,count) :
+    if (valid && include) valid=config_import_paths(host->config,items,count);
+    else if (valid) valid=mouse ? config_mouse_targets(host->config,key+15,items,count) :
                              config_pipe_targets(host->config,key+13,items,count);
     for (uint32_t i=0;i<count;++i) if (items[i]) JS_FreeCString(ctx,items[i]);
     JS_FreeCString(ctx,key);
     if (exception) return JS_EXCEPTION;
-    if (!valid) return JS_ThrowTypeError(ctx,"invalid pipe command array");
+    if (!valid) return JS_ThrowTypeError(ctx,"invalid configuration array");
     host->dirty=true;
     return JS_UNDEFINED;
 }
@@ -609,7 +682,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     if (argc==2 && JS_IsString(argv[0]) && JS_IsObject(argv[1])) {
         int array=JS_IsArray(ctx,argv[1]);
         if (array<0) return JS_EXCEPTION;
-        if (array) return set_pipe_array(ctx,host,argv[0],argv[1]);
+        if (array) return set_option_array(ctx,host,argv[0],argv[1]);
     }
     if (argc==2 && JS_IsString(argv[0]) && JS_IsNumber(argv[1])) {
         size_t length;
@@ -703,6 +776,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"sharedSet",JS_NewCFunctionMagic(ctx,shared_value,"sharedSet",2,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"reload",JS_NewCFunction(ctx,request_reload,"reload",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"off",JS_NewCFunction(ctx,unlisten,"off",1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"getenv",JS_NewCFunction(ctx,script_getenv,"getenv",1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"writeFile",JS_NewCFunction(ctx,write_file,"writeFile",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"readTextFile",JS_NewCFunctionMagic(ctx,read_file,"readTextFile",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&

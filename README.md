@@ -282,7 +282,11 @@ termole.on("ready", () => {
 
 启动脚本可通过 `import "./theme.js"` 或 `await import("../theme.js")` 加载可信本地模块。相对路径以发起导入的文件为基准，也可使用绝对路径或 `file://` URL。每个文件上限 1 MiB。每次启动或重载都会创建新的脚本环境，同一次加载中的相同模块只执行一次。
 
-宿主脚本可用 `import.meta.main` 判断当前模块是否为入口，`import.meta.filename`、`import.meta.dirname` 和 `import.meta.url` 分别提供文件名的完整路径、所在目录和文件 URL。读取模块旁的 UTF-8 文件可用 `termole.readTextFile(import.meta.dirname + "/配色.txt")`。读取二进制文件可用 `termole.readFile("data.bin")`，返回 `ArrayBuffer`。这两个读取函数的相对路径以**入口脚本**所在目录为基准，回调中也一样，单次读取上限 1 MiB。请只加载可信脚本，脚本可读取当前用户有权访问的文件。
+宿主脚本可用 `import.meta.main` 判断当前模块是否为入口，`import.meta.filename`、`import.meta.dirname` 和 `import.meta.url` 分别提供文件名的完整路径、所在目录和文件 URL。读取模块旁的 UTF-8 文件可用 `termole.readTextFile(import.meta.dirname + "/配色.txt")`。读取二进制文件可用 `termole.readFile("data.bin")`，返回 `ArrayBuffer`。这两个读取函数的相对路径以**入口脚本**所在目录为基准，回调中也一样，单次读取上限 1 MiB。请只加载可信脚本。宿主脚本以当前用户权限读写文件并读取环境变量。
+
+`termole.writeFile("状态.bin", data)` 支持字符串、`ArrayBuffer` 和类型化数组视图，写入上限为 1 MiB。相对路径以入口脚本所在目录为基准，父目录须已存在。写入时先在同目录创建临时文件，写完并关闭后再替换目标。为避免路径歧义，两端都拒绝以点或空格结尾的文件名。`termole.getenv("NAME")` 读取宿主进程环境，变量不存在时返回 `null`。**`--check-config` 也会执行启动脚本，已完成的文件写入不会因后续校验失败而撤销。**
+
+`termole.set("main.include", ["~/base.toml", "~/theme.toml"])` 按顺序加载 TOML 文件。也可用 `-o "main.include=['~/base.toml','~/theme.toml']"`。同一组最多加载 128 个文件，包含嵌套引用。任一文件失败时，整组设置不生效。
 
 默认按 `Ctrl+Shift+F5` 重新读取 TOML、显式指定的启动脚本和依赖文件。成功后更新标题、字体和配色，继续使用原有窗口与子进程。字符和像素两种初始尺寸只在启动时设置窗口大小。解析或脚本执行失败时保留上一次生效的配置，诊断写入标准错误。Windows 和 Linux 已通过窗口消息和 X11 事件注入验证默认重载键及重绑，macOS 暂未验证。
 
