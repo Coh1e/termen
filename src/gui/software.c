@@ -168,12 +168,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 frame->cursor_code <= 6 ? 1 : 4;
     if (!focused && style->unfocused_cursor == 1) shape = 4;
     const int left = style->pad_x, top = style->pad_y;
+    uint32_t *surface=pixels;
+    const size_t count=(size_t)width*height;
     const int stride = width;
     const int cw = font->width, ch = font->height;
     for (size_t i = 0; i < (size_t)width * height; ++i) pixels[i] = font->background;
     width -= 2 * left;
     height -= 2 * top;
-    if (width <= 0 || height <= 0) return true;
+    if (width <= 0 || height <= 0) goto overlay;
     pixels += (size_t)top * stride + left;
     for (int row = 0; row < frame->rows && row * ch < height; ++row) {
         for (int col = 0; col < frame->columns && col * cw < width; ++col) {
@@ -247,5 +249,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         }
     }
     indicator(pixels, stride, width, height, font, frame);
+overlay:
+    if (frame->flash_argb>>24) {
+        for (size_t i=0;i<count;++i)
+            surface[i]=blend(surface[i],frame->flash_argb,frame->flash_argb>>24);
+    }
     return true;
 }

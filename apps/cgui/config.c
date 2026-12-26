@@ -92,7 +92,8 @@ static bool dimension(const char **text, uint16_t *out)
 void config_set_theme(startup_config *c, bool light)
 {
     if (c->light == light) return;
-    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style};
+    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style, c->flash};
+    c->flash = c->inactive.flash;
     c->foreground = c->inactive.foreground;
     c->background = c->inactive.background;
     c->has_foreground = c->inactive.has_foreground;
@@ -368,8 +369,26 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
     return true;
 }
 
+bool config_alert_bool(startup_config *cfg,const char *key,bool value)
+{
+    if (!strcmp(key,"bell.system")) cfg->disable_bell_system=!value;
+    else if (!strcmp(key,"bell.visual")) cfg->bell_visual=value;
+    else if (!strcmp(key,"bell.urgent")) cfg->bell_urgent=value;
+    else if (!strcmp(key,"bell.notify")) cfg->bell_notify=value;
+    else if (!strcmp(key,"bell.command-focused")) cfg->bell_command_focused=value;
+    else if (!strcmp(key,"desktop-notifications.enabled")) cfg->disable_notifications=!value;
+    else if (!strcmp(key,"desktop-notifications.inhibit-when-focused")) cfg->allow_focused_notifications=!value;
+    else return false;
+    return true;
+}
+
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    if (!strcmp(section,"bell") && !strcmp(key,"command")) {
+        if (strlen(s)>=sizeof c->bell_command) return false;
+        strcpy(c->bell_command,s);
+        return true;
+    }
     if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
@@ -459,6 +478,11 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             return true;
         }
         if (!rgb_value(s, &rgb)) return false;
+        if (!strcmp(key,"flash")) {
+            c->flash.rgb=rgb;
+            c->flash.has_rgb=true;
+            return true;
+        }
         if (!strcmp(key, "selection-background")) {
             style->selection_bg = rgb;
             style->has_selection_bg = true;
@@ -687,6 +711,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             (strcmp(section, "main") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
             fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
             ok = false;
@@ -701,6 +726,20 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if ((!strcmp(section,"bell") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
+                    char name[96];
+                    if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
+                        config_alert_bool(&next,name,val.u.boolean)) continue;
+                }
+                if (!strcmp(section,"colors") && !strcmp(key,"flash-alpha")) {
+                    double alpha=val.type==TOML_INT64 ? (double)val.u.int64 :
+                                 val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (alpha>=0 && alpha<=1) {
+                        next.flash.alpha=(float)alpha;
+                        next.flash.has_alpha=true;
+                        continue;
+                    }
+                }
                 if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright") && val.type==TOML_BOOLEAN) {
                     next.style.bold_bright = val.u.boolean;
                     continue;

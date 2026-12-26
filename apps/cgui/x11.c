@@ -499,6 +499,8 @@ int main(int argc, char **argv)
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
+    bell_state bell={0};
+    bool urgent=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
     script_bind(options.host,&options.config);
@@ -518,7 +520,21 @@ int main(int argc, char **argv)
             } else if (focused) XSetICFocus(ic);
             ime_disabled = disabled;
         }
-        posix_tick(options.host,v,cols,rows);
+        bool ring=posix_tick(options.host,v,cols,rows);
+        unsigned effects=bell_update(&bell,&options.config,ring,focused,monotonic_ms());
+        if (effects&BELL_SOUND) XBell(d,0);
+        if (effects&BELL_REDRAW) dirty=true;
+        if ((effects&BELL_URGENT) || (urgent && focused)) {
+            XWMHints *hints=XGetWMHints(d,win);
+            if (!hints) hints=XAllocWMHints();
+            if (hints) {
+                urgent=!focused;
+                if (urgent) hints->flags|=XUrgencyHint;
+                else hints->flags&=~XUrgencyHint;
+                XSetWMHints(d,win,hints);
+                XFree(hints);
+            }
+        }
         startup_config next;
         enum script_update update=script_take(options.host,&next);
         while (update!=SCRIPT_NONE || XPending(d)) {
@@ -822,6 +838,7 @@ int main(int argc, char **argv)
                     goto done;
             }
             termole_frame shown = frame;
+            if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;
             if (paste.text) {

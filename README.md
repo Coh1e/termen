@@ -125,6 +125,21 @@ termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
 
 如果 Shell 输出 OSC 133 标记，脚本还可监听 `promptStart`、`inputStart`、`commandStart` 和 `commandEnd`。`commandStart` 的 `e.command` 是 Shell 提供的命令文本。`commandEnd` 的 `e.exitCode` 和 `e.error` 分别是有符号退出码和错误信息。缺失字段为 `null`。每批最多保留 32 个标记，命令和错误信息共用 4096 字节。超出剩余容量的文本会被省略。终端程序也能输出这些标记，请勿把收到的文本直接作为命令执行。
 
+下面的 TOML 示例关闭系统响铃，改用短暂的橙色闪屏。窗口失焦时还会请求系统提醒。
+
+```toml
+[bell]
+system = false
+visual = true
+urgent = true
+
+[colors]
+flash = "ff8800"
+flash-alpha = 0.25
+```
+
+默认开启系统响铃，关闭闪屏和失焦提醒。闪屏持续约 150 毫秒，颜色和透明度可以分别在深浅主题中设置。`flash-alpha` 取 0 到 1，默认 0.5。`bell.command`、`bell.command-focused`、`bell.notify` 和桌面通知的启用及焦点选项目前只做配置解析，尚未执行外部命令或发送系统通知。
+
 脚本还可监听 `bell` 和 `notification`。同批事件先派发 Shell 标记，再派发响铃和通知。每个脚本上下文在 200 毫秒内最多收到一次响铃。DEC 1042 静音不影响通知。
 
 ```js

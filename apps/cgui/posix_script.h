@@ -1,5 +1,6 @@
 #pragma once
 #include "host.h"
+#include "bell.h"
 #include "platform/posix_view.h"
 #include <stdlib.h>
 
@@ -19,14 +20,14 @@ static bool script_select(void *v,const int *coords,bool block)
     return posix_select_visible(v,coords,block);
 }
 
-static void posix_tick(script_host *host,posix_view *v,int cols,int rows)
+static bool posix_tick(script_host *host,posix_view *v,int cols,int rows)
 {
-    if (!host) return;
     termole_shell_batch batch;
     posix_take_shell_events(v,&batch);
     script_shell_events(host,&batch,cols,rows);
     const script_io io={v,script_snapshot,free,script_input,script_select};
     script_tick(host,&io);
+    return batch.ring;
 }
 
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)

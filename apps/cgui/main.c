@@ -1,4 +1,5 @@
 #include "main.h"
+#include "bell.h"
 #include "cli.h"
 #include <termole/cview.h>
 
@@ -210,15 +211,23 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
     MSG message;
+    bell_state bell={0};
     bool service_messages=false;
     for (;;) {
         startup_config next;
         enum script_update update=SCRIPT_NONE;
-        if (host && IsWindow(window) &&
+        if (IsWindow(window) &&
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
             termole_shell_batch batch;
             termole_session_take_shell_events(g_session,&batch);
+            unsigned effects=bell_update(&bell,&current,batch.ring,GetFocus()==termole_cview_hwnd(g_view),GetTickCount64());
+            if (effects&BELL_SOUND) MessageBeep(MB_OK);
+            if (effects&BELL_URGENT) {
+                FLASHWINFO info={sizeof info,window,FLASHW_TRAY,3,0};
+                FlashWindowEx(&info);
+            }
+            if (effects&BELL_REDRAW) termole_cview_set_flash(g_view,bell.flash_until ? config_flash(&current) : 0);
             script_shell_events(host,&batch,cols,rows);
             script_tick(host,&io);
             update=script_take(host,&next);

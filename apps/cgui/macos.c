@@ -283,10 +283,16 @@ int main(int argc, char **argv)
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
+    bell_state bell={0};
     bool focused = false;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
-        posix_tick(options.host,v,grid_cols,grid_rows);
+        bool ring=posix_tick(options.host,v,grid_cols,grid_rows);
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC,&now);
+        unsigned effects=bell_update(&bell,&options.config,ring,focused,(uint64_t)now.tv_sec*1000+now.tv_nsec/1000000);
+        if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
+        if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
         id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
                                     script_wait(options.host,16)/1000.0);
         id event = SEND(id, unsigned long, id, id, BOOL)(app,
@@ -387,7 +393,7 @@ int main(int argc, char **argv)
         }
         CGRect bounds = view_bounds(view);
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));
-        bool dirty = reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
+        bool dirty = (effects&BELL_REDRAW) || reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
         if (active != focused) {
             posix_focus(v,active);
             posix_emit(options.host,v,active ? "focus" : "blur",grid_cols,grid_rows);
@@ -419,6 +425,7 @@ int main(int argc, char **argv)
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             termole_frame shown = frame;
+            if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;
             paint(view, &font, rgb, &shown, (int)rect.size.width, (int)rect.size.height, focused);

@@ -41,6 +41,7 @@ struct termole_cview {
     int scroll_offset;
     termole_shortcuts shortcuts;
     termole_key_handler key_handler;
+    uint32_t flash_argb;
     void *key_data;
     termole_selection_target selection_target;
     char *primary_text;
@@ -734,6 +735,7 @@ static void paint(termole_cview* view, HDC hdc)
     if (view->timer.hidden) frame.cursor_visible = 0;
     text_update(&view->text,&frame,view->style.dim_amount,true,GetTickCount64());
     frame.text_dim = view->text.dim;
+    frame.flash_argb = view->flash_argb;
     paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
     ++view->paint_count;
@@ -1226,6 +1228,13 @@ void termole_cview_destroy(termole_cview* view)
 HWND termole_cview_hwnd(const termole_cview* view)
 {
     return view ? view->window : NULL;
+}
+
+void termole_cview_set_flash(termole_cview *view,uint32_t argb)
+{
+    if (!view || view->flash_argb==argb) return;
+    view->flash_argb=argb;
+    InvalidateRect(view->window,NULL,FALSE);
 }
 
 void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handler,void *data)

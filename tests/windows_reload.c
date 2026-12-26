@@ -17,7 +17,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[bell]\nsystem=false\nvisual=true\n[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -421,11 +421,30 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     static int switched;
     SetKeyboardState(saved);
     int toggled = switched && !stage;
-    COLORREF pixel=corner(view,toggled);
-    COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
-    if (wcscmp(title,steps[stage].title) || pixel != expected) {
-        fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
-        goto fail;
+    static int waiting_flash;
+    if (waiting_flash) {
+        RECT bounds;
+        GetClientRect(view,&bounds);
+        HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
+        HBITMAP image=CreateCompatibleBitmap(dc,bounds.right,bounds.bottom);
+        HGDIOBJ old=SelectObject(copy,image);
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF sample=GetPixel(copy,bounds.right-1,bounds.bottom-1);
+        SelectObject(copy,old);
+        DeleteObject(image);
+        DeleteDC(copy);
+        ReleaseDC(view,dc);
+        if (sample==RGB(255,136,0)) { waiting_flash=2; return; }
+        if (waiting_flash==1 || sample!=steps[0].background) return;
+        waiting_flash=0;
+    } else {
+        COLORREF pixel=corner(view,toggled);
+        COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
+        if (wcscmp(title,steps[stage].title) || pixel != expected) {
+            fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
+            goto fail;
+        }
+        if (!stage && !switched) { waiting_flash=1; return; }
     }
     if (!stage && !switched) {
         BYTE chord[256]={0};

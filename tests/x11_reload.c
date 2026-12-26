@@ -185,6 +185,17 @@ static int wheel_probe(Display *d, Window win)
         nanosleep(&(struct timespec){0,10000000},NULL);
     }
     if (!ready) return 17;
+    int flashed=0;
+    for (int i=0;i<100;++i) {
+        XImage *sample=XGetImage(d,win,1,1,1,1,AllPlanes,ZPixmap);
+        if (!sample) return 85;
+        int orange=XGetPixel(sample,0,0)==0xff8800;
+        XDestroyImage(sample);
+        if (orange) flashed=1;
+        else if (flashed) break;
+        nanosleep(&(struct timespec){0,5000000},NULL);
+    }
+    if (!flashed) return 86;
     if (!await_beam(d,win,1,100)) return 41;
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
     XSync(d,False);
@@ -369,7 +380,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[bell]\nsystem=false\nvisual=true\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

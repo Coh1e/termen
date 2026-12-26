@@ -105,6 +105,18 @@ static int scroll_indicator(void)
 
 int main(void)
 {
+    {
+        termole_cell cell={.width=1,.background_is_default=1};
+        termole_font font={2,2,0xffffff,0,NULL,record};
+        font.style.pad_x=font.style.pad_y=1;
+        termole_frame frame={.columns=1,.rows=1,.cells=&cell,.flash_argb=0x40ff8800};
+        uint32_t surface[16];
+        CHECK(termole_render(surface,4,4,&font,&frame,true));
+        for (int i=0;i<16;++i) CHECK(surface[i]==0x402200);
+        frame.flash_argb=0;
+        CHECK(termole_render(surface,4,4,&font,&frame,true));
+        for (int i=0;i<16;++i) CHECK(surface[i]==0);
+    }
     CHECK(decorations()==0);
     CHECK(scroll_indicator()==0);
     cursor_timer timer={0};

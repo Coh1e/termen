@@ -125,6 +125,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。Windows 和 X11 窗口子进程都收到空存活列表，X11 还在中间插入 CSI 5 n 并核对应答顺序。当前窗口没有系统通知后端，能力列表仅声明已接入的部分，图标、动作回报、声音和焦点策略与旧版仍有差异。
 
+- 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。外部命令与桌面通知仅解析配置，执行、焦点条件和各自限流仍待验收。
+
 ## Server 与 IPC
 
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。

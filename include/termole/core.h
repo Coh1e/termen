@@ -124,6 +124,7 @@ typedef struct termole_frame {
     uint8_t cursor_code; /* DECSCUSR 1..6, hollow 7/8, 0 uses renderer style */
     uint8_t text_dim; /* renderer phase for SGR 5/6 */
     termole_dynamic_colors colors;
+    uint32_t flash_argb; /* Transient display overlay. Zero alpha disables it. */
 } termole_frame;
 
 typedef struct termole_vt termole_vt;

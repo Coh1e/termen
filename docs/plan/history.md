@@ -152,7 +152,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | config | 替换字体保留单位，变体和小数待测 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
-| src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | 待映射 | 未测 |
+| src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | 待映射 | 未测 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
@@ -583,7 +583,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
 | src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
 | src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | 待映射 | 未测 |
-| src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | 待映射 | 未测 |
+| src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | config、software、windows_reload、x11_wheel_reload | 双端闪屏及恢复、焦点判断与 200 毫秒限制通过，外部命令和通知限流待测 |
 | src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 未测 | 待映射 | 未测 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 未测 | 待映射 | 未测 |

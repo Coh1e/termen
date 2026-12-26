@@ -35,6 +35,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);
 typedef int (*termole_key_handler)(void *data,unsigned key,unsigned modifiers);
+void termole_cview_set_flash(termole_cview *view,uint32_t argb);
 void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handler,void *data);
 void termole_cview_set_shortcuts(termole_cview* view, const termole_shortcuts* shortcuts);
 void termole_cview_set_selection_target(termole_cview* view, termole_selection_target target);

@@ -1,10 +1,37 @@
 #include "config.h"
+#include "bell.h"
 #include <string.h>
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed at line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("",&cfg));
+    CHECK(!cfg.disable_bell_system && !cfg.allow_focused_notifications && !cfg.bell_visual &&
+          !cfg.disable_notifications && config_flash(&cfg)==0x807f7f00u);
+    CHECK(config_read_text("[bell]\nsystem=false\nurgent=true\nvisual=true\nnotify=true\n"
+        "command='cmd.exe /d /c exit 0'\ncommand-focused=true\n[desktop-notifications]\n"
+        "inhibit-when-focused=false\nenabled=false\n[colors]\nflash='ff8800'\nflash-alpha=0.25\n"
+        "[colors-light]\nflash='123456'\nflash-alpha=1",&cfg));
+    CHECK(cfg.disable_bell_system && cfg.bell_urgent && cfg.bell_visual && cfg.bell_notify &&
+          cfg.bell_command_focused && cfg.allow_focused_notifications && cfg.disable_notifications &&
+          !strcmp(cfg.bell_command,"cmd.exe /d /c exit 0") && config_flash(&cfg)==0x40ff8800u);
+    config_set_theme(&cfg,true);
+    CHECK(config_flash(&cfg)==0xff123456u);
+    config_set_theme(&cfg,false);
+    const char *invalid_bell[]={"[bell]\nvisual='yes'","[desktop-notifications]\nunknown=true",
+        "[colors]\nflash-alpha=-0.1","[colors]\nflash-alpha=1.01","[colors]\nflash-alpha=nan",
+        "[bell]\nsystem=true\ncommand=false","[colors]\nflash='xxx'"};
+    for (size_t i=0;i<sizeof invalid_bell/sizeof *invalid_bell;++i) {
+        CHECK(!config_read_text(invalid_bell[i],&cfg));
+        CHECK(config_flash(&cfg)==0x40ff8800u && cfg.disable_bell_system);
+    }
+    bell_state bell={0};
+    CHECK(bell_update(&bell,&cfg,true,true,100)==BELL_REDRAW && bell.flash_until==250);
+    CHECK(!bell_update(&bell,&cfg,true,false,249));
+    CHECK(bell_update(&bell,&cfg,false,false,250)==BELL_REDRAW && !bell.flash_until);
+    CHECK(bell_update(&bell,&cfg,true,false,300)==(BELL_REDRAW|BELL_URGENT));
+    cfg=(startup_config){0};
     CHECK(termole_shortcut(&cfg.shortcuts,'Z',5)==ACTION_PROMPT_PREV);
     CHECK(termole_shortcut(&cfg.shortcuts,'X',5)==ACTION_PROMPT_NEXT);
     CHECK(config_read_text("[key-bindings]\nprompt-prev='F11'\nprompt-next='F12'",&cfg));

@@ -13,9 +13,16 @@ typedef char config_char;
 #endif
 
 typedef struct {
+    uint32_t rgb;
+    float alpha;
+    bool has_rgb, has_alpha;
+} flash_colors;
+
+typedef struct {
     uint32_t foreground, background;
     bool has_foreground, has_background;
     termole_style style;
+    flash_colors flash;
 } theme_colors;
 
 typedef struct {
@@ -29,6 +36,10 @@ typedef struct {
     uint32_t foreground, background;
     termole_style style;
     theme_colors inactive;
+    flash_colors flash;
+    bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
+    bool disable_notifications, allow_focused_notifications;
+    char bell_command[4096];
     bool light, initial_light;
     termole_shortcuts shortcuts;
     uint32_t scrollback_lines;
@@ -38,6 +49,15 @@ typedef struct {
     bool file_loaded;
     bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
+
+static inline uint32_t config_flash(const startup_config *cfg)
+{
+    const flash_colors *color=&cfg->flash;
+    unsigned alpha=color->has_alpha ? (unsigned)(color->alpha*255+0.5f) : 128;
+    return (alpha<<24) | (color->has_rgb ? color->rgb : 0x7f7f00u);
+}
+
+bool config_alert_bool(startup_config *cfg,const char *key,bool value);
 
 static inline const char *config_word_delimiters(const startup_config *cfg)
 {
