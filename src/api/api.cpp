@@ -123,21 +123,21 @@ void TERMOLE_CALL termole_free(void* memory)
     std::free(memory);
 }
 
-static termole_status create_session(const termole_session_options*,termole_session**,bool);
+static termole_status create_session(const termole_session_options*,termole_session**,bool,bool);
 
-termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out)
+termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell)
 {
-    return create_session(options,out,true);
+    return create_session(options,out,true,login_shell!=0);
 }
 
 termole_status TERMOLE_CALL termole_session_create(const termole_session_options* options,
                                                    termole_session** out_session)
 {
-    return create_session(options,out_session,false);
+    return create_session(options,out_session,false,false);
 }
 
 static termole_status create_session(const termole_session_options* options,
-                                     termole_session** out_session,bool tray)
+                                     termole_session** out_session,bool tray,bool login_shell)
 {
     return guard([&]() -> termole_status {
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
@@ -158,6 +158,7 @@ static termole_status create_session(const termole_session_options* options,
             internal.light_theme = options->light_theme != 0;
         if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
         internal.tray_controls = tray;
+        internal.login_shell = login_shell;
         if (options->size >= sizeof(termole_session_options)) internal.shell_events = options->shell_events != 0;
         if (options->size >= offsetof(termole_session_options, shell_events) && options->colors) internal.colors = *options->colors;
         if (options->size >= offsetof(termole_session_options, cursor_default)) {

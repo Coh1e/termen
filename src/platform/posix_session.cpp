@@ -17,7 +17,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
 {
     std::unique_ptr<PosixSession> session(new PosixSession());
     session->pty_ = Pty::spawn(
-        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error, options.environment, options.confirm_exec, options.streams },
+        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error, options.environment, options.confirm_exec, options.streams, options.login_shell },
         error);
     if (!session->pty_) return nullptr;
     if (termole_vt_create_with_history(options.columns, options.rows, options.scrollback_lines, &session->vt_) != TERMOLE_CORE_OK) {
@@ -433,9 +433,39 @@ struct posix_view {
     ~posix_view() { tui_close(app); termole_vt_free(vt); }
 };
 
+// Launch the configured program directly so argv[0] reaches it, not a sh -c wrapper.
+// Accept quoted words and escapes without evaluating shell substitutions.
+static bool login_arguments(const char *p, std::vector<std::string>& args)
+{
+    while (*p) {
+        while (*p==' ' || *p=='\t') ++p;
+        if (!*p) break;
+        const bool quoted_image = args.empty() && (*p=='"' || *p=='\'');
+        char quote=0;
+        std::string word;
+        while (*p && (quote || (*p!=' ' && *p!='\t'))) {
+            char c=*p++;
+            if (c==quote) {
+                if (quoted_image && *p && *p!=' ' && *p!='\t') return false;
+                quote=0;
+                continue;
+            }
+            if (!quote && (c=='\'' || c=='"')) { quote=c; continue; }
+            if (c=='\\' && quote!='\'') {
+                if (!*p) return false;
+                if (!quote || *p=='"' || *p=='\\' || *p=='$' || *p=='`') c=*p++;
+            }
+            word.push_back(c);
+        }
+        if (quote) return false;
+        args.push_back(std::move(word));
+    }
+    return !args.empty() && !args.front().empty();
+}
+
 posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams)
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
@@ -458,7 +488,14 @@ try {
     termole::platform::PosixSessionOptions opts;
     if (directory) opts.working_directory=directory;
     if (env_count) opts.environment.assign(env, env + env_count);
-    if (count) opts.arguments.assign(args, args + count);
+    opts.login_shell = login_shell && !pipe_io;
+    if (configured_shell && opts.login_shell) {
+        if (!login_arguments(configured_shell, opts.arguments)) {
+            app_log(APP_ERROR,"termole: invalid login shell command\n");
+            return nullptr;
+        }
+    } else if (configured_shell) opts.arguments = {"/bin/sh", "-c", configured_shell};
+    else if (count) opts.arguments.assign(args, args + count);
     else {
         const char *shell = std::getenv("SHELL");
         opts.arguments = {shell && *shell ? shell : "/bin/sh"};

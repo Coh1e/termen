@@ -608,15 +608,15 @@ static int window_entry(int argc, char **argv)
                             XNClientWindow, win, NULL) : NULL;
     XMapWindow(d, win);
     XFlush(d);
-    char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
-    posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
+    posix_view *v = posix_open(argv + options.first,
+                               argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height,
                                window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready,
-                               hosted_mode ? hosted_mode->streams : NULL);
+                               hosted_mode ? hosted_mode->streams : NULL,
+                               options.config.login_shell, configured ? options.config.shell : NULL);
     if (hosted_mode && hosted_mode->streams) hosted_mode->inherited(hosted_mode->context);
     wheel_state wheel = {0};
     cursor_timer timer = {0};

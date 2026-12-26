@@ -123,7 +123,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | 待映射 | 未测 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
-| src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | 待映射 | 未测 |
+| src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | config、login_shell | 默认关闭、布尔值开启、拒绝字符串和整数通过 |
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | config、config_cli_app_id、config_cli_invalid_id、windows_reload、x11_reload_window | 64 个补充平面字符通过，再加一个 ASCII 字符拒绝。验证默认空值、类型、控制字符、截断 UTF-8、窗口属性重载与清除。 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
@@ -232,7 +232,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | 待映射 | 未测 |
 | src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | 待映射 | 未测 |
 | src/server.zig:166 | client environment validates the full Windows block before decoding | 通过 | 待映射 | 未测 |
-| src/session.zig:322 | login command resolves the image before prefixing only argv zero | 通过 | 待映射 | 未测 |
+| src/session.zig:322 | login command resolves the image before prefixing only argv zero | 通过 | login_shell | 双端真实子进程逐字检查登录程序名、中文、空参数、引号与尾反斜杠，管道例外和错误命令通过。Windows 另测带和不带扩展名的命令，Linux 另测 SHELL |
 | src/session.zig:552 | a broken input pipe rejects further sends and still joins | 通过 | 待映射 | 未测 |
 | src/session.zig:565 | diagnostic shutdown preserves a stream while its reader keeps making progress | 通过 | 待映射 | 未测 |
 | src/session.zig:599 | diagnostic writer drains complete records in order and bounds a stalled pipe | 通过 | 待映射 | 未测 |

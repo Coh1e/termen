@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     }
 
     char *first_args[] = {"/bin/sh", "-c", "exit 0", NULL};
-    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL, false, NULL};
+    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL, false, NULL, NULL};
     PosixPty first, second;
     if (!spawn_posix_pty(&options, &first)) return 1;
     char fd[32];

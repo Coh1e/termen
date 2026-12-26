@@ -296,7 +296,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(prepared));
         }
     }
-    if (termole_create_tray_session(&session_options, &g_session) != TERMOLE_STATUS_OK) {
+    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         app_log(APP_ERROR,"termole: %s\n", termole_last_error());
         DestroyWindow(window);
@@ -619,6 +619,15 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     if (!cli->tui.path && cli->first == argc && cli->config.shell[0]) {
         int count = 0;
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.shell, -1, shell, 4096)) return 2;
+        if (cli->config.login_shell) {
+            wchar_t *start=shell+wcsspn(shell,L" \t");
+            if (!*start) return 2;
+            if (*start==L'"') {
+                wchar_t *end=wcschr(start+1,L'"');
+                if (!end || end==start+1 || (end[1] && end[1]!=L' ' && end[1]!=L'\t')) return 2;
+            }
+            memmove(shell,start,(wcslen(start)+1)*sizeof *shell);
+        }
         shell_args = CommandLineToArgvW(shell, &count);
         if (!shell_args || !count) return 2;
         options.session.program = shell_args[0];

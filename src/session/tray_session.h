@@ -7,7 +7,7 @@ extern "C" {
 #endif
 /* The Win32 tray owns OSC 99 control replies from the first child write. */
 termole_status termole_create_tray_session(const termole_session_options *options,
-                                           termole_session **out);
+                                           termole_session **out, int login_shell);
 void termole_dispatch_tray(termole_session *session, tray_dispatch dispatch, void *context);
 #ifdef __cplusplus
 }

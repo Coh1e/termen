@@ -80,7 +80,7 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
             child_failure(report[1], 126);
         }
         if (options->environment) environ = options->environment;
-        execvp(options->argv[0], options->argv);
+        execvp(options->image ? options->image : options->argv[0], options->argv);
         child_failure(report[1], 127);
     }
 

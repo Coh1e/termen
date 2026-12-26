@@ -7,6 +7,11 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]",&cfg) && !cfg.login_shell);
+    CHECK(config_read_text("[main]\nlogin-shell=true",&cfg) && cfg.login_shell);
+    CHECK(!config_read_text("[main]\nlogin-shell='yes'",&cfg));
+    CHECK(!config_read_text("[main]\nlogin-shell='true'",&cfg));
+    CHECK(!config_read_text("[main]\nlogin-shell=1",&cfg));
     CHECK(config_read_text("",&cfg));
     CHECK(mouse_bypass(&cfg.mouse,5) && !mouse_bypass(&cfg.mouse,4));
     CHECK(mouse_lookup(&cfg.mouse,0,5,2)==MOUSE_TOKEN && mouse_lookup(&cfg.mouse,0,0,5)==MOUSE_ROW);

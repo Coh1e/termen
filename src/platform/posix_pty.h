@@ -14,6 +14,7 @@ typedef struct {
     char **environment; /* complete child environment, or NULL to inherit */
     bool confirm_exec;
     const int *streams; /* Borrowed CLOEXEC descriptors above stderr, or NULL. */
+    const char *image; /* Optional executable distinct from argv[0]. */
 } PosixPtyOptions;
 
 typedef struct {

@@ -253,14 +253,14 @@ int main(int argc, char **argv)
     if (status >= 0) return status;
     setenv("TERM", "xterm-256color", 1);
     /* Start the PTY before AppKit initializes background threads. */
-    char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
-    posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first, options.config.directory, options.environment, options.environment_count,
+    posix_view *v = posix_open(argv + options.first,
+                               argc - options.first, options.config.directory, options.environment, options.environment_count,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL);
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL,
+                               options.config.login_shell, configured ? options.config.shell : NULL);
     free(options.owned_environment);
     if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};

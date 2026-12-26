@@ -72,7 +72,7 @@ typedef struct {
     bool disable_alternate_scroll,hide_when_typing;
     termole_width_policy width_policy;
     bool file_loaded;
-    bool locked_title, has_title, has_size, has_foreground, has_background;
+    bool login_shell, locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
 
 bool config_mouse_targets(startup_config *cfg,const char *key,const char *const *items,size_t count);

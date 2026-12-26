@@ -109,7 +109,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
-    bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
+    bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false, login_shell = false;
     size_t override_count=0;
     int i = 1;
     for (; i < argc; ++i) {
@@ -122,6 +122,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             continue;
         }
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
+        if (CLI_EQ(argv[i], "-L") || CLI_EQ(argv[i], "--login-shell")) { login_shell=true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
         if (CLI_PREFIX(argv[i],"-d") || CLI_EQ(argv[i],"--log-level") || CLI_PREFIX(argv[i],"--log-level=")) {
             const cli_char *level;
@@ -181,6 +182,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       -a, --app-id, --class ID      set window application identity");
             puts("       -D, --working-directory DIR   start the child process in DIR");
             puts("       -d, --log-level info|warning|error|none");
+            puts("       -L, --login-shell            prefix argv[0] with '-' for terminal children");
             puts("       -o, --override [TABLE.]KEY=VALUE   override a setting after scripts (repeatable)");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");
             puts("       --gui                        retain failed child output unless --close-on-exit");
@@ -276,6 +278,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     if (!config_prepare_options(path,script,directory,NULL,&options->config,NULL,
                                 check_config ? NULL : &options->host,
                                 (const cli_char *const *)(argv+1+options->environment_count),override_count)) return check_config ? 230 : legacy_cwd ? 1 : 2;
+    if (login_shell) options->config.login_shell=true;
     if (options->mode_override) options->config.initial_mode=options->mode_override;
     if (grid) {
         char text[32];

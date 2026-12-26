@@ -38,6 +38,10 @@ macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，�
 printf 'hello\n' | ./build/native/termole --pipe -e cat
 ~~~
 
+用 `termole -L -- bash` 或 `--login-shell` 启动登录 Shell。也可以在 TOML 的 `[main]` 下设置 `login-shell = true`，默认关闭。Termole 给程序收到的 `argv[0]` 加上 `-`，由程序决定是否进入登录模式。此选项也作用于 `-e` 指定的命令，管道任务和内置 TUI 不受影响。
+
+在 Linux 上，开启这一选项后，配置的 `shell` 按直接执行的命令和参数解析，支持引号和反斜杠转义。需要变量展开或管道时请显式调用 Shell，例如 `shell = "bash -c 'echo $HOME'"`。
+
 `--pipe` 要求提供命令。子进程的标准输入和输出连接调用方，标准错误默认在窗口中显示。添加 `--stderr` 可将标准错误也交给调用方。Linux 需要可用的 X11 显示器。
 
 ## 用内置 QuickJS 运行 TUI

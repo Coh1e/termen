@@ -23,6 +23,7 @@ struct WindowsPtyOptions {
     bool disable_alternate_scroll = false;
     bool shell_events = false;
     bool tray_controls = false;
+    bool login_shell = false;
     std::wstring program;
     std::wstring command_line;
     std::vector<std::wstring> arguments;

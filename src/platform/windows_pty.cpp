@@ -437,12 +437,16 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
 
     std::wstring command_line = options.command_line;
     if (command_line.empty()) {
-        command_line = program.find_first_of(L" \t\"") == std::wstring::npos ? program : quote_argument(program);
+        const auto& name = options.login_shell && !options.program.empty() ? options.program : program;
+        command_line = name.find_first_of(L" \t\"") == std::wstring::npos ? name : quote_argument(name);
         for (const auto& argument : options.arguments) {
             command_line.push_back(L' ');
             command_line += needs_quoting(argument) ? quote_argument(argument) : argument;
         }
     }
+
+    // CreateProcessW receives the resolved image separately from argv[0].
+    if (options.login_shell) command_line.insert(command_line.front()==L'"' ? 1 : 0, 1, L'-');
 
     DWORD creation_flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED;
     LPVOID environment_pointer = nullptr;

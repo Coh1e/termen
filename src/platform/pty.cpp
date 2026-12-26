@@ -65,6 +65,12 @@ public:
         for (const auto& argument : options.arguments)
             argv.push_back(const_cast<char*>(argument.c_str()));
         argv.push_back(nullptr);
+        const char *image = argv[0];
+        std::string login_name;
+        if (options.login_shell && !options.pipe_io && image && *image) {
+            login_name = std::string("-") + image;
+            argv[0] = login_name.data();
+        }
         // Prepare storage before fork. Only the child switches environ, so
         // execvp also searches the overridden PATH without changing the host.
         std::vector<char*> environment;
@@ -95,7 +101,7 @@ public:
         environment.push_back(nullptr);
         const PosixPtyOptions request{argv.data(), options.working_directory.c_str(),
             options.columns, options.rows, options.pipe_io, options.pipe_error,
-            environment.data(), options.confirm_exec, options.streams};
+            environment.data(), options.confirm_exec, options.streams, image};
         if (spawn_posix_pty(&request, &pty_)) {
             int flags = ::fcntl(pty_.master, F_GETFL);
             if (flags >= 0 && ::fcntl(pty_.master, F_SETFL, flags | O_NONBLOCK) == 0) return true;
