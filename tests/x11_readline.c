@@ -37,6 +37,18 @@ static int send_key(Display *display, Window target, KeySym symbol, unsigned sta
     return send_event(display, target, symbol, state, KeyPress);
 }
 
+static void type_keys(Display *d,Window win,const char *s)
+{
+    for (;*s;++s) {
+        KeySym sym=*s=='>' ? XK_period : *s=='\n' ? XK_Return :
+                   *s==18 ? XK_r : *s==7 ? XK_g : (KeySym)*s;
+        unsigned state=*s=='>' ? ShiftMask : (*s==18 || *s==7) ? ControlMask : 0;
+        send_key(d,win,sym,state);
+        send_event(d,win,sym,state,KeyRelease);
+    }
+    XFlush(d);
+}
+
 enum { bulk_size = 1024 * 1024 };
 static unsigned char pattern(size_t offset)
 {
@@ -356,6 +368,12 @@ int main(int argc, char **argv)
         /* Seed an isolated interactive history. Only a successful reverse
            search can return the sentinel exit status. */
         for (int i = 0; i < 15; ++i) delay();
+        char keys[192];
+        long id=(long)getpid();
+        snprintf(keys,sizeof keys,"echo termole%ld >>log\n"
+                 "\022termole%ld\007echo cancel >>log\n"
+                 "\022termole%ld\necho done >>log\n",id,id,id);
+        type_keys(d,win,keys);
         for (const char *p = "history -s exit 37"; *p; ++p)
             send_key(d, win, (KeySym)*p, 0);
         send_key(d, win, XK_Return, 0);
@@ -378,6 +396,20 @@ int main(int argc, char **argv)
         waitpid(child, &status, 0);
     }
     if (d) XCloseDisplay(d);
+    if (!raw) {
+        char path[128],actual[128]={0},expected[128];
+        snprintf(path,sizeof path,"%s/log",dir);
+        snprintf(expected,sizeof expected,"termole%ld\ncancel\ntermole%ld\ndone\n",
+                 (long)getpid(),(long)getpid());
+        FILE *f=fopen(path,"r");
+        size_t n=f ? fread(actual,1,sizeof actual-1,f) : 0;
+        if (f) fclose(f);
+        unlink(path);
+        if (n!=strlen(expected) || strcmp(actual,expected)) {
+            fprintf(stderr,"Bash history execution order mismatch: %s\n",actual);
+            done=-1;
+        }
+    }
     rmdir(dir);
     if (done == child && WIFEXITED(status) && WEXITSTATUS(status) == 37) return 0;
     fprintf(stderr, "%s failed (wait status %d)\n", raw ? "PTY keys" : "Readline reverse search", status);

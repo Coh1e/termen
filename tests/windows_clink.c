@@ -23,7 +23,7 @@ static int wait_screen(const char *needle,int present)
         if (screen_has(needle)==present) return 1;
         Sleep(25);
     }
-    fprintf(stderr,"Clink did not %s %s\n",present ? "show" : "clear",needle);
+    fprintf(stderr,"Shell did not %s %s\n",present ? "show" : "clear",needle);
     return 0;
 }
 
@@ -61,13 +61,17 @@ static int report(const char *want)
         }
         Sleep(25);
     }
-    fprintf(stderr,"Clink command execution count or order mismatch\n");
+    fprintf(stderr,"Shell command execution count or order mismatch\n");
     return 0;
 }
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); goto done; } } while (0)
-int main(void)
+int main(int argc,char **argv)
 {
+    int ps=argc>1;
+    const char *search=ps ? "bck-i-search" : "reverse-i-search";
+    const wchar_t *program=!ps ? L"cmd.exe" :
+        !strcmp(argv[1],"pwsh.exe") ? L"pwsh.exe" : L"powershell.exe";
     if (!isolate_test_desktop()) return 1;
     wchar_t dir[96];
     swprintf(dir,96,L"clink-%lu-%llu",GetCurrentProcessId(),GetTickCount64());
@@ -79,9 +83,17 @@ int main(void)
     const wchar_t *args[]={L"/d",L"/q",L"/k",L"clink inject --quiet --profile . --scripts ."};
     const wchar_t *env[]={L"PROMPT=$G"};
     termole_session_options options=TERMOLE_SESSION_OPTIONS_INIT;
-    options.program=L"cmd.exe";
-    options.arguments=args;
-    options.argument_count=4;
+    wchar_t setup[640];
+    swprintf(setup,ARRAYSIZE(setup),L"%ls%ls",
+        L"Import-Module PSReadLine -ErrorAction Stop; "
+        L"Set-PSReadLineOption -HistorySaveStyle SaveNothing -HistorySavePath (Join-Path $pwd history.txt); "
+        L"function mark($s) { [IO.File]::AppendAllText((Join-Path $pwd executed.txt),$s+[char]10) }; "
+        L"function prompt { 'HistoryReady>' }; ",
+        argc>2 ? L"Set-PSReadLineKeyHandler -Chord Ctrl+r -Function ReverseSearchHistory" : L"");
+    const wchar_t *ps_args[]={L"-NoLogo",L"-NoProfile",L"-NoExit",L"-Command",setup};
+    options.program=program;
+    options.arguments=ps ? ps_args : args;
+    options.argument_count=ps ? ARRAYSIZE(ps_args) : ARRAYSIZE(args);
     options.environment=env;
     options.environment_count=1;
     options.columns=100;
@@ -98,30 +110,33 @@ int main(void)
     REQUIRE(wait_screen("HistoryReady>",1));
     char command[100],token[48];
     snprintf(token,sizeof token,"termole%lu",GetCurrentProcessId());
-    snprintf(command,sizeof command,"echo hit>>executed.txt& rem %s\r",token);
+    snprintf(command,sizeof command,ps ? "mark hit # %s\r" : "echo hit>>executed.txt& rem %s\r",token);
     type_text(command);
     REQUIRE(report("hit\n"));
     type_text("cls\r");
     REQUIRE(wait_screen(token,0));
     REQUIRE(control('R'));
-    REQUIRE(wait_screen("reverse-i-search",1));
+    REQUIRE(wait_screen(search,1));
     type_text(token);
-    REQUIRE(wait_screen("echo hit",1));
-    REQUIRE(control('G'));
-    REQUIRE(wait_screen("reverse-i-search",0));
-    type_text("echo cancel>>executed.txt\r");
+    REQUIRE(wait_screen(token,1));
+    REQUIRE(wait_screen(ps ? "mark hit" : "echo hit",1));
+    REQUIRE(control(ps ? 'C' : 'G'));
+    REQUIRE(wait_screen(search,0));
+    type_text(ps ? "mark cancel\r" : "echo cancel>>executed.txt\r");
     REQUIRE(report("hit\ncancel\n"));
     type_text("cls\r");
-    REQUIRE(wait_screen("echo hit",0));
+    REQUIRE(wait_screen(ps ? "mark hit" : "echo hit",0));
     REQUIRE(control('R'));
-    REQUIRE(wait_screen("reverse-i-search",1));
+    REQUIRE(wait_screen(search,1));
     type_text(token);
-    REQUIRE(wait_screen("echo hit",1));
+    REQUIRE(wait_screen(token,1));
+    REQUIRE(wait_screen(ps ? "mark hit" : "echo hit",1));
     type_text("\r");
     REQUIRE(report("hit\ncancel\nhit\n"));
-    type_text("echo done>>executed.txt\r");
+    type_text(ps ? "mark done\r" : "echo done>>executed.txt\r");
     REQUIRE(report("hit\ncancel\nhit\ndone\n"));
-    puts("Clink history hit, cancel, normal input and one recalled execution passed");
+    printf("%s %s binding: history hit, cancel, normal input and one recalled execution passed\n",
+           ps ? argv[1] : "Clink",argc>2 ? "explicit" : "default");
     result=0;
 done:
     if (view) termole_cview_destroy(view);
