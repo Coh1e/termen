@@ -4,7 +4,7 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 下载与启动
 
-从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、libxkbcommon、FreeType、Fontconfig 和匹配的系统运行库。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
+从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、libxkbcommon、FreeType、Fontconfig 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
 
 ## 构建与测试
 

@@ -58,9 +58,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |
 | tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
-| tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | v0.1.1 CheckNoNinja.cmake | 对 78e7835 唯一构建入口的副本运行原检查通过，根 CMake 不指定生成器 |
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
-| tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | Windows Release 6528914 字节，低于 7340032 字节 |
+| tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
 | tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:615 | t14_window_config | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |

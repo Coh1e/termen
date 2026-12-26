@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 35 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-tenv.xml 和 build/tenv-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-tenv.xml 和 build/tenv-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -273,6 +273,8 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
 ## 性能、稳定性和发布
+
+78e7835 干净构建证据在 build/history/clean-78e7835。用 git archive --format=tar 导出，Windows 用 System.Formats.Tar.TarFile 解包以保留中文路径，Linux 用 tar 解包。两端在新临时目录以 Release 构建并运行 release_artifact，仅复用外部应用测试的路径。win.xml 81/81，linux.xml 78/78，无跳过。Windows 单文件 SHA256 7187779a4f3e5479eb82f1a33df1d5cc3639751e254e540a13b11e4d880b4a77，Linux 压缩包 SHA256 585b1e94f6e9354c23933934299794ffd0a3c3b2ec6cd4b338d266e7259ee8e9。两端制品复制到独立目录验证哈希、版本、许可、配置、窗口和管道。Windows 仅保留系统 PATH 复跑 t02_cli_no_console、t26_cli_parallel 通过，旧版三项构建检查见 checks.log。Linux 清除 LD_LIBRARY_PATH，在私有 Xvfb 下用解包程序验证按键和 Bash 历史搜索。该包依赖 Xrandr，最高版本符号为 GLIBC_2.38 与 GLIBCXX_3.4.31，见 linux-libs.txt 和 linux-symbols.txt。此轮为本地预览，未发布或回下载。
 
 61d0ec4 源码归档试构建见 build/history/clean-61d0ec4。两端在独立目录从 git archive 解包构建。旧 C t02_cli_no_console 与 t26_cli_parallel 使用原程序和原脚本对 Windows dist/termole.exe 直接通过，见 original-c.log、no-console.log 和 parallel.log。Linux 首轮 76/77，Windows 的 core.autocrlf=true 使归档中的 tests/x11_wm.sh 携带 CRLF，dash 报 Illegal option。新增 .gitattributes 固定 Shell 脚本 LF。Windows 首轮应用测试在系统 TEMP 目录失败，Helix 无法初始化日志，lazygit 明确报告临时目录不可写，见 win.log。Windows 自带 tar 还把主题.js 解成错误名称，导致 config 失败。3c46907 使用同一份 Git tar 源码，Windows 用 System.Formats.Tar.TarFile 解包并将 TEMP、TMP 指向独立工作区目录，两端均从空目录重建并打包。Windows 80/80、Linux 77/77 无跳过，见 build/history/clean-3c46907/{win,linux}.xml。加入 PTY 环境修复后直接运行 v0.1.1 的 CheckDeps 和 CheckSize 通过，见 build/history/current-size.log。
 
