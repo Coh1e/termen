@@ -22,6 +22,8 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"verify-cwd"))
+        return GetFileAttributesW(L"cwd.marker")==INVALID_FILE_ATTRIBUTES ? 12 : 0;
     if (argc == 1) {
         if (!SetConsoleTitleW(L"NestedProgram")) return 8;
         Sleep(1000);
@@ -33,6 +35,7 @@ int main(int argc, char **argv)
     if (!GetModuleFileNameW(NULL, child, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[1], -1, exe, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[2], -1, config, MAX_PATH)) return 3;
+    int directory=!strcmp(argv[3],"directory");
     int quoted = !strcmp(argv[3],"quotes");
     int locked = !strcmp(argv[3], "locked");
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
@@ -41,6 +44,8 @@ int main(int argc, char **argv)
         if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
         swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
+    if (directory) swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;
@@ -69,6 +74,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
     if (timer) return code || !samples || !changed;
+    if (directory) return code!=0;
     if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);
 }

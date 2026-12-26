@@ -148,7 +148,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
 | src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 未测 | 待映射 | 未测 |
-| src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | 待映射 | 未测 |
+| src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | config | 替换字体保留单位，变体和小数待测 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
@@ -197,7 +197,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | 待映射 | 未测 |
 | src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
 | src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | 待映射 | 未测 |
-| src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | 待映射 | 未测 |
+| src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | config_include | 删除启动目录后更新标题、拒绝失效目录及切换有效目录通过 |
 | src/script.zig:2198 | caption font survives script callback arena replacement | 通过 | 待映射 | 未测 |
 | src/script.zig:2218 | HTTP script callback receives binary error response and cancellation removes handler | 通过 | 待映射 | 未测 |
 | src/script.zig:2222 | HTTP transport failure wakes the pending callback with no partial body | 通过 | 待映射 | 未测 |

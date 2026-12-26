@@ -302,7 +302,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 zooming=config_zoom_action(&next,action,GetDpiForWindow(window),
                     fallback_size>=8 && fallback_size<=96 ? (unsigned)fallback_size : 20);
                 if (!zooming && !config_theme_action(&next,action)) continue;
-            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,&current,&next,host,&replacement)) continue;
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,options->directory,&current,&next,host,&replacement)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
                 !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256)) {
@@ -381,9 +381,11 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
     options.host=host;
     options.config = cli.config;
+    if (cli.config.has_directory) options.session.working_directory=cli.config.directory;
     options.borderless = cli.borderless;
     options.path = cli.path;
     options.script = cli.script;
+    options.directory = cli.directory;
     wchar_t title[1024], family[256];
     if (cli.config.has_title) {
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;

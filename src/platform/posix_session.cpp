@@ -392,7 +392,7 @@ struct posix_view {
     ~posix_view() { tui_close(app); termole_vt_free(vt); }
 };
 
-posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
+posix_view *posix_open(char **args, int count, const char *directory, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
                        bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events)
 try {
@@ -413,6 +413,7 @@ try {
         return view.release();
     }
     termole::platform::PosixSessionOptions opts;
+    if (directory) opts.working_directory=directory;
     if (count) opts.arguments.assign(args, args + count);
     else {
         const char *shell = std::getenv("SHELL");

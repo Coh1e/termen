@@ -505,7 +505,7 @@ int main(int argc, char **argv)
     char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first, cols, rows,
+                               configured ? 3 : argc - options.first, options.config.directory, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL);
@@ -762,7 +762,7 @@ int main(int argc, char **argv)
             }
             if (reload_requested) {
                 script_host *replacement=NULL;
-                if (!settings && !config_prepare_live(options.path,options.script,&options.config,&next,options.host,&replacement)) continue;
+                if (!settings && !config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) continue;
                 typeface candidate = {0};
                 if (!load_font(&candidate, &next)) {
                     script_close(replacement);

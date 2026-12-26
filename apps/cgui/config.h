@@ -31,6 +31,8 @@ typedef struct {
     bool has_word_delimiters;
     char word_delimiters[4096];
     char title[1024], family[256], shell[4096];
+    config_char directory[4096];
+    bool has_directory,directory_pending;
     uint16_t columns, rows;
     char families[256];
     unsigned pixels, points;
@@ -100,7 +102,8 @@ unsigned config_key(const char *name,unsigned *mods);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
 bool script_load(const config_char *path, startup_config *out, script_host **host);
-bool config_prepare_live(const config_char *path, const config_char *script,
+bool config_resolve_directory(startup_config *cfg);
+bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host);
 bool config_script(const config_char *path, startup_config *out);
 bool config_prepare(const config_char *path, const config_char *script,

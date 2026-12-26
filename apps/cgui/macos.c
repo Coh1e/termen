@@ -242,7 +242,7 @@ int main(int argc, char **argv)
     char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first,
+                               configured ? 3 : argc - options.first, options.config.directory,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
@@ -388,7 +388,7 @@ int main(int argc, char **argv)
         if (update!=SCRIPT_NONE) {
             mac_font candidate = {0};
             script_host *replacement=NULL;
-            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,&options.config,&next,options.host,&replacement)) &&
+            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) &&
                 load_font(&candidate, rgb, &next)) {
                 release_font(&font);
                 font = candidate;

@@ -1,9 +1,15 @@
+#if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
 #include <limits.h>
 #include <float.h>
 #include "config.h"
 #include "modules.h"
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 #include <tomlc17.h>
 #include <errno.h>
@@ -579,6 +585,16 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         return true;
     }
     if (!strcmp(key, "font")) return parse_font(c, s);
+    if (!strcmp(key,"working-directory")) {
+#ifdef _WIN32
+        if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,c->directory,ARRAYSIZE(c->directory))) return false;
+#else
+        if (strlen(s)>=sizeof c->directory) return false;
+        strcpy(c->directory,s);
+#endif
+        c->has_directory=c->directory_pending=true;
+        return true;
+    }
     if (!strcmp(key, "shell")) {
         if (!*s || strlen(s) >= sizeof(c->shell)) return false;
         strcpy(c->shell, s);
@@ -965,10 +981,38 @@ bool config_load(const config_char *path, startup_config *out)
 bool config_prepare(const config_char *path, const config_char *script,
                     const startup_config *previous, startup_config *next)
 {
-    return config_prepare_live(path,script,previous,next,NULL,NULL);
+    return config_prepare_live(path,script,NULL,previous,next,NULL,NULL);
 }
 
-bool config_prepare_live(const config_char *path, const config_char *script,
+bool config_resolve_directory(startup_config *cfg)
+{
+    if (!cfg->has_directory) return true;
+    if (!cfg->directory[0]) goto invalid;
+#ifdef _WIN32
+    wchar_t absolute[ARRAYSIZE(cfg->directory)];
+    DWORD n=GetFullPathNameW(cfg->directory,ARRAYSIZE(absolute),absolute,NULL);
+    if (!n || n>=ARRAYSIZE(absolute)) goto invalid;
+    DWORD attributes=GetFileAttributesW(absolute);
+    if (attributes==INVALID_FILE_ATTRIBUTES || !(attributes&FILE_ATTRIBUTE_DIRECTORY)) goto invalid;
+    wcscpy(cfg->directory,absolute);
+#else
+    char *absolute=realpath(cfg->directory,NULL);
+    if (!absolute) goto invalid;
+    struct stat st;
+    bool valid=strlen(absolute)<sizeof cfg->directory && !stat(absolute,&st) &&
+               S_ISDIR(st.st_mode) && !access(absolute,X_OK);
+    if (valid) strcpy(cfg->directory,absolute);
+    free(absolute);
+    if (!valid) goto invalid;
+#endif
+    cfg->directory_pending=false;
+    return true;
+invalid:
+    fputs("termole: invalid working directory\n",stderr);
+    return false;
+}
+
+bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host)
 {
     startup_config candidate;
@@ -979,7 +1023,17 @@ bool config_prepare_live(const config_char *path, const config_char *script,
     }
     script_host *loaded=NULL;
     if (script && !script_load_peer(active,script,&candidate,&loaded)) return false;
-    if (!config_valid_shortcuts(&candidate)) {
+    if (directory) {
+        size_t len=0;
+        while (len<sizeof candidate.directory/sizeof *candidate.directory && directory[len]) ++len;
+        if (len>=sizeof candidate.directory/sizeof *candidate.directory) {
+            script_close(loaded);
+            return false;
+        }
+        memcpy(candidate.directory,directory,(len+1)*sizeof *directory);
+        candidate.has_directory=true;
+    }
+    if (!config_resolve_directory(&candidate) || !config_valid_shortcuts(&candidate)) {
         script_close(loaded);
         return false;
     }

@@ -675,7 +675,7 @@ int main(int argc, char **argv)
     snprintf(bell_name,sizeof bell_name,"TermoleBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
     if (!signal || GetLastError()==ERROR_ALREADY_EXISTS) return 7;
-    if (save() && config_prepare_live(path,script_path,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
+    if (save() && config_prepare_live(path,script_path,NULL,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
             result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);

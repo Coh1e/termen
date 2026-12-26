@@ -1,5 +1,11 @@
 #include "config.h"
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "line %d: %s\n", __LINE__, #e); return 1; } } while (0)
 
@@ -14,6 +20,58 @@ static bool save(const char *name, const char *text)
 int main(void)
 {
     startup_config cfg = {0};
+#ifdef _WIN32
+#define PATH_ARG(s) L##s
+#define LAST_COMPONENT(s) (wcsrchr(s,L'\\')+1)
+#define SAME_PATH(a,b) (!wcscmp(a,b))
+#else
+#define PATH_ARG(s) s
+#define LAST_COMPONENT(s) (strrchr(s,'/')+1)
+#define SAME_PATH(a,b) (!strcmp(a,b))
+#endif
+    const config_char *file_path=PATH_ARG("directory.toml"),*script=PATH_ARG("directory.js");
+    CHECK(config_prepare(file_path,NULL,NULL,&cfg) && cfg.has_directory);
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("src")));
+    CHECK(config_prepare(file_path,script,NULL,&cfg));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
+    CHECK(config_prepare_live(file_path,script,PATH_ARG("工作 目录"),NULL,&cfg,NULL,NULL));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("工作 目录")));
+    CHECK(!config_prepare_live(file_path,script,file_path,NULL,&cfg,NULL,NULL));
+    CHECK(config_prepare_live(file_path,script,PATH_ARG("工作 目录"),&cfg,&cfg,NULL,NULL));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("工作 目录")));
+    CHECK(save("missing-dir.toml","[main]\nworking-directory='no-such-directory'"));
+    CHECK(!config_prepare(PATH_ARG("missing-dir.toml"),NULL,NULL,&cfg));
+    CHECK(config_prepare(PATH_ARG("missing-dir.toml"),script,NULL,&cfg));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
+    CHECK(save("callbacks.js",
+        "termole.on('ready',()=>termole.set('main.title','updated'));"
+        "termole.on('blur',()=>termole.set('main.working-directory','startup'));"
+        "termole.on('focus',()=>termole.set('main.working-directory','tests'));"));
+    script_host *host=NULL;
+    const script_io io={0};
+#ifdef _WIN32
+    CHECK(!_mkdir("startup"));
+#else
+    CHECK(!mkdir("startup",0700));
+#endif
+    CHECK(config_prepare_live(file_path,PATH_ARG("callbacks.js"),PATH_ARG("startup"),NULL,&cfg,NULL,&host));
+    script_bind(host,&cfg);
+#ifdef _WIN32
+    CHECK(!_rmdir("startup"));
+#else
+    CHECK(!rmdir("startup"));
+#endif
+    CHECK(script_queue(host,"ready",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&cfg)==SCRIPT_SETTINGS && !strcmp(cfg.title,"updated"));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("startup")));
+    CHECK(script_queue(host,"blur",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&cfg)==SCRIPT_NONE);
+    CHECK(script_queue(host,"focus",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&cfg)==SCRIPT_SETTINGS && SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
+    script_close(host);
     CHECK(save("leaf.toml", "[main]\ntitle='base'\nlocked-title=true\n[colors]\nbackground='010203'\nforeground='abcdef'"));
     CHECK(save("one.toml", "[main]\ninclude='~/leaf.toml'\n[colors]\nbackground='ffffff'"));
     CHECK(save("two.toml", "[colors]\nbackground='443322'"));

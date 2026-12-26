@@ -108,6 +108,8 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 
 ## CLI、PTY、Session 与 Pipe
 
+Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720 覆盖 TOML、启动脚本、命令行的目录优先级，最后统一解析相对目录。按 script.zig:2158 删除专用测试目录后，修改标题仍成功，显式重设失效目录不提交，再改到存在的目录成功。`child_directory` 在 Windows 隐藏窗口和 Linux Xvfb 下用带中文与空格的目录作为最后覆盖，子进程检查相对路径标记文件。`invalid_directory` 验证检查配置时拒绝普通文件。目录只传给新建 PTY，宿主不调用 chdir。
+
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
 

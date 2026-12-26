@@ -753,7 +753,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         host->pending=NULL;
         host->reload=true;
     } else if (ok && host->dirty && !host->reload && config_valid_shortcuts(host->config) &&
-               validate_script_keys(host,host->config)) {
+               validate_script_keys(host,host->config) &&
+               (!host->config->directory_pending || config_resolve_directory(host->config))) {
         free(host->pending);
         host->pending=host->config;
         host->config=NULL;
