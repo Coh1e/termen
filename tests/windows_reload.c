@@ -1,5 +1,6 @@
 #include "main.h"
 #include "tray.h"
+#include "window_app_id.h"
 #include <termole/cview.h>
 #include "selection_gestures.h"
 #include "core/palette.h"
@@ -33,10 +34,10 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
     {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
@@ -589,6 +590,17 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     } else if (stage || switched || !zoom_step) {
         COLORREF pixel=corner(view,toggled);
         COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
+        IPropertyStore *store=NULL;
+        PROPVARIANT id={0};
+        const wchar_t *want=stage==0 ? L"Termole.Start" : stage<3 ? L"Termole.After" : NULL;
+        if (FAILED(SHGetPropertyStoreForWindow(window,&IID_IPropertyStore,(void **)&store)) ||
+            FAILED(store->lpVtbl->GetValue(store,&window_app_id_key,&id)) ||
+            (want ? id.vt!=VT_LPWSTR || wcscmp(id.pwszVal,want) : id.vt!=VT_EMPTY)) {
+            fprintf(stderr,"stage %d wrong window app-id\n",stage);
+            failed=1;
+        }
+        PropVariantClear(&id);
+        if (store) store->lpVtbl->Release(store);
         if (wcscmp(title,steps[stage].title) || pixel != expected) {
             fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
             goto fail;

@@ -1,6 +1,7 @@
 #include "main.h"
 #include "terminal_spawn.h"
 #include "tray.h"
+#include "window_app_id.h"
 #include "cli.h"
 #include "gui/cview_layout.h"
 #include "gui/gdi_render.h"
@@ -187,6 +188,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         }
         return 0;
     case WM_DESTROY:
+        if (GetPropW(window,L"Termole.AppId")) set_window_app_id(window,"");
         PostQuitMessage(0);
         return 0;
     default:
@@ -220,6 +222,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
+    if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
+        fputs("termole: cannot set window app-id\n",stderr);
+        DestroyWindow(window);
+        return 1;
+    }
     termole_session_options session_options = options->session;
     session_options.width_policy = options->config.width_policy;
     session_options.light_theme = options->config.light;
@@ -448,8 +455,15 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
+            bool change_id=strcmp(current.app_id,next.app_id)!=0;
+            if (change_id && !set_window_app_id(window,next.app_id)) {
+                script_close(replacement);
+                fputs("termole: cannot reload app-id\n",stderr);
+                continue;
+            }
             if (cview_scale_layout(g_view,&style,&next.layout,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
+                if (change_id) set_window_app_id(window,current.app_id);
                 fputs("termole: could not reload font\n", stderr);
                 continue;
             }

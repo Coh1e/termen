@@ -81,6 +81,8 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 在 `[main]` 用 `term = "xterm-256color"` 设置 TERM。在 `[environment]` 中设置其他 PTY 子进程变量，例如 `PROJECT_LABEL = "中文=1"` 或 `EMPTY = ""`。启动脚本可用 `termole.set("environment.PROJECT_LABEL", "项目 B")` 覆盖配置。启动命令中的 `--env NAME=VALUE` 可重复使用，最后一次赋值优先。配置与启动脚本的环境条目合计最多 8192 个 UTF-8 字节，包含等号和每条的结束符。重载不会修改已运行的 Shell 环境。
 
+用 `-a ID`、`--app-id ID` 或 `--class ID` 设置窗口的应用标识，也可以在 TOML 的 `[main]` 中写 `app-id = "Termole.Work"`，或在启动脚本里调用 `termole.set("main.app-id", "Termole.Work")`。Windows 将它写入窗口的 AppUserModelID，Linux X11 将它写入 WM_CLASS 的类名。标识不能为空，最多 128 个 UTF-16 代码单元，不能包含 ASCII 空格、C0/C1 控制字符或 DEL。成功重载时按新配置更新，移除该项会清除标识。
+
 用 `-D DIR`、`--working-directory DIR` 或 `--working-directory=DIR` 设置 PTY 子进程的启动目录。也可以在 `[main]` 中设置 `working-directory`。命令行优先于启动脚本的 `termole.set("main.working-directory", path)`，脚本优先于 TOML。相对路径从启动 Termole 时的工作目录解析。最终目录必须存在，不能是普通文件。重载不会切换已运行 Shell 的目录。
 
 按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址，Enter 打开，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。

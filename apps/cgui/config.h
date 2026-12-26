@@ -34,6 +34,7 @@ typedef struct {
     termole_selection_target selection_target;
     bool has_word_delimiters;
     char word_delimiters[4096];
+    char app_id[385]; /* At most 128 UTF-16 units, encoded in UTF-8. */
     char title[1024], family[256], shell[4096];
     config_char directory[4096];
     /* Packed UTF-8 NAME=VALUE strings survive config copies and parser teardown. */

@@ -71,7 +71,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
-    const cli_char *path = NULL, *script = NULL, *title = NULL, *grid = NULL, *directory = NULL;
+    const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
     int i = 1;
     for (; i < argc; ++i) {
@@ -109,6 +109,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
+            puts("       -a, --app-id, --class ID      set window application identity");
             puts("       -D, --working-directory DIR   start the child process in DIR");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");
             puts("       --gui                        retain failed child output unless --close-on-exit");
@@ -142,6 +143,13 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         } else if (CLI_EQ(argv[i], "--script")) {
             if (++i >= argc || !argv[i][0]) goto invalid;
             script = argv[i];
+        } else if (CLI_EQ(argv[i], "-a") || CLI_EQ(argv[i], "--class") || CLI_EQ(argv[i], "--app-id")) {
+            if (++i == argc) goto invalid;
+            app_id = argv[i];
+        } else if (CLI_PREFIX(argv[i],"--app-id=")) {
+            app_id=argv[i]+9;
+        } else if (CLI_PREFIX(argv[i],"--class=")) {
+            app_id=argv[i]+8;
         } else if (CLI_EQ(argv[i], "-T") || CLI_EQ(argv[i], "--title")) {
             if (++i == argc) goto invalid;
             title = argv[i];
@@ -201,6 +209,15 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         }
         text[n] = 0;
         if (!config_assign(&options->config, "main", options->grid_pixels ? "initial-window-size-pixels" : "initial-window-size-chars", text)) goto invalid;
+    }
+    if (app_id) {
+#ifdef _WIN32
+        char id[sizeof options->config.app_id];
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, app_id, -1, id, sizeof id, NULL, NULL)) goto invalid;
+#else
+        const char *id=app_id;
+#endif
+        if (!config_assign(&options->config,"main","app-id",id)) goto invalid;
     }
     if (title) {
 #ifdef _WIN32

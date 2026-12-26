@@ -125,7 +125,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | 待映射 | 未测 |
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
-| src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | 待映射 | 未测 |
+| src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | config、config_cli_app_id、config_cli_invalid_id、windows_reload、x11_reload_window | 64 个补充平面字符通过，再加一个 ASCII 字符拒绝。验证默认空值、类型、控制字符、截断 UTF-8、窗口属性重载与清除。 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | 待映射 | 未测 |
 | src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 通过 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |

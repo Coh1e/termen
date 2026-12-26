@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充二进制管道测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 206 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 73/73、Linux 72/72 通过，均无跳过，见 build/history/fresh-pipe.xml 和 build/theme-linux.xml。
+补充窗口应用标识测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 205 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 75/75、Linux 74/74 通过，均无跳过，见 build/history/fresh-appid.xml 和 build/appid-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -75,6 +75,8 @@ paste 已移植 Zig v0.2.9 的 DECSET 2004、换行、控制符过滤、确认�
 DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windows ConPTY 和 Xvfb 实测初始失焦、获得与失去焦点。DEC 1042 在核心按全部切分点验证，四种焦点和响铃组合的核心顺序通过。系统 ConPTY 会自行回答 CSI ?1042;0$y。Windows x64 嵌入仓库的 Microsoft ConPTY 1.25.261109001 后，windows_pty_contract 已实测四组 cmd 输出的初始焦点、1042 查询和 BEL 顺序。首条 DA 仍为 ?1;2c，待实现 Sixel 和矩形编辑后核对 ?62;4;22;28c。缺失缓存目录及同大小错误文件均已验证系统回退。内嵌版 Clink、显式绑定 PSReadLine 的 Ctrl+R 各执行历史标记两次。OSC 777 通知仍未对齐。
 
 ## TOML 与重载
+
+main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 独立跟踪。
 
 独立复制 v0.2.9 源码和本地依赖，复用 test-script 的模块和工作目录，仅将测试过滤器改为 config.test.，入口名 test-config-audit。build/history/zig-config-audit.log 和 zig-config-names.log 记录 46/46 通过，包括 main.test_0 与 45 条逐名匹配的 config.zig 测试。源码与历史副本哈希一致。原版结果和迁移结果分列。
 

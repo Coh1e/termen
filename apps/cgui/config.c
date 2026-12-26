@@ -5,6 +5,7 @@
 #include <float.h>
 #include "config.h"
 #include "core/links.h"
+#include "core/unicode.h"
 #include "modules.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -782,6 +783,21 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(key, "shell")) {
         if (!*s || strlen(s) >= sizeof(c->shell)) return false;
         strcpy(c->shell, s);
+        return true;
+    }
+    if (!strcmp(key, "app-id")) {
+        size_t bytes=strlen(s), units=0;
+        if (!bytes || bytes>=sizeof c->app_id) return false;
+        termole_utf8_decoder decoder={0};
+        const char *p=s;
+        uint32_t cp;
+        while (termole_utf8_next(&decoder,&p,&bytes,&cp)) {
+            if (decoder.malformed || cp<=32 || (cp>=127 && cp<=159)) return false;
+            units+=cp>0xffff ? 2 : 1;
+            if (units>128) return false;
+        }
+        if (decoder.remaining) return false;
+        strcpy(c->app_id,s);
         return true;
     }
     if (!strcmp(key, "title")) {

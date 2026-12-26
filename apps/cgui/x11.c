@@ -490,6 +490,14 @@ static void grid_state(Display *d, Window win, Atom state, bool *fullscreen, boo
     if (data) XFree(data);
 }
 
+static void set_app_id(Display *d, Window win, char *id)
+{
+    if (*id) {
+        XClassHint hint = {"termole", id};
+        XSetClassHint(d,win,&hint);
+    } else XDeleteProperty(d,win,XA_WM_CLASS);
+}
+
 static void set_title(Display *d, Window win, const char *title)
 {
     XStoreName(d, win, title);
@@ -562,6 +570,7 @@ int main(int argc, char **argv)
     Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
     XDefineCursor(d,win,shown_pointer);
     bool pointer_hidden=false;
+    if (options.config.app_id[0]) set_app_id(d,win,options.config.app_id);
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
     set_title(d, win, shown_title);
@@ -1020,6 +1029,7 @@ int main(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
+                if (strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
                 options.config = next;
                 if (!settings) {
                     desktop_clear(&desktop,true);

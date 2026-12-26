@@ -6,6 +6,17 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]",&cfg) && !cfg.app_id[0]);
+    char id[258]={0};
+    for (int i=0;i<64;++i) memcpy(id+i*4,"\xf0\x9f\xa6\x80",4);
+    CHECK(config_assign(&cfg,"main","app-id",id) && !strcmp(cfg.app_id,id));
+    id[256]='x';
+    CHECK(!config_assign(&cfg,"main","app-id",id) && strlen(cfg.app_id)==256);
+    CHECK(!config_read_text("[main]\napp-id='two words'",&cfg));
+    CHECK(!config_read_text("[main]\napp-id=42",&cfg));
+    CHECK(!config_assign(&cfg,"main","app-id",""));
+    CHECK(!config_assign(&cfg,"main","app-id","a\xc2\x9f"));
+    CHECK(!config_assign(&cfg,"main","app-id","a\xf0\x9f"));
     CHECK(config_read_text("[main]\npad='8x6'", &cfg));
     CHECK(cfg.layout.snap && grid_horizontal(cfg.layout) == 16 && grid_vertical(cfg.layout) == 12);
     const char *bad_pad[] = {"", "-1x2", "1x", "1x2x3", "1x2x3x4x5", "65536x0", "0x0 none", "1x2 center extra"};

@@ -586,8 +586,15 @@ static int probe(int wheel)
             seen = matches(d, win, pass ? "After" : "Before", pass ? 0x123456 : 0x080808);
         }
         if (!seen) return 4 + pass;
+        XClassHint hint={0};
+        if (!XGetClassHint(d,win,&hint)) return 11;
+        int correct=!strcmp(hint.res_name,"termole") &&
+                    !strcmp(hint.res_class,pass ? "Termole.After" : "Termole.Start");
+        XFree(hint.res_name);
+        XFree(hint.res_class);
+        if (!correct) return 12;
         if (!pass) {
-            if (!save("theme.js", "termole.set('main.title','After');"
+            if (!save("theme.js", "termole.set('main.app-id','Termole.After');termole.set('main.title','After');"
                                   "termole.set('colors.background','123456');")) return 6;
         } else if (!save("theme.js", "termole.set('main.title','Broken');throw Error('bad theme');"))
             return 7;
@@ -606,6 +613,12 @@ static int probe(int wheel)
         int painted = XGetPixel(edge, 0, 0) == 0x123456;
         XDestroyImage(edge);
         if (painted && matches(d, win, "After", 0x123456)) {
+            if (!save("theme.js","termole.set('main.title','Cleared');termole.set('colors.background','123456');") ||
+                !reload(d,win,XK_F5)) return 13;
+            for (int j=0;j<100 && !matches(d,win,"Cleared",0x123456);++j)
+                nanosleep(&(struct timespec){0,20000000},NULL);
+            XClassHint hint={0};
+            if (!matches(d,win,"Cleared",0x123456) || XGetClassHint(d,win,&hint)) return 14;
             XCloseDisplay(d);
             return 0;
         }
@@ -621,7 +634,7 @@ int main(int argc, char **argv)
     char folder[] = "/tmp/termole-reload-XXXXXX";
     if (!mkdtemp(folder) || chdir(folder)) return 11;
     if (!save("app.js", "import './theme.js';") ||
-        !save("theme.js", "termole.set('main.title','Before');"
+        !save("theme.js", "termole.set('main.app-id','Termole.Start');termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
     if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\njump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\nsearch-box-no-match='ffffff ab2345'\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
