@@ -45,7 +45,13 @@ int main(int count,char **args)
     startup_config cfg = {0};
     char input[]="\xef\xbb\xbf[main]\nshell='pwsh.exe'\nfont='Consolas:size=15'\n"
                  "[colors]\nbackground='1234ff'\n[scrollback]\nmultiplier=1.5";
+    CHECK(config_read_text("[touch]\nlong-press-delay=0",&cfg) && !cfg.long_press_delay);
+    CHECK(config_read_text("[touch]\nlong-press-delay=4294967295.0",&cfg) && cfg.long_press_delay==UINT32_MAX);
+    CHECK(!config_read_text("[touch]\nlong-press-delay=-1",&cfg));
+    CHECK(!config_read_text("[touch]\nlong-press-delay=1.5",&cfg));
+    CHECK(!config_read_text("[touch]\nlong-press-delay=4294967296",&cfg));
     CHECK(config_read_text(input,&cfg));
+    CHECK(cfg.long_press_delay==400);
     memset(input,0,sizeof input);
     const char *invalid_toml[]={"[main","[colors]\nforeground='ff00g0'","[main]\nfont='a:size=nan'",
         "[main]\nfont='Consolas, ,Arial'","[main]\nfont='a,b,c,d,e,f,g,h,i'",

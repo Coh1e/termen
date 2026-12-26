@@ -1,4 +1,5 @@
 #include "gui/cview_layout.h"
+#include "gui/touch.h"
 #include "core/utf8_encode.h"
 
 #include "gui/gdi_render.h"
@@ -41,6 +42,9 @@ struct termole_cview {
     uint16_t rows;
     termole_document_state document;
     wheel_state wheel;
+    touch_state touch;
+    uint32_t touch_delay,contact_delay;
+    LPARAM last_touch;
     float scroll_multiplier;
     bool hide_when_typing,pointer_hidden;
     unsigned pointer_shape;
@@ -1269,6 +1273,64 @@ static void local_mouse_action(termole_cview *view,unsigned action)
     else perform_shortcut(view,action);
 }
 
+void cview_touch_delay(termole_cview *view,uint32_t ms)
+{
+    if (view) view->touch_delay=ms;
+}
+
+static void cancel_touch(termole_cview *view)
+{
+    bool drag=view->touch.mode==TOUCH_DRAG;
+    view->touch=(touch_state){0};
+    if (!drag) return;
+    if (view->held.count)
+        SendMessageW(view->window,WM_LBUTTONUP,0,view->last_touch);
+    else if (GetCapture()==view->window) ReleaseCapture();
+}
+
+void cview_touch_contact(termole_cview *view,UINT msg,const POINTER_INFO *p)
+{
+    HWND w=view->window;
+    touch_state *t=&view->touch;
+    POINT pt=p->ptPixelLocation;
+    if (p->pointerFlags&POINTER_FLAG_CANCELED || !ScreenToClient(w,&pt)) {
+        if (t->id==p->pointerId) cancel_touch(view);
+        return;
+    }
+    if (msg==WM_POINTERDOWN) {
+        if (!t->id && !view->held.count && !view->selection_drag && (p->pointerFlags&POINTER_FLAG_PRIMARY)) {
+            view->contact_delay=view->touch_delay;
+            *t=(touch_state){p->pointerId,p->dwTime,pt.x,pt.y,TOUCH_HELD};
+        }
+        return;
+    }
+    if (!t->id || p->pointerId!=t->id) return;
+    touch_state old=*t;
+    LPARAM at=MAKELPARAM(pt.x,pt.y),origin=MAKELPARAM(old.x,old.y);
+    if (msg==WM_POINTERUP) {
+        *t=(touch_state){0};
+        if (old.mode==TOUCH_SCROLL) return;
+        if (old.mode==TOUCH_HELD) {
+            SendMessageW(w,WM_LBUTTONDOWN,MK_LBUTTON,origin);
+            at=origin;
+        }
+        SendMessageW(w,WM_LBUTTONUP,0,at);
+        return;
+    }
+    int cols,rows;
+    view->last_touch=at;
+    touch_move(t,p->dwTime,view->contact_delay,pt.x,pt.y,termole_gdi_cell_width(view->renderer),
+               termole_gdi_cell_height(view->renderer),&cols,&rows);
+    if (t->mode==TOUCH_DRAG) {
+        if (old.mode==TOUCH_HELD) SendMessageW(w,WM_LBUTTONDOWN,MK_LBUTTON,origin);
+        SendMessageW(w,WM_MOUSEMOVE,MK_LBUTTON,at);
+    } else {
+        LPARAM screen=MAKELPARAM(p->ptPixelLocation.x,p->ptPixelLocation.y);
+        if (rows) SendMessageW(w,WM_MOUSEWHEEL,MAKEWPARAM(0,rows*WHEEL_DELTA),screen);
+        if (cols) SendMessageW(w,WM_MOUSEHWHEEL,MAKEWPARAM(0,-cols*WHEEL_DELTA),screen);
+    }
+}
+
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
@@ -1521,8 +1583,29 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return 0;
         }
         return DefWindowProcW(window,message,wparam,lparam);
+    case WM_POINTERDOWN: case WM_POINTERUPDATE: case WM_POINTERUP: {
+        POINTER_INFO p;
+        UINT id=GET_POINTERID_WPARAM(wparam);
+        if (view && id && view->touch.id==id && (HIWORD(wparam)&POINTER_MESSAGE_FLAG_CANCELED)) {
+            cancel_touch(view);
+            return 0;
+        }
+        if (view && GetPointerInfo(id,&p) && p.pointerType==PT_TOUCH) {
+            cview_touch_contact(view,message,&p);
+            return 0;
+        }
+        if (view && view->touch.id==id && id) cancel_touch(view);
+        return DefWindowProcW(window,message,wparam,lparam);
+    }
+    case WM_POINTERCAPTURECHANGED:
+        if (view && view->touch.id==GET_POINTERID_WPARAM(wparam)) cancel_touch(view);
+        return DefWindowProcW(window,message,wparam,lparam);
+    case WM_CANCELMODE:
+        if (view) cancel_touch(view);
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_CAPTURECHANGED:
         if (view) {
+            view->touch=(touch_state){0};
             view->paste.pressed=0;
             view->menu_pending=false;
             view->held.count = 0;
@@ -1882,6 +1965,7 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     view->shortcuts.replaced=ACTION_RELOAD;
     view->mouse=(mouse_bindings)MOUSE_DEFAULTS;
     view->selection_target=TERMOLE_SELECTION_PRIMARY;
+    view->touch_delay = 400;
     view->scroll_multiplier = 3;
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;

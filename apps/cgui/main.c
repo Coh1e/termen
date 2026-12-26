@@ -468,6 +468,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (options->plugins) cview_selection_menu(g_view,plugins_menu,options->plugins);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
     cview_mouse_bindings(g_view,&options->config.mouse);
+    cview_touch_delay(g_view,options->config.long_press_delay);
     termole_cview_set_selection_target(g_view, options->config.selection_target);
     cview_osc52_policy(g_view,options->config.osc52);
     termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
@@ -742,6 +743,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_view_delay(g_session,canvas,true,next.render_lower_ns,next.render_upper_ns);
             termole_cview_set_shortcuts(g_view,&next.shortcuts);
             cview_mouse_bindings(g_view,&next.mouse);
+            cview_touch_delay(g_view,next.long_press_delay);
             termole_cview_set_selection_target(g_view, next.selection_target);
             cview_osc52_policy(g_view,next.osc52);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);

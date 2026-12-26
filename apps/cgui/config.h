@@ -83,6 +83,7 @@ typedef struct {
     regex_rules rules;
     char notice_command[4096],notice_action[4096],notice_close[4096];
     char pipe_command[4][TERMOLE_PIPE_BYTES];
+    uint32_t long_press_delay;
     mouse_bindings mouse;
     char mouse_command[4][TERMOLE_PIPE_BYTES];
     bool light, initial_light;

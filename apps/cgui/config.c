@@ -39,6 +39,7 @@ static const startup_config defaults = {
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100, .caption=26, .button=26},
     .scrollback_lines = 1000,
+    .long_press_delay = 400,
     .scroll_multiplier = 3,
     .selection_target = TERMOLE_SELECTION_PRIMARY,
     .title = "Termole", .columns = 80, .rows = 24,
@@ -1557,7 +1558,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strncmp(section,"regex:",6) && strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "tui") && strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "tui") && strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "touch") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
@@ -1587,6 +1588,13 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
                     val.type==TOML_ARRAY && pipe_array(next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section,"touch") && !strcmp(key,"long-press-delay") &&
+                    (val.type==TOML_INT64 || val.type==TOML_FP64)) {
+                    double ms=val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64;
+                    if (!(ms>=0 && ms<=UINT32_MAX && (uint32_t)ms==ms)) return false;
+                    next->long_press_delay=(uint32_t)ms;
+                    continue;
+                }
                 if (!strcmp(section,"csd") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
                     config_frame_number(next,key,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64)) continue;
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||

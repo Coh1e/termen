@@ -1,5 +1,6 @@
 #include "gui/mouse.h"
 #include <stdio.h>
+#include "gui/touch.h"
 
 static termole_vt *vt;
 static char data[512];
@@ -38,6 +39,20 @@ static void expect(const char *s, int line)
 
 int main(void)
 {
+    touch_state touch={2,200,100,100,TOUCH_HELD};
+    int cols,rows;
+    touch_move(&touch,210,400,109,81,10,20,&cols,&rows);
+    if (cols || rows || touch.mode!=TOUCH_HELD) return 1;
+    touch_move(&touch,600,400,115,79,10,20,&cols,&rows);
+    if (cols!=1 || rows!=-1 || touch.mode!=TOUCH_SCROLL) return 1;
+    touch_move(&touch,701,400,120,79,10,20,&cols,&rows);
+    if (cols!=1 || rows || touch.mode!=TOUCH_SCROLL) return 1;
+    touch.start=UINT32_MAX;
+    touch.mode=TOUCH_HELD;
+    touch_move(&touch,400,400,touch.x,touch.y,10,20,&cols,&rows);
+    if (touch.mode!=TOUCH_DRAG) return 1;
+    touch_move(&touch,401,400,0,0,10,20,&cols,&rows);
+    if (touch.mode!=TOUCH_DRAG || cols || rows) return 1;
     termole_mouse_event e = {0};
     termole_vt_callbacks cb = {.write_pty=output};
     if (termole_vt_create(300,250,&vt) != TERMOLE_CORE_OK) return 1;

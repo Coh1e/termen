@@ -138,7 +138,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | config、software | 默认自动、0/4/UINT32_MAX、越界、负数、小数和布尔值，另验 damage-whole-window |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | config、windows_grid_resize、x11_padding | 严格类型、零延迟和延迟提交 |
-| src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
+| src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，双端 config 覆盖触摸延迟默认 400、零、上限和非法值 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | config | 双端配置解析通过 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 通过 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 通过 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
@@ -584,8 +584,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 通过 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
 | src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 通过 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |
 | src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 通过 | config、software、windows_reload、x11_wheel_reload | 双端配置测试通过焦点条件、200 毫秒响铃和各 1 秒的命令与通知限制。真实窗口验证命令执行、闪屏、通知抑制和恢复，系统弹窗待测 |
-| src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 通过 | 待映射 | 未测 |
-| src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
+| src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 通过 | windows_touch | 隔离 Windows 窗口合成主触点，核对 400/401 ms、选中 touch、捕获丢失、过期抬起和捕获变更 |
+| src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | mouse | 双端核对余量、方向、手势锁定和 UINT32_MAX 回绕 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | software、windows_osc52、x11_osc52 | 56×12 软件渲染核对底行授权栏、居中预览边缘和文字、选中项换色、历史逐字节不变。Windows GDI 和 X11 实测授权栏像素，未复用旧 Direct2D 后端 |
 | src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | paste、control_keys、x11_osc52 | 验证默认拒绝、方向键后 Esc、Tab 回车、上下翻页和按下松开同一按钮。OSC 52 键盘授权、单行授权栏和调整大小时取消按下状态已验 |
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | confirmation、windows_regex、x11_regex | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。windows_regex、x11_regex 验证命名命令预览、取消与允许，使用隔离探针接收首捕获参数。 |

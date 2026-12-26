@@ -528,15 +528,67 @@ static bool open_test_url(const launch_command *cmd)
     return launch_prepared(NULL,cmd);
 }
 
-static int regex_child(void)
+static int touch_window(termole_session *s,termole_cview *v)
+{
+    HWND w=termole_cview_hwnd(v);
+    termole_cview_set_selection_target(v,TERMOLE_SELECTION_NONE);
+    int visible=1;
+    uint16_t x,y;
+    for (int i=0;i<150 && visible;i++) {
+        Sleep(10);
+        termole_session_get_cursor(s,&x,&y,&visible);
+    }
+    if (visible) return 2;
+    RECT r;
+    GetClientRect(w,&r);
+    int px=MulDiv(7,GetDpiForWindow(w),96),py=MulDiv(5,GetDpiForWindow(w),96);
+    int cw=(r.right-2*px)/80;
+    for (UINT id=1;id<=2;id++) {
+        POINTER_INFO p={0};
+        p.pointerType=PT_TOUCH;
+        p.pointerFlags=POINTER_FLAG_PRIMARY;
+        p.pointerId=id;
+        p.dwTime=10;
+        p.ptPixelLocation=(POINT){px+1,py+1};
+        ClientToScreen(w,&p.ptPixelLocation);
+        cview_touch_contact(v,WM_POINTERDOWN,&p);
+        if (id==2) {
+            POINTER_INFO stale=p;
+            stale.pointerId=1;
+            cview_touch_contact(v,WM_POINTERUP,&stale);
+            SendMessageW(w,WM_POINTERCAPTURECHANGED,1,0);
+        }
+        p.dwTime+=400;
+        cview_touch_contact(v,WM_POINTERUPDATE,&p);
+        if (GetCapture()==w) return 3;
+        ++p.dwTime;
+        p.ptPixelLocation.x+=4*cw;
+        cview_touch_contact(v,WM_POINTERUPDATE,&p);
+        if (GetCapture()!=w) return 4;
+        if (id==1) {
+            char *selected=NULL;
+            size_t n=0;
+            if (termole_cview_get_selection_text(v,&selected,&n)!=TERMOLE_STATUS_OK ||
+                n!=5 || memcmp(selected,"touch",5)) return 5;
+            termole_free(selected);
+            ReleaseCapture();
+        } else {
+            SendMessageW(w,WM_POINTERCAPTURECHANGED,2,0);
+            if (GetCapture()==w) return 6;
+        }
+    }
+    return termole_session_write(s,".",1)!=TERMOLE_STATUS_OK;
+}
+
+static int regex_child(int touch)
 {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    char text[]="id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\r\n\033]8;;https://a.org\aalias\033]8;;\a\033[?25l";
+    const char *text=touch ? "touch\033[?25l" : "id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\r\n\033]8;;https://a.org\aalias\033]8;;\a\033[?25l";
     char stop;
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(out,text,sizeof text-1,&n,NULL)) return 1;
+        !WriteFile(out,text,(DWORD)strlen(text),&n,NULL)) return 1;
     return !ReadFile(in,&stop,1,&n,NULL) || n!=1 || stop!='.';
 }
 
@@ -729,11 +781,13 @@ static int regex_window(termole_session *session,termole_cview *view,const wchar
 
 int main(int argc, char **argv)
 {
-    if (argc>1 && !strcmp(argv[1],"regex-child")) return regex_child();
+    if (argc>1 && !strcmp(argv[1],"regex-child")) return regex_child(0);
+    if (argc>1 && !strcmp(argv[1],"touch-child")) return regex_child(1);
+    int test_touch=argc>1 && !strcmp(argv[1],"--touch");
     if (argc>1 && !strcmp(argv[1],"hint-child")) return hint_child();
     int test_hint=argc>1 && !strcmp(argv[1],"--hint");
     int test_regex=argc>1 && !strcmp(argv[1],"--regex");
-    if ((test_hint || test_regex) && !isolate_test_desktop()) return 1;
+    if ((test_touch || test_hint || test_regex) && !isolate_test_desktop()) return 1;
     if (argc>1 && (!strcmp(argv[1],"--match-probe") || !strcmp(argv[1],"--url-probe") || !strcmp(argv[1],"--literal-probe"))) {
         int count=0;
         wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
@@ -755,7 +809,7 @@ int main(int argc, char **argv)
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
-    const wchar_t *args[] = {test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
+    const wchar_t *args[] = {test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     o.arguments = args;
@@ -786,9 +840,9 @@ int main(int argc, char **argv)
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
-    if (test_regex || test_hint) {
-        int rc=test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
-        if (rc) fprintf(stderr,"Regex window step %d failed\n",rc);
+    if (test_touch || test_regex || test_hint) {
+        int rc=test_touch ? touch_window(s,view) : test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
+        if (rc) fprintf(stderr,"Window step %d failed\n",rc);
         termole_cview_destroy(view);
         DestroyWindow(parent);
         termole_session_destroy(s);
