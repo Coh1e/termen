@@ -10,6 +10,7 @@
 
 #include <termole/core.h>
 #include "core/links.h"
+#include "gui/find.h"
 #include <termole/termole.h>
 
 #include <atomic>
@@ -53,6 +54,7 @@ public:
     void set_colors(termole_color_defaults colors);
     void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);
+    bool find(termole_find*,int,const char*,size_t,int);
     termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
     bool directory_uri(char *buffer,size_t capacity) const;
     void take_shell_events(termole_shell_batch& batch);

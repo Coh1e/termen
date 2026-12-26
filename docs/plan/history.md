@@ -537,7 +537,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 未测 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
-| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | 待映射 | 未测 |
+| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
@@ -553,9 +553,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 未测 | 待映射 | 未测 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 未测 | 待映射 | 未测 |
 | src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 未测 | 待映射 | 未测 |
-| src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | 待映射 | 未测 |
-| src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | 待映射 | 未测 |
-| src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | 待映射 | 未测 |
+| src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | search | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，未验证完整 Unicode 分段 |
+| src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | search | 双端通过 CRLF 归一、连续空格及 4096 字节容量 |
+| src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | search | 双端通过中文空格、表情、按词移动及容量边界 |
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
@@ -579,7 +579,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
-| src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |
+| src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | search、windows_ime、control_keys、x11_wheel_reload | 双端通过查询扩展、召回及窗口配色，X11 提交后粘贴原文，待完整窗口剪贴板和码点组合流程 |
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
 | src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
 | src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |

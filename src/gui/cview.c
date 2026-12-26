@@ -68,6 +68,7 @@ struct termole_cview {
     int composing;
     paste_prompt paste;
     termole_unicode_input unicode_input;
+    termole_find find;
     link_mode links;
     unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
@@ -144,13 +145,37 @@ void termole_cview_hide_when_typing(termole_cview *view,int enabled)
     if (!enabled) restore_pointer(view);
 }
 
+static void sync_document(termole_cview* view);
+
+static void publish_selection(termole_cview*,termole_selection_target);
+
+static void find_event(termole_cview *view,int op,const char *text,size_t size)
+{
+    sync_document(view);
+    if (!termole_session_find(view->session,&view->find,op,text,size,view->scroll_offset)) return;
+    const termole_search_result *r=&view->find.hit;
+    view->scroll_offset=(int)r->scroll_offset;
+    view->selection_unit=view->selection_block=0;
+    view->selection_active=r->first>=0 && view->document.columns;
+    if (view->selection_active) {
+        int cols=view->document.columns;
+        view->selection_anchor_row=(int)(r->first/cols);
+        view->selection_anchor_column=(int)(r->first%cols);
+        view->selection_focus_row=(int)(r->last/cols);
+        view->selection_focus_column=(int)(r->last%cols);
+    }
+    if (op==MODE_COMMIT && view->selection_active) publish_selection(view,TERMOLE_SELECTION_PRIMARY);
+    if (op!=FIND_REFRESH) InvalidateRect(view->window,NULL,FALSE);
+}
+
 static void send_codepoint(termole_cview* view, uint32_t codepoint)
 {
     hide_pointer(view);
     if (codepoint > 0x10FFFF) codepoint = 0xFFFD;
     char bytes[4];
     const size_t length = termole_utf8_encode(codepoint, bytes);
-    (void)termole_session_write(view->session, bytes, length);
+    if (view->find.active) find_event(view,FIND_INSERT,bytes,length);
+    else (void)termole_session_write(view->session, bytes, length);
 }
 
 static void send_utf16_unit(termole_cview* view, uint32_t unit)
@@ -193,14 +218,15 @@ int termole_cview_paste_pending(const termole_cview *view)
     return view && view->paste.text;
 }
 
-static void sync_document(termole_cview* view);
-
 static void sync_ime(termole_cview *view);
 
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (link_action(action)) {
+    if (action==ACTION_SEARCH_START) {
+        view->high_surrogate=0;
+        find_event(view,FIND_BEGIN,NULL,0);
+    } else if (link_action(action)) {
         sync_document(view);
         link_close(&view->links);
         view->links.action=action;
@@ -319,9 +345,26 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
         if (!view->unicode_input.active) sync_ime(view);
         if (n) {
             hide_pointer(view);
-            (void)termole_session_write(view->session,bytes,n);
+            if (view->find.active) find_event(view,FIND_INSERT,bytes,n);
+            else (void)termole_session_write(view->session,bytes,n);
         }
         InvalidateRect(view->window,NULL,FALSE);
+        return 1;
+    }
+    if (view->find.active) {
+        if (up) return 1;
+        if (msg->message==WM_SYSKEYDOWN && key==VK_F4) return 0;
+        if ((mods&KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000)) return 0;
+        int op=find_binding(&view->shortcuts,identity,mods);
+        if (!op) return (mods&(KM_ALT|KM_CTRL|KM_SUPER))!=0;
+        if (op==MODE_CLIPBOARD_PASTE) paste_clipboard(view);
+        else if (op==MODE_PRIMARY_PASTE) paste_primary(view);
+        else if (op==MODE_UNICODE_INPUT) perform_shortcut(view,ACTION_UNICODE_INPUT);
+        else find_event(view,op,NULL,0);
+        if (!view->find.active) {
+            view->high_surrogate=0;
+            view->local_keys[identity]=1;
+        }
         return 1;
     }
     if (!up && view->key_handler && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000)) &&
@@ -512,7 +555,8 @@ static void commit_ime(termole_cview* view, LPARAM flags)
                 char* utf8 = (char*)malloc((size_t)utf8_bytes);
                 if (utf8) {
                     WideCharToMultiByte(CP_UTF8, 0, text, -1, utf8, utf8_bytes, NULL, NULL);
-                    (void)termole_session_write(view->session, utf8, (size_t)utf8_bytes - 1);
+                    if (view->find.active) find_event(view,FIND_INSERT,utf8,(size_t)utf8_bytes-1);
+                    else (void)termole_session_write(view->session, utf8, (size_t)utf8_bytes - 1);
                     free(utf8);
                 }
             }
@@ -546,6 +590,7 @@ static void finish_paste(termole_cview *view, bool confirmed)
 void termole_cview_paste_text(termole_cview *view, const char *text, size_t size)
 {
     if (!view || !text || !size || size > SIZE_MAX - 12 || view->paste.text) return;
+    if (view->find.active) { find_event(view,FIND_INSERT,text,size); return; }
     view->paste.text = malloc(size);
     if (!view->paste.text) return;
     memcpy(view->paste.text, text, size);
@@ -793,7 +838,8 @@ static void paint(termole_cview* view, HDC hdc)
     if (!GetClientRect(view->window, &client)) return;
     resize_grid(view, client.right - client.left, client.bottom - client.top);
 
-    sync_document(view);
+    if (view->find.active) find_event(view,FIND_REFRESH,NULL,0);
+    else sync_document(view);
     termole_frame frame;
     if (!termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame)) return;
     uint16_t session_columns=frame.columns, session_rows=frame.rows;
@@ -839,6 +885,7 @@ static void paint(termole_cview* view, HDC hdc)
     text_update(&view->text,&frame,view->style.dim_amount,true,GetTickCount64());
     frame.text_dim = view->text.dim;
     frame.flash_argb = view->flash_argb;
+    if (view->find.active) { frame.find=&view->find; frame.cursor_visible=0; }
     if (!view->paste.text) frame.unicode_input=view->unicode_input;
     if (view->links.snapshot && (view->paste.text || !link_draw(&view->links,&view->style,&frame))) {
         link_close(&view->links);
@@ -907,6 +954,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             unsigned flags=GET_KEYSTATE_LPARAM(lparam);
             unsigned mods=(key_modifiers() & (KM_ALT|KM_SUPER)) |
                 ((flags & MK_CONTROL) ? KM_CTRL : 0) | ((flags & MK_SHIFT) ? KM_SHIFT : 0);
+            if (view->find.active) {
+                int op=find_binding(&view->shortcuts,identity,mods);
+                if (op==MODE_CLIPBOARD_PASTE) paste_clipboard(view);
+                else if (op) find_event(view,op,NULL,0);
+                return TRUE;
+            }
             if (view->key_handler && view->key_handler(view->key_data,identity,mods)) return TRUE;
             unsigned action=termole_shortcut(&view->shortcuts,identity,mods);
             if (!action) return FALSE;
@@ -916,6 +969,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     }
     if (view && (view->unicode_input.active || view->links.snapshot) &&
         (message==WM_CHAR || message==WM_SYSCHAR || message==WM_IME_COMPOSITION)) return 0;
+    if (view && view->find.active && !view->unicode_input.active) {
+        if (message==WM_CHAR || message==WM_SYSCHAR) {
+            if (wparam>=32 && wparam!=127) send_utf16_unit(view,(uint32_t)wparam);
+            return 0;
+        }
+        if ((message==WM_KEYDOWN || message==WM_SYSKEYDOWN) && !view->composing &&
+            wparam!=VK_PROCESSKEY && wparam!=VK_F4) return 0;
+        if (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST && !view->selection_drag) return 0;
+    }
     if (view && view->paste.text) {
         if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;

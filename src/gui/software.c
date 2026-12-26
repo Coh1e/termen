@@ -1,6 +1,7 @@
 #include "gui/software.h"
 #include "gui/cursor.h"
 #include "gui/unicode_input.h"
+#include "gui/find.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,13 +133,15 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
     }
 }
 
-static void unicode_box(uint32_t *pixels,int stride,int width,int height,
+static void input_box(uint32_t *pixels,int stride,int width,int height,
                         const termole_font *font,const termole_frame *frame)
 {
     termole_unicode_input entry=frame->unicode_input;
-    if (!entry.active || entry.digits>6) return;
+    const termole_find *find=entry.active ? NULL : frame->find;
+    if ((!entry.active && !find) || entry.digits>6) return;
     const termole_style *s=&font->style;
-    unsigned miss=!unicode_scalar(entry.value),slot=miss ? 1 : 3;
+    unsigned miss=find ? (find->length && !find->hit.total) : !unicode_scalar(entry.value);
+    unsigned slot=miss ? 1 : 3;
     uint32_t fg=s->has_search_colors[miss] ? s->search_fg[miss] :
         (s->palette_mask[0]&1) ? s->palette[0] : palette_rgb(0);
     uint32_t bg=s->has_search_colors[miss] ? s->search_bg[miss] :
@@ -146,7 +149,8 @@ static void unicode_box(uint32_t *pixels,int stride,int width,int height,
     int cw=font->width,ch=font->height,margin=cw/2;
     if (margin>width/4) margin=width/4;
     if (margin>height/4) margin=height/4;
-    int span=width<24*cw ? width : 24*cw;
+    int wanted=find ? 40 : 24;
+    int span=width<wanted*cw ? width : wanted*cw;
     int h=height<ch+2*margin ? height : ch+2*margin;
     int left=width-span,top=height-h;
     for (int r=frame->rows-1;r>=0 && r*ch+ch>top;--r) {
@@ -156,6 +160,49 @@ static void unicode_box(uint32_t *pixels,int stride,int width,int height,
     }
     for (int y=top;y<top+h;++y)
         for (int x=left;x<width;++x) pixels[(size_t)y*stride+x]=bg;
+    if (find) {
+        char counter[64];
+        int count=snprintf(counter,sizeof counter,"%llu/%llu ",
+            (unsigned long long)find->hit.position,(unsigned long long)find->hit.total);
+        int cols=(span-2*margin-1)/cw;
+        if (cols<1) return;
+        if (count+3>cols) count=0;
+        const char *p=find->query;
+        size_t n=find->cursor;
+        termole_utf8_decoder decoder={0};
+        int before=0;
+        uint32_t cp;
+        while (termole_utf8_next(&decoder,&p,&n,&cp)) before+=cp=='\n' ? 1 : termole_codepoint_width(cp);
+        int skip=before>cols-count-1 ? before-(cols-count-1) : 0;
+        int x=left+margin;
+        p=find->query;
+        n=find->length;
+        decoder=(termole_utf8_decoder){0};
+        for (int i=0;x<width-margin;++i) {
+            if (i<count) cp=(unsigned char)counter[i];
+            else {
+                if (i==count) x-=skip*cw;
+                if (!termole_utf8_next(&decoder,&p,&n,&cp)) break;
+                if (cp=='\n') cp=0x21b5;
+            }
+            int cells=termole_codepoint_width(cp);
+            if (!cells) continue;
+            if (x>=left+margin+(i<count ? 0 : count*cw) && x+cells*cw<=width-margin) {
+                termole_cell cell={.codepoints={cp},.codepoint_count=1,.width=(uint8_t)cells};
+                const uint32_t *mask=font->glyph(font->context,&cell);
+                if (mask) for (int y=0;y<ch && y+margin<h;++y) {
+                    uint32_t *line=pixels+(size_t)(top+margin+y)*stride+x;
+                    for (int k=0;k<cw*cells;++k)
+                        line[k]=blend(bg,fg,mask[(size_t)y*2*cw+k]&255);
+                }
+            }
+            x+=cells*cw;
+        }
+        int caret=left+margin+(count+before-skip)*cw;
+        for (int y=0;y<ch && y+margin<h;++y)
+            pixels[(size_t)(top+margin+y)*stride+caret]=fg;
+        return;
+    }
     char label[9]="U+";
     int count=2+entry.digits;
     for (int i=count-1;i>=2;--i) {
@@ -358,7 +405,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         }
     }
     indicator(pixels, stride, width, height, font, frame);
-    unicode_box(pixels,stride,width,height,font,frame);
+    input_box(pixels,stride,width,height,font,frame);
 overlay:
     if (frame->flash_argb>>24) {
         for (size_t i=0;i<count;++i)

@@ -392,6 +392,34 @@ int main(int argc, char **argv)
         candidate.ptCurrentPos.x, candidate.ptCurrentPos.y);
     BYTE original[256], keys[256] = {0};
     GetKeyboardState(original);
+    const unsigned search_keys[]={'R','H','E','L','L','O','Z',VK_BACK,'R',VK_ESCAPE};
+    for (unsigned i=0;i<ARRAYSIZE(search_keys);++i) {
+        keys[VK_CONTROL]=!i || i==8 ? 0x80 : 0;
+        keys[VK_SHIFT]=i ? 0 : 0x80;
+        SetKeyboardState(keys);
+        MSG key={hwnd,WM_KEYDOWN,search_keys[i],1};
+        int handled=termole_cview_filter_key(view,&key);
+        if (i>=1 && i<=6) {
+            if (handled) valid=0;
+            SendMessageW(hwnd,WM_CHAR,key.wParam+32,1);
+        } else if (!handled) valid=0;
+        key.message=WM_KEYUP;
+        if (!termole_cview_filter_key(view,&key)) valid=0;
+        SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
+        COLORREF pixel=GetPixel(memory,area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1,
+                                area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1);
+        if (pixel!=(i==9 ? bg : i==6 ? RGB(171,35,69) : RGB(64,80,96))) {
+            fprintf(stderr,"find stage %u pixel %lx\n",i,(unsigned long)pixel);
+            valid=0;
+        }
+        if (i==5 || i==8) {
+            char *selected=NULL;
+            size_t length=0;
+            if (termole_cview_get_selection_text(view,&selected,&length)!=TERMOLE_STATUS_OK ||
+                length!=5 || memcmp(selected,"hello",5)) valid=0;
+            termole_free(selected);
+        }
+    }
     const unsigned link_keys[]={'O','S',VK_ESCAPE};
     for (unsigned i=0;i<ARRAYSIZE(link_keys);++i) {
         keys[VK_CONTROL]=keys[VK_SHIFT]=i ? 0 : 0x80;

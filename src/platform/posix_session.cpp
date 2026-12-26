@@ -205,6 +205,14 @@ void PosixSession::reset_shell_events(bool enable)
     termole_vt_reset_shell_events(vt_, enable);
 }
 
+bool PosixSession::find(termole_find *f,int op,const char *text,size_t n,int offset)
+{
+    std::lock_guard lock(mutex_);
+    if (!find_apply(vt_,f,op,text,n,offset)) return false;
+    ++revision_;
+    return true;
+}
+
 termole_links *PosixSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
 {
     std::lock_guard lock(mutex_);
@@ -469,6 +477,14 @@ void posix_reset_shell_events(posix_view *v, bool enable)
 {
     if (v->app) termole_vt_reset_shell_events(v->vt, enable);
     else v->session->reset_shell_events(enable);
+}
+
+bool posix_find(posix_view *v,termole_find *f,int op,const char *text,size_t n)
+{
+    if (!v->app) return v->session->find(f,op,text,n,-1);
+    if (!find_apply(v->vt,f,op,text,n,-1)) return false;
+    v->drawn=~uint64_t(0);
+    return true;
 }
 
 termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy)

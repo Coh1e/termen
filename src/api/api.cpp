@@ -446,6 +446,11 @@ try {
     return 1;
 } catch (...) { return 0; }
 
+int termole_session_find(termole_session *s,termole_find *f,int op,const char *text,size_t n,int offset)
+{
+    return s && s->implementation && s->implementation->find(f,op,text,n,offset);
+}
+
 void termole_paint_free(termole_paint_cache *cache) { delete cache; }
 
 termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, int32_t scroll_offset,

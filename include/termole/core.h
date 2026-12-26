@@ -147,6 +147,7 @@ typedef struct termole_frame {
     uint32_t flash_argb; /* Transient display overlay. Zero alpha disables it. */
     termole_unicode_input unicode_input;
     const termole_frame_text *extended;
+    const struct termole_find *find; /* Borrowed only during rendering. */
 } termole_frame;
 
 /* Full codepoints of a frame cell. Valid for the lifetime of the frame. */

@@ -1,5 +1,6 @@
 #pragma once
 #include <termole/core.h>
+#include "gui/find.h"
 #include <termole/tui.h>
 #include <stdbool.h>
 #ifdef __cplusplus
@@ -11,6 +12,7 @@ posix_view *posix_open(char **args, int count, const char *directory, unsigned s
                        bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events);
 void posix_active_notification(posix_view *v,const termole_notification *notice);
 void posix_reset_shell_events(posix_view *v, bool enable);
+bool posix_find(posix_view *,termole_find *,int,const char *,size_t);
 termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy);
 bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity);
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch);

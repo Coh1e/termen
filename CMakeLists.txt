@@ -18,6 +18,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 
 add_library(termole_core STATIC
   src/gui/software.c
+  src/gui/find.c
   src/gui/keyboard.c
   src/gui/mouse.c
   src/gui/paste.c
@@ -67,6 +68,7 @@ if(BUILD_TESTING)
   target_link_libraries(sized_text_test PRIVATE termole_core)
   add_test(NAME sized_text COMMAND sized_text_test)
   add_executable(search_test tests/search_test.cpp)
+  target_include_directories(search_test PRIVATE src)
   target_link_libraries(search_test PRIVATE termole_core)
   add_test(NAME search COMMAND search_test)
   add_executable(links_test tests/links_test.c)

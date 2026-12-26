@@ -519,6 +519,7 @@ int main(int argc, char **argv)
     paste_prompt paste = {0};
     link_mode links={0};
     termole_unicode_input unicode_input={0};
+    termole_find find={0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
@@ -612,7 +613,10 @@ int main(int argc, char **argv)
                     continue;
                 }
                 if (selection_read(d, &request, &e, &paste)) {
-                    deliver_paste(v, &paste, false);
+                    if (find.active) {
+                        posix_find(v,&find,FIND_INSERT,paste.text,paste.size);
+                        paste_clear(&paste);
+                    } else deliver_paste(v, &paste, false);
                     dirty = true;
                     continue;
                 }
@@ -623,7 +627,8 @@ int main(int argc, char **argv)
                     consumed[k] = held[k] = 0;
                     continue;
                 }
-                if (e.type == KeyPress && consumed[k]) continue;
+                if (e.type==KeyRelease && find.active) { held[k]=0; continue; }
+                if (e.type == KeyPress && consumed[k] && !find.active) continue;
                 KeySym sym = XLookupKeysym(&e.xkey, 0);
                 if (paste.text && e.type == KeyPress) {
                     consumed[k] = 1;
@@ -638,7 +643,7 @@ int main(int argc, char **argv)
                     continue;
                 }
                 unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
-                if (e.type==KeyPress && (links.snapshot || unicode_input.active || !(e.xkey.state & Mod5Mask))) {
+                if (e.type==KeyPress && (find.active || links.snapshot || unicode_input.active || !(e.xkey.state & Mod5Mask))) {
                     KeySym binding=sym;
                     if (sym>=XK_KP_Space && sym<=XK_KP_Equal) {
                         unsigned used;
@@ -675,9 +680,34 @@ int main(int argc, char **argv)
                         char bytes[4];
                         if (key==TERMOLE_KEYPAD_BASE+13) key=13;
                         size_t n=unicode_press(&unicode_input,key,(mods&KM_CTRL)!=0,bytes);
-                        if (n) posix_send(v,bytes,n);
+                        if (n && find.active) posix_find(v,&find,FIND_INSERT,bytes,n);
+                        else if (n) posix_send(v,bytes,n);
                         dirty=true;
                         consumed[k]=1;
+                        continue;
+                    }
+                    if (find.active) {
+                        consumed[k]=1;
+                        int op=(e.xkey.state & Mod5Mask) ? 0 : find_binding(&options.config.shortcuts,key,mods);
+                        if (op==MODE_CLIPBOARD_PASTE || op==MODE_PRIMARY_PASTE)
+                            selection_start(d,&request,op==MODE_CLIPBOARD_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
+                        else if (op==MODE_UNICODE_INPUT) unicode_input=(termole_unicode_input){.active=1};
+                        else if (op) {
+                            posix_find(v,&find,op,NULL,0);
+                            if (op==MODE_COMMIT && find.hit.first>=0)
+                                publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_PRIMARY,e.xkey.time);
+                            if (!find.active) selection_cancel(d,&request);
+                        } else if (!(mods&(KM_CTRL|KM_ALT|KM_SUPER)) || (e.xkey.state&Mod5Mask)) {
+                            char buf[FIND_CAP];
+                            Status status;
+                            KeySym typed;
+                            int n=ic && !ime_disabled ?
+                                Xutf8LookupString(ic,&e.xkey,buf,sizeof buf,&typed,&status) :
+                                XLookupString(&e.xkey,buf,sizeof buf,&typed,NULL);
+                            if (n>0 && n<=(int)sizeof buf && (unsigned char)buf[0]>=32 && buf[0]!=127)
+                                posix_find(v,&find,FIND_INSERT,buf,(size_t)n);
+                        }
+                        dirty=true;
                         continue;
                     }
                     if (script_shortcut(options.host,key,mods)) {
@@ -688,6 +718,12 @@ int main(int argc, char **argv)
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
+                        if (action==ACTION_SEARCH_START) {
+                            selection_cancel(d,&request);
+                            posix_find(v,&find,FIND_BEGIN,NULL,0);
+                            dirty=true;
+                            continue;
+                        }
                         if (link_action(action)) {
                             links.action=action;
                             links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
@@ -751,7 +787,7 @@ int main(int argc, char **argv)
                 unsigned raw = motion ? 0 : e.xbutton.button;
                 unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
                                   raw <= 7 ? raw + 60 : raw + 120;
-                if (links.snapshot && !capture.count && !dragging) continue;
+                if ((links.snapshot || find.active) && !capture.count && !dragging) continue;
                 bool owned = release && mouse_release(&capture,button);
                 bool begin=!motion && !release && (raw==Button1 || raw==Button3) && !capture.count &&
                     ((state & ShiftMask) || !posix_modes(v).mouse_tracking);
@@ -964,6 +1000,7 @@ int main(int argc, char **argv)
                 edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
             else edge_due=0;
         }
+        if (find.active) posix_find(v,&find,FIND_REFRESH,NULL,0);
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);
             if (strcmp(title, shown_title)) {
@@ -987,6 +1024,7 @@ int main(int argc, char **argv)
                     goto done;
             }
             termole_frame shown = frame;
+            if (find.active) { shown.find=&find; shown.cursor_visible=0; }
             if (!paste.text) shown.unicode_input=unicode_input;
             if (links.snapshot && (paste.text || !link_draw(&links,&f.font.style,&shown)))
                 link_close(&links);

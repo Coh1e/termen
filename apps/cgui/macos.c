@@ -289,6 +289,7 @@ int main(int argc, char **argv)
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
     link_mode links={0};
     termole_unicode_input unicode_input={0};
+    termole_find find={0};
     bool focused = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
@@ -362,6 +363,7 @@ int main(int argc, char **argv)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==15) identity='R';
                 if (code==31) identity='O';
                 if (code==32) identity='U';
                 if (code==45) identity='N';
@@ -409,14 +411,34 @@ int main(int argc, char **argv)
                         [36]=13,[76]=13,[49]=32,[51]=8,[53]=27};
                     char bytes[4];
                     size_t n=unicode_press(&unicode_input,code<128 ? hex_keys[code] : 0,(mods&4)!=0,bytes);
-                    if (n) posix_send(v,bytes,n);
+                    if (n && find.active) posix_find(v,&find,FIND_INSERT,bytes,n);
+                    else if (n) posix_send(v,bytes,n);
+                    entry_changed=true;
+                } else if (find.active) {
+                    static const unsigned char nav[128]={[36]=13,[76]=13,[51]=8,[53]=27,[117]=46,
+                        [123]=37,[124]=39,[125]=40,[126]=38,[115]=36,[119]=35};
+                    id chars=GET(event,"charactersIgnoringModifiers");
+                    unsigned ch=SEND(unsigned long)(chars,SEL_OF("length"))==1 ?
+                        SEND(unsigned short,unsigned long)(chars,SEL_OF("characterAtIndex:"),0) : 0;
+                    unsigned key=code<128 && nav[code] ? nav[code] :
+                        ch>='a' && ch<='z' ? ch-32 : ch>='A' && ch<='Z' ? ch : identity;
+                    int op=find_binding(&options.config.shortcuts,key,mods);
+                    if (op==MODE_UNICODE_INPUT) unicode_input=(termole_unicode_input){.active=1};
+                    else if (op) posix_find(v,&find,op,NULL,0);
+                    else if (!(mods&4) && ch<0xf700) {
+                        const char *text=SEND(const char *)(GET(event,"characters"),SEL_OF("UTF8String"));
+                        if (text && (unsigned char)*text>=32) posix_find(v,&find,FIND_INSERT,text,strlen(text));
+                    }
                     entry_changed=true;
                 } else {
                     unsigned action=script_shortcut(options.host,identity,mods) ? ACTION_NOOP :
                         termole_shortcut(&options.config.shortcuts,identity,mods);
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
-                    if (link_action(action)) {
+                    if (action==ACTION_SEARCH_START) {
+                        posix_find(v,&find,FIND_BEGIN,NULL,0);
+                        entry_changed=true;
+                    } else if (link_action(action)) {
                         links.action=action;
                         links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
                         entry_changed=true;
@@ -516,6 +538,7 @@ int main(int argc, char **argv)
                 posix_emit(options.host,v,"resize",cols,rows);
             }
         }
+        if (find.active) posix_find(v,&find,FIND_REFRESH,NULL,0);
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);
             if (strcmp(title, shown_title)) {
@@ -532,6 +555,7 @@ int main(int argc, char **argv)
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             termole_frame shown = frame;
+            if (find.active) { shown.find=&find; shown.cursor_visible=0; }
             shown.unicode_input=unicode_input;
             if (links.snapshot && !link_draw(&links,&font.font.style,&shown)) link_close(&links);
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);

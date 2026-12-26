@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入 VT 历史搜索回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 69 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 240 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 47/47、Linux 52/52 只说明已编入的测试通过。
+加入 VT 历史搜索回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 69 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 235 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 47/47、Linux 52/52 只说明已编入的测试通过。
 
 ### 第一轮先复现用户现场
 
@@ -131,9 +131,9 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
-双端 `config`、`links` 覆盖 `[search-bindings]`、`[url-bindings]`、同键跨模式复用、`none`、冲突检查和链接详情切换。默认普通模式 Ctrl+R 无绑定，Ctrl+Shift+R 解析为 `search-start`，搜索模式 Ctrl+R 为 `find-prev`。链接模式已接入窗口，搜索动作仍需接入窗口输入与绘制，不能据此判定真实搜索交互通过。Windows 47/47、Linux 52/52，日志见 build/theme-win.log 和 build/theme-linux.log。
+双端 `config`、`links` 覆盖 `[search-bindings]`、`[url-bindings]`、同键跨模式复用、`none`、冲突检查和链接详情切换。默认普通模式 Ctrl+R 无绑定，Ctrl+Shift+R 解析为 `search-start`，搜索模式 Ctrl+R 为 `find-prev`。Windows `control_keys`、`windows_ime` 在 Win32 窗口注入 Ctrl+Shift+R、hello、z、退格、Ctrl+R、Esc，断言选区原文及命中、未命中、关闭像素。WSL Ubuntu `x11_wheel_reload` 在 Xvfb 窗口搜索 Link，验证退出后 Ctrl+R 只向 PTY 发送 0x12，重新打开并召回后回车，Shift+Insert 粘贴原文 Link。Windows 47/47、Linux 52/52，日志见 build/theme-win.log 和 build/theme-linux.log。
 
-`ctest -R "^search$"` 覆盖 VT 字面搜索，按原始网格定位 Unicode 命中。每行 70 个 X 共 2000 行，核对 14 万结果、65536 个缓存范围上限、首尾循环和中间位置。另核对覆盖、主备屏、软换行、重排和未命中恢复。双端全套见 build/theme-win.log、build/theme-linux.log。同一测试还覆盖按字符、单词、非空白串和行扩展、跨宽字换行、保留查询大小写及取消后恢复视口。重排时跟踪原视口首行，主备屏切换和重置后保留新选区。淘汰测试在固定 2500 行容量下追加一万行，未覆盖旧版动态缩容。窗口搜索与正则尚未验收。此项与 Shell Ctrl+R 分开记录。
+`ctest -R "^search$"` 覆盖 VT 字面搜索，按原始网格定位 Unicode 命中。每行 70 个 X 共 2000 行，核对 14 万结果、65536 个缓存范围上限、首尾循环和中间位置。另核对覆盖、主备屏、软换行、重排和未命中恢复。双端全套见 build/theme-win.log、build/theme-linux.log。同一测试还覆盖按字符、单词、非空白串和行扩展、跨宽字换行、保留查询大小写及取消后恢复视口。重排时跟踪原视口首行，主备屏切换和重置后保留新选区。淘汰测试在固定 2500 行容量下追加一万行，未覆盖旧版动态缩容。窗口已接入字面搜索。`search` 另覆盖查询编辑、换行粘贴归一、扩展、召回和提交时重查。组合字符按现有宽度表、ZWJ 和国旗规则处理，尚未验证完整 Unicode 分段、复杂字形绘制、窗口级输入法和粘贴组合流程。正则未接入。此项与 Shell Ctrl+R 分开记录。
 
 OSC 66 三击回归在修复前三击三列左引号第二格会误选左引号和正文。现将点击坐标归到字形首格，从完整左引号之后开始选择，多字符载荷里的引号不作为分隔符。sized_text 按 vt.zig:8707、8749、8772、9416 核对逐格选词、反向拖选、软换行引号范围、矩形选区中间行和复制文本。windows_reload 读回选区，x11_selection 读回 PRIMARY，验证三击左右引号、正文和内嵌引号。Windows 46/46、WSL Ubuntu 51/51 全套通过（build/theme-win.log、build/theme-linux.log）。
 

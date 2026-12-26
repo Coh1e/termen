@@ -434,6 +434,18 @@ static int wheel_probe(Display *d, Window win)
     fputs("\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 114;
+    if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||
+        !send_chord(d,win,XK_l,0) || !send_chord(d,win,XK_i,0) ||
+        !send_chord(d,win,XK_n,0) || !send_chord(d,win,XK_k,0) ||
+        !send_chord(d,win,XK_z,0) || !wait_box(d,win,0xab2345) ||
+        !send_chord(d,win,XK_BackSpace,0) || !wait_box(d,win,0x405060) ||
+        !send_chord(d,win,XK_r,ControlMask) || !send_chord(d,win,XK_Escape,0) ||
+        !wait_box(d,win,0x282c34) || !send_chord(d,win,XK_r,ControlMask) ||
+        !expect_reply("\022")) return 129;
+    if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !send_chord(d,win,XK_r,ControlMask) ||
+        !wait_box(d,win,0x405060) || !send_chord(d,win,XK_Return,0) ||
+        !wait_box(d,win,0x282c34) || !send_chord(d,win,XK_Insert,ShiftMask) ||
+        !expect_reply("Link")) return 130;
     if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,0xf6c982,60)) return 115;
     if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,0xf6c982)) return 116;
     if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;

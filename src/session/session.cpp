@@ -516,6 +516,14 @@ void NativeSession::reset_shell_events(bool enable)
     termole_vt_reset_shell_events(vt_, enable);
 }
 
+bool NativeSession::find(termole_find *f,int op,const char *text,size_t n,int offset)
+{
+    std::lock_guard lock(mutex_);
+    if (!find_apply(vt_,f,op,text,n,offset)) return false;
+    if (!f->active) termole_vt_clear_selection(vt_);
+    return true;
+}
+
 termole_links *NativeSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
 {
     std::lock_guard lock(mutex_);

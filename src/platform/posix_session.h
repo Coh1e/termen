@@ -2,6 +2,7 @@
 
 #include <termole/core.h>
 #include "core/links.h"
+#include "gui/find.h"
 
 #include "core/frame.h"
 #include "platform/pty.h"
@@ -58,6 +59,7 @@ public:
     void set_colors(termole_color_defaults colors);
     void active_notification(const termole_notification *notice);
     void reset_shell_events(bool enable);
+    bool find(termole_find*,int,const char*,size_t,int);
     termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
     bool directory_uri(char *buffer,size_t capacity) const;
     void take_shell_events(termole_shell_batch& batch);

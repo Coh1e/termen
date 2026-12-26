@@ -1,4 +1,5 @@
 #include <termole/core.h>
+#include "gui/find.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -152,7 +153,93 @@ static void restoration() {
     CHECK(b.visible() == "last\nnew");
 }
 
+static void editor() {
+    Fixture t(24, 4);
+    termole_find f{};
+    auto op=[&](int action,const std::string &s="") {
+        CHECK(find_apply(t.vt,&f,action,s.data(),s.size(),-1));
+        CHECK(f.cursor<=f.length && f.length<=FIND_CAP);
+        return std::string(f.query,f.length);
+    };
+    op(FIND_BEGIN);
+    op(FIND_INSERT,"e\u0301 👩🏽‍💻🇨🇳❤️");
+    op(MODE_CURSOR_LEFT);
+    CHECK(f.cursor==std::string("e\u0301 👩🏽‍💻🇨🇳").size());
+    op(MODE_DELETE_PREV);
+    CHECK(op(MODE_DELETE_NEXT)=="e\u0301 👩🏽‍💻");
+    CHECK(op(MODE_DELETE_PREV_WORD)=="e\u0301 ");
+    op(MODE_CURSOR_HOME);
+    CHECK(op(MODE_DELETE_NEXT)==" ");
+    op(FIND_INSERT,"👩💻");
+    op(MODE_CURSOR_LEFT);
+    op(FIND_INSERT,"\u200d");
+    CHECK(f.cursor==std::string("👩‍💻").size());
+    CHECK(op(MODE_DELETE_PREV)==" ");
+    op(FIND_INSERT,"🇨x🇳");
+    op(MODE_CURSOR_LEFT);
+    op(MODE_DELETE_PREV);
+    CHECK(f.cursor==std::string("🇨🇳").size());
+    CHECK(op(MODE_DELETE_PREV)==" ");
+    op(MODE_DELETE_NEXT);
+    CHECK(op(FIND_INSERT,"a  \r\n\r\n中\tb")=="a    中 b");
+    op(MODE_DELETE_TO_START);
+    op(FIND_INSERT,"中文　😍x");
+    op(MODE_CURSOR_LEFT_WORD);
+    CHECK(f.cursor==9);
+    op(MODE_DELETE_NEXT);
+    op(FIND_INSERT,"😃");
+    op(MODE_CURSOR_LEFT);
+    CHECK(op(MODE_DELETE_PREV_WORD)=="😃x");
+    op(MODE_CURSOR_RIGHT);
+    CHECK(op(MODE_DELETE_TO_END)=="😃");
+    op(MODE_DELETE_TO_START);
+    CHECK(op(MODE_DELETE_PREV).empty());
+    op(FIND_INSERT,std::string(4095,'a'));
+    CHECK(op(FIND_INSERT,"中").size()==4095);
+    CHECK(op(FIND_INSERT,"\r\n").size()==4096);
+    CHECK(op(FIND_INSERT,"x").size()==4096 && f.cursor==4096);
+    op(MODE_DELETE_TO_START);
+    t.feed("one\r\ntwo\r\nend\r\nOne ab:mid:cd end");
+    op(FIND_INSERT,"mid");
+    CHECK(op(MODE_EXTEND_BACKWARD_CHAR)==":mid");
+    CHECK(op(MODE_EXTEND_CHAR)==":mid:");
+    CHECK(op(MODE_EXTEND_BACKWARD_TO_WORD_BOUNDARY)=="ab:mid:");
+    CHECK(op(MODE_EXTEND_TO_WORD_BOUNDARY)=="ab:mid:cd");
+    CHECK(op(MODE_DELETE_TO_START).empty());
+    op(FIND_INSERT,"two");
+    op(MODE_EXTEND_LINE_DOWN);
+    CHECK(op(MODE_EXTEND_LINE_UP)=="one\ntwo\nend");
+    CHECK(op(MODE_DELETE_TO_START).empty());
+    op(FIND_INSERT,"clip\nboard");
+    op(MODE_CURSOR_HOME);
+    op(FIND_INSERT,"选区");
+    CHECK(op(FIND_INSERT,"🦀")=="选区🦀clip board");
+    op(MODE_CANCEL);
+    op(FIND_BEGIN);
+    CHECK(op(MODE_FIND_PREV)=="选区🦀clip board");
+    op(MODE_DELETE_TO_START);
+    op(FIND_INSERT,"One");
+    CHECK(f.hit.total==1);
+    op(MODE_DELETE_TO_START);
+    op(FIND_INSERT,"one");
+    CHECK(f.hit.total==2 && f.hit.position==1);
+    for (int action : {MODE_FIND_PREV,MODE_FIND_NEXT}) {
+        op(action);
+        CHECK(f.hit.position==2);
+        op(action);
+        CHECK(f.hit.position==1);
+    }
+    op(MODE_COMMIT);
+    CHECK(!f.active && t.selected()=="One");
+    op(FIND_BEGIN);
+    CHECK(op(MODE_FIND_PREV)=="one");
+    t.feed("\rxxx");
+    op(MODE_COMMIT);
+    CHECK(t.selected()=="one");
+}
+
 int main() {
+    editor();
     extensions();
     restoration();
     Fixture u(40, 3);
