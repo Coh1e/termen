@@ -441,10 +441,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8495 | output at right margin includes the pending wrap cell | 通过 | command_output | 双端通过 |
 | src/vt.zig:8504 | history limits isolate sessions and preserve the active screen | 通过 | reflow、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:8538 | scrollback clamps at both ends and keeps selections attached to history | 通过 | reflow | 双端通过 |
-| src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | 待映射 | 未测 |
-| src/vt.zig:8579 | OSC 52 multiple targets | 通过 | 待映射 | 未测 |
-| src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | 待映射 | 未测 |
-| src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | 待映射 | 未测 |
+| src/vt.zig:8564 | OSC 52 reset discards older writes and queries but accepts the next request | 通过 | terminal_modes | 双端 VT 队列通过 |
+| src/vt.zig:8579 | OSC 52 multiple targets | 通过 | terminal_modes | 双端 VT 队列通过 |
+| src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | terminal_modes | 双端 VT 队列通过 |
+| src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | terminal_modes | 双端 VT 队列通过 |
 | src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | paste、control_keys、x11_keys | 双平台原断言通过，Windows 快照和 Xvfb 选择区已检查 PTY 字节 |
 | src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | sized_text | 双端逐格验证词与空白分隔模式、正反拖选和标点边界 |
 | src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | reflow、x11_selection | 普通和 Ctrl 双击路径、跨行及宽字通过 |

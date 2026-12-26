@@ -127,9 +127,91 @@ static int capabilities()
     return failures;
 }
 
+static int clipboard_sequences()
+{
+    using Policy = termole::Terminal::ClipboardPolicy;
+    termole::Terminal t(40,4);
+    auto send = [&](std::string_view s) { for (unsigned char c : s) t.input(c); };
+    const std::string copy = "\033]52;c;5Lit5paH\a", query = "\033]52;p;?\033\\";
+#define EXPECT_CLIP(x) do { if (!(x)) { std::cerr << "OSC 52 line " << __LINE__ << '\n'; return 1; } } while (0)
+    send(copy + query);
+    EXPECT_CLIP(t.take_clipboard().empty());
+    t.clipboard_policy(Policy::Copy);
+    send(copy.substr(0,6));
+    send(copy.substr(6) + query);
+    auto q = t.take_clipboard();
+    EXPECT_CLIP(q.size()==1 && q[0].text=="中文" && q[0].bell && !q[0].query);
+    t.clipboard_policy(Policy::Paste);
+    send(copy + query);
+    q = t.take_clipboard();
+    EXPECT_CLIP(q.size()==1 && q[0].query && q[0].target=='p' && !q[0].bell);
+    send("\033]52;p;?");
+    send("\a" + query + "\033]52;c;?\a");
+    q = t.take_clipboard();
+    EXPECT_CLIP(q.size()==3 && q[0].bell && !q[1].bell && q[2].bell);
+    t.clipboard_policy(Policy::Enabled);
+    for (auto reset : {"\033[!p","\033c"}) {
+        send(copy + query + reset + "\033]52;p;Yg==\a");
+        q = t.take_clipboard();
+        EXPECT_CLIP(q.size()==1 && q[0].text=="b");
+    }
+    for (const auto &item : std::array<std::string,6>{"cp","pc","sspc","","s","xc"}) {
+        auto prefix = "\033]52;" + item + ";";
+        send(prefix + "YQ==\a" + prefix + "?\a");
+        q = t.take_clipboard();
+        EXPECT_CLIP(q.size()==2 && q[0].text=="a" && q[1].query);
+        for (const auto &r : q) {
+            EXPECT_CLIP(r.bell && r.target==(item.empty() || item=="xc" ? 'c' : item.front()));
+            EXPECT_CLIP(r.alternate==(item=="cp" ? 'p' : item=="pc" || item=="sspc" ? 'c' : 0));
+        }
+    }
+    for (auto raw : {"AA==","***","/w==","YQ=","4g==","YQ==\030","Y\nQ=="})
+        send(std::string("\033]52;cp;") + raw + "\a");
+    EXPECT_CLIP(t.take_clipboard().empty());
+    for (auto target : {"c","s","pc",""}) for (auto payload : {"?","YQ=="}) {
+        auto prefix = std::string("\033]52;") + target + ";";
+        send(prefix + payload);
+        t.clipboard_policy(Policy::Disabled);
+        t.clipboard_policy(Policy::Enabled);
+        send("\a");
+        EXPECT_CLIP(t.take_clipboard().empty());
+        t.clipboard_policy(Policy::Disabled);
+        send(prefix);
+        t.clipboard_policy(Policy::Enabled);
+        send(std::string(payload) + "\033\\" + query);
+        q = t.take_clipboard();
+        EXPECT_CLIP(q.size()==1 && q[0].target=='p');
+    }
+    send("\033]52;cp;Y");
+    t.clipboard_policy(Policy::Disabled);
+    t.clipboard_policy(Policy::Copy);
+    send("Q==\a\033]52;cp;?\a");
+    EXPECT_CLIP(t.take_clipboard().empty());
+    t.clipboard_policy(Policy::Paste);
+    send("\033]52;cp;YQ==\a\033]52;cp;?\033\\");
+    q = t.take_clipboard();
+    EXPECT_CLIP(q.size()==1 && q[0].query && !q[0].bell);
+    t.clipboard_policy(Policy::Enabled);
+    send(copy + query);
+    EXPECT_CLIP(t.take_clipboard().size()==2);
+    send(copy + query);
+    t.clipboard_policy(Policy::Disabled);
+    EXPECT_CLIP(t.take_clipboard().empty());
+    t.clipboard_policy(Policy::Enabled);
+    for (int i=0;i<17;++i) send(query);
+    EXPECT_CLIP(t.take_clipboard().size()==16);
+    std::string large;
+    for (int i=0;i<349525;++i) large += "YWFh";
+    send("\033]52;c;" + large + "YQ\a" + copy + query);
+    q = t.take_clipboard();
+    EXPECT_CLIP(q.size()==2 && q[0].text.size()==1048576 && q[1].query);
+#undef EXPECT_CLIP
+    return 0;
+}
+
 int main()
 {
-    int failures = control_sequences()+capabilities();
+    int failures = control_sequences()+capabilities()+clipboard_sequences();
     termole::Terminal t(40, 5);
     std::string replies;
     t.set_response_handler([&](std::string_view s) { replies += s; });

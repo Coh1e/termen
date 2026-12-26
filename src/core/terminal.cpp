@@ -96,6 +96,7 @@ void Terminal::move_tabs(int direction,int count,bool fallback)
 
 void Terminal::reset_modes()
 {
+    clipboard_policy(clipboard_policy_);
     // DECSTR keeps the primary cursor, pending wrap, colors and tab stops.
     leave_alternate_screen();
     scroll_top_ = 0;
@@ -352,7 +353,10 @@ void Terminal::input(char32_t codepoint, bool malformed)
         reset_osc();
         return;
     }
-    if (codepoint == 0x7f) return;
+    if (codepoint == 0x7f) {
+        clipboard_started_ = false;
+        return;
+    }
     switch (state_) {
     case State::Ground:
         if (codepoint == 0x1B) {
@@ -435,6 +439,7 @@ void Terminal::input(char32_t codepoint, bool malformed)
             state_ = State::Ground;
         } else {
             state_ = State::OscString;
+            clipboard_started_ = false;
             append_osc(codepoint);
         }
         return;
@@ -1140,6 +1145,7 @@ void Terminal::change_title(std::wstring title)
 
 void Terminal::reset_osc()
 {
+    clipboard_started_ = clipboard_policy_ != ClipboardPolicy::Disabled;
     osc_overflow_ = false;
     if (osc_payload_.capacity() > 4096) std::u32string{}.swap(osc_payload_);
     else osc_payload_.clear();
@@ -1153,10 +1159,12 @@ void Terminal::append_osc(char32_t cp)
     const bool notice = osc_payload_.starts_with(U"99;") || osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
     if ((cp < 32 || (cp >= 127 && cp < 160)) &&
         !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
+        clipboard_started_ = false;
         if (sized || link || notice || directory || osc_payload_.starts_with(U"176;")) osc_overflow_ = true;
         return;
     }
-    const size_t limit = sized ? 4096 : directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
+    const size_t limit = clipboard_started_ && osc_payload_.starts_with(U"52;") ? 1398104u + 512 :
+                         sized ? 4096 : directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
                          osc_payload_.starts_with(U"133;") ? 16384u : 512u;
     if (osc_payload_.size() < limit) osc_payload_.push_back(cp);
     else osc_overflow_ = true;
@@ -1489,6 +1497,11 @@ static uint8_t pointer_shape(std::u32string_view name)
 
 void Terminal::dispatch_osc(bool bell)
 {
+    if (osc_payload_.starts_with(U"52;")) {
+        if (clipboard_started_ && !osc_overflow_) queue_clipboard(bell);
+        reset_osc();
+        return;
+    }
     if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
         reset_osc();
         return;

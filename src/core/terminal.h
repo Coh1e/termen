@@ -87,6 +87,14 @@ public:
     int prompt_offset(int offset, int direction) const;
     uint16_t document_wrap(int row) const;
     [[nodiscard]] const Cell& document_cell(int row, int column) const;
+    enum class ClipboardPolicy { Disabled, Copy, Paste, Enabled };
+    struct ClipboardRequest {
+        char target = 0, alternate = 0;
+        bool bell = false, query = false;
+        std::string text;
+    };
+    void clipboard_policy(ClipboardPolicy policy);
+    std::vector<ClipboardRequest> take_clipboard();
     void reset();
     void resize(uint16_t columns, uint16_t rows, int* tracked_row = nullptr);
     void input(char32_t codepoint, bool malformed = false);
@@ -251,6 +259,10 @@ private:
     bool dynamic_command(std::u32string_view payload, bool bell);
     std::map<unsigned,uint32_t> palette_overrides_;
     void palette_command(std::u32string_view payload, bool reset, bool bell);
+    void queue_clipboard(bool bell);
+    ClipboardPolicy clipboard_policy_ = ClipboardPolicy::Disabled;
+    std::vector<ClipboardRequest> clipboard_;
+    bool clipboard_started_ = false;
     bool osc_overflow_ = false;
     void reset_modes();
     void reset_tabs();

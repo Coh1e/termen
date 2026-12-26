@@ -33,6 +33,7 @@ add_library(termole_core STATIC
   src/core/links.cpp
   src/core/search.cpp
   src/core/terminal.cpp
+  src/core/clipboard.cpp
   src/core/notification.cpp
   src/core/utf8.cpp)
 target_include_directories(termole_core PUBLIC include PRIVATE src)
