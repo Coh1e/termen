@@ -504,8 +504,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 通过 | config、x11_latency、visual_t21_latency-standalone | 100ns 向上取整、连续写入、过期不延长、下一批重新起算。两平台打包程序另测 0 和 12ms |
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | config | Windows 等待一次后再次等待超时，取消定时器、清除挂起批次、禁用后写入不排期 |
 | src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | software | 96/192 DPI、超大系数、1×2 单元原四组断言及相邻双线无缝、奇数半格、三级点阵逐像素核对 |
-| src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
-| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | software 已验 128 覆盖时正反向 188、187，半透明背景 source 待验 |
+| src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | sixel_frame | 双端在 (3,2) 处验跨列字形、相邻图块逐行底色、透明采样、块光标优先和异行隔离 |
+| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | software | 双端覆盖 188/187、端点、全透明背景和半透明背景。直接验证合成像素，白压黑为 160，同灰度为 96（64 加背景余量 32） |
 | src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | bitmap | 513×517 到 257×259，十种滤镜 0/4 线程输出逐像素相同，检查预乘通道和每行两个填充像素 |
 | src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | bitmap | 128 行、8 块，串行、2、4、自动、UINT32_MAX 逐行一次，峰值不超过线程限制，返回无活动回调 |
 | src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | bitmap | 1919×1081 非对齐 FP16 输入，1920 像素行距，五组线程数逐字节一致，填充不变，另独立核对全部 65536 种半精度编码 |
@@ -544,7 +544,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。Windows gdi_render 用独立 Direct2D 目标核对笑脸、心形与 VS16、背景切换及还原，另测私用区缺字在不同底色上的像素。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 通过 | software、gdi_render、ft_font | 40px 行高独立验证默认、3px、20px 下划线光标和 3px 竖线。两端实际字体在 96、144、192 DPI 逐像素检查 3px 光标和正文装饰线 |
 | src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | software | Windows 和 Linux 共享软件渲染。1、2、3px 行高分别检查双线、波浪线、URL、下划线与空心光标，擦除与还原仅重绘目标行，逐像素对照整帧，另测跨行移动、背景切换 |
-| src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 通过 | 待映射 | 未测 |
+| src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 通过 | software | 双端检验预乘色 (128,64,0,128) 在黑底得到 (188,93,0)，不透明原色不变、透明颜色清零。验证合成结果，当前实现不使用旧版中间纹理 |
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | 待映射 | 未测 |
 | src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | gdi_render、ft_font、software | 双端实测黑白互换的 A，边缘绿色通道总值增加，端点不变。另测灰阶、LCD 和预乘彩色像素 |
 | src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 常规与粗体彩色字形暗相隐藏且保留下划线，Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度，伽马开关与资源恢复待测 |

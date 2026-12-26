@@ -114,20 +114,44 @@ static uint32_t uncovered(uint32_t base,unsigned coverage)
     return (((base>>24)*(255-coverage)+127)/255)<<24;
 }
 
+// Transparent backgrounds store premultiplied sRGB. Normalize both the
+// paper color and the coverage before doing the interpolation in linear light.
+static uint32_t translucent_ink(uint32_t bg,uint32_t fg,unsigned coverage)
+{
+    unsigned paper=255-(bg>>24);
+    if (!coverage) return bg;
+    if (coverage==255) return fg&0xffffff;
+    if (!paper) return uncovered(bg,coverage) | blend(0,fg,coverage);
+    double remaining=paper*(255-coverage)/255.0;
+    double combined=coverage+remaining;
+    uint32_t out=uncovered(bg,coverage);
+    for (int shift=0;shift<=16;shift+=8) {
+        double ink=srgb_decode((fg>>shift)&255);
+        double base=srgb_decode(((bg>>shift)&255)*255.0/paper);
+        double value=(ink*coverage+base*remaining)/combined;
+        double encoded=value<=0.0031308 ? 12.92*value : 1.055*pow(value,1.0/2.4)-0.055;
+        unsigned channel=(unsigned)(encoded*combined+0.5);
+        if (channel>255) channel=255;
+        out|=channel<<shift;
+    }
+    return out;
+}
+
 static uint32_t color_pixel(const termole_font *font,uint32_t bg,uint32_t src)
 {
     unsigned alpha=src>>24;
-    if (bg>>24) return uncovered(bg,alpha) | ((src&0xffffff)+blend(bg,0,alpha));
-    if (!font->placement.gamma_correct) return (src&0xffffff)+blend(bg,0,alpha);
     if (!alpha) return bg;
+    if (!font->placement.gamma_correct)
+        return uncovered(bg,alpha) | ((src&0xffffff)+blend(bg,0,alpha));
     if (alpha==255) return src&0xffffff;
     uint32_t out=0;
     for (int shift=0;shift<=16;shift+=8) {
         /* The font backend supplies premultiplied sRGB, not straight RGB. */
         unsigned fg=(((src>>shift)&255)*255+alpha/2)/alpha;
-        out|=linear_channel((bg>>shift)&255,fg>255 ? 255 : fg,alpha)<<shift;
+        if (fg>255) fg=255;
+        out|=((bg>>24) ? fg : linear_channel((bg>>shift)&255,fg,alpha))<<shift;
     }
-    return out;
+    return (bg>>24) ? translucent_ink(bg,out,alpha) : out;
 }
 
 static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uint32_t mask)
@@ -135,6 +159,7 @@ static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uin
     if (bg>>24) {
         // LCD coverage has no single alpha. Use grayscale on transparent paper.
         unsigned a=font->rgb_coverage ? ((mask&255)+((mask>>8)&255)+((mask>>16)&255)+1)/3 : mask&255;
+        if (font->placement.gamma_correct) return translucent_ink(bg,fg,a);
         return uncovered(bg,a) | blend(bg,fg,a);
     }
     if (font->placement.gamma_correct) {
@@ -625,6 +650,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 !color && !attrs && bg==canvas) continue;
             bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
                 !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
+            if (spill && frame->extended)
+                tiles[1]=frame_tile(frame,(size_t)row*frame->columns+col+1,&tw[1],&th[1]);
             spill_col=spill ? col+1 : -1;
             spill_bg=bg;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
@@ -633,7 +660,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < (spill ? 2*cw : span) && col * cw + x < width; ++x) {
                     uint32_t base=under && x<cw ? dst[x] : bg;
-                    if (frame->extended && x<span) {
+                    if (frame->extended && !(under && x<cw)) {
                         int i=x/cw;
                         unsigned u=x-i*cw;
                         if (tiles[i] && u<tw[i] && (unsigned)y<th[i] && base==bg) {

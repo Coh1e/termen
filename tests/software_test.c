@@ -28,6 +28,14 @@ static const uint32_t *lcd_mask(void *ctx,const termole_cell *cell)
     return dots;
 }
 
+static const uint32_t *edge_color(void *ctx,const termole_cell *cell)
+{
+    (void)ctx;
+    (void)cell;
+    static const uint32_t ink[16]={0x80804000,0xff010203,0x00010000};
+    return ink;
+}
+
 static const uint32_t *color(void *ctx, const termole_cell *cell)
 {
     (void)ctx;
@@ -1058,6 +1066,25 @@ int main(void)
     cells[0].foreground=0;
     cells[0].background=0xffffff;
     CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && pixels[1]==0xbbbbbb);
+    cells[0].foreground=0x101010;
+    cells[0].background=0xc8c8c8;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && pixels[0]==0x101010 && pixels[2]==0xc8c8c8);
+    lcd.argb=true;
+    lcd.effect=(background_effect){.specified=true,.mode=ALPHA_ALL,.alpha=0};
+    cells[0].foreground=0xffffff;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && !pixels[2] && pixels[1]==0x80808080);
+    lcd.effect.alpha=0.5f;
+    cells[0].background=0;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && pixels[1]==0xc0a0a0a0);
+    cells[0].foreground=cells[0].background=0x808080;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && pixels[1]==0xc0606060);
+    lcd.color_glyph=edge_color;
+    cells[0].background=0;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false) && pixels[0]==0xc0a05000);
+    lcd.argb=false;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false));
+    CHECK(pixels[0]==0xbc5d00 && pixels[1]==0x010203 && !pixels[2]);
+    cells[0].foreground=0;
     cells[0].background=0x0000ff;
     lcd.color_glyph=color;
     CHECK(termole_render(pixels,5,4,&lcd,&frame,false));

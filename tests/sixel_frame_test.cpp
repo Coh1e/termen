@@ -198,8 +198,63 @@ static int snapshots()
     return 0;
 }
 
+static int gamma_overflow()
+{
+    // A narrow glyph spills into the next cell at grid position (3,2).
+    termole_frame_text extra;
+    auto bytes=std::make_shared<termole::SixelTile::Budget>(0);
+    auto tile=std::make_shared<termole::SixelTile>(bytes,2,2);
+    tile->pixels={0xff123456,0,0xff112233,0xff445566};
+    extra.tiles[11]=tile;
+    termole_cell cells[12]{};
+    termole_frame frame{};
+    frame.columns=4;
+    frame.rows=3;
+    frame.cells=cells;
+    frame.extended=&extra;
+    auto& glyph=cells[10];
+    glyph.codepoints[0]='a';
+    glyph.width=glyph.codepoint_count=1;
+    glyph.foreground=0xffffff;
+    termole_font font{};
+    font.width=10;
+    font.height=20;
+    font.placement.gamma_correct=true;
+    font.glyph=[](void*,const termole_cell*) -> const uint32_t* {
+        static uint32_t mask[400]={};
+        mask[9]=mask[10]=mask[11]=mask[30]=128;
+        return mask;
+    };
+    uint32_t pixels[40*60];
+    auto render=[&](){ return termole_render(pixels,40,60,&font,&frame,true); };
+    auto *edge=pixels+40*40+30;
+    CHECK(render());
+    CHECK(edge[-1]==0xbcbcbc && edge[1]==0xbcbcbc);
+    CHECK(edge[0]!=edge[-1] && edge[40]!=edge[0] && edge[41]==0x445566);
+    // Compare with the same coverage over opaque backgrounds at the glyph origin.
+    cells[10].background=0x123456;
+    auto expected=edge[0],second=edge[40];
+    CHECK(render() && edge[-1]==expected);
+    cells[10].background=0x112233;
+    CHECK(render() && edge[-1]==second);
+    cells[10].background=0;
+    frame.cursor_visible=1;
+    frame.cursor_column=3;
+    frame.cursor_row=2;
+    font.style.cursor_shape=3;
+    font.style.has_cursor=true;
+    font.style.cursor_color=0x123abc;
+    CHECK(render() && edge[0]==0x123abc && edge[1]==0x123abc);
+    frame.cursor_visible=0;
+    extra.tiles.clear();
+    extra.tiles[7]=tile;
+    CHECK(render() && edge[0]==0xbcbcbc && edge[40]==0xbcbcbc);
+    return 0;
+}
+
 int main()
 {
+    CHECK(!gamma_overflow());
     CHECK(!screen_changes());
     CHECK(!snapshots());
     CHECK(!controls());
