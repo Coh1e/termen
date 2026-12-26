@@ -15,7 +15,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:106 | t02_host_args | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |
 | tests/CMakeLists.txt:112 | t03_t05_session | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:144 | t19_lazygit | 通过 | editor_lazygit_direct | 双端临时仓库差异、缩放、退出码通过 |
@@ -25,7 +25,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:166 | t18_helix | 通过 | editor_helix_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |
 | tests/CMakeLists.txt:170 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过 |
 | tests/CMakeLists.txt:176 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过，旧版仅启用 Helix 分支单独复跑 |
-| tests/CMakeLists.txt:185 | t17_wsl | 跳过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:185 | t17_wsl | 跳过 | t17_wsl | 跳过，旧版和当前 Session 都返回 Wsl/E_ACCESSDENIED，未通过 |
 | tests/CMakeLists.txt:195 | t06_fzf | 通过 | t06_fzf | Windows 真实 fzf 0.75.0，80×20 候选、ban、Enter、banana、后续输入与退出码通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | visual_t21_latency | Windows 嵌入 20 帧、截图和工作集通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
@@ -36,8 +36,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:287 | visual_fzf | 通过 | visual_fzf_interaction | Windows 实测候选行和 U+258C 指针像素，方向键移动高亮通过 |
 | tests/CMakeLists.txt:304 | visual_fzf_interaction | 通过 | visual_fzf_interaction | Windows 上下键、Esc 130、筛选、Enter 0、回传、主屏恢复和光标像素通过 |
 | tests/CMakeLists.txt:321 | visual_fzf_standalone | 通过 | visual_fzf_standalone | Windows 独立窗口 81×25，方向键高亮、Esc 130、筛选、Enter 0、回传字节、主屏、光标和后续输入通过 |
-| tests/CMakeLists.txt:340 | t17_cmd_target | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:346 | t17_wrap | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:340 | t17_cmd_target | 通过 | t17_cmd_target | Windows 80×24 的 CMD 回显结果行、Enter 和退出码 0 通过 |
+| tests/CMakeLists.txt:346 | t17_wrap | 通过 | t17_wrap | Windows 80×10 的物理行按 80、80、40 分布，后续回显与退出通过 |
 | tests/CMakeLists.txt:352 | t01_app_window | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:359 | t20_soak | 失败 | 待映射 | 未测 |
 | tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | t21_idle_paint | Windows 5 秒空闲零重绘，输出唤醒通过 |

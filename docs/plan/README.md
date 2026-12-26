@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入编辑器和 lazygit 回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 58 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 57/57、Linux 63/63 只说明已编入的测试通过。
+加入 CMD、会话参数和 WSL 探针后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 54 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 61 项中 60 通过、1 跳过，Linux 63/63 通过。
 
 ### 第一轮先复现用户现场
 
@@ -171,6 +171,10 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 滚动指示器已接入共享渲染器。config、software 覆盖固定、相对、隐藏、百分比、行号、中文标签及颜色对。windows_reload、x11_wheel_reload 验证滚动定位和回底隐藏。实际 TOML 在 80×24 下显示 100 行输出时，#8898b3 色块从顶部 y=42 移至中途 y=404（49%），底部消失。截图位于本地 build/publish-030/scroll-indicator-{top,middle,bottom}.png。Windows 32/32、Linux 33/33。自定义标签暂限 255 个 UTF-8 字节，复杂字形与旧版 DPI 边距尚未逐像素对齐。
 
 ## CLI、PTY、Session 与 Pipe
+
+Windows `ctest --test-dir build/audit-win -R "^(t02_host_args|t17_)" -V` 验证并发子进程各自的参数、目录和环境，CMD 命令结果与退出，以及 200 个 X 按 80、80、40 分布。用矩形选区核对物理行，屏幕文本接口会连接软折行。
+
+`t17_wsl` 未通过。直接在宿主和交互终端执行 wsl.exe 均能得到 WSL-OK，经 v0.1.1 和当前 Session 都报拒绝访问。当前版具体为 `Wsl/E_ACCESSDENIED`，系统与内置 ConPTY、CMD 嵌套均复现。临时诊断排除了 Termole 自建作业对象和标准句柄初始化，诊断改动已还原。旧版 `build/history/t17-original.xml` 与新版 `build/theme-win.xml` 均标记跳过。中文往返、stty 尺寸与退出码 7 未执行，保留发布阻塞。
 
 Windows 44/44、Linux 49/49 通过。Windows 随后增加带空格配置路径逐字断言，单独复测通过。OSC 7 按会话保存原始 URI，只有新建窗口动作才解析成本地路径。`vt_adapter` 检查逐字节输入、取消、清除、会话隔离和缓冲区不足。`config` 检查主机、百分号转义、路径和改键。Windows 的 `windows_reload` 经 ConPTY 和 Ctrl+Shift+N 启动测试进程，用 CommandLineToArgvW 回读配置、脚本标志及以反斜杠结尾的盘符根目录，未检查第二个可见窗口。Linux 的 `x11_wheel_reload` 在 Xvfb 启动第二个 Termole，通过默认 Shell 的 pwd 核对含中文和空格的目录。指针检查与新窗口检查分开后连续三次通过，见 build/spawn-repeat.log。
 
