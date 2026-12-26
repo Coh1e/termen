@@ -59,7 +59,7 @@
 - [ ] 核对[历史测试映射](history.md)、旧验收文档和已知缺陷，分别构建 v0.1.1、v0.2.9 并保存原始测试、截图和性能证据。
 - [ ] 直接复用可运行的 C/C++ 和外部黑盒测试，逐项把 Zig 用例的输入、断言及边界迁至当前测试。旧实现特有用例提取等价契约。确实不适用的逐项请用户确认，跳过、缺环境、未测均不记通过。
 
-原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，63 通过，预览重绘仍失败。另两项输入测试会清空系统剪贴板，待隔离。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
+原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，首轮通过 63 个，预览重绘单独复跑通过，见 `build/history/original-redraw-retest.log`。另两项输入测试会清空系统剪贴板，待隔离。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
 
 ## 终端与键盘
 
