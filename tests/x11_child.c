@@ -29,8 +29,9 @@ int main(int argc, char **argv)
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return 1;
     struct winsize size;
     int pixels=argc==2 && !strcmp(argv[1],"client");
+    int fetch=argc==2 && !strcmp(argv[1],"fetch-replay");
     if (ioctl(STDIN_FILENO, TIOCGWINSZ, &size) ||
-        (!pixels && (size.ws_col != 93 || size.ws_row != 27))) return 7;
+        (!pixels && (size.ws_col != (fetch ? 40 : 93) || size.ws_row != (fetch ? 8 : 27)))) return 7;
     Display *display = XOpenDisplay(NULL);
     if (!display) return 2;
     const int timer = argc==2 && !strcmp(argv[1],"timer");
@@ -40,7 +41,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < count; ++i) {
         char *name = NULL;
         if (XFetchName(display, children[i], &name)) {
-            if ((timer && count==1) || strcmp(name, "Termole configuration test") == 0) window = children[i];
+            if (((timer || fetch) && count==1) || strcmp(name, "Termole configuration test") == 0) window = children[i];
             XFree(name);
         }
     }
@@ -78,6 +79,34 @@ int main(int argc, char **argv)
             nanosleep(&(struct timespec){0,10000000},NULL);
         }
         return 23;
+    }
+    if (fetch) {
+        /* fastfetch 2.72.0 --config tests/fastfetch.jsonc --pipe false */
+        printf("\033[m\033[m\033[1m\033[33mOS\033[m\033[m  \033[mWindows 11 专业版!\033[m\n"
+               "\033[m\033[1m\033[32mCPU\033[m\033[m  \033[mTest\033[m\n");
+        fflush(stdout);
+        XWindowAttributes attr;
+        if (!XGetWindowAttributes(display,window,&attr)) return 26;
+        int cw=(attr.width-16)/40, ch=(attr.height-16)/8;
+        if (cw<1 || ch<1) return 27;
+        for (int i=0;i<100;i++) {
+            nanosleep(&(struct timespec){0,20000000},NULL);
+            XImage *image=XGetImage(display,window,0,0,8+23*cw,8+2*ch,AllPlanes,ZPixmap);
+            if (!image) return 28;
+            int label[2]={0}, glyphs=0, pad=1;
+            for (int y=0;y<image->height;y++) for (int x=0;x<image->width;x++) {
+                unsigned long c=XGetPixel(image,x,y);
+                if (x<8 || y<8) { if (c!=0x282c34) pad=0; continue; }
+                int col=(x-8)/cw, row=(y-8)/ch;
+                if (col<2+row && c==(row ? 0x12f084 : 0xf0bb12)) ++label[row];
+                if (!row && col>=15 && col<=21 && (c&0x808080)==0x808080)
+                    glyphs |= 1<<((col-15)/2);
+            }
+            XDestroyImage(image);
+            if (pad && label[0] && label[1] && glyphs==15) { XCloseDisplay(display); return 0; }
+            if (!i || i==99) fprintf(stderr,"pad=%d labels=%d,%d glyphs=%d\n",pad,label[0],label[1],glyphs);
+        }
+        return 29;
     }
     if (argc==2 && !strcmp(argv[1],"sixel")) {
         printf("\033[?25l\033[2J\033[H\033P7;1q#15!4~$#3@\033\\");

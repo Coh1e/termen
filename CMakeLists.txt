@@ -312,6 +312,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
     add_executable(x11_child tests/x11_child.c)
     target_link_libraries(x11_child PRIVATE X11::X11)
+    add_test(NAME x11_fetch_replay COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.toml" -e $<TARGET_FILE:x11_child> fetch-replay)
+    set_tests_properties(x11_fetch_replay PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_sixel COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> sixel)
     set_tests_properties(x11_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
@@ -875,6 +878,15 @@ args=[4]
   add_test(NAME windows_console_sixel COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" console-sixel)
   set_tests_properties(windows_sixel windows_console_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
+  find_program(TERMOLE_FASTFETCH fastfetch)
+  if(TERMOLE_FASTFETCH)
+    foreach(mode fetch fetch-mono)
+      add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.toml" ${mode})
+      set_tests_properties(windows_${mode} PROPERTIES TIMEOUT 12 LABELS desktop
+        ENVIRONMENT "FETCH_EXE=${TERMOLE_FASTFETCH};FETCH_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.jsonc")
+    endforeach()
+  endif()
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
   foreach(mode fullscreen maximized)

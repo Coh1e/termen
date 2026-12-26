@@ -372,6 +372,66 @@ done:
     return sent!=9 || code!=0;
 }
 
+static int run_fastfetch(void)
+{
+    wchar_t exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*2+32];
+    DWORD a=GetEnvironmentVariableW(L"FETCH_EXE",exe,MAX_PATH);
+    DWORD b=GetEnvironmentVariableW(L"FETCH_CONFIG",config,MAX_PATH);
+    if (!a || !b || a>=MAX_PATH || b>=MAX_PATH) return 31;
+    swprintf(command,ARRAYSIZE(command),L"\"%ls\" --config \"%ls\"",exe,config);
+    STARTUPINFOW si={0};
+    si.cb=sizeof si;
+    PROCESS_INFORMATION pi={0};
+    if (!CreateProcessW(exe,command,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)) return 32;
+    DWORD code=1;
+    if (WaitForSingleObject(pi.hProcess,5000)==WAIT_OBJECT_0)
+        GetExitCodeProcess(pi.hProcess,&code);
+    else TerminateProcess(pi.hProcess,33);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    if (!code) Sleep(1200);
+    return (int)code;
+}
+
+static int check_fastfetch(HWND window,int mono)
+{
+    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    RECT r;
+    if (!view || !GetClientRect(view,&r)) return 0;
+    int pad=MulDiv(8,GetDpiForWindow(view),96);
+    int cw=(r.right-2*pad)/40, ch=(r.bottom-2*pad)/8;
+    if (cw<1 || ch<1) return 0;
+    int w=pad+23*cw, h=pad+2*ch;
+    HDC dc=GetDC(view), copy=CreateCompatibleDC(dc);
+    HBITMAP image=CreateCompatibleBitmap(dc,w,h);
+    HGDIOBJ old=SelectObject(copy,image);
+    int ok=PrintWindow(view,copy,PW_CLIENTONLY);
+    int ink[2]={0}, chinese[3]={0}, marker=0;
+    for (int y=0; ok && y<h; ++y) for (int x=0; x<w; ++x) {
+        COLORREF c=GetPixel(copy,x,y);
+        if (c==RGB(40,44,52)) continue;
+        if (x<pad || y<pad || c==CLR_INVALID) { ok=0; break; }
+        int col=(x-pad)/cw, row=(y-pad)/ch;
+        int red=GetRValue(c), green=GetGValue(c), blue=GetBValue(c);
+        int white=red>160 && green>160 && blue>160;
+        if (col<2+row) {
+            int match=c==(row ? RGB(18,240,132) : RGB(240,187,18));
+            if (mono ? white : match) ++ink[row];
+            if (mono && match) ok=0;
+        }
+        // Four prefix cells, eleven ASCII cells, three double-width glyphs.
+        if (!row && col>=15 && col<21 && white) ++chinese[(col-15)/2];
+        if (!row && col==21 && white) ++marker;
+    }
+    SelectObject(copy,old);
+    DeleteObject(image);
+    DeleteDC(copy);
+    ReleaseDC(view,dc);
+    if (marker) fprintf(stderr,"fetch mono=%d padding=%d labels=%d,%d CJK=%d,%d,%d marker=%d\n",
+        mono,ok,ink[0],ink[1],chinese[0],chinese[1],chinese[2],marker);
+    return ok && ink[0]>=4 && ink[1]>=4 && chinese[0] && chinese[1] && chinese[2] && marker;
+}
+
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"host-mouse")) return isolate_test_desktop() ? host_mouse() : 5;
@@ -409,6 +469,7 @@ int main(int argc, char **argv)
         Sleep(1000);
         return 0;
     }
+    if (argc==2 && !strcmp(argv[1],"verify-fetch")) return run_fastfetch();
     if (argc==2 && !strcmp(argv[1],"verify-sixel")) {
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD mode;
@@ -476,6 +537,12 @@ int main(int argc, char **argv)
     int quoted = !strcmp(argv[3],"quotes");
     int locked = !strcmp(argv[3], "locked");
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
+    int mono=!strcmp(argv[3],"fetch-mono");
+    int fetch=mono || !strcmp(argv[3],"fetch");
+    if (fetch) {
+        SetEnvironmentVariableW(L"NO_COLOR",mono ? L"1" : NULL);
+        wcscat(command,L" verify-fetch");
+    }
     if (console_sixel) wcscat(command,L" verify-sixel");
     else if (timer || sixel) {
         wchar_t script[MAX_PATH];
@@ -492,7 +559,7 @@ int main(int argc, char **argv)
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
     int full=!strcmp(argv[3],"fullscreen"), maximized=!strcmp(argv[3],"maximized");
-    if (sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
@@ -512,7 +579,7 @@ int main(int argc, char **argv)
     si.dwFlags = STARTF_USESHOWWINDOW;
     /* Hidden windows never paint and would retain the initial PTY size. */
     if (mouse) si.lpDesktop=desktop_name;
-    si.wShowWindow = (sixel || mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
+    si.wShowWindow = (fetch || sixel || mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
@@ -521,6 +588,10 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (fetch) {
+            if (p.window && !samples) samples=check_fastfetch(p.window,mono);
+            continue;
+        }
         if (sixel) {
             if (!p.window || samples) continue;
             HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
@@ -616,7 +687,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (full || maximized) return code || samples!=2 || changed!=2;
-    if (sixel) return code || !samples;
+    if (fetch || sixel) return code || !samples;
     if (mouse) return code || samples!=9;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);
