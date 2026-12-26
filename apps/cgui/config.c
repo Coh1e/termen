@@ -30,13 +30,14 @@
         0x666666, 0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea }
 
 static const startup_config defaults = {
+    .button_colors={UINT32_MAX,UINT32_MAX,UINT32_MAX},
     .double_click_maximize=true, .frame_colors={UINT32_MAX,UINT32_MAX,UINT32_MAX},
     .render_lower_ns=500000, .render_upper_ns=8333333,
     .mouse=MOUSE_DEFAULTS,
     .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {APP_ANSI_COLORS, .insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
-    .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100},
+    .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100, .caption=26, .button=26},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .selection_target = TERMOLE_SELECTION_PRIMARY,
@@ -145,7 +146,7 @@ static bool parse_face(termole_face *face,const char *suffix,const char *end)
     return true;
 }
 
-static bool parse_font(startup_config *c,const char *text,unsigned style)
+static bool parse_families(termole_face_list *out,const char *text)
 {
     termole_face_list list={0};
     size_t used=0;
@@ -171,6 +172,14 @@ static bool parse_font(startup_config *c,const char *text,unsigned style)
         if (!comma) break;
         text=comma+1;
     }
+    *out=list;
+    return true;
+}
+
+static bool parse_font(startup_config *c,const char *text,unsigned style)
+{
+    termole_face_list list;
+    if (!parse_families(&list,text)) return false;
     if (!style) {
         strcpy(c->families,list.names);
         size_t first=strcspn(list.names,",");
@@ -834,6 +843,19 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
     return true;
 }
 
+bool config_frame_number(startup_config *cfg,const char *key,double value)
+{
+    if (!(value>=0 && value<=INT16_MAX) || value!=(uint16_t)value) return false;
+    if (!strcmp(key,"border-width")) cfg->layout.border.width=(uint16_t)value;
+    else {
+        if (!strcmp(key,"size")) cfg->layout.caption=(uint16_t)value;
+        else if (!strcmp(key,"button-width")) cfg->layout.button=(uint16_t)value;
+        else return false;
+        cfg->layout.custom_caption=true;
+    }
+    return true;
+}
+
 bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"colors.blur")) cfg->effect.blur=value;
@@ -1068,10 +1090,23 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             c->layout.undecorated=c->decorations==FRAME_NONE;
             return true;
         }
+        if (!strcmp(key,"font")) {
+            if (!parse_families(&c->caption_font,s)) return false;
+            for (int i=0;i<8;i++)
+                c->caption_font.faces[i].points=c->caption_font.faces[i].pixels=0;
+            c->layout.custom_caption=true;
+            return true;
+        }
         static const char *const keys[]={"color","button-color","border-color"};
+        static const char *const buttons[]={"button-minimize-color","button-maximize-color","button-close-color"};
         uint32_t rgb;
         if (strlen(s)!=6 || !rgb_value(s,&rgb)) return false;
         for (unsigned i=0;i<3;i++) {
+            if (!strcmp(key,buttons[i])) {
+                c->button_colors[i]=((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16);
+                c->layout.custom_caption=true;
+                return true;
+            }
             if (strcmp(key,keys[i])) continue;
             if (i==2 || (i==0 && c->frame_colors[2]==UINT32_MAX))
                 c->layout.border.color=0xff000000u|rgb;
@@ -1441,14 +1476,8 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
                     val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
-                if (!strcmp(section,"csd") && !strcmp(key,"border-width")) {
-                    double width=val.type==TOML_INT64 ? (double)val.u.int64 :
-                                 val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (width>=0 && width<=INT16_MAX && width==(uint16_t)width) {
-                        next.layout.border.width=(uint16_t)width;
-                        continue;
-                    }
-                }
+                if (!strcmp(section,"csd") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
+                    config_frame_number(&next,key,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64)) continue;
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
                     !strcmp(section,"colors") || !strcmp(section,"csd") ||
                     !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {

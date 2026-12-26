@@ -441,6 +441,53 @@ static int check_fastfetch(HWND window,int mono)
         shapes[0]!=shapes[1] && shapes[1]!=shapes[2] && shapes[0]!=shapes[2];
 }
 
+static int custom_bar(HWND window,int phase)
+{
+    RECT area,child;
+    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    if (!view || !GetClientRect(window,&area) || !GetWindowRect(view,&child)) return 0;
+    POINT origin={0};
+    ClientToScreen(window,&origin);
+    int dpi=GetDpiForWindow(window),b=MulDiv(2,dpi,96),h=MulDiv(20,dpi,96),bw=MulDiv(16,dpi,96);
+    int end=area.right-b-3*bw;
+    if (child.top-origin.y!=b+h || (GetWindowLongPtrW(window,GWL_STYLE)&WS_CAPTION)) return 0;
+    HDC dc=GetDC(window),copy=CreateCompatibleDC(dc);
+    HBITMAP image=CreateCompatibleBitmap(dc,area.right,h+b);
+    HGDIOBJ old=SelectObject(copy,image);
+    int ok=PrintWindow(window,copy,PW_CLIENTONLY) && GetPixel(copy,0,0)==RGB(17,34,51) &&
+           GetPixel(copy,end-2,b+2)==RGB(42,0,0);
+    int ink=0;
+    for (int y=b;y<b+h;y++) for (int x=b+5;x<end && x<160;x++)
+        if (GetGValue(GetPixel(copy,x,y))>100) ++ink;
+    const COLORREF colors[]={RGB(0,0,255),RGB(0,255,0),RGB(255,0,0)};
+    const int hits[]={HTMINBUTTON,HTMAXBUTTON,HTCLOSE};
+    for (int i=0;i<3;i++) {
+        int x=end+i*bw+2;
+        if (GetPixel(copy,x,b+2)!=colors[i] ||
+            SendMessageW(window,WM_NCHITTEST,0,MAKELPARAM(origin.x+x,origin.y+b+2))!=hits[i]) ok=0;
+    }
+    SelectObject(copy,old);
+    DeleteObject(image);
+    DeleteDC(copy);
+    ReleaseDC(window,dc);
+    if (!ok || ink<15 || SendMessageW(window,WM_NCHITTEST,0,
+        MAKELPARAM(origin.x+b+6,origin.y+b+2))!=HTCAPTION) return 0;
+    if (!phase) {
+        for (int i=0;i<3;i++) {
+            SendMessageW(window,WM_NCLBUTTONDOWN,hits[i],MAKELPARAM(origin.x+end+i*bw+2,origin.y+b+2));
+            SendMessageW(window,WM_LBUTTONUP,0,0);
+        }
+    }
+    int target=phase<2 ? 1 : phase==2 ? 0 : 2;
+    int x=end+target*bw+2;
+    SendMessageW(window,WM_NCLBUTTONDOWN,hits[target],MAKELPARAM(origin.x+x,origin.y+b+2));
+    GUITHREADINFO info={.cbSize=sizeof info};
+    DWORD thread=GetWindowThreadProcessId(window,NULL);
+    if (!GetGUIThreadInfo(thread,&info) || info.hwndCapture!=window) return 0;
+    SendMessageW(window,WM_LBUTTONUP,0,MAKELPARAM(x,b+2));
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"host-mouse")) return isolate_test_desktop() ? host_mouse() : 5;
@@ -567,10 +614,11 @@ int main(int argc, char **argv)
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
+    int custom=!strcmp(argv[3],"custom");
     int hidden=!strcmp(argv[3],"hidden"), undecorated=!strcmp(argv[3],"undecorated");
     int caption=!strcmp(argv[3],"caption");
     int full=!strcmp(argv[3],"fullscreen"), maximized=hidden || undecorated || caption || !strcmp(argv[3],"maximized");
-    if (fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (custom || fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
@@ -580,7 +628,7 @@ int main(int argc, char **argv)
         L"\"%ls\" -c \"%ls\" -w 720x400 -e \"%ls\" verify-client",exe,config,child);
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
-    if (full || maximized) swprintf(command,ARRAYSIZE(command),
+    if (custom || full || maximized) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,hidden ? L"-m -o csd.hide-when-maximized=true -o csd.border-width=3" :
         undecorated ? L"-m -o csd.preferred=none" : caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
     if (directory) swprintf(command,ARRAYSIZE(command),
@@ -591,7 +639,7 @@ int main(int argc, char **argv)
     si.dwFlags = STARTF_USESHOWWINDOW;
     /* Hidden windows never paint and would retain the initial PTY size. */
     if (mouse) si.lpDesktop=desktop_name;
-    si.wShowWindow = (fetch || sixel || mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
+    si.wShowWindow = (custom || fetch || sixel || mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
@@ -600,6 +648,16 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (custom) {
+            if (p.window && samples==3 && IsIconic(p.window)) {
+                PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+                ++samples;
+            }
+            if (p.window && samples<5 && samples!=3 && !wcsncmp(p.title,L"Mode ",5) &&
+                !!IsZoomed(p.window)==(samples==1) && !IsIconic(p.window) &&
+                (!wcscmp(p.title,L"Mode 93x27"))==(samples!=1) && custom_bar(p.window,samples)) ++samples;
+            continue;
+        }
         if (fetch) {
             if (p.window && !samples) samples=check_fastfetch(p.window,mono);
             continue;
@@ -720,6 +778,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
+    if (custom) return code!=130 || samples!=5;
     if (full || maximized) return code || samples!=2 || changed!=2;
     if (fetch || sixel) return code || !samples;
     if (mouse) return code || samples!=9;

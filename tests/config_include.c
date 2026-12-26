@@ -26,6 +26,19 @@ int main(void)
     CHECK(config_read_text("[csd]\npreferred='client'\nhide-when-maximized=true",&cfg));
     CHECK(cfg.decorations==FRAME_CLIENT && cfg.layout.hide_maximized);
     CHECK(config_read_text("[csd]\npreferred='none'",&cfg) && cfg.decorations==FRAME_NONE);
+    CHECK(config_read_text("[csd]\nsize=0\nbutton-width=21\nbutton-close-color='fe2345'",&cfg));
+    CHECK(cfg.layout.custom_caption && !cfg.layout.caption && cfg.layout.button==21 && cfg.button_colors[2]==0x4523fe);
+    CHECK(!config_read_text("[csd]\nsize=-1",&cfg));
+    CHECK(!config_read_text("[csd]\nbutton-width=2.5",&cfg));
+    CHECK(!config_read_text("[csd]\nbutton-minimize-color='xxx'",&cfg));
+    CHECK(!config_read_text("[csd]\nfont='Consolas,,Segoe UI'",&cfg));
+    CHECK(config_read_text("[csd]\nfont='Missing:size=20, Segoe UI:pixelsize=60:weight=bold'",&cfg));
+    termole_face_list caption=cfg.caption_font;
+    CHECK(cfg.layout.custom_caption && cfg.layout.caption==26 && !caption.faces[0].points && !caption.faces[1].pixels);
+    CHECK(config_read_text("[csd]\nfont='Missing:pixelsize=12, Segoe UI:size=10:weight=bold'",&cfg));
+    CHECK(!memcmp(&caption,&cfg.caption_font,sizeof caption));
+    CHECK(config_read_text("[csd]\nfont='Missing:pixelsize=12, Segoe UI:size=10:weight=regular'",&cfg));
+    CHECK(memcmp(&caption,&cfg.caption_font,sizeof caption));
     CHECK(!config_read_text("[csd]\npreferred='other'",&cfg));
     CHECK(!config_read_text("[csd]\nhide-when-maximized='yes'",&cfg));
     CHECK(config_read_text("[csd]\ncolor='123456'\nbutton-color='abcdef'\nborder-color='112233'\ndouble-click-to-maximize=false",&cfg));
@@ -74,7 +87,8 @@ int main(void)
     CHECK(config_prepare(PATH_ARG("missing-dir.toml"),script,NULL,&cfg));
     CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
     CHECK(save("callbacks.js",
-        "termole.on('ready',()=>termole.set('main.title','updated'));"
+        "termole.set('csd.font','Segoe UI:weight=bold, Consolas');"
+        "termole.on('ready',()=>{termole.set('csd.size',31);termole.set('main.title','updated');});"
         "termole.on('blur',()=>termole.set('main.working-directory','startup'));"
         "termole.on('focus',()=>termole.set('main.working-directory','tests'));"));
     script_host *host=NULL;
@@ -94,6 +108,8 @@ int main(void)
     CHECK(script_queue(host,"ready",80,24));
     script_tick(host,&io);
     CHECK(script_take(host,&cfg)==SCRIPT_SETTINGS && !strcmp(cfg.title,"updated"));
+    CHECK(cfg.layout.caption==31 && !strcmp(cfg.caption_font.names,"Segoe UI,Consolas"));
+    CHECK(cfg.caption_font.faces[0].weight==700);
     CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("startup")));
     CHECK(script_queue(host,"blur",80,24));
     script_tick(host,&io);
@@ -102,6 +118,8 @@ int main(void)
     script_tick(host,&io);
     CHECK(script_take(host,&cfg)==SCRIPT_SETTINGS && SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
     script_close(host);
+    CHECK(cfg.layout.caption==31 && !strcmp(cfg.caption_font.names,"Segoe UI,Consolas"));
+    CHECK(cfg.caption_font.faces[0].weight==700);
     CHECK(save("leaf.toml", "[main]\ntitle='base'\nlocked-title=true\n[colors]\nbackground='010203'\nforeground='abcdef'"));
     CHECK(save("one.toml", "[main]\ninclude='~/leaf.toml'\n[colors]\nbackground='ffffff'"));
     CHECK(save("two.toml", "[colors]\nbackground='443322'"));

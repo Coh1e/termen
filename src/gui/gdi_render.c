@@ -476,7 +476,7 @@ bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout pa
         h=((uint64_t)height*dpi+48)/96;
     } else {
         w=(uint64_t)width*(unsigned)renderer->cell_width+grid_horizontal(padding);
-        h=(uint64_t)height*(unsigned)renderer->cell_height+grid_vertical(padding);
+        h=(uint64_t)height*(unsigned)renderer->cell_height+grid_window_height(padding);
     }
     if (!w || !h || w>INT16_MAX || h>INT16_MAX) return false;
     *out=(RECT){0,0,(LONG)w,(LONG)h};

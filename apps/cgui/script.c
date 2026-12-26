@@ -688,6 +688,14 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         size_t length;
         const char *key=JS_ToCStringLen(ctx,&length,argv[0]);
         if (!key) return JS_EXCEPTION;
+        if (length==strlen(key) && !strncmp(key,"csd.",4)) {
+            double number;
+            bool ok=JS_ToFloat64(ctx,&number,argv[1])==0 && config_frame_number(host->config,key+4,number);
+            JS_FreeCString(ctx,key);
+            if (!ok) return JS_ThrowTypeError(ctx,"invalid frame dimension");
+            host->dirty=true;
+            return JS_UNDEFINED;
+        }
         bool multiplier=length==strlen("scrollback.multiplier") && !strcmp(key,"scrollback.multiplier");
         bool step=length==strlen("main.font-size-adjustment") && !strcmp(key,"main.font-size-adjustment");
         bool alpha=length==strlen("colors.alpha") && !strcmp(key,"colors.alpha");
@@ -741,6 +749,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     }
     *next=*config;
     const char *section = !strncmp(key, "main.", 5) ? "main" :
+                          !strncmp(key, "csd.", 4) ? "csd" :
                           !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "mouse-bindings.", 15) ? "mouse-bindings" :

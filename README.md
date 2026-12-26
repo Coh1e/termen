@@ -92,7 +92,9 @@ Windows 和 Linux 默认解码终端程序发送的 Sixel 图像。可在 `[twea
 
 Windows 原生窗口支持在 `[csd]` 中设置 `double-click-to-maximize = false`，禁用双击标题栏最大化或还原。Windows 11 上可用 `color`、`button-color`、`border-color` 分别请求标题栏背景、文字和边框颜色，值为六位 RGB 字符串（如 `"123456"`）。Linux 由窗口管理器控制原生装饰。
 
-在 `[csd]` 中设置 `preferred = "none"` 可请求无装饰窗口。默认的 `"server"` 和 `"client"` 目前都使用原生装饰。设置 `hide-when-maximized = true` 可在最大化时隐藏标题栏，还原时恢复。X11 上这些请求由窗口管理器执行。
+在 `[csd]` 中设置 `preferred = "none"` 可请求无装饰窗口。未指定自绘设置时，`"server"`（默认）和 `"client"` 都使用原生装饰。设置 `hide-when-maximized = true` 可在最大化时隐藏标题栏，还原时恢复。X11 上这些请求由窗口管理器执行。
+
+Windows 在 `[csd]` 中指定 `font`、`size`、`button-width` 或单个按钮背景色时启用自绘标题栏。高度和按钮宽度默认均为 26，按 DPI 缩放。`size = 0` 隐藏标题栏。标题字体按高度的一半取整，忽略字体描述中的字号和终端缩放。可分别用 `button-minimize-color`、`button-maximize-color` 和 `button-close-color` 设置按钮背景色。X11 仍使用窗口管理器的标题栏。
 
 `[csd]` 下的 `border-width = 3` 会在内边距外绘制三单位宽的边框，Windows 按 DPI 缩放。颜色依次取 `border-color`、`color`、终端前景色。全屏、无装饰以及配置了 `hide-when-maximized` 的最大化窗口不绘制这圈边框。
 

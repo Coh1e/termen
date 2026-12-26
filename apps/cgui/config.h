@@ -63,6 +63,8 @@ typedef struct {
     bool resize_keep_grid;
     enum { FRAME_SERVER, FRAME_CLIENT, FRAME_NONE } decorations;
     bool double_click_maximize;
+    termole_face_list caption_font;
+    uint32_t button_colors[3];
     uint32_t frame_colors[3]; /* caption, text, border in COLORREF order */
     grid_layout layout;
     uint32_t foreground, background;
@@ -107,6 +109,7 @@ static inline uint32_t config_flash(const startup_config *cfg)
     return (alpha<<24) | (color->has_rgb ? color->rgb : 0x7f7f00u);
 }
 
+bool config_frame_number(startup_config *cfg,const char *key,double value);
 bool config_assign_bool(startup_config *cfg,const char *key,bool value);
 
 static inline const char *config_word_delimiters(const startup_config *cfg)

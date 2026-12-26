@@ -685,7 +685,7 @@ overlay:
         int rows=(int)(count/stride);
         for (int y=0;y<rows;y++) {
             uint32_t *line=surface+(size_t)y*stride;
-            if ((!font->row_slice && (y<b || y>=rows-b)) || 2*b>=stride) {
+            if ((!font->row_slice && ((y<b && !font->border.open_top) || y>=rows-b)) || 2*b>=stride) {
                 for (int x=0;x<stride;x++) line[x]=color;
             } else {
                 for (int x=0;x<b;x++) line[x]=line[stride-1-x]=color;
@@ -710,7 +710,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
     size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
     if (frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
         !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
-        ch>(height-2*pad)/frame->rows || row_bytes>16777216u/frame->rows ||
+        ch>(height-2*pad-(font->border.open_top ? font->border.width : 0))/frame->rows || row_bytes>16777216u/frame->rows ||
         frame->extended || frame->scroll_offset || frame->unicode_input.active ||
         frame->find || frame->flash_argb || frame->colors.mask) {
         render_cache_reset(cache);
@@ -720,7 +720,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
     bool reuse=cache->cells && cache->argb==font->argb &&
         (!font->argb || (cache->effect.mode==font->effect.mode &&
          background_opacity(cache->effect,NULL)==background_opacity(font->effect,NULL))) &&
-        cache->border.width==font->border.width && cache->border.color==font->border.color &&
+        cache->border.open_top==font->border.open_top && cache->border.width==font->border.width && cache->border.color==font->border.color &&
         cache->width==width && cache->height==height &&
         cache->rows==frame->rows && cache->columns==frame->columns &&
         cache->fg==font->foreground && cache->bg==font->background &&

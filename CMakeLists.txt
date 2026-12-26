@@ -939,6 +939,9 @@ args=[4]
   endif()
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
+  add_test(NAME windows_custom_caption COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/custom-caption.toml" custom)
+  set_tests_properties(windows_custom_caption PROPERTIES TIMEOUT 10 LABELS desktop)
   foreach(mode fullscreen maximized caption hidden undecorated)
     add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" ${mode})

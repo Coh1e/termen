@@ -1,3 +1,4 @@
+#define _WIN32_WINNT 0x0A00
 #define COBJMACROS
 #include "gui/gdi_render.h"
 #include <dwrite.h>
@@ -5,6 +6,7 @@
 #include "gui/win_surface.h"
 #include "core/links.h"
 #include "config.h"
+#include "win_caption.h"
 #include "font_geometry_probe.h"
 
 #include <stdio.h>
@@ -439,8 +441,38 @@ done:
     ReleaseDC(NULL,screen);
 }
 
+static void caption_families(void)
+{
+    startup_config cfg;
+    window_caption bar={0};
+    HDC dc=CreateCompatibleDC(NULL);
+    check(config_read_text("[main]\nfont='Consolas:pixelsize=24, Segoe UI:pixelsize=16'\n"
+                           "[csd]\nsize=26\nfont='TermoleMissingCaption'",&cfg),"caption fallback config");
+    for (int zoom=1;zoom<=2;zoom++) {
+        cfg.zoom.factor=zoom;
+        caption_configure(&bar,&cfg);
+        check(caption_font(dc,&bar,cfg.layout.caption,L"Test") && bar.count==2 &&
+              termole_face_em(&cfg.face_sizes,0,cfg.zoom,96,0)==24*zoom,"caption fallback list and grid zoom");
+        for (int i=0;i<bar.count;i++) {
+            LOGFONTW lf={0};
+            check(GetObjectW(bar.fonts[i],sizeof lf,&lf) && lf.lfHeight==-13,"caption ignores grid zoom");
+        }
+    }
+    check(config_read_text("[csd]\nsize=20\nfont='Missing:size=20, Segoe UI:pixelsize=48:weight=bold'",&cfg),
+          "explicit caption fallback");
+    caption_configure(&bar,&cfg);
+    grid_layout scaled;
+    LOGFONTW face={0};
+    check(grid_scale(cfg.layout,144,&scaled) && caption_font(dc,&bar,scaled.caption,L"Test") &&
+          bar.count==1 && GetObjectW(bar.fonts[0],sizeof face,&face) && face.lfHeight==-15 &&
+          face.lfWeight==700 && !_wcsicmp(face.lfFaceName,L"Segoe UI"),"caption weight and DPI");
+    caption_release(&bar);
+    DeleteDC(dc);
+}
+
 int main(int argc, char **argv)
 {
+    caption_families();
     variants();
     fractional_grid();
     fractional_ink();

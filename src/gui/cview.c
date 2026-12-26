@@ -965,11 +965,12 @@ static void resize_grid(termole_cview* view, int width, int height)
             GetMonitorInfoW(MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST), &info) &&
             EqualRect(&bounds, &info.rcMonitor);
     }
-    grid_align(view->layout, &view->style, width, height,
+    grid_layout active=grid_active(view->layout,fullscreen,IsZoomed(parent));
+    active.border.open_top=active.caption!=0;
+    grid_align(active, &view->style, width, height,
                (int)termole_gdi_cell_width(view->renderer), (int)termole_gdi_cell_height(view->renderer),
                fullscreen, IsZoomed(parent));
     termole_gdi_style(view->renderer, &view->style);
-    grid_layout active=grid_active(view->layout,fullscreen,IsZoomed(parent));
     termole_gdi_border(view->renderer,active.border);
     width -= grid_horizontal(active);
     height -= grid_vertical(active);
@@ -1775,7 +1776,7 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
             RECT rect = {0, 0, options->columns * (int)termole_gdi_cell_width(view->renderer),
                          options->rows * (int)termole_gdi_cell_height(view->renderer)};
             rect.right += grid_horizontal(view->layout);
-            rect.bottom += grid_vertical(view->layout);
+            rect.bottom += grid_window_height(view->layout);
             if (AdjustWindowRectExForDpi(&rect, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
                                    (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE), dpi))
                 SetWindowPos(parent, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
@@ -1976,7 +1977,7 @@ bool cview_snap_rect(termole_cview *view, HWND parent, WPARAM edge, RECT *rect)
 {
     if (!view || !rect || !view->layout.snap || IsZoomed(parent) || edge < WMSZ_LEFT || edge > WMSZ_BOTTOMRIGHT)
         return false;
-    RECT frame = {0, 0, grid_horizontal(view->layout), grid_vertical(view->layout)};
+    RECT frame = {0, 0, grid_horizontal(view->layout), grid_window_height(view->layout)};
     if (!AdjustWindowRectExForDpi(&frame, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
                                   (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE), GetDpiForWindow(parent)))
         return false;
@@ -2013,10 +2014,10 @@ termole_status cview_scale_layout(termole_cview *view, const termole_cview_optio
     int changed=old_w!=(int)termole_gdi_cell_width(view->renderer) ||
                 old_h!=(int)termole_gdi_cell_height(view->renderer) ||
                 grid_horizontal(old_layout)!=grid_horizontal(view->layout) ||
-                grid_vertical(old_layout)!=grid_vertical(view->layout);
+                grid_window_height(old_layout)!=grid_window_height(view->layout);
     if (changed && keep_grid && parent && !IsZoomed(parent) && !IsIconic(parent) && view->columns && view->rows) {
         RECT rect={0,0,view->columns*(int)termole_gdi_cell_width(view->renderer)+grid_horizontal(view->layout),
-                       view->rows*(int)termole_gdi_cell_height(view->renderer)+grid_vertical(view->layout)};
+                       view->rows*(int)termole_gdi_cell_height(view->renderer)+grid_window_height(view->layout)};
         if (AdjustWindowRectExForDpi(&rect,(DWORD)GetWindowLongPtrW(parent,GWL_STYLE),FALSE,
                                      (DWORD)GetWindowLongPtrW(parent,GWL_EXSTYLE),dpi))
             SetWindowPos(parent,NULL,0,0,rect.right-rect.left,rect.bottom-rect.top,

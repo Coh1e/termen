@@ -3,6 +3,7 @@
 #include "session/view_notify.h"
 #include "main.h"
 #include <dwmapi.h>
+#include "win_caption.h"
 #include "terminal_spawn.h"
 #include "launch.h"
 #include "tray.h"
@@ -111,6 +112,7 @@ typedef struct {
     bool active;
 } fullscreen_state;
 
+static _Thread_local window_caption caption;
 static _Thread_local DWORD normal_frame;
 static _Thread_local bool hide_maximized, in_fullscreen;
 
@@ -118,6 +120,9 @@ static void configure_frame(const startup_config *cfg,bool borderless)
 {
     normal_frame=borderless ? WS_POPUP : cfg->decorations==FRAME_NONE ?
         WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX : WS_OVERLAPPEDWINDOW;
+    caption_configure(&caption,cfg);
+    if (borderless) caption.layout.custom_caption=false;
+    if (caption.layout.custom_caption) normal_frame&=~WS_CAPTION;
     hide_maximized=cfg->layout.hide_maximized;
 }
 
@@ -182,12 +187,64 @@ static void update_pixels(HWND window)
     termole_session_window_pixels(g_session,pixels);
 }
 
+static void position_canvas(HWND window)
+{
+    RECT client;
+    GetClientRect(window,&client);
+    int y=caption_bounds(&caption,window,in_fullscreen).bottom;
+    MoveWindow(termole_cview_hwnd(g_view),0,y,client.right,client.bottom>y ? client.bottom-y : 0,TRUE);
+    if (y) InvalidateRect(window,NULL,FALSE);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
     case TERMOLE_TRAY_EVENT:
         PostMessageW(window,TERMOLE_TRAY_DISPATCH,wparam,lparam);
         return 0;
+    case WM_SETTEXT: {
+        LRESULT result=DefWindowProcW(window,message,wparam,lparam);
+        if (caption.layout.custom_caption) InvalidateRect(window,NULL,FALSE);
+        return result;
+    }
+    case WM_PAINT: {
+        caption_rect r=caption_bounds(&caption,window,in_fullscreen);
+        if (!r.bottom) return DefWindowProcW(window,message,wparam,lparam);
+        PAINTSTRUCT paint;
+        HDC dc=BeginPaint(window,&paint);
+        caption_draw(&caption,r,window,dc);
+        EndPaint(window,&paint);
+        return 0;
+    }
+    case WM_NCHITTEST: {
+        POINT pt={GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)};
+        ScreenToClient(window,&pt);
+        int hit=caption_hit(caption_bounds(&caption,window,in_fullscreen),pt);
+        return hit ? hit : DefWindowProcW(window,message,wparam,lparam);
+    }
+    case WM_NCLBUTTONDOWN:
+        if (caption_bounds(&caption,window,in_fullscreen).bottom &&
+            (wparam==HTMINBUTTON || wparam==HTMAXBUTTON || wparam==HTCLOSE)) {
+            SetCapture(window);
+            if (GetCapture()==window) caption.pressed=(int)wparam;
+            return 0;
+        }
+        return DefWindowProcW(window,message,wparam,lparam);
+    case WM_CAPTURECHANGED:
+        caption.pressed=0;
+        return DefWindowProcW(window,message,wparam,lparam);
+    case WM_LBUTTONUP:
+        if (caption.pressed) {
+            int pressed=caption.pressed;
+            POINT pt={GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)};
+            ReleaseCapture();
+            caption.pressed=0;
+            if (caption_hit(caption_bounds(&caption,window,in_fullscreen),pt)==pressed)
+                PostMessageW(window,WM_SYSCOMMAND,pressed==HTCLOSE ? SC_CLOSE :
+                    pressed==HTMINBUTTON ? SC_MINIMIZE : IsZoomed(window) ? SC_RESTORE : SC_MAXIMIZE,0);
+            return 0;
+        }
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_NCLBUTTONDBLCLK:
         if (wparam==HTCAPTION && !double_click_maximize) return 0;
         return DefWindowProcW(window,message,wparam,lparam);
@@ -206,9 +263,16 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             GET_APPCOMMAND_LPARAM(lparam)<=APPCOMMAND_MEDIA_CHANNEL_DOWN)
             return SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
         return DefWindowProcW(window, message, wparam, lparam);
-    case WM_PRINTCLIENT:
+    case WM_PRINTCLIENT: {
+        HDC dc=(HDC)wparam;
+        caption_rect r=caption_bounds(&caption,window,in_fullscreen);
+        caption_draw(&caption,r,window,dc);
+        int saved=SaveDC(dc);
+        OffsetViewportOrgEx(dc,0,r.bottom,NULL);
         if (g_view) SendMessageW(termole_cview_hwnd(g_view), message, wparam, lparam);
+        RestoreDC(dc,saved);
         return 0;
+    }
     case WM_DPICHANGED: {
         const RECT *target = (const RECT *)lparam;
         SetWindowPos(window, NULL, target->left, target->top, target->right - target->left,
@@ -233,11 +297,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                DefWindowProcW(window, message, wparam, lparam);
     case WM_SIZE:
         sync_frame(window,false);
-        if (g_view) {
-            RECT client;
-            GetClientRect(window, &client);
-            MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
-        }
+        if (g_view) position_canvas(window);
         return 0;
     case WM_CLOSE:
         /* Sent closes (including the system menu) can bypass GetMessage. */
@@ -262,6 +322,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         }
         return 0;
     case WM_DESTROY:
+        caption_release(&caption);
+        caption.pressed=0;
         if (GetPropW(window,L"Termole.AppId")) set_window_app_id(window,"");
         PostQuitMessage(0);
         return 0;
@@ -373,7 +435,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if (pixels) {
             session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(prepared));
-            session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(prepared));
+            session_options.rows=grid_cells(area.bottom-grid_window_height(layout),(int)termole_gdi_cell_height(prepared));
         }
     }
     if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_sixel(&options->config),hosted_mode) != TERMOLE_STATUS_OK) {
@@ -402,8 +464,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         return 1;
     }
 
-    RECT client;
-    GetClientRect(window, &client);
     cview_background(g_view,options->config.effect);
     if (options->plugins) cview_selection_menu(g_view,plugins_menu,options->plugins);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
@@ -412,7 +472,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     cview_osc52_policy(g_view,options->config.osc52);
     termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
     termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
-    MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
+    position_canvas(window);
     if ((!hosted_mode && !share_listen())) {
         termole_cview_destroy(g_view);
         g_view=NULL;
@@ -683,6 +743,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             configure_frame(&next,options->borderless);
             sync_frame(window,next.resize_keep_grid);
             apply_native_frame(window,&next);
+            position_canvas(window);
             tray_reconfigure(&tray,&next);
             current = next;
             if (update==SCRIPT_SETTINGS) continue;
@@ -701,7 +762,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if ((message.message == WM_KEYDOWN || message.message == WM_LBUTTONDOWN ||
              message.message == WM_LBUTTONUP || message.message == WM_MOUSEMOVE) && message.hwnd == window &&
-            options->session.tui && g_view) message.hwnd = termole_cview_hwnd(g_view);
+            options->session.tui && g_view && !caption.pressed) message.hwnd = termole_cview_hwnd(g_view);
         if (termole_cview_filter_key(g_view, &message)) continue;
         // Injected keydowns may lack a scan code. The view already sends
         // these keys on keydown, and cannot identify a translated WM_CHAR
