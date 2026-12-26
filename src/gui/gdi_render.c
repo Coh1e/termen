@@ -22,7 +22,7 @@ typedef struct {
 
 typedef struct {
     font_family families[128];
-    unsigned count;
+    unsigned count, configured;
 } font_list;
 
 struct termole_gdi_renderer {
@@ -114,6 +114,7 @@ static bool load_families(termole_gdi_renderer *r,const WCHAR *names,double size
         if (!list->count) load_list(list,collection,names,regular,s,size,aware,zoom,dpi);
         if (!list->count) add_family(list,collection,L"Consolas",size,termole_resolve_face(regular,0,s));
         if (!list->count) { IDWriteFontCollection_Release(collection); return false; }
+        list->configured=list->count;
         if (!s) size=list->families[0].em;
         add_family(list,collection,L"Segoe UI Emoji",size,termole_resolve_face(NULL,0,s));
         add_family(list,collection,L"Segoe UI Symbol",size,termole_resolve_face(NULL,0,s));
@@ -122,11 +123,19 @@ static bool load_families(termole_gdi_renderer *r,const WCHAR *names,double size
     return true;
 }
 
+static bool private_use(uint32_t cp)
+{
+    return (cp>=0xe000 && cp<=0xf8ff) || (cp>=0xf0000 && cp<=0xffffd) ||
+           (cp>=0x100000 && cp<=0x10fffd);
+}
+
 static font_family *select_family(termole_gdi_renderer *r, const uint32_t *text, unsigned count, unsigned style)
 {
     font_list *list=&r->styles[style];
     font_family *fallback = NULL;
-    for (unsigned i = 0; i < list->count; ++i) {
+    // Private-use mappings have meaning only in the user's chosen fonts.
+    unsigned limit=count && private_use(text[0]) ? list->configured : list->count;
+    for (unsigned i = 0; i < limit; ++i) {
         font_family *face = &list->families[i];
         unsigned j = 0;
         for (; j < count; ++j) {
@@ -351,7 +360,19 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);
     RECT rect = {0, 0, 2 * (int)renderer->cell_width, (int)renderer->cell_height};
-    BOOL ok = ExtTextOutW(dc, 0, renderer->ascent, ETO_OPAQUE, &rect, text, length, NULL);
+    UINT flags=ETO_OPAQUE;
+    WCHAR missing=0;
+    if (count && private_use(points[0])) {
+        // GDI font linking can substitute an unrelated private-use symbol.
+        // Use the selected font's .notdef glyph when no face covers the icon.
+        BOOL supported=FALSE;
+        if (SUCCEEDED(IDWriteFont_HasCharacter(family->coverage,points[0],&supported)) && !supported) {
+            flags|=ETO_GLYPH_INDEX;
+            text=&missing;
+            length=1;
+        }
+    }
+    BOOL ok = ExtTextOutW(dc, 0, renderer->ascent, flags, &rect, text, length, NULL);
     SelectObject(dc, previous);
     GdiFlush();
     return ok ? renderer->mask : NULL;

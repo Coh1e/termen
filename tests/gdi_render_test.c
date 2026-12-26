@@ -206,6 +206,23 @@ int main(void)
     if (toml && !wcscmp(termole_gdi_family(toml,'A',0),L"Cascadia Mono"))
         check(termole_gdi_cell_width(toml)==16 && termole_gdi_cell_height(toml)==31,
               "Cascadia Mono grid matches DirectWrite at fractional em");
+    if (toml && !wcscmp(termole_gdi_family(toml,'A',0),L"Cascadia Mono")) {
+        termole_cell icons[2]={
+            {.codepoints={0xe0b0},.codepoint_count=1,.width=1,.foreground=0xffffff},
+            {.codepoints={0xf120},.codepoint_count=1,.width=1,.foreground=0xffffff}
+        };
+        termole_frame chart={.cells=icons,.columns=2,.rows=1};
+        termole_gdi_colors(toml,0xffffff,0);
+        termole_gdi_paint(toml,memory,&chart,0);
+        for (int i=0;i<2;++i) {
+            int pixels=0;
+            for (int y=0;y<31;++y) for (int x=0;x<16;++x)
+                pixels+=GetPixel(memory,i*16+x,y)!=RGB(0,0,0);
+            check(pixels>0,"private-use glyphs never disappear");
+            check(wcscmp(termole_gdi_family(toml,icons[i].codepoints[0],0),L"Segoe UI Symbol")!=0,
+                  "implicit symbol font cannot reinterpret private-use icons");
+        }
+    }
     termole_gdi_destroy(toml);
 
     termole_gdi_renderer *large = termole_gdi_create(L"Consolas, Segoe UI Emoji", 32, 0);

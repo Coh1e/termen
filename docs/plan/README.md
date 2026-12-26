@@ -124,6 +124,8 @@ Windows 的 cview_test 复现 WM_PRINTCLIENT 提前绘制待处理的选区并�
 Windows 无显式尺寸时按 80×24 初始化，保留显式像素尺寸和 TOML、-W 字符网格。windows_default_grid 在隐藏窗口下只读到初始 PTY 尺寸，改为显示后在修复前返回 15，修复后通过。windows_large_grid 使用 36px 字体和 120×30 验证大网格。能放下时约束窗口到工作区，超出时贴齐对应工作区起点，保留指定列行数。此项测量窗口位置和控制台网格，不能代替全屏像素验收。
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
+  - Windows 120 DPI 实测见本地 build/history/desktop/explicit-icons/report.json 与 chart-{old,zig,current}.png。用 PowerShell 7 运行 scripts/compare-chart.ps1，传入 -Old、-Zig、-Current 三个 exe、-Config 实际 TOML 及 -OutputDirectory。旧 C 指定深色、Cascadia Mono 21 DIP、81×25 后实际 80×24，客户区 1245×762。Zig 和新版读取相同 TOML，实际 80×24、1300×764。三版子进程写出前的色卡 SHA256 均为 F021DE546244A5B3DF4C1B668F80E4FB91B4A7E59AA7D3811036C37DDD698C3D，未据此推断 ConPTY 转发字节完全一致。
+  - Zig 和新版 16 色采样一致，中文分隔符对齐，Emoji 均彩色但形状有差异，旧 C 的 Emoji 为单色。配置字体不含 U+E0B0、U+F120，新版修复前误画符号和空白，见 desktop/comparison。修复后与 Zig 均显示缺字框，每格 188 个非背景像素。Windows 78/78 无跳过，见 build/history/fresh-icons.xml。仍需指定含目标字形的 Nerd Font 验证真实图标。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
 
 Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。此前 16pt 在 125% 下按 27px 绘制，120×30 客户区为 1940×1070。改用 DirectWrite 设计度量和未取整字号后行高由 35px 降至 31px。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字仍待核对。
