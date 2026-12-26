@@ -68,9 +68,68 @@ static int control_sequences()
     return failures;
 }
 
+static int capabilities()
+{
+    int failures = 0;
+    termole::Terminal t(40, 5);
+    std::string replies;
+    t.set_response_handler([&](std::string_view s) { replies += s; });
+    auto feed = [&](std::string_view s) {
+        for (unsigned char c : s) t.input(c);
+    };
+    auto check = [&](bool ok, const char *name) {
+        if (!ok) { ++failures; std::cerr << name << " failed\n"; }
+    };
+    auto reply = [&](std::string_view expected) {
+        check(replies == expected, "ordered mode replies");
+        replies.clear();
+    };
+    check(t.set_terminfo_name("xterm"),"session terminfo");
+    feed("\033P+q544e\030\033P+qXYZ;1;zz\033\\");
+    reply("");
+    feed("\033P+q54");
+    reply("");
+    feed("4E\033\\");
+    reply("\033P1+r544E=787465726D\033\\");
+    feed("\033P+q544e;6162637879;436f;524742;6b63757531\033\\");
+    reply("\033P1+r544e=787465726D\033\\\033P0+r6162637879\033\\\033P1+r436f=323536\033\\"
+          "\033P1+r524742=38\033\\\033P1+r6b63757531=1B4F41\033\\");
+    feed("\033c\033P+q544e;6e616d65\033\\");
+    reply("\033P1+r544e=787465726D\033\\\033P1+r6e616d65=787465726D\033\\");
+    feed("\033P+q5846;616d;6277;7061697273;ff;7061697273;636c656172;71756572792D6F732D6E616D65\033\\");
+    reply("\033P1+r5846\033\\\033P1+r616d\033\\\033P1+r6277\033\\\033P1+r7061697273=3635353336\033\\"
+          "\033P0+rff\033\\\033P1+r7061697273=3635353336\033\\\033P1+r636c656172=1B5B481B5B324A\033\\"
+#if defined(_WIN32)
+          "\033P1+r71756572792D6F732D6E616D65=57696E646F7773\033\\"
+#elif defined(__APPLE__)
+          "\033P1+r71756572792D6F732D6E616D65=44617277696E\033\\"
+#elif defined(__linux__)
+          "\033P1+r71756572792D6F732D6E616D65=4C696E7578\033\\"
+#else
+          "\033P0+r71756572792D6F732D6E616D65\033\\"
+#endif
+    );
+    termole::Terminal other(20,8);
+    other.set_response_handler([&](std::string_view s){ replies+=s; });
+    check(other.set_terminfo_name("other") && t.set_terminfo_name(std::string(128,'x')) &&
+          !t.set_terminfo_name(std::string(129,'x')),"bounded session name");
+    const std::string_view query="\033P+q6e616d65;637570;6372;696e64;4d73\033\\";
+    const std::string tail="\033P1+r637570=1B5B256925703125643B257032256448\033\\"
+        "\033P1+r6372=0D\033\\\033P1+r696e64=0A\033\\\033P0+r4d73\033\\";
+    feed(query);
+    std::string xs;
+    for (int i=0;i<128;++i) xs+="78";
+    reply("\033P1+r6e616d65="+xs+"\033\\"+tail);
+    for (unsigned char c:query) other.input(c);
+    reply("\033P1+r6e616d65=6F74686572\033\\"+tail);
+    feed("\033P+q544e;"+std::string(4096,'a')+"\033\\");
+    reply("");
+    return failures;
+}
+
 int main()
 {
-    int failures = control_sequences();
+    int failures = control_sequences()+capabilities();
     termole::Terminal t(40, 5);
     std::string replies;
     t.set_response_handler([&](std::string_view s) { replies += s; });

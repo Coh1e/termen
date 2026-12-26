@@ -441,8 +441,10 @@ void Terminal::input(char32_t codepoint, bool malformed)
     case State::IgnoreString:
         if (codepoint == 0x1B) state_ = State::IgnoreStringEscape;
         else if (codepoint == 0x9C) finish_string();
-        else if (dcs_ && request_.size() < 16)
-            request_.push_back(codepoint < 128 ? static_cast<char>(codepoint) : '?');
+        else if (dcs_) {
+            if (request_.size() >= 4096) dcs_=false;
+            else request_.push_back(codepoint < 128 ? static_cast<char>(codepoint) : '?');
+        }
         return;
 
     case State::IgnoreStringEscape:
@@ -452,12 +454,74 @@ void Terminal::input(char32_t codepoint, bool malformed)
     }
 }
 
+void Terminal::query_capabilities(std::string_view names)
+{
+    static constexpr struct { std::string_view name, value; } caps[] = {
+        {"am",""}, {"bw",""}, {"XF",""}, {"Co","256"}, {"colors","256"},
+        {"pairs","65536"}, {"RGB","8"}, {"clear","\033[H\033[2J"},
+        {"cup","\033[%i%p1%d;%p2%dH"}, {"cr","\r"}, {"ind","\n"},
+        {"kcuu1","\033OA"}, {"kcud1","\033OB"}, {"kcuf1","\033OC"}, {"kcub1","\033OD"},
+#if defined(_WIN32)
+        {"query-os-name","Windows"},
+#elif defined(__APPLE__)
+        {"query-os-name","Darwin"},
+#elif defined(__linux__)
+        {"query-os-name","Linux"},
+#endif
+    };
+    constexpr char hex[]="0123456789ABCDEF";
+    auto digit=[](char c) {
+        if (c>='0' && c<='9') return c-'0';
+        if (c>='a' && c<='f') return c-'a'+10;
+        if (c>='A' && c<='F') return c-'A'+10;
+        return -1;
+    };
+    std::string output;
+    while (!names.empty()) {
+        auto end=names.find(';');
+        auto raw=names.substr(0,end);
+        names.remove_prefix(end==names.npos ? names.size() : end+1);
+        if (raw.empty() || raw.size()%2) continue;
+        std::string key;
+        for (size_t i=0;i<raw.size();i+=2) {
+            int hi=digit(raw[i]),lo=digit(raw[i+1]);
+            if (hi<0 || lo<0) break;
+            key.push_back(static_cast<char>(hi*16+lo));
+        }
+        if (key.size()*2!=raw.size()) continue;
+        bool known=key=="TN" || key=="name";
+        std::string_view value;
+        if (known) value=terminfo_name_;
+        else for (const auto &cap:caps) {
+            if (key!=cap.name) continue;
+            known=true;
+            value=cap.value;
+            break;
+        }
+        output+=known ? "\033P1+r" : "\033P0+r";
+        output+=raw;
+        if (!value.empty()) {
+            output+='=';
+            for (unsigned char c:value) {
+                output+=hex[c>>4];
+                output+=hex[c&15];
+            }
+        }
+        output+="\033\\";
+    }
+    if (!output.empty()) respond(output);
+}
+
 void Terminal::finish_string()
 {
     state_ = State::Ground;
     if (!dcs_) return;
     if (request_ == "=1s" || request_ == "=2s") {
         set_private_mode(2026,request_[1]=='1');
+        return;
+    }
+    if (request_.starts_with("+q")) {
+        query_capabilities(std::string_view(request_).substr(2));
         return;
     }
     if (!request_.starts_with("$q")) return;

@@ -462,9 +462,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
 | src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
 | src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | 待映射 | 未测 |
-| src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | 待映射 | 未测 |
-| src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | 待映射 | 未测 |
-| src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |
+| src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes（部分） | 验证 128 字节上限、双会话隔离、cup、cr 和 ind。Ms 暂回不支持，未对齐旧版剪贴板能力。 |
+| src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | terminal_modes（部分） | 取消、非法十六进制、跨段、大小写、TN、Co、RGB、kcuu1 和未知项逐字节核对。旧版中途切换 Sixel 的步骤未覆盖。 |
 | src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes | 双端通过输入模式、标题栈、响铃、IME 状态、文本及调色板，未验 Sixel 和 IME 事件 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
@@ -483,7 +483,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9361 | alternate screen and independent sessions preserve primary text | 通过 | 待映射 | 未测 |
 | src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
-| src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | terminal_modes | RIS 后 TN 和 name 都返回设置的会话名。 |
 | src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | sized_text | 双端检查 25 字节组合所在中间行的五列高亮及三行复制 |
 | src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | mouse | 双端通过 |
 | src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |

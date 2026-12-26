@@ -75,6 +75,11 @@ struct Snapshot {
 
 class Terminal {
 public:
+    bool set_terminfo_name(std::string_view name) {
+        if (name.size()>128) return false;
+        terminfo_name_=name;
+        return true;
+    }
     Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit = 1000);
 
     bool alternate_screen() const noexcept { return alternate_; }
@@ -341,6 +346,8 @@ private:
     uint8_t cursor_default_ = 2, cursor_override_ = 0;
     bool dcs_ = false;
     std::string request_;
+    std::string terminfo_name_ = "xterm-256color";
+    void query_capabilities(std::string_view names);
     void finish_string();
     bool protection_param_ = false;
     bool mode_query_ = false;
