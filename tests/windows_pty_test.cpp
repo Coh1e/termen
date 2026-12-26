@@ -74,9 +74,53 @@ static void probe_focus()
     }
 }
 
+static constexpr char sized_packet[]="\033]66;w=3;extended-payload\a";
+static constexpr char marker[]="OSC66-END";
+
+static int sized_child()
+{
+    HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 2;
+    DWORD n;
+    for (size_t i=0;i<sizeof sized_packet-1;i++)
+        if (!WriteFile(out,sized_packet+i,1,&n,nullptr) || n!=1) return 3;
+    return WriteFile(out,marker,sizeof marker-1,&n,nullptr) && n==sizeof marker-1 ? 0 : 4;
+}
+
+static void probe_sized()
+{
+    using namespace termole::platform;
+    wchar_t exe[32768];
+    DWORD length=GetModuleFileNameW(nullptr,exe,32768);
+    if (!length || length>=32768) { check(false,"resolve OSC 66 probe"); return; }
+    WindowsPtyOptions options;
+    options.program=exe;
+    options.arguments={L"--sized-child"};
+    auto child=WindowsPty::spawn_native(options);
+    check(child.has_value(),"spawn OSC 66 probe");
+    if (!child) return;
+    std::string raw;
+    char buf[512];
+    while (raw.size()<65536 && raw.find(marker)==std::string::npos) {
+        auto n=(*child)->read_output(buf,sizeof buf);
+        if (!n || !*n) break;
+        raw.append(buf,*n);
+    }
+    check((*child)->wait()==0,"OSC 66 child exit");
+    (*child)->close();
+    check(raw.find(marker)!=std::string::npos,"ConPTY sent text after OSC 66");
+    if (raw.find(sized_packet)==std::string::npos) {
+        std::fprintf(stderr,"ConPTY output:");
+        for (unsigned char c:raw) std::fprintf(stderr," %02x",c);
+        std::fprintf(stderr,"\n");
+    }
+    check(raw.find(sized_packet)!=std::string::npos,"ConPTY preserves OSC 66 bytes");
+}
+
 int main(int argc, char **argv)
 {
     using namespace termole::platform;
+    if (argc==2 && !std::strcmp(argv[1],"--sized-child")) return sized_child();
     bool bad_cache = argc == 2 && !std::strcmp(argv[1], "--bad-cache");
     if (bad_cache) {
         namespace fs = std::filesystem;
@@ -113,6 +157,7 @@ int main(int argc, char **argv)
               runtime.close != ::ClosePseudoConsole, "packaged console runtime");
         if (runtime.create != ::CreatePseudoConsole) probe_focus();
     }
+    probe_sized();
     WindowsPtyOptions invalid;
     invalid.program = L"cmd.exe";
     invalid.stdout_path = L"unused-output.txt";

@@ -108,7 +108,9 @@ Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏�
 
 ## VT 核心
 
-OSC 66 最初在 w=0;abc 上不推进光标。新增 sized_text 逐字节验证自然宽度和 1–7 列显式宽度、4096 字节上限、软换行、滚动区域、底部滚动、选中末列、重排、覆盖与中间插删、压缩和扩展链接的逐格命中。软件绘制以固定覆盖率检查横向缩放和越界。两轮全套 Windows 46/46、WSL Ubuntu 51/51 通过，最近日志 build/theme-win.log、build/theme-linux.log。后续修复 UTF-8 诊断和长文本帧传递。sized_text 先复现合法 U+FFFD 被丢弃，再按每个分片点检查合法字符、非法起始、截断、过长编码、代理项、越界及后续文本。超过八码点的显式组合按需存入帧，termole_frame_codepoints 返回完整内容。固定覆盖率验证第九个字符在实时和冻结帧均可见。session_contract 在两端核对 33 码点组合重排、重置、释放原 VT 后的快照和复制，Linux 另经真实 PTY 检查 16 码点组合。两轮全套 Windows 46/46、Linux 51/51 通过。独立 termole_cell 快照仍只含前八个码点，Windows ConPTY 透传、真实字体像素、复杂字形簇、搜索和资源上限待验。
+OSC 66 最初在 w=0;abc 上不推进光标。新增 sized_text 逐字节验证自然宽度和 1–7 列显式宽度、4096 字节上限、软换行、滚动区域、底部滚动、选中末列、重排、覆盖与中间插删、压缩和扩展链接的逐格命中。软件绘制以固定覆盖率检查横向缩放和越界。两轮全套 Windows 46/46、WSL Ubuntu 51/51 通过，最近日志 build/theme-win.log、build/theme-linux.log。后续修复 UTF-8 诊断和长文本帧传递。sized_text 先复现合法 U+FFFD 被丢弃，再按每个分片点检查合法字符、非法起始、截断、过长编码、代理项、越界及后续文本。超过八码点的显式组合按需存入帧，termole_frame_codepoints 返回完整内容。固定覆盖率验证第九个字符在实时和冻结帧均可见。session_contract 在两端核对 33 码点组合重排、重置、释放原 VT 后的快照和复制，Linux 另经真实 PTY 检查 16 码点组合。两轮全套 Windows 46/46、Linux 51/51 通过。固定大小的 termole_cell 保留八个内联码点，新增 termole_vt_cell_text 可按文档坐标从任一跨列位置读取完整 UTF-8。sized_text 验证 4089 字节载荷、容量边界、历史行和宽尾，并按 vt.zig:5945、5976、6001 逐列检查矩形选区、隐藏文字、强度和装饰线。
+
+本机系统与打包 ConPTY 的 windows_pty_contract 探针通过 WriteFile 逐字节写入 OSC 66，原始输出完整包含 16 字符载荷，后续标记和子进程退出正常（build/sized-pty.log）。control_keys、windows_ime 和 Xvfb 的 x11_wheel_reload 在窗口使用真实字体绘制七列宽的八个空格加红色 X，检查第九个字符有墨迹且未越界。Windows 46/46、WSL Ubuntu 51/51 全套通过（build/theme-win.log、build/theme-linux.log）。复杂字形簇、搜索、重排后反向选择和资源上限仍待验。
 
 Windows 42/42、Linux 47/47 通过。`vt_adapter` 逐字节复现 v0.2.9 vt.zig:7615 的 OSC 22 和 OSC 555，覆盖取消、相似编号、空名称、关闭响铃、单次消费和会话隔离。Windows 隐藏窗口用真实 ConPTY 输出指定手形，模拟指针位置和显示接口，检查全部 13 种系统资源及隐藏后恢复。`x11_wheel_reload` 用 Xfixes 检查指针变化和恢复时的序列号，并采样两次闪烁出现和恢复。OSC 555 的 50 毫秒计时由 `config` 断言，普通 BEL 仍使用 150 毫秒。macOS 仅接入原生可用形状，缺少的形状回退为箭头，未验证。
 

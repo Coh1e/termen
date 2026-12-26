@@ -509,6 +509,21 @@ static termole_core_status copy_text(termole_vt* vt, char* buf, size_t cap, size
     return TERMOLE_CORE_OK;
 }
 
+termole_core_status termole_vt_cell_text(termole_vt* vt, int32_t row, int32_t col,
+                                         char* buf, size_t cap, size_t* len) {
+    if (!vt || row < 0 || col < 0 || col >= vt->screen.columns() ||
+        size_t(row) >= vt->screen.scrollback_line_count() + vt->screen.rows())
+        return TERMOLE_CORE_INVALID_ARGUMENT;
+    return copy_text(vt,buf,cap,len,[&](const auto& screen) {
+        while (col && screen.document_cell(row,col).continuation) --col;
+        const auto& cell = screen.document_cell(row,col);
+        std::string text;
+        if (cell.character) termole::append_utf8(text,cell.character);
+        for (auto cp : cell.combining) termole::append_utf8(text,cp);
+        return text;
+    });
+}
+
 void termole_vt_clear_selection(termole_vt* vt) {
     if (vt) vt->first = vt->last = vt->anchor = -1;
 }

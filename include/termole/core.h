@@ -355,10 +355,18 @@ termole_core_status termole_vt_history_rows(termole_vt* vt, uint32_t* out_rows);
 termole_core_status termole_vt_cell(termole_vt* vt, int32_t row, int32_t column,
                                     termole_cell* out_cell);
 
+/* Reads complete UTF-8 text at a document coordinate, including long OSC 66
+ * compositions. Continuations resolve to their head. An untouched cell is
+ * empty. out_len excludes the terminating NUL. Pass NULL to query size. */
+termole_core_status termole_vt_cell_text(termole_vt* vt, int32_t row, int32_t column,
+                                         char* buffer, size_t capacity, size_t* out_len);
+
 /* Produces a fresh frame and returns a borrowed pointer. */
 termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out_frame);
 
-/* Encode one cell's grapheme cluster as UTF-8. out_len receives the byte count
+/* Encode the inline codepoints of one cell. For the full text beyond
+ * TERMOLE_CELL_MAX_CODEPOINTS use termole_vt_cell_text or termole_frame_codepoints.
+ * out_len receives the UTF-8 byte count
  * (excluding the NUL). Returns OUT_OF_SPACE with required size when cap is too
  * small. */
 termole_core_status termole_cell_text(const termole_cell* cell, char* buffer, size_t capacity,

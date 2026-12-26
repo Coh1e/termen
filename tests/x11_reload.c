@@ -154,6 +154,34 @@ static int wait_box(Display *d,Window win,unsigned long rgb)
     return 0;
 }
 
+static int sized_ink(Display *d,Window win)
+{
+    struct winsize grid;
+    XWindowAttributes a;
+    if (ioctl(0,TIOCGWINSZ,&grid) || grid.ws_col<9 || grid.ws_row<5 ||
+        !XGetWindowAttributes(d,win,&a)) return 0;
+    int w=a.width/grid.ws_col,h=a.height/grid.ws_row;
+    if (!w || !h) return 0;
+    fputs("\033[5;1H\033[38;2;255;0;0m\033]66;w=7;        X\a\033[0m\033[H",stdout);
+    fflush(stdout);
+    for (int i=0;i<60;i++) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        XImage *image=XGetImage(d,win,0,4*h,9*w,h,AllPlanes,ZPixmap);
+        if (!image) return 0;
+        int inside=0,outside=0;
+        for (int y=0;y<h;y++) for (int x=0;x<9*w;x++) {
+            unsigned long pixel=XGetPixel(image,x,y);
+            if (((pixel>>16)&255)>128 && ((pixel>>8)&255)<80 && (pixel&255)<80) {
+                if (x<8*7*w/9 || x>=7*w) ++outside;
+                else ++inside;
+            }
+        }
+        XDestroyImage(image);
+        if (inside || outside) return inside && !outside;
+    }
+    return 0;
+}
+
 static int wait_text(Display *d, Window win, unsigned long rgb, int attempts)
 {
     for (int i=0;i<attempts;++i) {
@@ -402,6 +430,7 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("J")) return 83;
+    if (!sized_ink(d,win)) return 128;
     fputs("\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 114;

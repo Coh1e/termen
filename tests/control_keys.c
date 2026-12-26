@@ -204,7 +204,7 @@ static int child(void)
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written;
-    const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[2;1Hhttps://termole.invalid\033[3;4HX\033[?25l";
+    const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[2;1Hhttps://termole.invalid\033[5;1H\033[38;2;255;0;0m\033]66;w=7;        X\a\033[0m\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\xd83d\xde0d丈\0a" L"\x12\x01\x05\x08\x09\r"
@@ -362,6 +362,18 @@ int main(int argc, char **argv)
     int y = MulDiv(5, GetDpiForWindow(hwnd), 96);
     int w = (area.right - 2*x) / 80;
     int h = (area.bottom - 2*y) / 24;
+    int red_pixels=0,outside=0;
+    for (int py=y+4*h;py<y+5*h;py++) for (int px=0;px<9*w;px++) {
+        COLORREF pixel=GetPixel(memory,x+px,py);
+        if (GetRValue(pixel)>128 && GetGValue(pixel)<80 && GetBValue(pixel)<80) {
+            if (px<8*7*w/9 || px>=7*w) ++outside;
+            else ++red_pixels;
+        }
+    }
+    if (!red_pixels || outside) {
+        fprintf(stderr,"OSC 66 ink in last slot=%d outside=%d\n",red_pixels,outside);
+        edges=0;
+    }
     x += 4*w;
     y += 2*h;
     int valid = !test_ime || (context && ImmGetCompositionWindow(context, &form) &&

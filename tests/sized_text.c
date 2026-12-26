@@ -34,6 +34,46 @@ static void replacements(void)
     feed("\033c");
 }
 
+static void check_cell(int row,int col,const char *expected)
+{
+    size_t size=0;
+    char buf[4097];
+    CHECK(termole_vt_cell_text(vt,row,col,NULL,0,&size)==TERMOLE_CORE_OUT_OF_SPACE);
+    CHECK(size==strlen(expected) && size<sizeof buf);
+    buf[0]='?';
+    CHECK(termole_vt_cell_text(vt,row,col,buf,size,NULL)==TERMOLE_CORE_OUT_OF_SPACE);
+    CHECK(buf[0]=='?');
+    CHECK(termole_vt_cell_text(vt,row,col,buf,size+1,NULL)==TERMOLE_CORE_OK);
+    CHECK(!strcmp(buf,expected));
+}
+
+static void document_cells(void)
+{
+    CHECK(termole_vt_create(14,4,&vt)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_cell_text(vt,-1,0,NULL,0,NULL)==TERMOLE_CORE_INVALID_ARGUMENT);
+    CHECK(termole_vt_cell_text(vt,0,14,NULL,0,NULL)==TERMOLE_CORE_INVALID_ARGUMENT);
+    CHECK(termole_vt_cell_text(vt,4,0,NULL,0,NULL)==TERMOLE_CORE_INVALID_ARGUMENT);
+    feed("123\033]66;w=5;组合\a!");
+    for (int i=3;i<8;i++) {
+        check_cell(0,i,"组合");
+        CHECK(termole_vt_select(vt,0,i,0,i)==TERMOLE_CORE_OK);
+        char copy[32];
+        CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+        CHECK(!strcmp(copy,"组合"));
+        const termole_frame *frame=feed("");
+        for (int j=0;j<14;j++) CHECK(frame->cells[j].selected==(j>=3 && j<8));
+    }
+    check_cell(0,8,"!");
+    check_cell(0,9,"");
+    feed("\r\n\033]66;w=4;跨列组合文本-abcdefghijklmnopqrstuvwxyz\033\\\r\n界e\u0301 \r\n\r\n");
+    check_cell(0,6,"组合");
+    check_cell(1,3,"跨列组合文本-abcdefghijklmnopqrstuvwxyz");
+    check_cell(2,1,"界");
+    check_cell(2,2,"e\u0301");
+    check_cell(2,3," ");
+    termole_vt_free(vt);
+}
+
 static const uint32_t *coverage(void *ctx,const termole_cell *cell)
 {
     static uint32_t scratch[8*6];
@@ -41,6 +81,70 @@ static const uint32_t *coverage(void *ctx,const termole_cell *cell)
     CHECK(cell->width<=2 && !cell->sized);
     for (int i=0;i<48;i++) scratch[i]=cell->codepoints[0]=='X' ? 255 : 0;
     return scratch;
+}
+
+static const uint32_t *blank_mask(void *ctx,const termole_cell *cell)
+{
+    (void)ctx;
+    (void)cell;
+    return NULL;
+}
+
+static void rectangular_selection(void)
+{
+    CHECK(termole_vt_create(12,3,&vt)==TERMOLE_CORE_OK);
+    termole_font font={4,12,0xffffff,0x101010,NULL,blank_mask};
+    font.style.has_selection_fg=font.style.has_selection_bg=1;
+    font.style.selection_fg=0x787878;
+    font.style.selection_bg=0x213345;
+    font.style.dim_amount=font.style.bold_amount=2;
+    font.style.bold_bright=1;
+    uint32_t pixels[48*36];
+    feed("\033[8;4;53mA中\033]66;w=5;组合\aZ\033[0m!");
+    for (int start=2;start<=5;start+=3) {
+        CHECK(termole_vt_select_range(vt,0,start,0,5,1)==TERMOLE_CORE_OK);
+        char copy[32];
+        CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+        CHECK(!strcmp(copy,start==2 ? "中组合" : "组合"));
+        CHECK(termole_render(pixels,48,36,&font,feed(""),false));
+        for (int x=0;x<36;x++) {
+            int selected=x>=(start==2 ? 4 : 12) && x<32;
+            CHECK(pixels[x]==(selected ? font.style.selection_fg : font.background));
+            CHECK(pixels[48+x]==(selected ? font.style.selection_bg : font.background));
+            CHECK(pixels[480+x]==pixels[x]);
+        }
+        termole_vt_clear_selection(vt);
+        CHECK(termole_render(pixels,48,36,&font,feed(""),false));
+        for (int i=0;i<48*12;i++) CHECK(pixels[i]==font.background);
+    }
+    feed("\033c\033[2;4;9m\033]66;w=5;组合\a\033[0m!\r\n\033[1;53m\033]66;w=5;组合\a\033[0m!");
+    for (int col=0;col<5;col++) {
+        CHECK(termole_vt_select_range(vt,0,col,1,col,1)==TERMOLE_CORE_OK);
+        CHECK(termole_render(pixels,48,36,&font,feed(""),false));
+        for (int x=0;x<20;x++) {
+            CHECK(pixels[6*48+x]==0x3c3c3c && pixels[10*48+x]==0x3c3c3c);
+            CHECK(pixels[12*48+x]==0xbbbbbb);
+            CHECK(pixels[48+x]==font.style.selection_bg && pixels[13*48+x]==font.style.selection_bg);
+        }
+        CHECK(pixels[48+20]==font.background && pixels[13*48+20]==font.background);
+    }
+    termole_vt_free(vt);
+    CHECK(termole_vt_create(16,3,&vt)==TERMOLE_CORE_OK);
+    feed("\033[4:3;53;9;58:2::17:34:51m中😀\033]66;w=4;组合\a\033[0m!");
+    uint32_t decorated[64*36];
+    for (int selected=0;selected<2;selected++) {
+        if (selected) CHECK(termole_vt_select_range(vt,0,1,0,5,1)==TERMOLE_CORE_OK);
+        CHECK(termole_render(decorated,64,36,&font,feed(""),false));
+        for (int x=0;x<32;x++) {
+            const int wave[]={0,1,1,0,-1,-1};
+            CHECK(decorated[(10+wave[x%6])*64+x]==0x112233);
+            CHECK(decorated[x]==(selected ? font.style.selection_fg : font.foreground));
+            CHECK(decorated[6*64+x]==decorated[x]);
+            CHECK(decorated[64+x]==(selected ? font.style.selection_bg : font.background));
+        }
+        for (int y=0;y<12;y++) CHECK(decorated[y*64+32]==font.background);
+    }
+    termole_vt_free(vt);
 }
 
 static void pixels(void)
@@ -72,6 +176,8 @@ static void pixels(void)
 
 int main(void)
 {
+    rectangular_selection();
+    document_cells();
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
     replacements();
     pixels();
@@ -125,6 +231,8 @@ int main(void)
     feed("\a\033]66;w=2;");
     feed(payload);
     CHECK(feed("z\a!")->cursor_column==3);
+    check_cell(0,0,payload);
+    check_cell(0,1,payload);
     strcpy(payload+4089,"!");
     text(payload);
     const termole_frame *f=feed("\033c\033]66;w=1;多字abc\a!\033]66;w=5;组合\a");

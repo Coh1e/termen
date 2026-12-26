@@ -312,9 +312,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
 | src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |
 | src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | 待映射 | 未测 |
-| src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | software | 普通选区显示与清除通过，矩形与 OSC 66 待测 |
-| src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | 待映射 | 未测 |
-| src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | 待映射 | 未测 |
+| src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | software、sized_text | 双端验证隐藏文字矩形复制、宽尾和五列组合的显示、下划线、上划线及清除 |
+| src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | sized_text | 双端逐格选中五列组合，检查两行强度 60/187、选区背景和相邻格 |
+| src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | sized_text | 双端像素验证宽字、Emoji 和四列组合的波浪线颜色、删除线、上划线及选中背景 |
 | src/vt.zig:6025 | SGR decoration styles, palette references, resets and concealment | 通过 | reflow、software、x11_wheel_reload | 双端核心和像素通过，X11 动态改色通过 |
 | src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，窗口合成待验 |
 | src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | terminal_modes | 双端通过 |
@@ -377,9 +377,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | 待映射 | 未测 |
 | src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | 待映射 | 未测 |
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | 待映射 | 未测 |
-| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 部分，单列多字、长文本提取、实时和冻结帧第九码点像素通过，真实字体待验 |
+| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
-| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，末列选择及整段重排通过，重排后反向选区待验 |
+| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，五列逐格选择、完整复制及整段重排通过，重排后反向选区待验 |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | 待映射 | 未测 |
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
 | src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
