@@ -29,6 +29,17 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    for (int width : {80,210}) {
+        Terminal t(80,24);
+        for (int i=0;i<26;++i) feed(t,"history\r\n");
+        for (int i=0;i<23;++i) feed(t,"listing\r\n");
+        feed(t,"cmd>");
+        t.resize(width,50);
+        feed(t,"\033[24;5Hls");
+        check(t.text().find("cmd>ls") != std::string::npos &&
+              t.text().find("history") == std::string::npos &&
+              t.scrollback_line_count() == 26,"growing ConPTY keeps prompt at live row");
+    }
     {
         termole_vt *vt=nullptr;
         if (termole_vt_create(6,4,&vt)!=TERMOLE_CORE_OK) return 1;

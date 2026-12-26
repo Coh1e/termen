@@ -268,7 +268,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 未测 | 待映射 | 未测 |
 | src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 未测 | 待映射 | 未测 |
 | src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 未测 | 待映射 | 未测 |
-| src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | 待映射 | 未测 |
+| src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | reflow_test | 双端通过，网格回放保留第 24 行提示符与 26 行历史 |
 | src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | 待映射 | 未测 |
 | src/vt.zig:71 | RIS releases Sixel storage and preserves configured colors and background | 通过 | 待映射 | 未测 |
@@ -281,7 +281,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:190 | Sixel frame stays readable across writer erase, reset and terminal teardown | 通过 | 待映射 | 未测 |
 | src/vt.zig:215 | sixel follows erase cells, screen switches, scrollback and reset | 通过 | 待映射 | 未测 |
 | src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | 待映射 | 未测 |
-| src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | 待映射 | 未测 |
+| src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | vt_adapter_test | 部分通过，双端核对通知、取消、UTF-8 与应答，待验证 Sixel 像素计数 |
 | src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | 待映射 | 未测 |
 | src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | mouse | 双端通过 |
 | src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | mouse | 双端通过 |

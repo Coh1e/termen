@@ -209,12 +209,14 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     // Map the command boundary with the cells as logical lines are repacked.
     auto& command = commands_[0];
     int input_row = 0, mapped_row = -1, mapped_column = 0, tracked = -1;
+    int history_end = 0;
     auto finish = [&](bool soft) {
         if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
         output.push_back(std::move(current));
         current = {};
         if (output.size() > history_limit_ + rows) {
             output.pop_front();
+            if (history_end) --history_end;
             --cursor_line;
             if (mapped_row >= 0) --mapped_row;
             if (tracked > 0) --tracked;
@@ -268,7 +270,12 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
         if (!wrap) finish(false);
     };
     for (const auto& line : scrollback_)
+    {
         append(line.cells.data(), static_cast<int>(line.cells.size()), line.wrapped, false, line.prompt);
+        // Keep complete history lines above the live grid on growth. A soft
+        // line spanning the boundary still reflows with the first live row.
+        if (!line.wrapped) history_end = static_cast<int>(output.size());
+    }
     for (int row = 0; row <= last; ++row)
         append(source.data() + static_cast<size_t>(row) * columns_, columns_, breaks[row], row == cy, marks[row]);
     if (!current.cells.empty()) finish(false);
@@ -277,7 +284,8 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     marks.assign(rows,0);
     if (alternate_) prompts_.resize(rows);
     std::vector<uint16_t> new_wraps(rows);
-    const int first = std::max(0, static_cast<int>(output.size()) - rows);
+    const int floor = rows > rows_ ? std::min<int>(history_end, history_limit_) : 0;
+    const int first = std::max(floor, static_cast<int>(output.size()) - rows);
     for (size_t i = first; i < output.size(); ++i) {
         auto& line = output[i];
         marks[i-first] = line.prompt;

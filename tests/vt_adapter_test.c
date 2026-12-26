@@ -295,8 +295,37 @@ static void test_alerts(void)
     termole_vt_free(two);
 }
 
+static void test_resize_fragments(void)
+{
+    termole_vt *vt=NULL;
+    check(termole_vt_create(20,4,&vt)==TERMOLE_CORE_OK,"fragment terminal");
+    if (!vt) return;
+    callback_state output={0};
+    termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(vt,&hooks);
+    alert_bytes(vt,"\033[3g\033]99;i=split;hel");
+    termole_vt_resize(vt,20,5);
+    alert_bytes(vt,"lo\a\t\033[6n\033[?737769$p");
+    termole_shell_batch batch;
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && !strcmp(batch.notifications[0].title,"hello") &&
+          !strcmp(output.buffer,"\033[1;9R\033[?737769;1$y"),"resize inside OSC");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\033[3g\033P7q#2");
+    termole_vt_resize(vt,20,6);
+    alert_bytes(vt,"\030\r\033[I\033[6n");
+    check(!strcmp(output.buffer,"\033[1;9R"),"cancel DCS after resize");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\r\033[3g\xe4");
+    termole_vt_resize(vt,20,7);
+    alert_bytes(vt,"\xb8\xad\033[6n\t\033[6n");
+    check(!strcmp(output.buffer,"\033[1;3R\033[1;9R"),"resize inside UTF-8");
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    test_resize_fragments();
     test_alerts();
     /* Invalid arguments. */
     check(termole_vt_create(0, 1, NULL) == TERMOLE_CORE_INVALID_ARGUMENT,
