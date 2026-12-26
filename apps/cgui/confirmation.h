@@ -1,10 +1,7 @@
 #pragma once
 #include <termole/tui.h>
 
-enum confirmation_kind {
-    CONFIRM_PASTE, CONFIRM_URL, CONFIRM_LAUNCHER, CONFIRM_COMMAND,
-    CONFIRM_CLIPBOARD, CONFIRM_PRIMARY, CONFIRM_COUNT
-};
+#include "gui/confirmation_kind.h"
 
 static inline const char *confirmation_name(enum confirmation_kind kind)
 {

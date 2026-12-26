@@ -2,6 +2,7 @@
 #include "core/links.h"
 #include "core/frame_text.h"
 #include "gui/keyboard.h"
+#include "gui/launch_command.h"
 #include <termole/shortcuts.h>
 #include <string.h>
 
@@ -10,12 +11,14 @@ typedef struct {
     unsigned action;
     bool detail, ready;
     const char *target;
+    launch_command launcher;
 } link_mode;
 
 enum link_result { LINK_WAIT, LINK_CANCEL, LINK_COPY, LINK_INSERT, LINK_OPEN };
 
 static inline void link_close(link_mode *mode)
 {
+    launch_free(&mode->launcher);
     termole_links_free(mode->snapshot);
     *mode=(link_mode){0};
 }
@@ -62,10 +65,22 @@ static inline enum link_result link_press(link_mode *mode,const termole_shortcut
 static inline void link_finish(link_mode *mode,enum link_result result)
 {
     if (result==LINK_OPEN && mode->action==ACTION_URL_PERSISTENT) {
+        launch_free(&mode->launcher);
         mode->target=NULL;
         mode->ready=false;
         termole_links_reset(mode->snapshot);
     } else if (result!=LINK_WAIT) link_close(mode);
+}
+
+/* Keep the exact arguments shown to the user, even if the config reloads. */
+static inline const char *link_prepare(link_mode *mode,const char *pattern)
+{
+    if (!pattern || !*pattern) return mode->target;
+    if (!launch_expand(&mode->launcher,pattern,"${url}",mode->target)) {
+        link_close(mode);
+        return NULL;
+    }
+    return mode->launcher.line;
 }
 
 static inline bool link_draw(link_mode *mode,const termole_style *style,termole_frame *frame)
@@ -76,10 +91,10 @@ static inline bool link_draw(link_mode *mode,const termole_style *style,termole_
     if (!mode->target) return true;
     /* Display every byte before enabling launch. Escape non-ASCII and invisible
        bytes so bidi controls cannot rearrange the question or target. */
-    const char *prompt="Open? Enter/Esc ";
+    const char *prompt=mode->launcher.line ? "Run? Enter/Esc " : "Open? Enter/Esc ";
     size_t capacity=(size_t)frame->columns*frame->rows, length=strlen(prompt);
-    const unsigned char *uri=(const unsigned char *)mode->target;
-    for (size_t i=0;uri[i];++i) length+=uri[i]>=127 ? 4 : 1;
+    const unsigned char *uri=(const unsigned char *)(mode->launcher.line ? mode->launcher.line : mode->target);
+    for (size_t i=0;uri[i];++i) length+=uri[i]>=127 || uri[i]<32 ? 4 : 1;
     if (length>capacity) {
         prompt="URL too long. Esc";
         uri=(const unsigned char *)"";
@@ -94,7 +109,7 @@ static inline bool link_draw(link_mode *mode,const termole_style *style,termole_
     for (size_t i=start;i<capacity;++i) {
         unsigned c=' ';
         if (*prompt) c=(unsigned char)*prompt++;
-        else if (*uri>=127) {
+        else if (*uri>=127 || (*uri && *uri<32)) {
             c=part==0 ? '\\' : part==1 ? 'x' : part==2 ? hex[*uri>>4] : hex[*uri&15];
             if (++part==4) { ++uri; part=0; }
         } else if (*uri) c=*uri++;

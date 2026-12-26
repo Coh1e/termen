@@ -39,9 +39,9 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
 }
 static _Thread_local bool closed_by_user;
 
-static bool open_url(const char *pattern,const char *url)
+static bool open_url(const launch_command *cmd)
 {
-    bool ok=launch_url(NULL,pattern,url);
+    bool ok=launch_prepared(NULL,cmd);
     if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
     return ok;
 }
@@ -518,6 +518,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
     if (!view_options.tui) {
+        cview_url_programs(g_view,current.confirmations[CONFIRM_URL],current.confirmations[CONFIRM_LAUNCHER]);
         cview_paste_program(g_view,current.confirmations[CONFIRM_PASTE]);
         cview_osc52_programs(g_view,current.confirmations[CONFIRM_CLIPBOARD],current.confirmations[CONFIRM_PRIMARY]);
     }

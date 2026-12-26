@@ -183,6 +183,35 @@ static int sized_ink(Display *d,Window win)
     return 0;
 }
 
+static int launcher_decision(Display *d,Window win,int scripted,unsigned jump,int accept,int keyboard)
+{
+    Window input=win,parent=None;
+    int revert;
+    if (keyboard ? !send_chord(d,win,XK_s,0) : !link_click(d,win,Button1)) return 0;
+    if (scripted) {
+        for (int j=0;j<100;j++) {
+            nanosleep(&(struct timespec){0,10000000},NULL);
+            XGetInputFocus(d,&input,&revert);
+            if (input && input!=PointerRoot && input!=win &&
+                XGetTransientForHint(d,input,&parent) && parent==win) break;
+        }
+        if (parent!=win) { fprintf(stderr,"no launcher popup, focus=%lu owner=%lu\n",input,win); return 0; }
+    } else if (!wait_box(d,win,jump)) return 0;
+    if (!access("url.result",F_OK)) return 0;
+    if (scripted && accept && !send_chord(d,input,XK_Tab,0)) return 0;
+    if (!send_chord(d,input,accept?XK_Return:XK_Escape,0)) return 0;
+    for (int j=0;j<100;j++) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        if (scripted) {
+            XGetInputFocus(d,&input,&revert);
+            if (input!=win) continue;
+        }
+        if (!accept || !access("url.result",F_OK)) return wait_box(d,win,0x282c34);
+    }
+    fprintf(stderr,"launcher did not finish, accept=%d focus=%lu owner=%lu\n",accept,input,win);
+    return 0;
+}
+
 static int wait_text(Display *d, Window win, unsigned long rgb, int attempts)
 {
     for (int i=0;i<attempts;++i) {
@@ -481,6 +510,8 @@ static int wheel_probe(Display *d, Window win)
     if (!expect_reply("\033[?999;1n")) return 133;
     fputs("\033[?2033l",stdout);
     fflush(stdout);
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
     if (!sized_ink(d,win)) return 128;
     fputs("\033]4;3;#17ac59;1;#7239ae\a\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);
@@ -502,8 +533,7 @@ static int wheel_probe(Display *d, Window win)
         !wait_box(d,win,match) || !link_click(d,win,Button2) || !wait_box(d,win,miss) ||
         !send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 131;
     if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,jump,60)) return 115;
-    if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,jump)) return 116;
-    if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;
+    if (!launcher_decision(d,win,dynamic,jump,0,1)) return 116;
     if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,jump,60)) return 118;
     if (!send_chord(d,win,XK_s,ShiftMask)) return 120;
     /* Row four contains dir/file:abc. Copy mode includes file: and labels
@@ -512,10 +542,8 @@ static int wheel_probe(Display *d, Window win)
     fputs("\033[?1002h\033[?1006h\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 126;
-    if (!link_click(d,win,Button1) || !wait_box(d,win,jump) ||
-        !send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 124;
-    if (!link_click(d,win,Button1) || !wait_box(d,win,jump) ||
-        !send_chord(d,win,XK_Return,0) || !wait_box(d,win,0x282c34)) return 128;
+    if (!launcher_decision(d,win,dynamic,jump,0,0)) return 124;
+    if (!launcher_decision(d,win,dynamic,jump,1,0)) return 128;
     if (!link_click(d,win,Button3) || !send_chord(d,win,XK_v,ControlMask|ShiftMask) ||
         !expect_reply("https://termole.invalid")) return 125;
     fputs("\033[?1002l\033[?1006l\033[5n",stdout);
@@ -747,6 +775,14 @@ int main(int argc, char **argv)
     if (wheel && setenv("TERMOLE_PIPE_COUNTER",counter,1)) return 125;
     char settings[6144];
     int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-selected=['[false] BTN_EXTRA','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2']\n[colors-light]\nbackground='f7f4ed'\n[url]\nlaunch='\"%s\" --url-probe ${url}'",overlay,argv[0]);
+    if (wheel && getenv("TERMOLE_TEST_OSC_OVERLAYS")) {
+        if (size<0 || (size_t)size>=sizeof settings ||
+            !save("launcher.js","let s='',ok=false;stdin.onData(x=>s+=x);stdin.onEnd(()=>{"
+                  "let q=JSON.parse(s);if(q.type!=='launcher'||!q.preview.includes('--url-probe')||"
+                  "!q.preview.includes('https://termole.invalid'))exit(1)});"
+                  "tty.onKey(k=>{if(k==='Escape')exit(1);if(k==='Tab')ok=true;if(k==='Enter')exit(ok?0:1)})")) return 129;
+        size+=snprintf(settings+size,sizeof settings-size,"\n[tui]\nlauncher='launcher.js'\n");
+    }
     if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
     if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
@@ -772,6 +808,7 @@ int main(int argc, char **argv)
     }
     int status;
     int ok = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status);
+    if (ok && WEXITSTATUS(status)) fprintf(stderr,"reload probe exit %d\n",WEXITSTATUS(status));
     if (wheel) {
         FILE *result=fopen("bell.result","rb");
         char received[8]={0};
@@ -794,6 +831,7 @@ int main(int argc, char **argv)
         if (runs) fclose(runs);
         unlink(counter);
         if (rmdir("pipe 目录")) ok=0;
+        unlink("launcher.js");
         unlink("wheel.toml");
     }
     if (dpi) unlink("dpi.toml");
@@ -801,6 +839,5 @@ int main(int argc, char **argv)
     unlink("theme.js");
     if (chdir("/")) return 14;
     rmdir(folder);
-    if (ok && WEXITSTATUS(status)) fprintf(stderr,"reload probe exit %d\n",WEXITSTATUS(status));
     return ok ? WEXITSTATUS(status) : 13;
 }

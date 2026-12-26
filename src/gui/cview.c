@@ -67,6 +67,7 @@ struct termole_cview {
     void *menu_context;
     cview_launch_fn launch;
     const char *launch_pattern;
+    const wchar_t *url_program,*launcher_program;
     bool menu_pending;
     int last_button;
     unsigned last_mods;
@@ -80,6 +81,7 @@ struct termole_cview {
     paste_prompt paste;
     const wchar_t *paste_program,*clipboard_program,*primary_program;
     win_confirmation *dialog;
+    bool link_dialog;
     termole_unicode_input unicode_input;
     termole_find find;
     link_mode links;
@@ -299,27 +301,48 @@ static unsigned shortcut_key(WPARAM key,LPARAM flags)
    enqueue another WM_CHAR. Ordinary text (including AltGr) stays with Windows. */
 static bool write_clipboard(termole_cview *view,const char *text,size_t size);
 
+static void prepare_link(termole_cview *view)
+{
+    link_mode *mode=&view->links;
+    const char *preview=link_prepare(mode,view->launch_pattern);
+    if (!preview) return;
+    bool custom=mode->launcher.line!=NULL;
+    view->dialog=win_confirmation_open(view->window,custom?view->launcher_program:view->url_program,
+        custom?CONFIRM_LAUNCHER:CONFIRM_URL,preview,strlen(preview),
+        &view->logical,&view->face_sizes,view->zoom,view->font_dpi);
+    view->link_dialog=view->dialog!=NULL;
+    win_confirmation_show(view->dialog);
+}
+
+static void launch_link(termole_cview *view)
+{
+    link_mode *mode=&view->links;
+    if (mode->launcher.line) {
+        if (view->launch) view->launch(&mode->launcher);
+        return;
+    }
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,NULL,0);
+    WCHAR *uri=n ? malloc((size_t)n*sizeof *uri) : NULL;
+    if (uri && MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,uri,n))
+        ShellExecuteW(view->window,L"open",uri,NULL,NULL,SW_SHOWNORMAL);
+    free(uri);
+}
+
 static void link_key(termole_cview *view,const MSG *msg,unsigned mods)
 {
     BYTE state[256]={0};
     GetKeyboardState(state);
     bool altgr=(mods&KM_CTRL) && (state[VK_RMENU]&0x80);
     link_mode *mode=&view->links;
+    bool had_target=mode->target!=NULL;
     enum link_result result=link_press(mode,&view->shortcuts,(unsigned)msg->wParam,mods,layout_char(msg,state),
                                        altgr,view->style.insert_uppercase);
     if (result==LINK_COPY || result==LINK_INSERT) {
         size_t length=strlen(mode->target);
         if (write_clipboard(view,mode->target,length) && result==LINK_INSERT)
             termole_cview_paste_text(view,mode->target,length);
-    } else if (result==LINK_OPEN && view->launch && view->launch_pattern[0]) {
-        view->launch(view->launch_pattern,mode->target);
-    } else if (result==LINK_OPEN) {
-        int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,NULL,0);
-        WCHAR *uri=n ? malloc((size_t)n*sizeof *uri) : NULL;
-        if (uri && MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,uri,n))
-            ShellExecuteW(view->window,L"open",uri,NULL,NULL,SW_SHOWNORMAL);
-        free(uri);
-    }
+    } else if (result==LINK_OPEN) launch_link(view);
+    else if (result==LINK_WAIT && mode->target && !had_target) prepare_link(view);
     link_finish(mode,result);
     sync_ime(view);
     InvalidateRect(view->window,NULL,FALSE);
@@ -335,8 +358,8 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
         if (up || !(msg->lParam & (1L << 30))) view->local_keys[identity] = 0;
         if (up || (msg->lParam & (1L << 30))) return 1;
     }
+    if (view->dialog) return 1;
     if (view->paste.text) {
-        if (view->dialog) return 1;
         if (msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F4) return 0;
         if (!up && !(msg->lParam & (1L << 30))) {
             if (msg->wParam < 256) view->local_keys[identity] = 1;
@@ -687,7 +710,7 @@ void cview_osc52_pump(termole_cview *v)
             v->paste=(paste_prompt){.text=copy,.size=strlen(msg),.osc52_target=target,
                                     .osc52_bell=r->bell,.osc52_epoch=batch.epoch};
             const wchar_t *path=target=='c'?v->clipboard_program:v->primary_program;
-            v->dialog=win_confirmation_open(v->window,path,target,NULL,0,
+            v->dialog=win_confirmation_open(v->window,path,target=='c'?CONFIRM_CLIPBOARD:CONFIRM_PRIMARY,NULL,0,
                 &v->logical,&v->face_sizes,v->zoom,v->font_dpi);
             win_confirmation_show(v->dialog);
             InvalidateRect(v->window,NULL,FALSE);
@@ -739,7 +762,7 @@ static void finish_paste(termole_cview *view, bool confirmed)
                                                 confirmed, out, p->size + 12, &written);
         if (result == PASTE_CONFIRM) {
             free(out);
-            view->dialog=win_confirmation_open(view->window,view->paste_program,0,p->text,p->size,
+            view->dialog=win_confirmation_open(view->window,view->paste_program,CONFIRM_PASTE,p->text,p->size,
                 &view->logical,&view->face_sizes,view->zoom,view->font_dpi);
             win_confirmation_show(view->dialog);
             InvalidateRect(view->window, NULL, FALSE);
@@ -909,6 +932,12 @@ static void sync_document(termole_cview* view)
         view->selection_anchor_row -= (int)removed;
         view->selection_focus_row -= (int)removed;
     }
+}
+
+void cview_url_programs(termole_cview *view,const wchar_t *url,const wchar_t *launcher)
+{
+    view->url_program=url;
+    view->launcher_program=launcher;
 }
 
 void cview_url_handler(termole_cview *view,cview_launch_fn fn,const char *pattern)
@@ -1139,7 +1168,7 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
     frame.flash_argb = view->flash_argb;
     if (view->find.active) { frame.find=&view->find; frame.cursor_visible=0; }
     if (!view->paste.text) frame.unicode_input=view->unicode_input;
-    if (view->links.snapshot && (view->paste.text || !link_draw(&view->links,&view->style,&frame))) {
+    if (!view->link_dialog && view->links.snapshot && (view->paste.text || !link_draw(&view->links,&view->style,&frame))) {
         link_close(&view->links);
         sync_ime(view);
     }
@@ -1299,7 +1328,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return 0;
         }
     }
-    if (view && view->paste.text) {
+    if (view && (view->link_dialog || view->paste.text)) {
         if (view->dialog && ((message>=WM_KEYFIRST && message<=WM_KEYLAST) ||
             (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST) || message==WM_IME_COMPOSITION)) return 0;
         if (message == WM_KEYDOWN) { if (!(lparam & (1L<<30))) paste_key(view, wparam); return 0; }
@@ -1336,6 +1365,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                     link_close(&view->links);
                 } else {
                     SetFocus(window);
+                    prepare_link(view);
                     sync_ime(view);
                     InvalidateRect(window,NULL,FALSE);
                 }
@@ -1406,7 +1436,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view && view->dialog && wparam==TERMOLE_CVIEW_TIMER) {
             bool grant=false;
             bool authorization=view->paste.osc52_target!=0;
-            if (!view->paste.text ||
+            if ((view->link_dialog ? !view->links.target : !view->paste.text) ||
                 (authorization && !session_osc52_check(view->session,view->paste.osc52_epoch,NULL,0)) ||
                 !win_confirmation_poll(view->dialog,&grant)) {
                 win_confirmation *dialog=view->dialog;
@@ -1415,9 +1445,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 if (authorization && GetFocus()!=view->window)
                     session_osc52_set(view->session,OSC52_DISABLED);
                 int running=0;
-                if (grant && view->window &&
-                    termole_session_is_running(view->session,&running)==TERMOLE_STATUS_OK && running)
-                    finish_paste(view,true);
+                grant=grant && view->window &&
+                    termole_session_is_running(view->session,&running)==TERMOLE_STATUS_OK && running;
+                if (view->link_dialog) {
+                    view->link_dialog=false;
+                    if (grant && view->links.target) launch_link(view);
+                    link_finish(&view->links,grant?LINK_OPEN:LINK_CANCEL);
+                    sync_ime(view);
+                } else if (grant) finish_paste(view,true);
                 else paste_clear(&view->paste);
                 if (view->window) InvalidateRect(view->window,NULL,FALSE);
             }

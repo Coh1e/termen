@@ -202,6 +202,19 @@ int main(void) {
     CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_OPEN);
     link_finish(&mode,LINK_OPEN);
     CHECK(!mode.target && termole_links_suffix(mode.snapshot,2));
+    CHECK(link_press(&mode,NULL,'0',0,'0',false,true)==LINK_WAIT);
+    CHECK(link_press(&mode,NULL,'9',0,'9',false,true)==LINK_WAIT && mode.target);
+    char pattern[]="viewer --open ${url}";
+    CHECK(link_prepare(&mode,pattern)==mode.launcher.line && mode.launcher.line);
+    pattern[0]='X';
+    CHECK(!strcmp(mode.launcher.argv[0],"viewer") && mode.launcher.argv[2]==mode.target);
+    CHECK(link_draw(&mode,&style,&frame) && mode.ready);
+    start=((size_t)frame.columns*frame.rows-strlen("Run? Enter/Esc ")-strlen(mode.launcher.line))/frame.columns*frame.columns;
+    CHECK(frame.cells[start].codepoints[0]=='R');
+    for (size_t i=0;mode.launcher.line[i];i++)
+        CHECK(frame.cells[start+strlen("Run? Enter/Esc ")+i].codepoints[0]==(unsigned char)mode.launcher.line[i]);
+    link_finish(&mode,LINK_OPEN);
+    CHECK(!mode.target && !mode.launcher.argv && !mode.launcher.line);
     CHECK(link_press(&mode,NULL,'G',KM_CTRL,0,false,true)==LINK_CANCEL);
     link_close(&mode);
     termole_vt_free(vt);

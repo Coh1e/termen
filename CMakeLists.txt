@@ -27,6 +27,7 @@ add_library(termole_core STATIC
   src/gui/keyboard.c
   src/gui/mouse.c
   src/gui/paste.c
+  src/gui/launch_command.c
   src/core/cell.c
   src/core/capabilities.c
   src/ipc/session_protocol.c
@@ -808,7 +809,7 @@ if(BUILD_TESTING)
   add_test(NAME confirmation COMMAND confirmation_test)
   set_tests_properties(confirmation PROPERTIES TIMEOUT 10)
   add_executable(tui_test tests/tui_test.c)
-  target_include_directories(tui_test PRIVATE apps/cgui)
+  target_include_directories(tui_test PRIVATE apps/cgui src)
   target_link_libraries(tui_test PRIVATE termole_tui)
   add_test(NAME tui COMMAND tui_test)
   set_tests_properties(tui PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 10)
@@ -996,6 +997,7 @@ args=[4]
   set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
   configure_file(examples/tui/paste.js osc-decision.js COPYONLY)
+  configure_file(examples/tui/paste.js "${legacy_dir}/osc-decision.js" COPYONLY)
   add_test(NAME windows_osc52_dialog COMMAND control_keys --osc52-dialog)
   set_tests_properties(windows_osc52 windows_osc52_dialog PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)

@@ -522,9 +522,9 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     return !ok;
 }
 
-static bool open_test_url(const char *pattern,const char *url)
+static bool open_test_url(const launch_command *cmd)
 {
-    return launch_url(NULL,pattern,url);
+    return launch_prepared(NULL,cmd);
 }
 
 int main(int argc, char **argv)
@@ -734,10 +734,23 @@ int main(int argc, char **argv)
     if (!launched || !WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
     snprintf(pattern,sizeof pattern,"\"%s\" --url-probe %s ${url}",exe,event_name);
     cview_url_handler(view,open_test_url,pattern);
-    MSG confirm_link={hwnd,WM_KEYDOWN,VK_RETURN,1};
+    MSG confirm_link={hwnd,WM_KEYDOWN,VK_ESCAPE,1};
     if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
     confirm_link.message=WM_KEYUP;
     if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
+    if (WaitForSingleObject(launched,0)!=WAIT_TIMEOUT) return 1;
+    cview_url_programs(view,NULL,L"osc-decision.js");
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
+    SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
+    HWND popup=GetFocus();
+    if (!popup || GetWindow(popup,GW_OWNER)!=parent || WaitForSingleObject(launched,0)!=WAIT_TIMEOUT) {
+        fprintf(stderr,"Expected a launcher popup before starting the process\n");
+        return 1;
+    }
+    pattern[0]=0;
+    SendMessageW(popup,WM_KEYDOWN,VK_TAB,1);
+    SendMessageW(popup,WM_KEYDOWN,VK_RETURN,1);
+    SendMessageW(hwnd,WM_TIMER,1,0);
     if (WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) {
         fprintf(stderr,"URL handler did not receive the confirmed target\n");
         valid=0;
@@ -748,6 +761,17 @@ int main(int argc, char **argv)
         WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) valid=0;
     CloseHandle(launched);
     cview_url_handler(view,NULL,NULL);
+    cview_url_programs(view,L"osc-decision.js",NULL);
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
+    SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
+    popup=GetFocus();
+    if (!popup || GetWindow(popup,GW_OWNER)!=parent) {
+        fprintf(stderr,"Missing plain URL dialog\n");
+        return 1;
+    }
+    SendMessageW(popup,WM_KEYDOWN,VK_ESCAPE,1);
+    SendMessageW(hwnd,WM_TIMER,1,0);
+    if (IsWindow(popup)) return 1;
     SetFocus(before_link);
     const char *entries[]={"01F60D0\r","4E0F\b8\r","D800\r","110000\r","12Q","0000\r","\x66" "1 "};
     for (unsigned i=0;i<ARRAYSIZE(entries);i++) {

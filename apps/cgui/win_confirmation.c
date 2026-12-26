@@ -156,7 +156,7 @@ bool win_confirmation_poll(win_confirmation *d,bool *allow)
 }
 
 win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
-    char target,const char *text,size_t size,const termole_cview_options *options,
+    enum confirmation_kind kind,const char *text,size_t size,const termole_cview_options *options,
     const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi)
 {
     if (!path || !*path) return NULL;
@@ -184,8 +184,8 @@ win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
     if (d->rows>16) d->rows=16;
     if (d->cols<1 || d->rows<1 || termole_vt_create(d->cols,d->rows,&d->vt)!=TERMOLE_CORE_OK)
         goto fallback;
-    d->authorization=target!=0;
-    confirmation_request request={target=='c'?CONFIRM_CLIPBOARD:target=='p'?CONFIRM_PRIMARY:CONFIRM_PASTE,text,size};
+    d->authorization=kind==CONFIRM_CLIPBOARD || kind==CONFIRM_PRIMARY;
+    confirmation_request request={kind,text,size};
     d->app=confirmation_open(path,d->vt,d->cols,d->rows,&request);
     if (!d->app) goto fallback;
     int code;

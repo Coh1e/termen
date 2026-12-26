@@ -59,6 +59,24 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
     paste_clear(p);
 }
 
+static bool prepare_link(Display *d,Window win,link_mode *links,x11_confirmation *dialog,
+                         const cli_options *options,const termole_font *font,Atom close)
+{
+    const char *preview=link_prepare(links,options->config.url_launch);
+    if (!preview || options->tui.path) return false;
+    confirmation_request q={links->launcher.line?CONFIRM_LAUNCHER:CONFIRM_URL,preview,strlen(preview)};
+    x11_confirmation_start(d,win,dialog,options->config.confirmations[q.kind],&q,font,close);
+    return dialog->app!=NULL;
+}
+
+static void launch_link(bell_state *children,link_mode *links)
+{
+    char *args[]={"/usr/bin/xdg-open",(char *)links->target,NULL};
+    bool ok=links->launcher.line ? launch_prepared(children,&links->launcher) :
+                                  gui_spawn_process(children,args[0],args);
+    if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
+}
+
 static void request_paste(Display *d,Window win,posix_view *v,paste_prompt *paste,
                           x11_confirmation *dialog,const cli_options *options,const termole_font *font,Atom close)
 {
@@ -780,6 +798,7 @@ static int window_entry(int argc, char **argv)
     paste_prompt paste = {0};
     x11_confirmation dialog={0};
     link_mode links={0};
+    bool link_dialog=false;
     termole_unicode_input unicode_input={0};
     termole_find find={0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
@@ -955,6 +974,7 @@ static int window_entry(int argc, char **argv)
                         unsigned used;
                         XkbLookupKeySym(d,e.xkey.keycode,e.xkey.state,&used,&active);
                         if (key==TERMOLE_KEYPAD_BASE+13) key=13;
+                        bool had_target=links.target!=NULL;
                         enum link_result result=link_press(&links,&options.config.shortcuts,key,mods,key_scalar(active),
                             (e.xkey.state&Mod5Mask)!=0,options.config.style.insert_uppercase);
                         if (result==LINK_COPY || result==LINK_INSERT) {
@@ -965,13 +985,9 @@ static int window_entry(int argc, char **argv)
                                 paste.size=n;
                                 request_paste(d,win,v,&paste,&dialog,&options,&f.font,close);
                             }
-                        } else if (result==LINK_OPEN) {
-                            char *args[]={"/usr/bin/xdg-open",(char *)links.target,NULL};
-                            bool ok=options.config.url_launch[0] ?
-                                launch_url(&bell,options.config.url_launch,links.target) :
-                                gui_spawn_process(&bell,args[0],args);
-                            if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
-                        }
+                        } else if (result==LINK_OPEN) launch_link(&bell,&links);
+                        else if (!had_target && result==LINK_WAIT && links.target)
+                            link_dialog=prepare_link(d,win,&links,&dialog,&options,&f.font,close);
                         link_finish(&links,result);
                         dirty=true;
                         consumed[k]=1;
@@ -1078,7 +1094,7 @@ static int window_entry(int argc, char **argv)
                                 char *bytes=strdup(uri);
                                 if (bytes) own_selection(d,win,&copied,e.xbutton.time,bytes,strlen(uri));
                                 link_close(&links);
-                            }
+                            } else link_dialog=prepare_link(d,win,&links,&dialog,&options,&f.font,close);
                             dirty=true;
                             continue;
                         }
@@ -1354,6 +1370,7 @@ static int window_entry(int argc, char **argv)
         }
         if (dialog.app) {
             bool allowed=false;
+            if (link_dialog && !links.target) dialog.cancelled=true;
             if (dialog.authorization && (!paste.osc52_target || !mapped ||
                 !posix_osc52_check(v,grant.epoch,NULL,0) ||
                 XGetSelectionOwner(d,grant.target=='c'?clipboard:XA_PRIMARY)!=grant.owner ||
@@ -1367,7 +1384,12 @@ static int window_entry(int argc, char **argv)
                     posix_focus(v,false);
                     posix_emit(options.host,v,"blur",cols,rows);
                 }
-                if (allowed && !retained && posix_running(v))
+                allowed=allowed && !retained && posix_running(v);
+                if (link_dialog) {
+                    link_dialog=false;
+                    if (allowed && links.target) launch_link(&bell,&links);
+                    link_finish(&links,allowed?LINK_OPEN:LINK_CANCEL);
+                } else if (allowed)
                     confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                 else paste_clear(&paste);
                 dirty=true;
@@ -1430,7 +1452,7 @@ static int window_entry(int argc, char **argv)
             termole_frame shown = frame;
             if (find.active) { shown.find=&find; shown.cursor_visible=0; }
             if (!paste.text) shown.unicode_input=unicode_input;
-            if (links.snapshot && (paste.text || !link_draw(&links,&f.font.style,&shown)))
+            if (!link_dialog && links.snapshot && (paste.text || !link_draw(&links,&f.font.style,&shown)))
                 link_close(&links);
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
