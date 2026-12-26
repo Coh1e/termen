@@ -22,6 +22,7 @@
 
 static _Thread_local termole_session* g_session;
 static _Thread_local termole_cview* g_view;
+static _Thread_local bool closed_by_user;
 
 static bool open_url(const char *pattern,const char *url)
 {
@@ -187,6 +188,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         }
         return 0;
     case WM_CLOSE:
+        /* Sent closes (including the system menu) can bypass GetMessage. */
+        closed_by_user=true;
         DestroyWindow(window);
         return 0;
     case WM_TIMER:
@@ -217,6 +220,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 
 int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, int show)
 {
+    closed_by_user=false;
     WNDCLASSEXW window_class;
     memset(&window_class, 0, sizeof(window_class));
     window_class.cbSize = sizeof(window_class);
@@ -412,7 +416,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                      .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
     bell_state bell={0};
     ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
-    bool closed_by_user=false;
     HANDLE render_timer=CreateWaitableTimerExW(NULL,NULL,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if (!render_timer) render_timer=CreateWaitableTimerW(NULL,FALSE,NULL);
     HWND canvas=termole_cview_hwnd(g_view);
@@ -485,7 +488,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             tray_event(&tray,host,message.wParam,message.lParam);
             continue;
         }
-        if (message.message==WM_CLOSE && message.hwnd==window) closed_by_user=true;
         if (message.message == WM_TIMER && message.hwnd == window) {
             if (smoke_end && GetTickCount64()>=smoke_end) {
                 smoke_end=0;
@@ -657,7 +659,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_cview_destroy(g_view);
     g_view = NULL;
     int32_t code = 1;
-    (void)termole_session_get_exit_code(g_session, &code);
+    /* A completed child owns its exit code even when held open. */
+    if (termole_session_get_exit_code(g_session,&code)==TERMOLE_STATUS_INVALID_STATE && closed_by_user)
+        code=130;
     termole_session_destroy(g_session);
     g_session = NULL;
     return options->legacy.enabled && closed_by_user ? 0 : code;

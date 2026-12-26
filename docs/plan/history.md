@@ -49,14 +49,14 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效图标和坐标未覆盖 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | t14_cli_config、legacy_window | Windows 原脚本通过，档案 44×9、CLI 50×10、坏配置回退、跳过配置与管道诊断。另测中文与空参数、命令绑定和错误回滚 |
-| tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams（部分） | 保留 13 组原始探针，以 --pipe -e 调用。完整语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），见 build/history/t26-compare.log。旧 --stdio 语法和普通启动立即返回待裁定。 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
 | tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | t01_standalone_smoke | 当前 --gui 经 JS 输入旧版拆分标记命令，原 run_smoke.cmake 核对屏幕快照通过 |
 | tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | t01_host_smoke | 用原头文件及原 C++ 宿主链接当前实现，原 run_smoke.cmake 屏幕标记通过 |
 | tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |
-| tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | vt_adapter | 原库链接检查随依赖移除。双端使用 Termole 静态库重放相同 20×4 输入，遍历首行所有格并验证 UTF-8 恰为 HiX、X 为粗体且有显式前景。 |
 | tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
 | tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | v0.1.1 CheckNoNinja.cmake | 对 78e7835 唯一构建入口的副本运行原检查通过，根 CMake 不指定生成器 |
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |

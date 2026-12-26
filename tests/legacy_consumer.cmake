@@ -25,6 +25,15 @@ foreach(pair IN ITEMS OpenClipboard:open EmptyClipboard:empty GetClipboardData:g
 endforeach()
 file(WRITE "${client}/main.cpp" "${source}")
 
+# PW_RENDERFULLCONTENT can return a stale or all-black compositor image
+# for a visible child. Capture its client DC directly, retaining the original
+# pixel thresholds and the full-window capture for the top-level host.
+file(READ "${client}/capture.cpp" capture)
+string(REPLACE "::PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT)"
+  "::PrintWindow(hwnd, memory, (GetWindowLongPtrW(hwnd,GWL_STYLE) & WS_CHILD) ? PW_CLIENTONLY : PW_RENDERFULLCONTENT)"
+  capture "${capture}")
+file(WRITE "${client}/capture.cpp" "${capture}")
+
 set(deps "")
 foreach(lib IN LISTS LIBS)
   get_filename_component(name "${lib}" NAME)

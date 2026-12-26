@@ -43,6 +43,25 @@ if(MINGW AND CMAKE_OBJDUMP)
   endforeach()
 endif()
 
+# Reuse T26 stream checks with the current CLI spelling. Change only the
+# command literals. Keep the original calls, diagnostics and assertions.
+set(launcher_source "${old}/tests/launcher_test.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${launcher_source}")
+file(READ "${launcher_source}" launcher)
+string(REPLACE [=[L"--stdio "]=] [=[L"--pipe -e "]=] launcher "${launcher}")
+string(REPLACE [=[L" --stdio "]=] [=[L" --pipe -e "]=] launcher "${launcher}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/launcher_streams.inc" CONTENT "@launcher@" @ONLY)
+add_executable(legacy_launcher_streams tests/legacy_launcher_streams.cpp)
+target_include_directories(legacy_launcher_streams PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${old}/tests")
+target_compile_definitions(legacy_launcher_streams PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_link_libraries(legacy_launcher_streams PRIVATE gdi32 user32)
+if(MINGW)
+  target_link_options(legacy_launcher_streams PRIVATE -municode)
+endif()
+add_test(NAME t26_launcher_streams COMMAND legacy_launcher_streams $<TARGET_FILE:termole>
+  $<TARGET_FILE:legacy_report> "${CMAKE_CURRENT_BINARY_DIR}/legacy-launcher")
+set_tests_properties(t26_launcher_streams PROPERTIES TIMEOUT 120 LABELS desktop RUN_SERIAL TRUE)
+
 add_executable(legacy_pipe_helper "${old}/tests/pipe_helper.cpp")
 add_executable(legacy_pipe_e2e "${old}/tests/pipe_e2e_test.cpp")
 target_include_directories(legacy_pipe_e2e BEFORE PRIVATE "${old}/include")

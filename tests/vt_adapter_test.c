@@ -646,6 +646,19 @@ int main(void)
             cell_text(frame, 0, 2, x, sizeof(x));
             check(strcmp(h, "H") == 0 && strcmp(i, "i") == 0 && strcmp(x, "X") == 0,
                   "first row is HiX");
+            /* v0.1.1 also concatenated every cell, including the blank tail. */
+            char line[64] = {0};
+            size_t used = 0;
+            for (uint16_t col = 0; col < frame->columns; ++col) {
+                size_t bytes = 0;
+                if (termole_cell_text(&frame->cells[col], line + used, sizeof line - used,
+                                      &bytes) != TERMOLE_CORE_OK) {
+                    check(0, "first row cell UTF-8");
+                    break;
+                }
+                used += bytes;
+            }
+            check(used == 3 && !strcmp(line, "HiX"), "complete styled row has no extra bytes");
             termole_cell via_cell;
             char via_text[8];
             size_t via_len = 0;
