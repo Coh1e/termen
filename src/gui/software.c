@@ -181,29 +181,32 @@ static void unicode_box(uint32_t *pixels,int stride,int width,int height,
 /* Font providers have two columns of scratch space. Sample each glyph
    before requesting the next, scaling its advance into the explicit span. */
 static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
-                              int span,uint32_t fg,bool dim)
+                              int span,uint32_t fg,bool dim,const uint32_t *points,size_t count)
 {
     int cw=font->width,ch=font->height;
     if ((size_t)span>SIZE_MAX/sizeof(uint32_t)/ch) return NULL;
     uint32_t *pixels=calloc((size_t)span*ch,sizeof *pixels);
     if (!pixels) return NULL;
     int units=0;
-    for (int i=0;i<cell->codepoint_count;++i) units+=termole_codepoint_width(cell->codepoints[i]);
+    for (size_t i=0;i<count;++i) units+=termole_codepoint_width(points[i]);
     if (!units) return pixels;
     int advance=0;
-    for (int i=0;i<cell->codepoint_count;) {
+    for (size_t i=0;i<count;) {
         termole_cell glyph=*cell;
-        int width=termole_codepoint_width(cell->codepoints[i]);
+        int width=termole_codepoint_width(points[i]);
         glyph.width=(uint8_t)width;
         glyph.sized=0;
         glyph.codepoint_count=0;
         do {
-            glyph.codepoints[glyph.codepoint_count++]=cell->codepoints[i++];
-        } while (i<cell->codepoint_count && !termole_codepoint_width(cell->codepoints[i]));
+            if (glyph.codepoint_count<TERMOLE_CELL_MAX_CODEPOINTS)
+                glyph.codepoints[glyph.codepoint_count++]=points[i];
+            ++i;
+        } while (i<count && !termole_codepoint_width(points[i]));
         if (width<=0) continue;
-        int left=advance*span/units;
+        int left=(int)((int64_t)advance*span/units);
         advance+=width;
-        int right=advance*span/units;
+        int right=(int)((int64_t)advance*span/units);
+        if (left==right) continue;
         const uint32_t *color=font->color_glyph ? font->color_glyph(font->context,&glyph) : NULL;
         const uint32_t *mask=color ? NULL : font->glyph(font->context,&glyph);
         for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
@@ -321,7 +324,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         ((unsigned)(style->url_style - 1) << 9);
                 line_color = style->has_url_color ? style->url_color : fg;
             }
-            uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,dim) : NULL;
+            size_t point_count=0;
+            const uint32_t *points=sized ?
+                termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
+            uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
             if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {

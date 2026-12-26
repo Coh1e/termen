@@ -1,4 +1,5 @@
 #include "core/links.h"
+#include "core/frame_text.h"
 #include "core/palette.h"
 #include "core/terminal.h"
 #include "core/utf8.h"
@@ -48,6 +49,7 @@ struct termole_links {
     // Repeated explicit IDs share one keyboard hint but remain clickable everywhere.
     std::vector<Hint> repeats;
     std::vector<termole_cell> cells, overlay;
+    termole_frame_text extended;
     uint16_t columns = 0;
     Label prefix{};
     size_t used = 0;
@@ -185,6 +187,7 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             const auto& cell = screen.document_cell(row, x);
             const size_t pos = result->cells.size();
             result->cells.push_back(convert(cell, screen));
+            if (cell.sized) result->extended.add(pos,cell.character,cell.combining);
             if (wrap && x >= wrap) continue;
             auto link = cell.link.get();
             if (cell.continuation) continue;
@@ -286,6 +289,7 @@ bool termole_links_frame(termole_links *l, const termole_style *style,
         }
     }
     frame->cells = l->overlay.data();
+    frame->extended = l->extended.entries.empty() ? nullptr : &l->extended;
     frame->cursor_visible = 0;
     frame->dirty = 2;
     return true;

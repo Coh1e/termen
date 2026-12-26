@@ -10,6 +10,8 @@ namespace termole {
 // throwing and without desynchronizing the remaining input.
 class Utf8Decoder {
 public:
+    bool malformed() const { return state_.malformed; }
+
     template <class Emit>
     void feed(const char* data, size_t size, Emit&& emit)
     {

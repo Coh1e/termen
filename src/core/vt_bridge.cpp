@@ -2,6 +2,7 @@
 #include "common/limits.h"
 #include "core/terminal.h"
 #include "core/links.h"
+#include "core/frame_text.h"
 #include "core/decoration.h"
 #include "core/utf8.h"
 #include "gui/mouse.h"
@@ -17,6 +18,7 @@ struct termole_vt {
     termole_vt_callbacks hooks{};
     termole_frame frame{};
     std::vector<termole_cell> cells;
+    termole_frame_text extended;
     mouse_position mouse{};
     uint64_t output_serial = 0;
     int offset = 0;
@@ -79,7 +81,7 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
         const auto evicted = vt->screen.evicted_lines();
         const int top = vt->viewport_row();
         vt->decoder.feed(static_cast<const char*>(data), size,
-                         [&](char32_t cp) { vt->screen.input(cp); });
+                         [&](char32_t cp) { vt->screen.input(cp, vt->decoder.malformed()); });
         if (generation != vt->screen.screen_generation()) {
             vt->mouse = {};
             vt->offset = 0;
@@ -206,15 +208,41 @@ termole_links *termole_links_capture(const termole_vt *vt, int offset,
     }
 }
 
+const uint32_t *termole_frame_codepoints(const termole_frame *frame,size_t index,size_t *count) {
+    if (!count) return nullptr;
+    *count = 0;
+    if (!frame || !frame->cells || index >= size_t(frame->columns)*frame->rows) return nullptr;
+    const auto& cell = frame->cells[index];
+    if (cell.sized && frame->extended) {
+        const auto& entries = frame->extended->entries;
+        auto it=entries.find(index);
+        if (it!=entries.end()) {
+            *count=it->second.size();
+            return it->second.data();
+        }
+    }
+    if (cell.codepoint_count>TERMOLE_CELL_MAX_CODEPOINTS) return nullptr;
+    *count=cell.codepoint_count;
+    return cell.codepoints;
+}
+
 termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) {
+    return frame_at(vt,vt ? vt->offset : 0,out);
+}
+
+termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out) {
     if (!vt || !out) return TERMOLE_CORE_INVALID_ARGUMENT;
     *out = nullptr;
     return checked([&] {
-        auto s = vt->screen.snapshot(vt->offset);
-        const int64_t base = int64_t(vt->viewport_row()) * s.columns;
+        const int history = static_cast<int>(vt->screen.scrollback_line_count());
+        offset = std::clamp(offset,0,history);
+        auto s = vt->screen.snapshot(offset);
+        const int64_t base = int64_t(history-offset) * s.columns;
+        vt->extended.entries.clear();
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i],vt->screen);
+            if (s.cells[i].sized) vt->extended.add(i,s.cells[i].character,s.cells[i].combining);
             if (vt->block && vt->first >= 0) {
                 int col = i % s.columns;
                 int head = i;
@@ -228,8 +256,9 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
                      s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1,
-                     static_cast<uint32_t>(vt->screen.scrollback_line_count()), static_cast<uint32_t>(vt->offset),
+                     static_cast<uint32_t>(history), static_cast<uint32_t>(offset),
                      vt->output_serial, vt->screen.cursor_code(), 0, vt->screen.dynamic_colors()};
+        if (!vt->extended.entries.empty()) vt->frame.extended=&vt->extended;
         *out = &vt->frame;
     });
 }

@@ -165,11 +165,7 @@ std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
     if (revision_ == revision) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
-    const size_t count = static_cast<size_t>(frame->columns) * frame->rows;
-    return PosixFrame{ revision_, frame->columns, frame->rows,
-                      frame->cursor_column, frame->cursor_row, frame->cursor_visible != 0,
-                      { frame->cells, frame->cells + count }, frame->history_rows, frame->scroll_offset,
-                      frame->output_serial, frame->cursor_code, frame->colors };
+    return PosixFrame::copy(revision_,*frame);
 }
 
 bool PosixSession::running() const
@@ -621,8 +617,6 @@ try {
     auto next = v->session->frame_after(v->cache ? v->cache->revision : 0);
     if (!next) return false;
     v->cache = std::move(next);
-    auto& f = *v->cache;
-    *frame = {f.columns, f.rows, f.cells.data(), f.cursor_column, f.cursor_row,
-              f.cursor_visible, 2, f.revision, f.history_rows, f.scroll_offset, f.output_serial, f.cursor_code, 0, f.colors};
+    *frame = v->cache->view();
     return true;
 } catch (...) { return false; }

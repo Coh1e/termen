@@ -1,6 +1,8 @@
 #pragma once
 
 #include <termole/core.h>
+#include "core/frame_text.h"
+#include "core/utf8_encode.h"
 
 #include <algorithm>
 #include <optional>
@@ -22,6 +24,23 @@ struct SessionFrame {
     uint64_t output_serial = 0;
     uint8_t cursor_code = 0;
     termole_dynamic_colors colors{};
+    termole_frame_text extended;
+
+    static SessionFrame copy(uint64_t revision,const termole_frame& f) {
+        const size_t count=size_t(f.columns)*f.rows;
+        SessionFrame result{revision,f.columns,f.rows,f.cursor_column,f.cursor_row,
+            f.cursor_visible!=0,{f.cells,f.cells+count},f.history_rows,f.scroll_offset,
+            f.output_serial,f.cursor_code,f.colors};
+        if (f.extended) result.extended=*f.extended;
+        return result;
+    }
+
+    termole_frame view() {
+        termole_frame frame{columns,rows,cells.data(),cursor_column,cursor_row,
+            cursor_visible,2,revision,history_rows,scroll_offset,output_serial,cursor_code,0,colors};
+        if (!extended.entries.empty()) frame.extended=&extended;
+        return frame;
+    }
 };
 
 struct FrameSelection {
@@ -55,6 +74,17 @@ struct FrameSelection {
             if (!cell.codepoint_count) {
                 text.push_back(' ');
                 continue;
+            }
+            if (cell.sized) {
+                auto found=frame.extended.entries.find(index);
+                if (found!=frame.extended.entries.end()) {
+                    for (auto cp : found->second) {
+                        char bytes[4];
+                        size_t n=termole_utf8_encode(cp,bytes);
+                        text.append(bytes,n);
+                    }
+                    continue;
+                }
             }
             char utf8[4 * TERMOLE_CELL_MAX_CODEPOINTS + 1];
             size_t bytes = 0;

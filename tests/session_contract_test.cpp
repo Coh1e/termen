@@ -6,11 +6,41 @@
 
 #include <chrono>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <thread>
 
+static bool retained_frame()
+{
+    termole_vt *raw=nullptr;
+    if (termole_vt_create(12,3,&raw)!=TERMOLE_CORE_OK) return false;
+    std::unique_ptr<termole_vt,decltype(&termole_vt_free)> vt(raw,termole_vt_free);
+    const std::string payload="跨列组合文本-abcdefghijklmnopqrstuvwxyz";
+    std::string input="\033]66;w=3;"+payload+"\a\033]66;w=1;"+payload+"\033\\!";
+    const termole_frame *current=nullptr;
+    if (termole_vt_feed(raw,input.data(),input.size())!=TERMOLE_CORE_OK ||
+        termole_vt_resize(raw,9,3)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(raw,&current)!=TERMOLE_CORE_OK || current->cursor_column!=5) return false;
+    auto retained=termole::SessionFrame::copy(1,*current);
+    if (termole_vt_feed(raw,"\033c",2)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(raw,&current)!=TERMOLE_CORE_OK || current->extended) return false;
+    vt.reset();
+    auto view=retained.view();
+    size_t count=0;
+    auto points=termole_frame_codepoints(&view,3,&count);
+    if (!points || count!=33 || points[0]!=U'跨' || points[count-1]!='z') return false;
+    termole::FrameSelection selection;
+    selection.begin(0);
+    selection.focus=4;
+    return selection.text(retained)==payload+payload+"!";
+}
+
 int main()
 {
+    if (!retained_frame()) {
+        std::fputs("Lost extended text after reflow or reset\n",stderr);
+        return 1;
+    }
     using namespace std::chrono_literals;
 #ifdef _WIN32
     termole::SessionOptions options;
@@ -61,6 +91,24 @@ int main()
         std::fputs("The session did not display the shell response\n", stderr);
         return 1;
     }
+#ifndef _WIN32
+    if (!write("printf '\\033]66;w=3;extended-payload\\007\\n'\r") ||
+        !wait_until([&] {
+            auto frame=session->frame_after(0);
+            if (!frame) return false;
+            auto view=frame->view();
+            for (size_t i=0;i<frame->cells.size();++i) {
+                if (!frame->cells[i].sized) continue;
+                size_t count=0;
+                auto cp=termole_frame_codepoints(&view,i,&count);
+                return cp && count==16 && cp[15]=='d' && frame->cells[i].width==3;
+            }
+            return false;
+        })) {
+        std::fputs("Missing OSC 66 payload in PTY frame\n",stderr);
+        return 1;
+    }
+#endif
     if (!write(quit) || !wait_until(ended) || exit_code() != 7) {
         std::fputs("The session did not report exit code 7\n", stderr);
         return 1;

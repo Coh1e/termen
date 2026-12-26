@@ -129,6 +129,7 @@ typedef struct termole_unicode_input {
     uint8_t digits, active;
 } termole_unicode_input;
 
+typedef struct termole_frame_text termole_frame_text;
 typedef struct termole_frame {
     uint16_t columns;
     uint16_t rows;
@@ -145,7 +146,11 @@ typedef struct termole_frame {
     termole_dynamic_colors colors;
     uint32_t flash_argb; /* Transient display overlay. Zero alpha disables it. */
     termole_unicode_input unicode_input;
+    const termole_frame_text *extended;
 } termole_frame;
+
+/* Full codepoints of a frame cell. Valid for the lifetime of the frame. */
+const uint32_t *termole_frame_codepoints(const termole_frame *frame,size_t index,size_t *count);
 
 typedef struct termole_vt termole_vt;
 typedef struct termole_links termole_links;

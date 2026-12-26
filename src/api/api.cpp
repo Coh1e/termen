@@ -2,6 +2,7 @@
 
 #include "common/win.h"
 #include "session/session.h"
+#include "session/paint_frame.h"
 #include "core/decoration.h"
 
 
@@ -432,6 +433,21 @@ termole_status TERMOLE_CALL termole_session_unit_range(termole_session* session,
             ? TERMOLE_STATUS_OK : TERMOLE_STATUS_INVALID_STATE;
     });
 }
+struct termole_paint_cache { termole::SessionFrame data; };
+
+int termole_session_paint(termole_session *session,int offset,termole_paint_cache **cache,termole_frame *frame)
+try {
+    if (!session || !session->implementation || !cache || !frame) return 0;
+    auto next=session->implementation->frame_after(0,offset,true);
+    if (!next) return 0;
+    if (!*cache) *cache=new termole_paint_cache;
+    (*cache)->data=std::move(*next);
+    *frame=(*cache)->data.view();
+    return 1;
+} catch (...) { return 0; }
+
+void termole_paint_free(termole_paint_cache *cache) { delete cache; }
+
 termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, int32_t scroll_offset,
                                                      termole_cell* out_cells, size_t capacity,
                                                      size_t* out_required)

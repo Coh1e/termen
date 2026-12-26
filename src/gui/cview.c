@@ -3,6 +3,7 @@
 
 #include "gui/gdi_render.h"
 #include "session/view_notify.h"
+#include "session/paint_frame.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
 #include "gui/cursor.h"
@@ -34,8 +35,7 @@ struct termole_cview {
     HWND window;
     termole_session* session;
     termole_gdi_renderer* renderer;
-    termole_cell* cells;
-    size_t capacity;
+    termole_paint_cache *paint_cache;
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
@@ -794,34 +794,11 @@ static void paint(termole_cview* view, HDC hdc)
     resize_grid(view, client.right - client.left, client.bottom - client.top);
 
     sync_document(view);
-    size_t required = 0;
-    if (termole_session_snapshot(view->session, view->scroll_offset, NULL, 0, &required) != TERMOLE_STATUS_OK)
-        return;
-    if (required > view->capacity) {
-        termole_cell* grown = realloc(view->cells, required * sizeof(termole_cell));
-        if (!grown) return;
-        view->cells = grown;
-        view->capacity = required;
-    }
-    if (termole_session_snapshot(view->session, view->scroll_offset, view->cells, view->capacity, &required) !=
-        TERMOLE_STATUS_OK) {
-        return;
-    }
-
-    uint16_t session_columns = view->columns;
-    uint16_t session_rows = view->rows;
-    (void)termole_session_get_size(view->session, &session_columns, &session_rows);
-    if ((size_t)session_columns * session_rows != required) {
-        InvalidateRect(view->window,NULL,FALSE);
-        return;
-    }
     termole_frame frame;
-    memset(&frame, 0, sizeof(frame));
-    frame.columns = session_columns;
-    frame.rows = session_rows;
+    if (!termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame)) return;
+    uint16_t session_columns=frame.columns, session_rows=frame.rows;
     if (view->selection_active) {
-        size_t history = 0;
-        (void)termole_session_get_scrollback_line_count(view->session, &history);
+        size_t history = frame.history_rows;
         const bool forward = view->selection_anchor_row < view->selection_focus_row ||
             (view->selection_anchor_row == view->selection_focus_row &&
              view->selection_anchor_column <= view->selection_focus_column);
@@ -842,23 +819,14 @@ static void paint(termole_cview* view, HDC hdc)
                 if ((int)column < begin || (int)column > end) continue;
                 const size_t index = (size_t)row * session_columns + column;
                 size_t head=index;
-                while (head>index-column && view->cells[head].continuation) --head;
-                view->cells[index].selected=1;
-                for (size_t j=0;j<view->cells[head].width && head+j<index-column+session_columns;++j)
-                    view->cells[head+j].selected=1;
+                while (head>index-column && frame.cells[head].continuation) --head;
+                frame.cells[index].selected=1;
+                for (size_t j=0;j<frame.cells[head].width && head+j<index-column+session_columns;++j)
+                    frame.cells[head+j].selected=1;
             }
         }
     }
-    frame.cells = view->cells;
-    frame.history_rows = view->document.history;
-    frame.scroll_offset = view->paste.text ? 0 : (uint32_t)view->scroll_offset;
-    uint16_t cursor_column = 0;
-    uint16_t cursor_row = 0;
-    int cursor_visible = 0;
-    (void)termole_session_get_cursor(view->session, &cursor_column, &cursor_row, &cursor_visible);
-    frame.cursor_column = cursor_column;
-    frame.cursor_row = cursor_row;
-    frame.cursor_visible = (uint8_t)(view->scroll_offset == 0 && cursor_visible);
+    if (view->paste.text) frame.scroll_offset=0;
     bool focused = GetFocus() == view->window;
     frame.output_serial = view->document.output_serial;
     frame.cursor_code = view->document.cursor_code;
@@ -1411,7 +1379,7 @@ void termole_cview_destroy(termole_cview* view)
     paste_clear(&view->paste);
     termole_free(view->primary_text);
     link_close(&view->links);
-    free(view->cells);
+    termole_paint_free(view->paint_cache);
     free(view);
 }
 

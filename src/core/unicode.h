@@ -10,6 +10,7 @@ extern "C" {
 typedef struct {
     uint32_t value, minimum;
     unsigned remaining;
+    bool malformed; /* Set only when the last scalar replaced invalid bytes. */
 } termole_utf8_decoder;
 
 /* Zero-initialize once per stream. False means more input is needed.

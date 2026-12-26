@@ -82,7 +82,7 @@ public:
     [[nodiscard]] const Cell& document_cell(int row, int column) const;
     void reset();
     void resize(uint16_t columns, uint16_t rows);
-    void input(char32_t codepoint);
+    void input(char32_t codepoint, bool malformed = false);
     enum class WidthMethod { DoubleWidth, Max, Wcswidth };
     void width_method(WidthMethod method) { width_method_ = method; }
     void grapheme_default(bool enabled) {

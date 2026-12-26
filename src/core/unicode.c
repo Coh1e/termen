@@ -9,6 +9,7 @@ bool termole_utf8_next(termole_utf8_decoder *state, const char **data, size_t *s
         if (state->remaining && (byte & 0xc0) != 0x80) {
             *state = (termole_utf8_decoder){0};
             *out = 0xfffd;
+            state->malformed = true;
             return true;
         }
         ++*data;
@@ -19,16 +20,17 @@ bool termole_utf8_next(termole_utf8_decoder *state, const char **data, size_t *s
             uint32_t cp = state->value;
             bool invalid = cp < state->minimum || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff);
             *out = invalid ? 0xfffd : cp;
-            *state = (termole_utf8_decoder){0};
+            *state = (termole_utf8_decoder){.malformed=invalid};
             return true;
         }
         if ((byte & 0xe0) == 0xc0)
-            *state = (termole_utf8_decoder){byte & 0x1f, 0x80, 1};
+            *state = (termole_utf8_decoder){byte & 0x1f, 0x80, 1, false};
         else if ((byte & 0xf0) == 0xe0)
-            *state = (termole_utf8_decoder){byte & 0x0f, 0x800, 2};
+            *state = (termole_utf8_decoder){byte & 0x0f, 0x800, 2, false};
         else if ((byte & 0xf8) == 0xf0)
-            *state = (termole_utf8_decoder){byte & 7, 0x10000, 3};
+            *state = (termole_utf8_decoder){byte & 7, 0x10000, 3, false};
         else {
+            state->malformed = byte >= 0x80;
             *out = byte < 0x80 ? byte : 0xfffd;
             return true;
         }

@@ -48,7 +48,7 @@ public:
     void mouse(const char *type, int x, int y) { tui_mouse(tui_, type, x, y); }
 
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
-    [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
+    [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision, int offset=0, bool force=false) const;
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
     void active_notification(const termole_notification *message);

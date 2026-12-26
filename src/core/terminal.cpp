@@ -286,8 +286,10 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
 }
 
-void Terminal::input(char32_t codepoint)
+void Terminal::input(char32_t codepoint, bool malformed)
 {
+    if (malformed && (state_ == State::OscString || state_ == State::OscEscape) &&
+        osc_payload_.starts_with(U"66;")) osc_overflow_ = true;
     if (codepoint < 0x20) join_next_ = false;
     if (codepoint == 0x18 || codepoint == 0x1a) {
         if ((state_ == State::OscString || state_ == State::OscEscape) &&
@@ -1575,7 +1577,6 @@ void Terminal::sized_text()
     if (split == packet.npos || split+1 == packet.size()) return;
     size_t bytes = 0;
     for (auto cp : packet) {
-        if (cp == 0xfffd) return;
         bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
         if (bytes > 4096) return;
     }

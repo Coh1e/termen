@@ -19,6 +19,21 @@ static void text(const char *expected)
     CHECK(termole_vt_text(vt,buf,sizeof buf,NULL)==TERMOLE_CORE_OK);
     CHECK(!strcmp(buf,expected));
 }
+static void replacements(void)
+{
+    const char packet[]="\033c\033]66;w=2;A\xef\xbf\xbd" "B\a"
+        "\033]66;;\xef\xbf\xbd\033\\"
+        "\033]66;w=2;x\xff" "y\a\033]66;;\xe2\x82\a"
+        "\033]66;;\xc0\xaf\a\033]66;;\xed\xa0\x80\a\033]66;;\xf4\x90\x80\x80\a"
+        "\xff!";
+    for (size_t split=0;split<sizeof packet;split++) {
+        CHECK(termole_vt_feed(vt,packet,split)==TERMOLE_CORE_OK);
+        CHECK(termole_vt_feed(vt,packet+split,sizeof packet-1-split)==TERMOLE_CORE_OK);
+        text("A\uFFFDB\uFFFD\uFFFD!");
+    }
+    feed("\033c");
+}
+
 static const uint32_t *coverage(void *ctx,const termole_cell *cell)
 {
     static uint32_t scratch[8*6];
@@ -36,12 +51,29 @@ static void pixels(void)
     CHECK(termole_render(surface,160,18,&font,f,true));
     for (int y=0;y<6;y++) for (int x=0;x<160;x++)
         CHECK(surface[y*160+x]==((x<14 || (x>=34 && x<36)) ? font.foreground : font.background));
+    f=feed("\033c\033[?25l\033]66;w=7;        X\a https://x");
+    size_t count;
+    const uint32_t *points=termole_frame_codepoints(f,0,&count);
+    CHECK(count==9 && points[8]=='X');
+    CHECK(termole_render(surface,160,18,&font,f,true));
+    CHECK(surface[23]==font.background && surface[24]==font.foreground && surface[27]==font.foreground);
+    termole_alphabet letters;
+    CHECK(termole_parse_alphabet("SA",&letters));
+    termole_links *frozen=termole_links_capture(vt,-1,&letters,true);
+    CHECK(frozen);
+    termole_frame overlay=*f;
     feed("\033c");
+    CHECK(termole_links_frame(frozen,&font.style,&overlay,false));
+    points=termole_frame_codepoints(&overlay,0,&count);
+    CHECK(count==9 && points[8]=='X');
+    CHECK(termole_render(surface,160,18,&font,&overlay,true) && surface[27]==font.foreground);
+    termole_links_free(frozen);
 }
 
 int main(void)
 {
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
+    replacements();
     pixels();
     CHECK(feed("\033]66;w=0;abc\a")->cursor_column==3);
     CHECK(feed("\033]66;w=7;X\033\\")->cursor_column==10);
