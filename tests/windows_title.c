@@ -35,26 +35,48 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
     return FALSE;
 }
 
-static int check_edges(HWND window)
+static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
 {
     HWND view = FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
     RECT r;
     if (!view || !GetClientRect(view,&r)) return 0;
-    int pad=MulDiv(8,GetDpiForWindow(view),96);
-    int w=r.right, h=r.bottom;
-    if (pad<1 || w<=2*pad || h<=2*pad || (w-2*pad)%120 || (h-2*pad)%30) return 0;
-    int cw=(w-2*pad)/120, ch=(h-2*pad)/30;
+    int dpi=GetDpiForWindow(view), w=r.right, h=r.bottom;
+    int left=MulDiv(mode ? 1 : 8,dpi,96), top=MulDiv(mode ? 3 : 8,dpi,96);
+    int right=MulDiv(mode ? 6 : 8,dpi,96), bottom=MulDiv(8,dpi,96);
+    int available_w=w-left-right, available_h=h-top-bottom;
+    if (cols<2 || rows<2 || available_w<cols || available_h<rows) return 0;
+    int cw=available_w/cols, ch=available_h/rows;
+    if (mode) {
+        termole_gdi_renderer *font=termole_gdi_create(L"Consolas",16.0*dpi/96,0);
+        if (!font) return 0;
+        cw=(int)termole_gdi_cell_width(font);
+        ch=(int)termole_gdi_cell_height(font);
+        termole_gdi_destroy(font);
+        if (available_w/cw!=cols || available_h/ch!=rows) return 0;
+    } else if (available_w%cols || available_h%rows) return 0;
+    if (fullscreen) {
+        left+=(available_w-cols*cw)/2;
+        top+=(available_h-rows*ch)/2;
+    }
+    right=w-left-cols*cw;
+    bottom=h-top-rows*ch;
     HDC dc=GetDC(view), copy=CreateCompatibleDC(dc);
     HBITMAP bitmap=CreateCompatibleBitmap(dc,w,h);
     HGDIOBJ old=SelectObject(copy,bitmap);
     int ok=PrintWindow(view,copy,PW_CLIENTONLY);
     for (int side=0;ok && side<2;side++) {
         int x=side ? w-1 : 0, y=side ? h-1 : 0, step=side ? -1 : 1;
-        int px=x+step*pad, py=y+step*pad;
-        for (int i=0;i<=pad+cw;i++)
-            if (GetPixel(copy,x+i*step,py)!=(i>=pad && i<pad+cw ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
-        for (int i=0;i<=pad+ch;i++)
-            if (GetPixel(copy,px,y+i*step)!=(i>=pad && i<pad+ch ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
+        int dx=side ? right : left, dy=side ? bottom : top;
+        int px=x+step*dx, py=y+step*dy;
+        for (int i=0;i<=dx+cw;i++)
+            if (GetPixel(copy,x+i*step,py)!=(i>=dx && i<dx+cw ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
+        for (int i=0;i<=dy+ch;i++)
+            if (GetPixel(copy,px,y+i*step)!=(i>=dy && i<dy+ch ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
+    }
+    if (!ok && !mode) {
+        fprintf(stderr,"grid %dx%d client %dx%d corners %06lx %06lx margins %06lx %06lx\n",
+            cols,rows,w,h,GetPixel(copy,left,top),GetPixel(copy,w-right-1,h-bottom-1),
+            GetPixel(copy,0,top),GetPixel(copy,w-1,h-bottom-1));
     }
     SelectObject(copy,old);
     DeleteObject(bitmap);
@@ -66,12 +88,23 @@ static int check_edges(HWND window)
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"verify-mode")) {
+        HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD flags;
+        if (!GetConsoleMode(out,&flags) || !SetConsoleMode(out,flags|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 26;
+        int old_cols=0, old_rows=0;
         for (int i=0;i<120;i++) {
             CONSOLE_SCREEN_BUFFER_INFO info;
             if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info)) return 24;
             wchar_t title[64];
             swprintf(title,64,L"Mode %dx%d",info.srWindow.Right-info.srWindow.Left+1,
                      info.srWindow.Bottom-info.srWindow.Top+1);
+            int cols=info.srWindow.Right-info.srWindow.Left+1, rows=info.srWindow.Bottom-info.srWindow.Top+1;
+            if (cols!=old_cols || rows!=old_rows) {
+                printf("\033[2J\033[?25l\033[H\033[48;2;1;221;33m \033[%d;%dH \033[0m",rows,cols);
+                fflush(stdout);
+                old_cols=cols;
+                old_rows=rows;
+            }
             if (!SetConsoleTitleW(title)) return 25;
             Sleep(20);
         }
@@ -183,15 +216,26 @@ int main(int argc, char **argv)
                 !GetMonitorInfoW(MonitorFromWindow(p.window,MONITOR_DEFAULTTONEAREST),&mi) ||
                 wcsncmp(p.title,L"Mode ",5)) continue;
             int is_full=EqualRect(&bounds,&mi.rcMonitor) && !(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION);
-            if (!samples && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
+            if (samples==changed && samples<2 && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
                 HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
-                if (!view) continue;
+                int cols,rows;
+                if (!view || swscanf(p.title,L"Mode %dx%d",&cols,&rows)!=2 ||
+                    !check_edges(p.window,cols,rows,1,full)) continue;
                 ++samples;
                 if (full) {
                     PostMessageW(view,WM_KEYDOWN,VK_F9,1);
                     PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
                 } else PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
-            } else if (samples && !is_full && !IsZoomed(p.window) && !wcscmp(p.title,L"Mode 93x27")) ++changed;
+            } else if (samples>changed && !is_full && !IsZoomed(p.window) &&
+                       !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0)) {
+                if (++changed==1) {
+                    if (full) {
+                        HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                        PostMessageW(view,WM_KEYDOWN,VK_F9,1);
+                        PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
+                    } else PostMessageW(p.window,WM_SYSCOMMAND,SC_MAXIMIZE,0);
+                }
+            }
             continue;
         }
         if (pixels && !samples && p.placed && !wcsncmp(p.title,L"Client ",7)) {
@@ -208,7 +252,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (edges) {
-            if (!samples && p.placed && check_edges(p.window)) ++samples;
+            if (!samples && p.placed && check_edges(p.window,120,30,0,0)) ++samples;
             continue;
         }
         if (!p.title[0]) continue;
@@ -224,8 +268,8 @@ int main(int argc, char **argv)
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
-    if (full || maximized) return code || !samples || !changed;
+    fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
+    if (full || maximized) return code || samples!=2 || changed!=2;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || ((edges || pixels) && !samples);
     if (directory) return code!=0;
