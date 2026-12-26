@@ -15,7 +15,8 @@ enum config_action {
     ACTION_SCROLL_DOWN_LINE=16384,
     ACTION_SCROLL_HOME=32768,
     ACTION_SCROLL_END=65536,
-    ACTION_PROMPT_PREV=131072, ACTION_PROMPT_NEXT=262144
+    ACTION_PROMPT_PREV=131072, ACTION_PROMPT_NEXT=262144,
+    ACTION_FONT_INCREASE=524288, ACTION_FONT_DECREASE=1048576, ACTION_FONT_RESET=2097152
 };
 enum { TERMOLE_KEYPAD_BASE=256, TERMOLE_COMMAND_BASE=304, TERMOLE_SHORTCUT_COUNT=357,
        TERMOLE_COMMAND_COPY=TERMOLE_COMMAND_BASE+36, TERMOLE_COMMAND_PASTE=TERMOLE_COMMAND_BASE+38 };
@@ -70,6 +71,10 @@ static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsign
     if (mods==1 && key==34 && !(keys->replaced & ACTION_SCROLL_DOWN_PAGE)) action|=ACTION_SCROLL_DOWN_PAGE;
     if (mods==5 && key=='Z' && !(keys->replaced & ACTION_PROMPT_PREV)) action|=ACTION_PROMPT_PREV;
     if (mods==5 && key=='X' && !(keys->replaced & ACTION_PROMPT_NEXT)) action|=ACTION_PROMPT_NEXT;
+    if (((key==187 && (mods==4 || mods==5)) || (key==107 && mods==4)) &&
+        !(keys->replaced & ACTION_FONT_INCREASE)) action|=ACTION_FONT_INCREASE;
+    if ((key==189 || key==109) && mods==4 && !(keys->replaced & ACTION_FONT_DECREASE)) action|=ACTION_FONT_DECREASE;
+    if ((key=='0' || key==96) && mods==4 && !(keys->replaced & ACTION_FONT_RESET)) action|=ACTION_FONT_RESET;
     return action;
 }
 

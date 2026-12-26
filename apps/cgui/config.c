@@ -13,6 +13,7 @@
 static const startup_config defaults = {
     .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {.dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
+    .font_step = 0.5, .resize_keep_grid = true,
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .selection_target = TERMOLE_SELECTION_PRIMARY,
@@ -117,6 +118,38 @@ void config_set_theme(startup_config *c, bool light)
     c->style.blink_ms = previous.style.blink_ms;
     c->inactive = previous;
     c->light = light;
+}
+
+bool config_font_step(startup_config *cfg,double value,const char *unit)
+{
+    if (!(value>0 && value<=32767)) return false;
+    if (!unit) cfg->step_unit=STEP_POINTS;
+    else if (!strcmp(unit,"px")) cfg->step_unit=STEP_PIXELS;
+    else if (!strcmp(unit,"%") && 1+value/100>1) cfg->step_unit=STEP_PERCENT;
+    else return false;
+    cfg->font_step=value;
+    return true;
+}
+
+bool config_zoom_action(startup_config *cfg,unsigned action,unsigned dpi,unsigned fallback)
+{
+    if (action==ACTION_FONT_RESET) { cfg->zoom=(termole_zoom){0}; return true; }
+    if (action!=ACTION_FONT_INCREASE && action!=ACTION_FONT_DECREASE) return false;
+    double step=cfg->font_step;
+    int sign=action==ACTION_FONT_INCREASE ? 1 : -1;
+    termole_zoom z=cfg->zoom;
+    if (cfg->step_unit==STEP_PERCENT) {
+        double scale=1+step/100;
+        if (sign<0) scale=1/scale;
+        z.factor=(z.factor ? z.factor : 1)*scale;
+        z.points*=scale;
+        z.pixels*=scale;
+    } else if (cfg->step_unit==STEP_PIXELS) z.pixels+=sign*step;
+    else z.points+=sign*step;
+    double base=cfg->points ? cfg->points*96.0/72 : cfg->pixels ? cfg->pixels : fallback;
+    if (termole_font_pixels(z,base,dpi)==termole_font_pixels(cfg->zoom,base,dpi)) return false;
+    cfg->zoom=z;
+    return true;
 }
 
 bool config_theme_action(startup_config *cfg, enum config_action action)
@@ -347,6 +380,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"scrollback-down-line",ACTION_SCROLL_DOWN_LINE},
         {"scrollback-home",ACTION_SCROLL_HOME},
         {"scrollback-end",ACTION_SCROLL_END},
+        {"font-increase",ACTION_FONT_INCREASE},{"font-decrease",ACTION_FONT_DECREASE},{"font-reset",ACTION_FONT_RESET},
         {"prompt-prev",ACTION_PROMPT_PREV},{"prompt-next",ACTION_PROMPT_NEXT}
     };
     for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
@@ -384,6 +418,11 @@ bool config_alert_bool(startup_config *cfg,const char *key,bool value)
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment")) {
+        char *end;
+        double value=strtod(s,&end);
+        return end!=s && config_font_step(c,value,end);
+    }
     if (!strcmp(section,"bell") && !strcmp(key,"command")) {
         if (strlen(s)>=sizeof c->bell_command) return false;
         strcpy(c->bell_command,s);
@@ -565,7 +604,6 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
-        "main.font-size-adjustment",
         "mouse.hide-when-typing",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match"
     };
@@ -731,6 +769,13 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
                         config_alert_bool(&next,name,val.u.boolean)) continue;
                 }
+                if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && val.type==TOML_BOOLEAN) {
+                    next.resize_keep_grid=val.u.boolean;
+                    continue;
+                }
+                if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
+                    (val.type==TOML_INT64 || val.type==TOML_FP64) &&
+                    config_font_step(&next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;
                 if (!strcmp(section,"colors") && !strcmp(key,"flash-alpha")) {
                     double alpha=val.type==TOML_INT64 ? (double)val.u.int64 :
                                  val.type==TOML_FP64 ? val.u.fp64 : -1;
@@ -941,6 +986,7 @@ bool config_prepare_live(const config_char *path, const config_char *script,
     }
     if (host) *host=loaded;
     else script_close(loaded);
+    if (previous) candidate.zoom=previous->zoom;
     if (previous && previous->initial_light == candidate.initial_light)
         config_set_theme(&candidate, previous->light);
     *next = candidate;

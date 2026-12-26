@@ -64,6 +64,7 @@ struct termole_cview {
     unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
     termole_cview_options logical;
+    termole_zoom zoom;
     wchar_t family[256];
     cursor_timer timer;
     text_timer text;
@@ -746,7 +747,8 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     const wchar_t *family = options->font_family ? options->font_family : L"Consolas";
     if (wcslen(family) >= sizeof(view->family) / sizeof(*view->family)) return false;
     int size = options->font_size > 0 ? options->font_size : 20;
-    int pixels = options->font_points ? MulDiv((int)options->font_points, dpi, 72) : MulDiv(size, dpi, 96);
+    double base = options->font_points ? options->font_points*96.0/72 : size;
+    int pixels = (int)(termole_font_pixels(view->zoom,base,dpi)+0.5);
     termole_gdi_renderer *next = termole_gdi_create(family, pixels, options->theme);
     if (!next) return false;
     view->logical = *options;
@@ -1331,8 +1333,33 @@ uint64_t termole_cview_paint_count(const termole_cview* view)
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options)
 {
     if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
-    if (!apply_style(view, options, GetDpiForWindow(view->window)))
+    return termole_cview_scale(view,options,view->zoom,0);
+}
+
+termole_status termole_cview_scale(termole_cview *view, const termole_cview_options *options,
+                                   termole_zoom zoom, int keep_grid)
+{
+    if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
+    termole_zoom previous=view->zoom;
+    view->zoom=zoom;
+    UINT dpi=GetDpiForWindow(view->window);
+    if (!apply_style(view,options,dpi)) {
+        view->zoom=previous;
         return TERMOLE_STATUS_OUT_OF_MEMORY;
+    }
+    HWND parent=GetParent(view->window);
+    if (keep_grid && parent && !IsZoomed(parent) && !IsIconic(parent) && view->columns && view->rows) {
+        RECT rect={0,0,view->columns*(int)termole_gdi_cell_width(view->renderer)+2*view->style.pad_x,
+                       view->rows*(int)termole_gdi_cell_height(view->renderer)+2*view->style.pad_y};
+        if (AdjustWindowRectExForDpi(&rect,(DWORD)GetWindowLongPtrW(parent,GWL_STYLE),FALSE,
+                                     (DWORD)GetWindowLongPtrW(parent,GWL_EXSTYLE),dpi))
+            SetWindowPos(parent,NULL,0,0,rect.right-rect.left,rect.bottom-rect.top,
+                         SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+    /* Hidden windows can defer WM_PAINT indefinitely. The PTY must still
+       see the new font metrics before the next input event. */
+    RECT client;
+    if (GetClientRect(view->window,&client)) resize_grid(view,client.right,client.bottom);
     InvalidateRect(view->window, NULL, TRUE);
     return TERMOLE_STATUS_OK;
 }

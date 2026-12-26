@@ -83,6 +83,10 @@ clipboard-paste = "Control+Shift+v Shift+Insert"
 primary-paste = "F9"
 ```
 
+Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘的加、减和 0 也可配合 Ctrl 使用。可在 `[key-bindings]` 中重设 `font-increase`、`font-decrease` 和 `font-reset`。
+
+在 `[main]` 中，`font-size-adjustment = 0.5` 表示每次调整半磅，这是默认值。也可填 `"3px"` 或 `"7.5%"`。百分比缩小时除以放大倍率。Windows 和 Linux 当前将字号限制在 6 到 96 像素之间，连续调整会累积小数。默认调整窗口大小以保留行列数。设置 `resize-keep-grid = false` 可保持窗口大小，让终端重新计算行列数。
+
 Shift+PageUp 和 Shift+PageDown 默认上下翻一页。可在 `[key-bindings]` 里用 `scrollback-up-page` 和 `scrollback-down-page` 改键。半页用 `scrollback-up-half-page` 和 `scrollback-down-half-page`，单行用 `scrollback-up-line` 和 `scrollback-down-line`，历史顶部和底部用 `scrollback-home` 和 `scrollback-end`。这六项默认没有快捷键。
 
 Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+Z 跳到上一个提示符，Ctrl+Shift+X 跳到下一个。可在 `[key-bindings]` 中设置 `prompt-prev` 和 `prompt-next`。使用备用屏的程序会直接收到这些按键和翻页键。

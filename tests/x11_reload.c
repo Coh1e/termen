@@ -20,14 +20,14 @@ static int save(const char *path, const char *text)
     return fclose(file) == 0 && written >= 0;
 }
 
-static int reload(Display *d, Window win,KeySym key)
+static int send_chord(Display *d, Window win,KeySym key,unsigned mods)
 {
     XEvent e = {0};
     e.xkey.type = KeyPress;
     e.xkey.window = win;
     e.xkey.root = DefaultRootWindow(d);
     e.xkey.display = d;
-    e.xkey.state = ControlMask | ShiftMask;
+    e.xkey.state = mods;
     e.xkey.keycode = XKeysymToKeycode(d,key);
     e.xkey.same_screen = True;
     int sent = XSendEvent(d, win, False, KeyPressMask, &e);
@@ -35,6 +35,30 @@ static int reload(Display *d, Window win,KeySym key)
     sent=sent && XSendEvent(d,win,False,KeyReleaseMask,&e);
     XFlush(d);
     return sent;
+}
+
+static int reload(Display *d,Window win,KeySym key)
+{
+    return send_chord(d,win,key,ControlMask|ShiftMask);
+}
+
+static int zoom_probe(Display *d,Window win)
+{
+    XWindowAttributes original,current;
+    struct winsize before,after;
+    if (!XGetWindowAttributes(d,win,&original) || ioctl(0,TIOCGWINSZ,&before)) return 0;
+    KeySym keys[]={XK_equal,XK_KP_Subtract,XK_KP_Add,XK_0};
+    for (int i=0;i<4;i++) {
+        if (!send_chord(d,win,keys[i],ControlMask)) return 0;
+        for (int retry=0;;retry++) {
+            if (retry==80 || !XGetWindowAttributes(d,win,&current)) return 0;
+            if (i%2 ? current.height==original.height && current.width==original.width :
+                      current.height>original.height) break;
+            nanosleep(&(struct timespec){0,10000000},NULL);
+        }
+        if (ioctl(0,TIOCGWINSZ,&after) || before.ws_col!=after.ws_col || before.ws_row!=after.ws_row) return 0;
+    }
+    return 1;
 }
 
 static int matches(Display *d, Window win, const char *expected, unsigned long bg)
@@ -239,6 +263,7 @@ static int wheel_probe(Display *d, Window win)
     printf("\033[2;1H\033[42m \033[0m\033[H\033]4;2;#11ff33\a\033]12;#cc33dd\a");
     fflush(stdout);
     if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 78;
+    if (!zoom_probe(d,win)) return 79;
     XEvent page={0};
     page.xkey.window=win;
     page.xkey.state=ShiftMask;
@@ -283,7 +308,7 @@ static int wheel_probe(Display *d, Window win)
         "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
         "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
         "[scrollback]\nmultiplier=0\n[cursor]\nunfocused-style='hollow'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
-        "[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
+        "[main]\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
     const char *expected[] = {"\033[?997;2n.","\033[A.","\033[A\033[A.","Q.","Q\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
         if (i && (!save("wheel.toml",settings[i]) || !reload(d,win,i==1 ? XK_F6 : XK_F5))) return 18;
@@ -311,6 +336,19 @@ static int wheel_probe(Display *d, Window win)
         }
         if (i && (!check_shape(d,win,i,1) || !check_shape(d,win,i,0) ||
                   !check_shape(d,win,i,1))) return 60+i;
+        if (i==4) {
+            XWindowAttributes original,current;
+            struct winsize before,after;
+            if (!XGetWindowAttributes(d,win,&original) || ioctl(0,TIOCGWINSZ,&before) ||
+                !send_chord(d,win,XK_equal,ControlMask|ShiftMask)) return 81;
+            for (int retry=0;;retry++) {
+                if (retry==80 || ioctl(0,TIOCGWINSZ,&after)) return 82;
+                if (after.ws_col<before.ws_col && after.ws_row<before.ws_row) break;
+                nanosleep(&(struct timespec){0,10000000},NULL);
+            }
+            if (!XGetWindowAttributes(d,win,&current) || current.width!=original.width ||
+                current.height!=original.height) return 83;
+        }
         XEvent event = {0};
         event.xbutton.type = ButtonPress;
         event.xbutton.window = win;
@@ -384,7 +422,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[main]\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

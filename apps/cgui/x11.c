@@ -546,7 +546,7 @@ int main(int argc, char **argv)
         enum script_update update=script_take(options.host,&next);
         while (update!=SCRIPT_NONE || XPending(d)) {
             bool reload_requested=update!=SCRIPT_NONE;
-            bool settings=update==SCRIPT_SETTINGS;
+            bool settings=update==SCRIPT_SETTINGS,zooming=false;
             update=SCRIPT_NONE;
             XEvent e={0};
             if (!reload_requested) {
@@ -634,7 +634,11 @@ int main(int argc, char **argv)
                             XSetWindowBackground(d,win,f.font.background);
                             dirty=true;
                         }
-                        if (action!=ACTION_RELOAD) continue;
+                        if (action!=ACTION_RELOAD) {
+                            next=options.config;
+                            if (!config_zoom_action(&next,action,96,18)) continue;
+                            settings=zooming=true;
+                        }
                         reload_requested=true;
                     }
                 }
@@ -729,6 +733,15 @@ int main(int argc, char **argv)
                     continue;
                 }
                 int c = cells(w - 2 * candidate.font.style.pad_x, candidate.font.width), r = cells(h - 2 * candidate.font.style.pad_y, candidate.font.height);
+                if (zooming && next.resize_keep_grid) {
+                    int width=cols*candidate.font.width+2*candidate.font.style.pad_x;
+                    int height=rows*candidate.font.height+2*candidate.font.style.pad_y;
+                    if (width<=65535 && height<=65535) {
+                        XResizeWindow(d,win,width,height);
+                        c=cols;
+                        r=rows;
+                    }
+                }
                 if ((c != cols || r != rows) && !posix_resize(v, c, r)) {
                     script_close(replacement);
                     release_font(&candidate);

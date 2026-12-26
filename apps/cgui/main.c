@@ -294,9 +294,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             enum config_action action=(enum config_action)message.wParam;
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             script_host *replacement=NULL;
+            bool zooming=false;
             if (action!=ACTION_RELOAD) {
                 next=current;
-                if (!config_theme_action(&next,action)) continue;
+                zooming=config_zoom_action(&next,action,GetDpiForWindow(window),
+                    fallback_size>=8 && fallback_size<=96 ? (unsigned)fallback_size : 20);
+                if (!zooming && !config_theme_action(&next,action)) continue;
             } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,&current,&next,host,&replacement)) continue;
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
@@ -313,7 +316,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
-            if (termole_cview_restyle(g_view, &style) != TERMOLE_STATUS_OK) {
+            if (termole_cview_scale(g_view,&style,next.zoom,zooming && next.resize_keep_grid) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
                 fputs("termole: could not reload font\n", stderr);
                 continue;

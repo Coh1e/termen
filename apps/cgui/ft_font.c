@@ -121,7 +121,7 @@ bool load_font(typeface *f, const startup_config *config)
     if (!f->matches || !f->matches->nfont) return false;
     f->faces = calloc((size_t)f->matches->nfont, sizeof(*f->faces));
     if (!f->faces) return false;
-    f->pixels = config->pixels ? config->pixels : 18;
+    f->pixels = (unsigned)(config_font_pixels(config,18)+0.5);
     FT_Face primary = face_for(f, 'M');
     if (!primary) return false;
     FT_Size_Metrics m = primary->size->metrics;

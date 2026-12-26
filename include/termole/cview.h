@@ -4,6 +4,7 @@
 
 #include <termole/termole.h>
 #include <termole/shortcuts.h>
+#include <termole/zoom.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -40,6 +41,8 @@ void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handl
 void termole_cview_set_shortcuts(termole_cview* view, const termole_shortcuts* shortcuts);
 void termole_cview_set_selection_target(termole_cview* view, termole_selection_target target);
 void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier);
+termole_status termole_cview_scale(termole_cview *view, const termole_cview_options *options,
+                                   termole_zoom zoom, int keep_grid);
 termole_status termole_cview_restyle(termole_cview *view, const termole_cview_options *options);
 /* Paste takes a UTF-8 snapshot. Multiline text opens a confirmation overlay. */
 int termole_cview_paste_pending(const termole_cview *view);

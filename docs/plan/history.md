@@ -135,7 +135,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | 待映射 | 未测 |
-| src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | 待映射 | 未测 |
+| src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | config | 双端 alternate-scroll-mode 默认值和严格布尔通过，隐藏鼠标与触摸延迟待补 |
@@ -492,7 +492,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 未测 | 待映射 | 未测 |
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 未测 | 待映射 | 未测 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 未测 | 待映射 | 未测 |
-| src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 未测 | 待映射 | 未测 |
+| src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 未测 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
@@ -582,7 +582,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | 待映射 | 未测 |
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
 | src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
-| src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | 待映射 | 未测 |
+| src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |
 | src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | config、software、windows_reload、x11_wheel_reload | 双端配置测试通过焦点条件、200 毫秒响铃和各 1 秒的命令与通知限制。真实窗口验证命令执行、闪屏、通知抑制和恢复，系统弹窗待测 |
 | src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 未测 | 待映射 | 未测 |

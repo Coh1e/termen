@@ -19,7 +19,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -29,7 +29,7 @@ static const struct {
      "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
      L"Zero", RGB(52,86,120)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
      L"Final", RGB(101,67,33)}
 };
 
@@ -152,7 +152,7 @@ static int child(void)
         if (!GetConsoleScreenBufferInfo(out,&info)) return 30;
         width[i]=info.dwSize.X;
     }
-    return width[0] > width[1] && width[1] == width[2] && width[3] == width[0] ? 0 : 31;
+    return width[0] > width[1] && width[1] == width[2] && width[3] == width[0] && width[4] < width[3] ? 0 : 31;
 }
 
 static BOOL CALLBACK locate(HWND h, LPARAM unused)
@@ -485,8 +485,31 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     static int switched;
     SetKeyboardState(saved);
     int toggled = switched && !stage;
-    static int waiting_flash;
-    if (waiting_flash) {
+    static int zoom_step;
+    static RECT original;
+    if (zoom_step && zoom_step<=4) {
+        RECT current;
+        GetClientRect(view,&current);
+        if (zoom_step%2 ? current.bottom<=original.bottom :
+            current.bottom!=original.bottom || current.right!=original.right) goto fail;
+        zoom_step++;
+        if (zoom_step<=4) {
+            BYTE ctrl[256]={0};
+            ctrl[VK_CONTROL]=0x80;
+            SetKeyboardState(ctrl);
+            int key=zoom_step==2 ? VK_SUBTRACT : zoom_step==3 ? VK_ADD : VK_NUMPAD0;
+            PostMessageW(view,WM_KEYDOWN,key,1);
+            PostMessageW(view,WM_KEYUP,key,1L<<30);
+            return;
+        }
+    }
+    static int waiting_flash,fixed_zoom;
+    if (fixed_zoom) {
+        RECT current;
+        GetClientRect(view,&current);
+        if (!EqualRect(&current,&original)) goto fail;
+        if (++fixed_zoom<3) return;
+    } else if (waiting_flash) {
         RECT bounds;
         GetClientRect(view,&bounds);
         HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
@@ -501,7 +524,15 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         if (sample==RGB(255,136,0)) { waiting_flash=2; return; }
         if (waiting_flash==1 || sample!=steps[0].background) return;
         waiting_flash=0;
-    } else {
+        GetClientRect(view,&original);
+        BYTE ctrl[256]={0};
+        ctrl[VK_CONTROL]=0x80;
+        SetKeyboardState(ctrl);
+        zoom_step=1;
+        PostMessageW(view,WM_KEYDOWN,VK_OEM_PLUS,1);
+        PostMessageW(view,WM_KEYUP,VK_OEM_PLUS,1L<<30);
+        return;
+    } else if (stage || switched || !zoom_step) {
         COLORREF pixel=corner(view,toggled);
         COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
         if (wcscmp(title,steps[stage].title) || pixel != expected) {
@@ -522,6 +553,16 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         PostMessageW(view,WM_KEYDOWN,'T',1);
         PostMessageW(view,WM_KEYDOWN,'T',(1L << 30)|1);
         PostMessageW(view,WM_KEYUP,'T',1L << 30);
+        return;
+    }
+    if (stage==4 && !fixed_zoom) {
+        GetClientRect(view,&original);
+        BYTE ctrl[256]={0};
+        ctrl[VK_CONTROL]=ctrl[VK_SHIFT]=0x80;
+        SetKeyboardState(ctrl);
+        fixed_zoom=1;
+        PostMessageW(view,WM_KEYDOWN,VK_OEM_PLUS,1);
+        PostMessageW(view,WM_KEYUP,VK_OEM_PLUS,1L<<30);
         return;
     }
     SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);

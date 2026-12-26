@@ -53,6 +53,8 @@ Windows 32/32、Linux 33/33。windows_reload 使用独立 TOML 和真实窗口�
 
 主题切换已验证 Windows 32/32、Linux 33/33。两端窗口测试经 F8 改色，初始主题未变时重载保留当前选择，子进程逐字节核对 CSI ?996n 查询和 DEC 2031 的切换通知。Windows windows_reload 另连续通过五轮。实际 TOML、Clink 与 fastfetch 在 80×24 下背景依次为 #282c34、#f7f4ed、#282c34，截图位于本地 build/publish-030/theme-clink-{dark,light,back}.png。主题快捷键当前支持无修饰的 F1–F12，其他组合尚待对齐。
 
+Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 0.5` 原先被兼容列表吞掉。现按磅、像素或百分比解析，QuickJS 复用相同的步长校验。`config` 覆盖跨 DPI 计算、反向调整、重置、改键和非法输入。`windows_reload` 与 `x11_wheel_reload` 检查默认缩放后窗口尺寸往返，并验证 `resize-keep-grid=false` 时窗口不变、子进程读到的列数减少。Windows 原先等到绘制才更新网格，隐藏窗口复现旧列数，改为应用字号时同步更新。当前两端栅格字号仍限 6 到 96 像素，小数字号、极值、跨屏及最大化窗口与 Zig 的完整对照仍未完成。
+
 ## 视觉与字体
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。

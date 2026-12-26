@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "host.h"
 #include <termole/core.h>
+#include <termole/zoom.h>
 #include <termole/shortcuts.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -33,6 +34,10 @@ typedef struct {
     uint16_t columns, rows;
     char families[256];
     unsigned pixels, points;
+    termole_zoom zoom;
+    double font_step;
+    enum { STEP_POINTS, STEP_PIXELS, STEP_PERCENT } step_unit;
+    bool resize_keep_grid;
     uint32_t foreground, background;
     termole_style style;
     theme_colors inactive;
@@ -80,6 +85,13 @@ void script_bind(script_host *host,const startup_config *current);
 enum script_update script_take(script_host *host,startup_config *next);
 bool config_valid_shortcuts(const startup_config *cfg);
 void config_set_theme(startup_config *cfg, bool light);
+bool config_zoom_action(startup_config *cfg, unsigned action,unsigned dpi,unsigned fallback);
+bool config_font_step(startup_config *cfg,double value,const char *unit);
+static inline double config_font_pixels(const startup_config *cfg,unsigned fallback)
+{
+    double base=cfg->points ? cfg->points*96.0/72 : cfg->pixels ? cfg->pixels : fallback;
+    return termole_font_pixels(cfg->zoom,base,96);
+}
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);
 bool config_load(const config_char *path, startup_config *out);

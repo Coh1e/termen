@@ -6,6 +6,43 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\nfont-size-adjustment=0.75\nresize-keep-grid=false",&cfg));
+    CHECK(!cfg.resize_keep_grid && cfg.step_unit==STEP_POINTS && cfg.font_step==0.75);
+    const char *invalid_steps[]={"0","-1","'0px'","'nan%'","'%'","'10em'","false","32768","'0.5'"};
+    for (unsigned i=0;i<sizeof invalid_steps/sizeof *invalid_steps;i++) {
+        char invalid[96];
+        snprintf(invalid,sizeof invalid,"[main]\nfont-size-adjustment=%s",invalid_steps[i]);
+        CHECK(!config_read_text(invalid,&cfg));
+    }
+    CHECK(config_read_text("",&cfg) && cfg.resize_keep_grid && cfg.font_step==0.5);
+    CHECK(termole_shortcut(&cfg.shortcuts,187,4)==ACTION_FONT_INCREASE);
+    CHECK(termole_shortcut(&cfg.shortcuts,187,5)==ACTION_FONT_INCREASE);
+    CHECK(termole_shortcut(&cfg.shortcuts,107,4)==ACTION_FONT_INCREASE);
+    CHECK(termole_shortcut(&cfg.shortcuts,109,4)==ACTION_FONT_DECREASE);
+    CHECK(termole_shortcut(&cfg.shortcuts,189,4)==ACTION_FONT_DECREASE);
+    CHECK(termole_shortcut(&cfg.shortcuts,'0',4)==ACTION_FONT_RESET);
+    CHECK(termole_shortcut(&cfg.shortcuts,96,4)==ACTION_FONT_RESET);
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)==31);
+    CHECK(config_assign(&cfg,"main","font-size-adjustment","4px"));
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)==35);
+    CHECK(termole_font_pixels(cfg.zoom,20,192)>45.333 && termole_font_pixels(cfg.zoom,20,192)<45.334);
+    CHECK(config_assign(&cfg,"main","font-size-adjustment","7.5%"));
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)>37.624 && termole_font_pixels(cfg.zoom,20,144)<37.626);
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_DECREASE,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)>34.999 && termole_font_pixels(cfg.zoom,20,144)<35.001);
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_RESET,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)==30);
+    CHECK(config_assign(&cfg,"main","font-size-adjustment","32767px"));
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_DECREASE,144,20));
+    CHECK(!config_zoom_action(&cfg,ACTION_FONT_DECREASE,144,20));
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_font_pixels(cfg.zoom,20,144)==30);
+    CHECK(config_read_text("[main]\nfont-size-adjustment='7.5%'\n[key-bindings]\nfont-increase='F8'",&cfg));
+    CHECK(cfg.step_unit==STEP_PERCENT && cfg.font_step==7.5);
+    CHECK(!termole_shortcut(&cfg.shortcuts,187,4) && termole_shortcut(&cfg.shortcuts,119,0)==ACTION_FONT_INCREASE);
     CHECK(config_read_text("",&cfg));
     CHECK(!cfg.disable_bell_system && !cfg.allow_focused_notifications && !cfg.bell_visual &&
           !cfg.disable_notifications && config_flash(&cfg)==0x807f7f00u);
@@ -329,6 +366,7 @@ int main(void)
 #define FILE_NAME(s) s
 #endif
     CHECK(config_script(FILE_NAME("window.js"), &cfg));
+    CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
     CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termole configuration test"));
     CHECK(!config_script(FILE_NAME("modules-nul.js"), &cfg));

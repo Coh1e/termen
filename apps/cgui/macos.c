@@ -78,7 +78,7 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     CFStringRef name = CFStringCreateWithCString(NULL, config->family[0] ? config->family : "Menlo",
                                                 kCFStringEncodingUTF8);
     if (!name) return false;
-    CGFloat size = config->pixels ? config->pixels : 17;
+    CGFloat size = config_font_pixels(config,17);
     f->face = CTFontCreateWithName(name, size, NULL);
     CFRelease(name);
     if (!f->face) return false;
@@ -300,6 +300,7 @@ int main(int argc, char **argv)
             SEL_OF("nextEventMatchingMask:untilDate:inMode:dequeue:"), ~0UL, until,
             (id)kCFRunLoopDefaultMode, YES);
         bool reloaded = false,manual_reload=false;
+        unsigned zoom_action=0;
         if (event) {
             unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
             unsigned long kind = SEND(unsigned long)(event, SEL_OF("type"));
@@ -329,6 +330,12 @@ int main(int argc, char **argv)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==24) identity=187;
+                if (code==27) identity=189;
+                if (code==29) identity='0';
+                if (code==69) identity=107;
+                if (code==78) identity=109;
+                if (code==82) identity=96;
                 if (code==116 || code==121)
                     identity=code==116 ? 33 : 34;
                 unsigned action=script_shortcut(options.host,identity,mods) ? ACTION_NOOP :
@@ -344,6 +351,7 @@ int main(int argc, char **argv)
                     if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
                 } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
                     if (action == ACTION_QUIT) break;
+                    if (action>=ACTION_FONT_INCREASE) zoom_action=action;
                     if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                         font.font.style = options.config.style;
                         posix_set_colors(v,config_colors(&options.config));
@@ -360,6 +368,10 @@ int main(int argc, char **argv)
         startup_config next;
         enum script_update update=script_take(options.host,&next);
         if (manual_reload) update=SCRIPT_RELOAD;
+        if (zoom_action && update!=SCRIPT_RELOAD) {
+            if (update==SCRIPT_NONE) next=options.config;
+            if (config_zoom_action(&next,zoom_action,96,17)) update=SCRIPT_SETTINGS;
+        }
         if (update!=SCRIPT_NONE) {
             mac_font candidate = {0};
             script_host *replacement=NULL;
@@ -368,6 +380,10 @@ int main(int argc, char **argv)
                 release_font(&font);
                 font = candidate;
                 font.font.context = &font;
+                if (zoom_action && next.resize_keep_grid && !SEND(BOOL)(window,SEL_OF("isZoomed")))
+                    SEND(void, CGSize)(window,SEL_OF("setContentSize:"),
+                        CGSizeMake(grid_cols*font.font.width+2*font.font.style.pad_x,
+                                   grid_rows*font.font.height+2*font.font.style.pad_y));
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                     posix_set_width(v, next.width_policy);
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)

@@ -527,15 +527,17 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         const char *key=JS_ToCStringLen(ctx,&length,argv[0]);
         if (!key) return JS_EXCEPTION;
         bool multiplier=length==strlen("scrollback.multiplier") && !strcmp(key,"scrollback.multiplier");
+        bool step=length==strlen("main.font-size-adjustment") && !strcmp(key,"main.font-size-adjustment");
         bool flash=length==strlen("colors.flash-alpha") && !strcmp(key,"colors.flash-alpha");
         JS_FreeCString(ctx,key);
         double value;
-        if ((!multiplier && !flash) || JS_ToFloat64(ctx,&value,argv[1])<0 || !(value>=0 && value<=(flash ? 1 : 1000)))
+        if (JS_ToFloat64(ctx,&value,argv[1])<0 || (step ? !config_font_step(host->config,value,NULL) :
+            ((!multiplier && !flash) || !(value>=0 && value<=(flash ? 1 : 1000)))))
             return JS_ThrowTypeError(ctx,"invalid numeric configuration option");
         if (flash) {
             host->config->flash.alpha=(float)value;
             host->config->flash.has_alpha=true;
-        } else host->config->scroll_multiplier=(float)value;
+        } else if (multiplier) host->config->scroll_multiplier=(float)value;
         host->dirty=true;
         return JS_UNDEFINED;
     }
@@ -543,11 +545,13 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         size_t length;
         const char *key = JS_ToCStringLen(ctx,&length,argv[0]);
         if (!key) return JS_EXCEPTION;
+        bool grid=length==strlen("main.resize-keep-grid") && !strcmp(key,"main.resize-keep-grid");
         bool blink = length == strlen("cursor.blink") && !strcmp(key,"cursor.blink");
         bool value=JS_ToBool(ctx,argv[1]);
         bool alert=length==strlen(key) && config_alert_bool(host->config,key,value);
         JS_FreeCString(ctx,key);
-        if (!blink && !alert) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
+        if (grid) host->config->resize_keep_grid=value;
+        if (!grid && !blink && !alert) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
         if (blink) host->config->style.blink=value;
         host->dirty=true;
         return JS_UNDEFINED;
