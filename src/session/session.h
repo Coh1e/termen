@@ -14,7 +14,6 @@
 #include <termole/termole.h>
 
 #include <atomic>
-#include <condition_variable>
 #include <deque>
 #include <expected>
 #include <memory>
@@ -59,6 +58,10 @@ public:
     termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
     bool directory_uri(char *buffer,size_t capacity) const;
     bool take_app_id(char *id);
+    [[nodiscard]] bool tray_backpressured() const {
+        std::lock_guard lock(mutex_);
+        return tray_waiting_;
+    }
     void dispatch_tray(tray_dispatch dispatch, void *context);
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
@@ -117,7 +120,10 @@ private:
 
     mutable std::mutex mutex_;
     TrayQueue tray_;
-    std::condition_variable tray_space_;
+    std::atomic<bool> tray_waiting_{false};
+    void release_tray_reader() {
+        if (tray_waiting_.exchange(false)) tray_waiting_.notify_one();
+    }
     std::mutex terminate_mutex_;
     std::mutex event_mutex_;
     termole_vt* vt_ = nullptr;

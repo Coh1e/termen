@@ -4,7 +4,6 @@
 #include "core/utf8.h"
 
 #include <algorithm>
-#include <chrono>
 #include <array>
 #include <string>
 #include <string_view>
@@ -198,8 +197,18 @@ void NativeSession::read_loop()
         {
             std::unique_lock lock(mutex_);
             // Bound queued work to the high water mark plus one PTY read.
-            while (tray_.bytes >= 65536 && !stopping_.load())
-                tray_space_.wait_for(lock,std::chrono::milliseconds(100));
+            if (tray_.bytes >= 65536) {
+                // Publish before checking stop. Consumption holds mutex_, but
+                // termination must also wake us without acquiring that lock.
+                tray_waiting_.store(true);
+                if (stopping_.load()) {
+                    tray_waiting_.store(false);
+                } else {
+                    lock.unlock();
+                    tray_waiting_.wait(true);
+                    lock.lock();
+                }
+            }
             if (vt_ && !stopping_.load()) (void)termole_vt_feed(vt_, buffer.data(), *read);
             ++revision_;
             // One wake-up per view until its next paint. Never synchronously
@@ -315,7 +324,7 @@ Result<void> NativeSession::terminate()
 {
     std::lock_guard terminate_lock(terminate_mutex_);
     if (stopping_.exchange(true)) return {};
-    tray_space_.notify_all();
+    release_tray_reader();
 
     const bool was_running = running_.exchange(false, std::memory_order_acq_rel);
     if (!pty_) return {};
@@ -566,7 +575,7 @@ void NativeSession::take_shell_events(termole_shell_batch& batch)
     std::lock_guard lock(mutex_);
     termole_vt_take_shell_events(vt_, &batch);
     tray_.take();
-    tray_space_.notify_one();
+    release_tray_reader();
 }
 
 void NativeSession::dispatch_tray(tray_dispatch dispatch, void *context)

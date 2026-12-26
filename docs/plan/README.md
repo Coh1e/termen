@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-emoji.xml 和 build/emoji-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 13 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 82/82、Linux 78/78 通过，均无跳过，见 build/history/fresh-pressure.xml 和 build/pressure-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -61,7 +61,9 @@ v0.2.9 源码表 473 项中 472 项原版通过。补齐 43 项的逐名证据�
 
 Windows OSC 99 复核发现工作区打包文件继承 Low Mandatory Level。同一 SHA256 的发布文件在工作区返回 0x0016701B，在普通用户临时目录通过。保持原版 banner.toml 和 hosted-test.exe --tray-probe 不变，普通目录旧 Zig 与当前 C 均退出 0（tray-medium-check.log），前一版 C 在同条件下返回 0x0016701B，当前 C 退出 0（tray-medium-before-after.log）。Windows GUI 改由托盘按批内顺序回答 alive 和 close，避免同批显示还未处理就提前回复空 ID。windows_reload 新增同写入探针。嵌入 API 与 Linux 仍同步回复。Windows 81/81、Linux 78/78，见 build/history/fresh-tray.xml 和 build/tray-linux.xml。低完整性工作区不能作为系统通知通过证据。
 
-Windows GUI 混合回复复核。修复前 windows_reload 一次写入 150 条 OSC 99 alive 并穿插 5 条 CSI ?996n 时退出 83（回复字节不符，build/history/mix-first.log）。改为会话私有队列按解析顺序处理通知和后续回复，保留公开批结构。短 ID 复跑通过（mix-next.log），再用 64 字节 ID 共 9600 字节、相同查询数量逐字节复验通过。单次子进程写入可被 ConPTY 拆读，不作为单批大小证明。队列达到 64 KiB 时读取线程等待 GUI 消费，尚未单独强制触发该等待路径。Windows 81/81、Linux 78/78（build/history/fresh-mix.xml、build/mix-linux.xml）。打包后 Pipe 和默认网格通过，同一文件在普通用户临时目录运行旧 Zig --tray-probe 返回 0（build/history/mix-tray-direct.log）。
+Windows GUI 混合回复复核。修复前 windows_reload 一次写入 150 条 OSC 99 alive 并穿插 5 条 CSI ?996n 时退出 83（回复字节不符，build/history/mix-first.log）。改为会话私有队列按解析顺序处理通知和后续回复，保留公开批结构。短 ID 复跑通过（mix-next.log），再用 64 字节 ID 共 9600 字节、相同查询数量逐字节复验通过。单次子进程写入可被 ConPTY 拆读，不作为单批大小证明。队列达到 64 KiB 后，读取线程在下一次 PTY 读取完成时等待 GUI 消费。Windows 81/81、Linux 78/78（build/history/fresh-mix.xml、build/mix-linux.xml）。打包后 Pipe 和默认网格通过，同一文件在普通用户临时目录运行旧 Zig --tray-probe 返回 0（build/history/mix-tray-direct.log）。
+
+Windows 的 windows_tray_pressure 使用真实 ConPTY 子进程，等到读取线程在 64 KiB 阈值处释放会话锁并进入等待，分两次启动验证消费与关闭。消费分支核对 8192 个编号的顺序、数量及退出码，关闭分支在未消费时调用 terminate 并核对线程结束。改用原子等待和通知后，`ctest -R ^windows_tray_pressure$ --repeat until-fail:30 -V` 连续通过 30 轮，关闭耗时 4 至 8 ms，见 build/history/pressure-atomic.log。该测试验证会话到托盘的事件流，系统横幅仍由独立探针验证。
 
 v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log`、`zig-render-batch-names.log`、`zig-render-extra-names.log` 分别为 2/2、20/20、26/26。去重后共 45 项具名测试和一个共同入口 `main.test_0`。第二批压缩文本与 Sixel 用例出现忽略 C0 0x18 的警告，具名结果 OK，进程退出码 0。仅更新原版结果，当前实现的覆盖另见 [逐项表](history.md)。
 
