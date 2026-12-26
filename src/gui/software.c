@@ -71,6 +71,18 @@ static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
     return result;
 }
 
+static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uint32_t mask)
+{
+    if (!font->rgb_coverage) return blend(bg,fg,mask & 255);
+    uint32_t result=0;
+    for (int shift=0;shift<=16;shift+=8) {
+        unsigned alpha=(mask>>shift)&255;
+        unsigned value=((bg>>shift)&255)*(255-alpha)+((fg>>shift)&255)*alpha;
+        result|=((value+127)/255)<<shift;
+    }
+    return result;
+}
+
 static void indicator(uint32_t *pixels, int stride, int width, int height,
                       const termole_font *font, const termole_frame *frame)
 {
@@ -126,7 +138,7 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
             for (int row=0; row<ch; ++row) {
                 uint32_t *dst = pixels + (size_t)(y+row)*stride + x;
                 for (int col=0; col<cells*cw; ++col)
-                    dst[col] = blend(bg,fg,mask[(size_t)row*2*cw+col] & 255);
+                    dst[col] = glyph_pixel(font,bg,fg,mask[(size_t)row*2*cw+col]);
             }
         }
         span -= cells*cw;
@@ -204,7 +216,7 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
                         if (color) {
                             uint32_t src=color[index];
                             line[k]=(src&0xffffff)+blend(bg,0,src>>24);
-                        } else line[k]=blend(bg,fg,mask[index]&255);
+                        } else line[k]=glyph_pixel(font,bg,fg,mask[index]);
                     }
                 }
             }
@@ -232,7 +244,7 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
             uint32_t *line=pixels+(size_t)(top+margin+y)*stride;
             if (i==count) line[x]=fg;
             else if (mask) for (int k=0;k<cw && x+k<width-margin;++k)
-                if (x+k>=left+margin) line[x+k]=blend(bg,fg,mask[(size_t)y*2*cw+k]&255);
+                if (x+k>=left+margin) line[x+k]=glyph_pixel(font,bg,fg,mask[(size_t)y*2*cw+k]);
         }
     }
 }
@@ -284,7 +296,9 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
         for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
             int sx=(int)((int64_t)(x-left)*width*cw/(right-left));
             size_t src=(size_t)y*cw*2+sx;
-            unsigned a=mask ? mask[src]&255 : 0;
+            /* LCD subpixels cannot be scaled or moved to a different pixel. */
+            uint32_t sample=mask ? mask[src] : 0;
+            unsigned a=font->rgb_coverage ? ((sample&255)+2*((sample>>8)&255)+((sample>>16)&255)+2)/4 : sample&255;
             uint32_t value=color ? color[src] : (a<<24)|blend(0,fg,a);
             if (color && dim) value=(value&0xff000000)|intensity(value,false,font->style.dim_amount);
             pixels[(size_t)y*span+x]=value;
@@ -407,7 +421,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y == 0)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y == ch / 2));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
-                    unsigned alpha = mask ? mask[(size_t)y * cw * 2 + x] & 255 : 0;
+                    uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
                                 shape == 2 ? y >= ch - underline :
                                 shape == 3 ? false :
@@ -423,7 +437,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     } else if (color) {
                         uint32_t src = color[(size_t)y * cw * 2 + x];
                         dst[x] = (dim ? intensity(src,false,style->dim_amount) : (src & 0xffffff)) + blend(bg, 0, src >> 24);
-                    } else dst[x] = alpha ? blend(bg, fg, alpha) : bg;
+                    } else dst[x] = coverage ? glyph_pixel(font, bg, fg, coverage) : bg;
                 }
             }
             free(scaled);

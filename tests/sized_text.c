@@ -217,6 +217,13 @@ static void pixels(void)
     CHECK(termole_render(surface,160,18,&font,f,true));
     for (int y=0;y<6;y++) for (int x=0;x<160;x++)
         CHECK(surface[y*160+x]==((x<14 || (x>=34 && x<36)) ? font.foreground : font.background));
+    termole_font lcd=font;
+    lcd.rgb_coverage=true;
+    lcd.foreground=0xffffff;
+    lcd.background=0;
+    CHECK(termole_render(surface,160,18,&lcd,f,true));
+    /* Scaled blue-only coverage becomes neutral ink, not a stretched blue fringe. */
+    CHECK(surface[0]==0x404040 && surface[13]==0x404040 && !surface[14]);
     f=feed("\033c\033[?25l\033]66;w=7;        X\a https://x");
     size_t count;
     const uint32_t *points=termole_frame_codepoints(f,0,&count);

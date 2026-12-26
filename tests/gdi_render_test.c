@@ -334,13 +334,22 @@ int main(int argc, char **argv)
     termole_gdi_colors(plain,0xffffff,0);
     termole_gdi_paint(plain,memory,&sample,0);
     for (int bold=0;bold<2;++bold) {
-        int ink=0,partial=0;
+        int ink=0,partial=0,subpixel=0;
         for (int y=0;y<ch;++y) for (int x=0;x<cw;++x) {
-            int level=GetGValue(GetPixel(memory,2*bold*cw+x,y));
+            COLORREF pixel=GetPixel(memory,2*bold*cw+x,y);
+            int level=GetGValue(pixel);
+            subpixel+=GetRValue(pixel)!=level || GetBValue(pixel)!=level;
             ink+=level!=0;
             partial+=level>0 && level<255;
         }
         check(ink && !!partial==bold,"only smoothed face has partial coverage");
+        if (!bold) check(!subpixel,"aliased face must have no colored edges");
+        BOOL smoothing=FALSE;
+        UINT type=0;
+        if (bold && !GetSystemMetrics(SM_REMOTESESSION) &&
+            SystemParametersInfoW(SPI_GETFONTSMOOTHING,0,&smoothing,0) && smoothing &&
+            SystemParametersInfoW(SPI_GETFONTSMOOTHINGTYPE,0,&type,0) && type==FE_FONTSMOOTHINGCLEARTYPE)
+            check(subpixel>0,"ClearType coverage reaches the output channels");
     }
     termole_gdi_destroy(plain);
     termole_gdi_destroy(large);

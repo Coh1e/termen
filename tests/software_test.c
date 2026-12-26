@@ -17,6 +17,14 @@ static const uint32_t *mask(void *ctx, const termole_cell *cell)
     return dots;
 }
 
+static const uint32_t *lcd_mask(void *ctx,const termole_cell *cell)
+{
+    (void)ctx;
+    (void)cell;
+    static const uint32_t dots[16]={0xff8000,0x0080ff,0xff0000,0x0000ff};
+    return dots;
+}
+
 static const uint32_t *color(void *ctx, const termole_cell *cell)
 {
     (void)ctx;
@@ -501,6 +509,16 @@ int main(void)
     CHECK(pixels[0] == 0xff0000 && pixels[1] == 0x800000 && pixels[2] == 0);
     CHECK(pixels[3] == 0xff0000 && pixels[4] == 0x123456);
     CHECK(pixels[19] == 0x123456 && pixels[20] == 0xcafe);
+    termole_font lcd=font;
+    lcd.glyph=lcd_mask;
+    lcd.rgb_coverage=true;
+    cells[0].foreground=0xffffff;
+    cells[0].background=0x204060;
+    CHECK(termole_render(pixels,5,4,&lcd,&frame,false));
+    CHECK(pixels[0]==0xffa060 && pixels[1]==0x20a0ff);
+    CHECK(pixels[2]==0xff4060 && pixels[3]==0x2040ff);
+    cells[0].foreground=0xff0000;
+    cells[0].background=0;
     font.style.dim_amount=1.5f;
     text_timer text={0};
     cells[0].attributes = TERMOLE_CELL_BLINK;

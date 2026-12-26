@@ -44,8 +44,12 @@ struct termole_gdi_renderer {
 
 static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic, BOOL mono)
 {
+    BOOL smoothing=FALSE;
+    UINT type=0;
+    bool lcd=!mono && SystemParametersInfoW(SPI_GETFONTSMOOTHING,0,&smoothing,0) && smoothing &&
+        SystemParametersInfoW(SPI_GETFONTSMOOTHINGTYPE,0,&type,0) && type==FE_FONTSMOOTHINGCLEARTYPE;
     return CreateFontW(-size, 0, 0, 0, weight, italic, FALSE, FALSE, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, mono ? NONANTIALIASED_QUALITY : ANTIALIASED_QUALITY,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, mono ? NONANTIALIASED_QUALITY : lcd ? CLEARTYPE_QUALITY : ANTIALIASED_QUALITY,
                        FIXED_PITCH | FF_MODERN, family);
 }
 
@@ -451,7 +455,7 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (!r || !dc || !frame || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

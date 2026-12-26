@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-tenv.xml 和 build/tenv-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-lcd.xml 和 build/lcd-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -110,6 +110,8 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
+
+Windows GDI 在系统开启 ClearType 时保留 RGB 各通道覆盖率，普通网格与浮层逐通道混合，OSC 66 缩放前转换为灰度。software、sized_text 和 gdi_render 核对独立通道、缩放、关闭抗锯齿和 Emoji。实测 120 DPI、80×24、相同 TOML 和 fastfetch，固定区域相对 Zig 的 RGB 绝对误差总和从 211049 降至 58927（Kernel 行）、280565 降至 41476（中文区域）、146152 降至 33549（字段标签），见 build/history/desktop/measure-lcd.log，区域定义见 measure-lcd.ps1。比较不含动态数字，分数只反映本机截图。scripts/compare-chart.ps1 三版输入相同，Zig 和当前版均 1300×764 且 16 色一致，旧 C 为 1245×762。实际字体链中两个私用区图标在 Zig 和当前版均缺字，彩色 Emoji 的位置与细节仍有差异，见 build/history/desktop/lcd-chart/report.json 与同目录截图。build/history/lcd-preview 下的两端增量 Release 预览已验证哈希、管道与窗口，尚未正式发布。
 
 旧 Zig 的四个窗口字体用例和一个配置用例逐名通过，另一个是 main.test_0，见 build/history/zig-variants-names.log。Windows GDI 与 Linux FreeType 验证独立样式字体、缺失回退及粗体单元绘制常规字形的像素。首轮 Windows windows_reload 的选区上沿滚动未达到预期行，见 build/history/variant-first.log。增加鼠标捕获诊断后全套及单独五轮通过，见 build/history/variant-repeat.log。首次失败原因未确认。
 
