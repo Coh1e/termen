@@ -244,17 +244,27 @@ termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 
 typedef enum {
     TERMOLE_SEARCH_UPDATE, TERMOLE_SEARCH_OLDER, TERMOLE_SEARCH_NEWER,
-    TERMOLE_SEARCH_REFRESH, TERMOLE_SEARCH_CANCEL, TERMOLE_SEARCH_ACCEPT
+    TERMOLE_SEARCH_REFRESH, TERMOLE_SEARCH_CANCEL, TERMOLE_SEARCH_RESTORE, TERMOLE_SEARCH_ACCEPT
 } termole_search_action;
+typedef enum {
+    TERMOLE_EXTEND_CHARACTER, TERMOLE_EXTEND_WORD, TERMOLE_EXTEND_TOKEN, TERMOLE_EXTEND_LINE
+} termole_search_extent;
 typedef struct {
     uint64_t total, position; /* Newest is 1. Zero indicates no selection. */
     int64_t first, last; /* Inclusive document cells, or -1. */
     uint32_t scroll_offset, cached;
 } termole_search_result;
 /* UPDATE takes literal UTF-8 and an optional preferred document cell (-1 for newest).
- * Other actions reuse the active query. CANCEL restores the starting viewport. */
+ * Other actions reuse the active query. CANCEL restores the starting viewport.
+ * RESTORE does the same while keeping the query available for further navigation. */
 termole_core_status termole_vt_search(termole_vt* vt, termole_search_action action,
     const char* query, size_t length, int64_t preferred, termole_search_result* out);
+
+/* Extend the active hit left (-1) or right (+1). Writes UTF-8 without a terminator.
+ * A zero length means no extension fits, leaving the query and selection unchanged. */
+termole_core_status termole_vt_search_extend(termole_vt* vt, int direction,
+    termole_search_extent extent, char* buffer, size_t capacity, size_t* length,
+    termole_search_result* out);
 
 /* Selects a range in active-screen cell coordinates (viewport rows). */
 termole_core_status termole_vt_select_range(termole_vt* vt, int32_t r, int32_t c,

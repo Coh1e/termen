@@ -29,6 +29,7 @@ bool Search::compile(std::string_view query) {
     }
     if (state.remaining) return false;
     if (!sensitive) for (auto& c : decoded) c = fold(c);
+    typed.assign(query);
     prefix.assign(decoded.size(), 0);
     for (size_t i = 1, j = 0; i < decoded.size(); ++i) {
         while (j && decoded[i] != decoded[j]) j = prefix[j - 1];
@@ -39,6 +40,21 @@ bool Search::compile(std::string_view query) {
     pattern.swap(decoded);
     valid = false;
     return true;
+}
+
+void Search::preserve_case(std::string& expanded, std::string_view matched, bool back) const {
+    // A partial grapheme or OSC 66 hit must retain the rest of the cell.
+    if (exact || !(back ? expanded.ends_with(matched) : expanded.starts_with(matched))) return;
+    termole_utf8_decoder state{};
+    auto data = matched.data();
+    auto size = matched.size();
+    size_t i = 0;
+    uint32_t cp;
+    while (termole_utf8_next(&state, &data, &size, &cp)) {
+        if (i == pattern.size() || fold(cp) != pattern[i++]) return;
+    }
+    if (i == pattern.size())
+        expanded.replace(back ? expanded.size() - matched.size() : 0, matched.size(), typed);
 }
 
 void Search::scan(const Terminal& screen, int64_t anchor, termole_search_action action) {
@@ -98,6 +114,18 @@ void Search::scan(const Terminal& screen, int64_t anchor, termole_search_action 
     }
 }
 
+void Search::resize(Terminal& screen, uint16_t cols, uint16_t rows) {
+    const bool track = owns_screen(screen);
+    const auto removed = screen.evicted_lines();
+    int row = origin > removed ? static_cast<int>(origin - removed) : 0;
+    screen.resize(cols, rows, track && !bottom ? &row : nullptr);
+    if (track) {
+        generation = screen.screen_generation();
+        origin = screen.evicted_lines() + row;
+    }
+    valid = false;
+}
+
 termole_core_status Search::run(const Terminal& screen, uint64_t serial, int offset,
     int64_t selection, termole_search_action action, std::string_view query,
     int64_t preferred, termole_search_result& out) {
@@ -114,7 +142,8 @@ termole_core_status Search::run(const Terminal& screen, uint64_t serial, int off
         valid = false;
     }
     out = {0, 0, -1, -1, static_cast<uint32_t>(offset), 0};
-    if (action == TERMOLE_SEARCH_CANCEL || action == TERMOLE_SEARCH_ACCEPT) {
+    if (action == TERMOLE_SEARCH_CANCEL || action == TERMOLE_SEARCH_RESTORE ||
+        action == TERMOLE_SEARCH_ACCEPT) {
         if (action == TERMOLE_SEARCH_ACCEPT) {
             if (valid && revision == serial && total) {
                 const auto hit = cache[index % limit];
@@ -124,6 +153,7 @@ termole_core_status Search::run(const Terminal& screen, uint64_t serial, int off
             *this = {};
             return TERMOLE_CORE_OK;
         }
+        valid = false;
     } else {
         const bool moving = action == TERMOLE_SEARCH_OLDER || action == TERMOLE_SEARCH_NEWER;
         if (valid && revision == serial && total && moving) {

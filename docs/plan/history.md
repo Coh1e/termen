@@ -402,19 +402,19 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | search | 双端通过，新增输出保留旧命中，覆盖后清空 |
 | src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | search | 双端通过 14 万命中、缓存上限和双向循环，未直接检查内部槽位 |
 | src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | search | 双端通过覆盖、重排、主备屏及重置 |
-| src/vt.zig:7797 | search extension preserves typed case across different UTF-8 lengths | 通过 | 待映射 | 未测 |
-| src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | search | 双端通过跨行、宽字和大小写，待补扩展选词 |
+| src/vt.zig:7797 | search extension preserves typed case across different UTF-8 lengths | 通过 | search | 双端通过，输入 ß 命中 ẞ，保持查询大小写和复制原文 |
+| src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | search | 双端通过，宽字扩展、软换行、大小写和循环导航 |
 | src/vt.zig:7850 | Unicode smart search folds lowercase queries and keeps original text | 通过 | search | 双端通过重音、希腊末尾 sigma 和保留原文 |
-| src/vt.zig:7869 | search word extension consumes separators directionally | 通过 | 待映射 | 未测 |
-| src/vt.zig:7885 | search word and token extension classify OSC 66 text and cross wide wrap gaps | 通过 | 待映射 | 未测 |
-| src/vt.zig:7914 | character search extension skips unused cells but retains real spaces and hard breaks | 通过 | 待映射 | 未测 |
-| src/vt.zig:7938 | search line expansion across hard breaks | 通过 | 待映射 | 未测 |
-| src/vt.zig:7956 | search extension keeps an older match across wide cells and soft wraps | 通过 | 待映射 | 未测 |
-| src/vt.zig:7981 | search cancellation follows history content through reflow and eviction | 通过 | 待映射 | 未测 |
-| src/vt.zig:8010 | search cancellation follows matches onto a different screen and restores its viewport | 通过 | 待映射 | 未测 |
-| src/vt.zig:8035 | search after reset ignores old viewport anchors even on the same screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:8055 | an alternate-screen search does not move the primary viewport on cancellation | 通过 | 待映射 | 未测 |
-| src/vt.zig:8071 | search cancellation follows new output if started at the bottom | 通过 | 待映射 | 未测 |
+| src/vt.zig:7869 | search word extension consumes separators directionally | 通过 | search | 双端通过，向左选择分隔符，向右包含后续单词 |
+| src/vt.zig:7885 | search word and token extension classify OSC 66 text and cross wide wrap gaps | 通过 | search | 双端通过，OSC 66、宽字折行空隙、词及非空白串 |
+| src/vt.zig:7914 | character search extension skips unused cells but retains real spaces and hard breaks | 通过 | search | 双端通过，保留实空格与空行，跳过未写入的格子 |
+| src/vt.zig:7938 | search line expansion across hard breaks | 通过 | search | 双端通过，跨硬换行上下扩展 |
+| src/vt.zig:7956 | search extension keeps an older match across wide cells and soft wraps | 通过 | search | 双端通过，保留旧命中序号，超出字节上限时不变 |
+| src/vt.zig:7981 | search cancellation follows history content through reflow and eviction | 通过 | search | 双端通过，重排恢复原内容及一万行淘汰，用固定 2500 行容量代替动态改为 3 行 |
+| src/vt.zig:8010 | search cancellation follows matches onto a different screen and restores its viewport | 通过 | search | 双端通过，主备屏切换后重新定位并恢复 |
+| src/vt.zig:8035 | search after reset ignores old viewport anchors even on the same screen | 通过 | search | 双端通过，重置后保留新选区，重新搜索恢复到底部 |
+| src/vt.zig:8055 | an alternate-screen search does not move the primary viewport on cancellation | 通过 | search | 双端通过，退出备屏后取消不改变主屏视口和选区 |
+| src/vt.zig:8071 | search cancellation follows new output if started at the bottom | 通过 | search | 双端通过，底部开始时跟随新输出 |
 | src/vt.zig:8085 | search wraps through soft-wrapped history, clears misses and restores viewport | 通过 | search | 双端通过循环、未命中清选区和恢复滚动位置 |
 | src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | command_output | 双端通过，从底部反向和顶部正向导航后核对完整视口 |
 | src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | command_output | 双端通过，六次跳转跳过续行并在两端停止 |

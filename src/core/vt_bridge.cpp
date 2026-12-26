@@ -115,8 +115,7 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
 termole_core_status termole_vt_resize(termole_vt* vt, uint16_t cols, uint16_t rows) {
     if (!vt || !valid_size(cols, rows)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {
-        vt->screen.resize(cols, rows);
-        vt->search.invalidate();
+        vt->search.resize(vt->screen, cols, rows);
         vt->offset = 0;
         vt->first = vt->last = vt->anchor = -1;
     });
@@ -283,9 +282,17 @@ termole_core_status termole_vt_search(termole_vt* vt, termole_search_action acti
         return TERMOLE_CORE_INVALID_ARGUMENT;
     termole_core_status result = TERMOLE_CORE_OK;
     auto status = checked([&] {
+        const bool unrelated = (action == TERMOLE_SEARCH_CANCEL || action == TERMOLE_SEARCH_RESTORE) &&
+                               !vt->search.owns_screen(vt->screen);
         result = vt->search.run(vt->screen, vt->output_serial, vt->offset, vt->first,
             action, {query ? query : "", length}, preferred, *out);
         if (result != TERMOLE_CORE_OK) return;
+        if (unrelated) {
+            out->first = vt->first;
+            out->last = vt->last;
+            out->scroll_offset = static_cast<uint32_t>(vt->offset);
+            return;
+        }
         vt->offset = static_cast<int>(out->scroll_offset);
         vt->first = out->first;
         vt->last = out->last;
@@ -340,6 +347,77 @@ static int word_class(char32_t c, bool token, std::u32string_view delimiters)
     if (!token && delimiters.find(c)!=std::u32string_view::npos)
         return 2;
     return 3;
+}
+
+termole_core_status termole_vt_search_extend(termole_vt* vt, int direction,
+    termole_search_extent extent, char* buffer, size_t capacity, size_t* length,
+    termole_search_result* out)
+{
+    if (!vt || !length || !out || (!buffer && capacity) ||
+        (direction != -1 && direction != 1) ||
+        extent < TERMOLE_EXTEND_CHARACTER || extent > TERMOLE_EXTEND_LINE)
+        return TERMOLE_CORE_INVALID_ARGUMENT;
+    *length = 0;
+    if (!capacity || vt->block || !vt->search.current(vt->output_serial, vt->first, vt->last))
+        return TERMOLE_CORE_OK;
+    termole_core_status result = TERMOLE_CORE_OK;
+    auto status = checked([&] {
+        const auto& s = vt->screen;
+        const int cols = s.columns();
+        const int64_t end = int64_t(s.scrollback_line_count() + s.rows()) * cols;
+        const bool back = direction < 0;
+        const auto budget = std::min<size_t>(capacity, 4096);
+        auto left = vt->first, right = vt->last;
+        auto& edge = back ? left : right;
+        const bool line = extent == TERMOLE_EXTEND_LINE;
+        auto pos = edge + direction * (line ? cols : 1);
+        int kind = 0;
+        size_t used = 0;
+        while (pos >= 0 && pos < end) {
+            const int row = int(pos / cols), col = int(pos % cols);
+            const auto& cell = s.document_cell(row, col);
+            if (line) {
+                while (pos % cols && s.document_cell(row, int(pos % cols)).continuation) --pos;
+                edge = pos + (back ? 0 : s.document_cell(row, int(pos % cols)).width - 1);
+                break;
+            }
+            if (col == (back ? cols - 1 : 0) && !s.document_wrap(back ? row : row - 1)) {
+                if (kind) break;
+                if (++used > budget) return;
+            }
+            const int wrap = s.document_wrap(row);
+            if (!cell.continuation && (!wrap || col < wrap)) {
+                if (extent == TERMOLE_EXTEND_CHARACTER) {
+                    if (cell.character) {
+                        edge = pos + (back ? 0 : cell.width - 1);
+                        break;
+                    }
+                } else {
+                    const int next = word_class(cell.character, extent == TERMOLE_EXTEND_TOKEN,
+                                                vt->delimiters);
+                    if (!next || (kind && kind != next && (back || next != 3))) break;
+                    if (++used > budget) return;
+                    kind = next;
+                    edge = pos + (back ? 0 : cell.width - 1);
+                }
+            }
+            pos += direction;
+        }
+        if (left == vt->first && right == vt->last) return;
+        auto text = [&](int64_t a, int64_t b) {
+            return s.selection_text(int(a / cols), int(a % cols), int(b / cols), int(b % cols));
+        };
+        auto expanded = text(left, right);
+        vt->search.preserve_case(expanded, text(vt->first, vt->last), back);
+        if (expanded.empty() || expanded.size() > budget) return;
+        result = termole_vt_search(vt, TERMOLE_SEARCH_UPDATE, expanded.data(), expanded.size(),
+                                   left, out);
+        if (result == TERMOLE_CORE_OK) {
+            std::copy(expanded.begin(), expanded.end(), buffer);
+            *length = expanded.size();
+        }
+    });
+    return status == TERMOLE_CORE_OK ? result : status;
 }
 
 termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_t tip,

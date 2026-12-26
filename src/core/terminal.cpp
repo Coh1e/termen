@@ -148,7 +148,7 @@ void Terminal::reset()
     last_printed_ = U' ';
 }
 
-void Terminal::resize(uint16_t columns, uint16_t rows)
+void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
 {
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
 
@@ -177,7 +177,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
     bool cursor_pending = false;
     // Map the command boundary with the cells as logical lines are repacked.
     auto& command = commands_[0];
-    int input_row = 0, mapped_row = -1, mapped_column = 0;
+    int input_row = 0, mapped_row = -1, mapped_column = 0, tracked = -1;
     auto finish = [&](bool soft) {
         if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
         output.push_back(std::move(current));
@@ -186,20 +186,24 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
             output.pop_front();
             --cursor_line;
             if (mapped_row >= 0) --mapped_row;
+            if (tracked > 0) --tracked;
         }
     };
     auto append = [&](const Cell* src, int length, int wrap, bool cursor, bool prompt) {
+        const bool track = tracked_row && input_row == *tracked_row;
         const int boundary = input_row++ == command.row ? command.column : -1;
         if (wrap) length = wrap;
         else while (length && !occupied(src[length-1])) --length;
         int anchor = cursor ? cx + (pending ? 1 : 0) : -1;
         if (anchor > length) length = anchor;
+        if (track && !length) tracked = static_cast<int>(output.size());
         if (prompt && !length) current.prompt = true;
         for (int i = 0; i < length; ++i) {
             const Cell& c = src[i];
             if (c.continuation) continue;
             const int span = std::min<int>(c.width,columns);
             if (current.cells.size() + span > columns) finish(true);
+            if (track && !i) tracked = static_cast<int>(output.size());
             if (boundary >= i && boundary < i+span) {
                 mapped_row = static_cast<int>(output.size());
                 mapped_column = static_cast<int>(current.cells.size());
@@ -270,6 +274,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         cells_ = std::move(replacement);
         wraps_ = std::move(new_wraps);
     }
+    if (tracked_row) *tracked_row = std::clamp(tracked, 0, first);
     command.row = mapped_row;
     command.column = mapped_column;
     if (commands_[1].row >= rows || commands_[1].column > columns) commands_[1].row = -1;

@@ -18,6 +18,18 @@ struct Fixture {
     void move(termole_search_action action) {
         CHECK(!termole_vt_search(vt, action, nullptr, 0, -1, &r));
     }
+    std::string extend(int dir, termole_search_extent extent, size_t capacity = 4096) {
+        char data[4096];
+        size_t size;
+        CHECK(!termole_vt_search_extend(vt, dir, extent, data, capacity, &size, &r));
+        return {data, size};
+    }
+    std::string visible() {
+        char data[512];
+        size_t size;
+        CHECK(!termole_vt_text(vt, data, sizeof(data), &size));
+        return {data, size};
+    }
     std::string selected() {
         char data[512];
         size_t size;
@@ -26,7 +38,123 @@ struct Fixture {
     }
 };
 
+static void extensions() {
+    constexpr auto ch = TERMOLE_EXTEND_CHARACTER, word = TERMOLE_EXTEND_WORD;
+    constexpr auto token = TERMOLE_EXTEND_TOKEN, line = TERMOLE_EXTEND_LINE;
+    Fixture u(20, 3);
+    u.feed("xßy\r\nxẞy");
+    u.find("ß");
+    CHECK(u.r.total == 2 && u.extend(-1, ch, 2).empty());
+    CHECK(u.extend(-1, ch, 3) == "xß");
+    CHECK(u.extend(1, ch, 4) == "xßy");
+    CHECK(u.r.total == 2 && u.selected() == "xẞy");
+    Fixture w(20, 2);
+    w.feed("one::two  three");
+    w.find("two");
+    CHECK(w.extend(-1, word) == "::two");
+    CHECK(w.extend(1, word) == "::two  three");
+    Fixture s(8, 5);
+    s.feed("xab\x1b]66;w=2;:\x07" "cd\x1b]66;w=1; \x07" "ef\r\n1234567中Z");
+    s.find("x");
+    CHECK(s.extend(1, word) == "xab");
+    CHECK(s.extend(1, token) == "xab:cd");
+    s.find("123456");
+    CHECK(s.extend(1, word) == "1234567中Z");
+    s.find("Z");
+    CHECK(s.extend(-1, word) == "1234567中Z");
+    s.feed("\r\nq\x1b]66;w=2;字\x07" "end");
+    s.find("q");
+    CHECK(s.extend(1, word) == "q字end");
+    Fixture b(8, 5);
+    b.feed("中\r\nab c\r\n\r\n末");
+    b.find("ab");
+    CHECK(b.extend(-1, ch) == "中\nab" && b.r.total == 1);
+    CHECK(b.extend(1, ch) == "中\nab ");
+    b.find("c");
+    CHECK(b.extend(1, ch, 2).empty());
+    CHECK(b.extend(1, ch) == "c\n\n末" && b.r.total == 1);
+    CHECK(b.extend(1, ch).empty());
+    Fixture l(8, 3);
+    l.feed("one\r\ntwo\r\nend");
+    l.find("two");
+    CHECK(l.extend(1, line) == "two\nend");
+    CHECK(l.extend(-1, line) == "one\ntwo\nend");
+    l.find("two\nend");
+    CHECK(l.r.total == 1);
+    Fixture h(8, 3);
+    h.feed("12345中abc:def\r\n12345中abc:def");
+    h.find("a");
+    h.move(TERMOLE_SEARCH_OLDER);
+    CHECK(h.extend(-1, ch) == "中a" && h.r.position == 2);
+    CHECK(h.extend(1, word) == "中abc" && h.r.position == 2);
+    CHECK(h.extend(1, token, 5).empty());
+    CHECK(h.extend(1, token) == "中abc:def");
+    h.find("missing");
+    CHECK(h.extend(-1, line).empty());
+}
+
+static void restoration() {
+    Fixture t(12, 3);
+    t.feed("1234567890\r\nanchor\r\nrow2\r\nrow3\r\nrow4\r\nlast");
+    CHECK(!termole_vt_scroll(t.vt, -2));
+    t.find("last");
+    CHECK(!termole_vt_resize(t.vt, 6, 3));
+    t.move(TERMOLE_SEARCH_RESTORE);
+    CHECK(t.visible() == "anchor\nrow2\nrow3");
+    t.find("last");
+    t.feed("\r\nnext");
+    t.find("");
+    CHECK(t.visible() == "anchor\nrow2\nrow3");
+    for (int i = 0; i < 10000; ++i) t.feed("\r\nnew");
+    t.move(TERMOLE_SEARCH_RESTORE);
+    CHECK(t.r.scroll_offset == 2500 && t.visible() == "new\nnew\nnew");
+    for (auto needle : {"match", "Match"}) {
+        Fixture s(16, 2);
+        s.feed("Match\r\nmiddle\r\nlast\x1b[?1049h\x1b[HMatch");
+        s.find(needle);
+        CHECK(s.r.total == 1);
+        s.feed("\x1b[?1049l");
+        s.move(TERMOLE_SEARCH_REFRESH);
+        CHECK(s.r.total == 1 && s.r.scroll_offset == 1);
+        s.move(TERMOLE_SEARCH_RESTORE);
+        CHECK(!s.r.scroll_offset && s.r.first == -1);
+        s.feed("\x1b[?1049h\x1b[HMatch");
+        s.move(TERMOLE_SEARCH_NEWER);
+        CHECK(s.r.total == 1);
+        s.move(TERMOLE_SEARCH_RESTORE);
+        CHECK(s.r.first == -1);
+    }
+    Fixture r(16, 2);
+    r.feed("old\r\nmiddle\r\nlast");
+    CHECK(!termole_vt_scroll(r.vt, -1));
+    r.find("last");
+    r.feed("\x1b" "cfirst\r\nsecond\r\nthird");
+    CHECK(!termole_vt_select(r.vt, 0, 0, 0, 5));
+    r.move(TERMOLE_SEARCH_RESTORE);
+    CHECK(r.selected() == "second");
+    r.find("first");
+    CHECK(r.r.scroll_offset == 1);
+    r.move(TERMOLE_SEARCH_RESTORE);
+    CHECK(!r.r.scroll_offset);
+    Fixture a(12, 2);
+    a.feed("first\r\nnext\r\nlast\x1b[?1049h");
+    a.find("");
+    a.feed("\x1b[?1049l");
+    CHECK(!termole_vt_scroll(a.vt, -1));
+    CHECK(!termole_vt_select(a.vt, 0, 0, 0, 4));
+    a.move(TERMOLE_SEARCH_CANCEL);
+    CHECK(a.r.scroll_offset == 1 && a.selected() == "first");
+    Fixture b(12, 2);
+    b.feed("first\r\nnext\r\nlast");
+    b.find("first");
+    b.feed("\r\nnew");
+    b.move(TERMOLE_SEARCH_CANCEL);
+    CHECK(b.visible() == "last\nnew");
+}
+
 int main() {
+    extensions();
+    restoration();
     Fixture u(40, 3);
     u.feed("Été été ÉTÉ Σς σΣ");
     u.find("été");
@@ -100,10 +228,17 @@ int main() {
     CHECK(w.r.total == 2);
     w.move(TERMOLE_SEARCH_OLDER);
     CHECK(w.r.position == 2 && w.selected() == "Foo");
+    CHECK(w.extend(-1, TERMOLE_EXTEND_CHARACTER) == "中Foo");
     w.find("Foo\nfoo");
     CHECK(w.r.total == 1 && w.selected() == "Foo\nfoo");
     w.find("FoO");
     CHECK(!w.r.total && !w.r.scroll_offset);
+    w.find("Foo");
+    CHECK(w.r.position == 1);
+    w.move(TERMOLE_SEARCH_NEWER);
+    CHECK(w.r.position == 2);
+    w.move(TERMOLE_SEARCH_NEWER);
+    CHECK(w.r.position == 1);
     w.move(TERMOLE_SEARCH_CANCEL);
     Fixture h(8, 2);
     h.feed("1234567needle\r\nmore\r\nneedle\r\nlast");
