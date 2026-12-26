@@ -56,6 +56,25 @@ try {
     if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19) {
         throw "hosted cmd failed: $($external.ExitCode)"
     }
+    $detach = Start-HostedProbe @('--client',"$($server.Id)",'-N','-D','目录 space',
+        '--','powershell.exe','-NoProfile','-NonInteractive','-Command',
+        'while (!(Test-Path gate)) { Start-Sleep -Milliseconds 30 }; Set-Content finished ok; exit 42')
+    $clients += $detach
+    if (!$detach.WaitForExit(4000) -or $detach.ExitCode -ne 0) { throw 'detach failed' }
+    Set-Content "$work/gate" 'go'
+    for ($n=0; $n -lt 150 -and !(Test-Path "$work/finished"); ++$n) {
+        Start-Sleep -Milliseconds 30
+    }
+    if (!(Test-Path "$work/finished")) {
+        $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)"
+        throw "detached process lost, server exited=$($server.HasExited), children=$($children.Name), files=$((Get-ChildItem $work).Name)"
+    }
+    foreach ($bad in @(@('--no-wait','--','missing-termole-18b77.exe'),
+                       @('-N','--pipe','--','cmd.exe','/d','/c','exit 0'))) {
+        $probe = Start-HostedProbe (@('--client',"$($server.Id)") + $bad)
+        $clients += $probe
+        if (!$probe.WaitForExit(3000) -or !$probe.ExitCode) { throw "accepted $bad" }
+    }
     $clients[2].Kill()
     $clients[2].WaitForExit()
     for ($n=0; $n -lt 100 -and [HostedProbe]::Owner("TUI-$PID-2"); ++$n) {

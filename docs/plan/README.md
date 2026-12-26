@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 12 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 86/86、Linux 80/80 通过，均无跳过，见 build/history/fresh-external.xml 和 build/external-linux.xml。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 12 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 86/86、Linux 80/80 通过，均无跳过，见 build/history/fresh-detach.xml 和 build/detach-recheck-linux.xml。Linux 首轮 x11_wheel_reload 未读到预期的单次响铃结果（build/detach-linux.log），与 posix_pty_c、hosted_io 各独立复跑三次通过（build/detach-repeat.log），偶发原因未确定。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -247,7 +247,7 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## QuickJS 和 TUI
 
-v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，早期停在 --server 启动（build/history/tui-new-recheck.log）。加入监听后通过 ready.pid 等待，因 --client 未实现停在 tests/tui.ps1 第 154 行 hosted result mismatch（build/history/tui-server-ready.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），接入托管后原脚本不做删改，十项全部通过，Windows 打包产物复测十项通过（build/history/tui-external-release.log）。build/history/external-preview 下两个发布产物校验 SHA256 和 hosted_io 均通过，Linux 解包后通过 hosted_io、流式传输、原始按键与 Bash Readline。
+v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，早期停在 --server 启动（build/history/tui-new-recheck.log）。加入监听后通过 ready.pid 等待，因 --client 未实现停在 tests/tui.ps1 第 154 行 hosted result mismatch（build/history/tui-server-ready.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），接入托管后原脚本不做删改，十项全部通过，Windows 打包产物复测十项通过（build/history/tui-detach-release.log）。build/history/detach-preview 两个平台产物均核验 SHA256。Windows 从仓库低完整性目录直接启动时，-N 子进程未写出普通临时目录的完成文件，诊断命令确认托管子进程带 S-1-16-4096。将原包复制到普通临时目录后哈希不变，子进程无此低完整性标签，hosted_io 连续三轮通过，Linux 解包后通过 hosted_io、流式传输、原始按键与 Bash Readline。
 
 - [ ] 清点 JS API，验证配置和运行时、模块缓存与路径、定时器、事件、独立和管道 TUI、termole.run、超时异常与释放、重载监听器、确认交互及全部示例，复用外部 JS 和 PowerShell 用例。
 
@@ -276,7 +276,7 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 ## Server 与 IPC
 
-Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定独立的 host-PID 端点后才发布 PID。cli list 先验证对端 PID，再区分空服务与已退出进程。验证三种输出目标、重复查询、同名文件拒绝、退出后查询失效，Windows 另验重定向 EOF、强制停止清理和无效参数，Linux 另验 SIGTERM 与同路径替换文件保留。Linux 非正常强杀可能遗留文件。--client PID --js 已接入私有窗口。hosted_io 同时启动三个窗口，断开第三个客户端并检查窗口消失，另两个分别校验跨 16 KiB 边界的中文、Emoji、长数据、诊断和退出码 37、38。Windows 另核对窗口所属进程。同一测试在三个 JS 窗口仍运行时分别用 cmd.exe 和 /bin/sh 验证外部程序托管，子进程检查中文含空格的相对工作目录及 --env 后返回 19，Linux 另检查含空格的中文参数。外部程序的 --pipe、-N、-E、公开会话及读写授权仍未完成。
+Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定独立的 host-PID 端点后才发布 PID。cli list 先验证对端 PID，再区分空服务与已退出进程。验证三种输出目标、重复查询、同名文件拒绝、退出后查询失效，Windows 另验重定向 EOF、强制停止清理和无效参数，Linux 另验 SIGTERM 与同路径替换文件保留。Linux 非正常强杀可能遗留文件。--client PID --js 已接入私有窗口。hosted_io 同时启动三个窗口，断开第三个客户端并检查窗口消失，另两个分别校验跨 16 KiB 边界的中文、Emoji、长数据、诊断和退出码 37、38。Windows 另核对窗口所属进程。同一测试在三个 JS 窗口仍运行时分别用 cmd.exe 和 /bin/sh 验证外部程序托管，子进程检查中文含空格的相对工作目录及 --env 后返回 19，Linux 另检查含空格的中文参数。-N 和 --no-wait 在窗口及程序就绪后应答。hosted_io 在客户端返回 0 后才放行子进程写文件，并检查缺失程序和 --pipe 冲突均失败。Linux posix_pty_c 另验 exec 前目录错误与执行失败返回 errno，失败子进程已回收。外部程序的 --pipe、-E、公开会话及读写授权仍未完成。
 
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 

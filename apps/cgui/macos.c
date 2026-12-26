@@ -259,7 +259,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0});
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false);
     free(options.owned_environment);
     if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};

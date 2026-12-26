@@ -26,6 +26,7 @@ typedef struct {
     int (*read)(void *,char *,size_t);
     bool (*write)(void *,bool,const char *,size_t);
     bool (*alive)(void *);
+    void (*detach_ready)(void *);
 } hosted_io;
 typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
 int server_run(const share_char *pid_target, hosted_entry entry);

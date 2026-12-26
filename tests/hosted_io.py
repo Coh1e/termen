@@ -69,6 +69,20 @@ with tempfile.TemporaryDirectory() as directory:
                            'test "$1" = "中文 space" && exit 19', "test", "中文 space"],
                           env=env, cwd=root, timeout=5)
         assert external.returncode == 19, external.returncode
+        prefix = [exe, "--client", str(server.pid)]
+        sp.run(prefix + ["--no-wait", "-D", work.name, "--", "/bin/sh", "-c",
+                         "while ! test -f gate; do sleep .03; done; touch finished; exit 42"],
+               cwd=root, env=env, timeout=4, check=True)
+        (work / "gate").touch()
+        for _ in range(150):
+            if (work / "finished").exists():
+                break
+            time.sleep(.03)
+        else:
+            raise AssertionError("detached process lost")
+        for bad in (["-N", "--", "missing-termole-18b77"],
+                    ["--pipe", "-N", "--", "/bin/true"]):
+            assert sp.run(prefix + bad, cwd=root, env=env, timeout=3).returncode != 0
         clients[2].kill()
         clients[2].wait()
         for _ in range(100):

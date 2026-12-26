@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     }
 
     char *first_args[] = {"/bin/sh", "-c", "exit 0", NULL};
-    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL};
+    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL, false};
     PosixPty first, second;
     if (!spawn_posix_pty(&options, &first)) return 1;
     char fd[32];
@@ -38,5 +38,16 @@ int main(int argc, char **argv)
     options.columns = 93;
     options.rows = 27;
     int ok = spawn_posix_pty(&options, &second) && reap(second);
-    return reap(first) && ok ? 0 : 1;
+    if (!reap(first) || !ok) return 1;
+    options.confirm_exec = true;
+    options.argv = first_args;
+    if (!spawn_posix_pty(&options, &first) || !reap(first)) return 4;
+    options.working_directory = "/dev/null/invalid";
+    if (spawn_posix_pty(&options, &first) || errno != ENOTDIR) return 5;
+    options.working_directory = NULL;
+    char *missing[] = {"/dev/null/invalid", NULL};
+    options.argv = missing;
+    if (spawn_posix_pty(&options, &first) || errno != ENOTDIR) return 6;
+    if (waitpid(-1, NULL, WNOHANG) != -1 || errno != ECHILD) return 7;
+    return 0;
 }

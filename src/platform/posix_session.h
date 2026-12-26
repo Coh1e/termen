@@ -26,6 +26,7 @@ struct PosixSessionOptions {
     unsigned short rows = 24;
     bool pipe_io = false;
     bool pipe_error = false;
+    bool confirm_exec = false;
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
     termole_window_pixels pixels{};

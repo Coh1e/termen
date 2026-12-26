@@ -614,7 +614,7 @@ static int window_entry(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height,
-                               window_pixels(d,win,w,h));
+                               window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready);
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
@@ -641,6 +641,7 @@ static int window_entry(int argc, char **argv)
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
+    if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) break;

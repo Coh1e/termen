@@ -259,6 +259,8 @@ Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听�
 
 外部程序用 `termole --client PID -D . -- PROGRAM ARG`。例如 Windows 使用 `termole --client PID -D . -- cmd.exe /d`，Linux 使用 `termole --client PID -D . -- /bin/bash`。显式指定的相对目录按客户端所在目录解析。子进程继承 Server 环境，可在 `--` 前重复传入 `--env NAME=VALUE`。客户端等待程序退出并返回其退出码。
 
-托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本和外部程序。外部程序托管暂不支持 `--pipe`、`-N` 和 `-E`。尚未接入屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
+如需在外部程序启动后立即返回，用 `termole --client PID -N -- PROGRAM ARG`。`-N` 与 `--no-wait` 等价。窗口和程序启动成功后客户端返回 0，窗口由 Server 继续管理。程序启动失败时客户端返回非零。此选项不能与 `--pipe` 或 `--js` 一起使用。
+
+托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本和外部程序。外部程序托管暂不支持 `--pipe` 和 `-E`。尚未接入屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
 
 [设计索引](docs/design/README.md) · [开发与验证规则](AGENTS.md) · [项目许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

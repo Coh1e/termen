@@ -56,10 +56,18 @@ int available(LocalHandle peer)
 struct Channel {
     LocalHandle peer;
     const std::atomic_bool& stopping;
-    bool failed=false;
+    bool failed=false, detached=false;
+    static void detach_ready(void *ctx) {
+        auto& c=*static_cast<Channel*>(ctx);
+        const uint8_t ok[4]={};
+        termole_ipc_header ack{};
+        c.detached=!c.stopping && send_frame(c.peer,result,ok,sizeof ok) &&
+                   receive(c.peer,ack) && ack.type==TERMOLE_IPC_OK && !ack.size;
+        c.failed=!c.detached;
+    }
     static bool alive(void *ctx) {
         auto& c=*static_cast<Channel*>(ctx);
-        return !c.failed && !c.stopping && available(c.peer)>=0;
+        return !c.failed && !c.stopping && (c.detached || available(c.peer)>=0);
     }
     static int read(void *ctx,char *dst,size_t capacity) {
         auto& c=*static_cast<Channel*>(ctx);
@@ -92,7 +100,7 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,bool resolve)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,bool resolve)
 {
     auto path=[&](Text& value) {
         if (value.empty()) return false;
@@ -104,6 +112,10 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,bool resolv
         if (arg==ARG("--pipe")) pipe=true;
         else if (arg==ARG("--stderr")) errors=true;
         else if (arg==ARG("--borderless")) continue;
+        else if (arg==ARG("-N") || arg==ARG("--no-wait")) {
+            if (detach) return false;
+            detach=i;
+        }
         else if (arg==ARG("--") || arg==ARG("-e"))
             return !pipe && !errors && i+1<args.size() && !args[i+1].empty();
         else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
@@ -112,7 +124,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,bool resolv
         }
         else if (arg==ARG("--env")) ++i;
         else if (arg==ARG("-T") || arg==ARG("-W") || arg==ARG("-w")) ++i;
-        else if (arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
+        else if (!detach && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
                  (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
         else return false;
     }
@@ -191,13 +203,18 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         offset+=args.back().size()+1;
     }
     bool pipe=false,errors=false;
-    if (!validate_window(args,pipe,errors,false)) return;
+    size_t detach=0;
+    if (!validate_window(args,pipe,errors,detach,false)) return;
+    if (detach) args.erase(args.begin()+detach);
     std::vector<share_char*> argv;
     for (auto& arg:args) argv.push_back(arg.data());
     argv.push_back(nullptr);
     Channel channel{peer,stopping};
-    const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive};
+    const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive,
+                       detach ? Channel::detach_ready : nullptr};
     int status=entry(static_cast<int>(args.size()),argv.data(),&io);
+    if (channel.detached || channel.failed) return;
+    if (detach && !status) status=1; // No window reached readiness.
     uint8_t bytes[4];
     termole_ipc_store_u32(bytes,static_cast<uint32_t>(status));
     if (channel.failed || !send_frame(peer,result,bytes,4)) return;
@@ -218,7 +235,8 @@ int launch(int argc,share_char **argv)
     }
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,true)) return 2;
+    size_t detach=0;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,true)) return 2;
     Text payload;
     for (int i=1;i<argc;i++) {
         payload+=args[i];

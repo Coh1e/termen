@@ -363,6 +363,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
+    if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
