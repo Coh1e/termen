@@ -11,6 +11,8 @@ clearTimeout(setTimeout(()=>termole.send("cancelled")));
 const id=setInterval(()=>{
     clearInterval(id);
     termole.set("scrollback.multiplier",7);
+    termole.set("tweak.surface-bit-depth","10-bit");
+    rejects(()=>termole.set("tweak.surface-bit-depth","12-bit"));
     setTimeout(async ()=>{
         await 0;
         termole.set("scrollback.multiplier",8);

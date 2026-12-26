@@ -394,6 +394,15 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     return renderer;
 }
 
+void termole_gdi_precision(termole_gdi_renderer *r,unsigned depth,bool gamma)
+{
+    if (!depth && gamma) depth=16;
+    if (depth!=r->depth) win_surface_close(&r->surface);
+    if (gamma!=r->placement.gamma_correct) render_cache_reset(&r->cache);
+    r->placement.gamma_correct=gamma;
+    r->depth=depth;
+}
+
 void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg)
 {
     if (fg <= 0xffffff) renderer->default_foreground = fg;

@@ -1,4 +1,6 @@
+#define COBJMACROS
 #include "gui/cview_layout.h"
+#include "gui/win_surface.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -85,6 +87,77 @@ static int reads_preview(termole_view *view, const char *word)
     return ok;
 }
 
+static void precision_probe(HWND parent,termole_session *session,HANDLE writer)
+{
+    termole_cview_options opts=TERMOLE_CVIEW_OPTIONS_INIT;
+    opts.columns=40;
+    opts.rows=10;
+    termole_face_sizes sizes={.surface_depth=8};
+    termole_cview *view=NULL;
+    check(!cview_create_layout(parent,session,&opts,NULL,&sizes,NULL,&view),"precision host");
+    if (!view) return;
+    HWND child=termole_cview_hwnd(view);
+    pump();
+    check(feed(writer,session,"\033[?1049l\033[2J\033[Hsurvives","survives"),"precision input");
+    termole_gdi_renderer *original=cview_renderer(view);
+    win_surface *surface=termole_gdi_surface(original);
+    win_surface_close(surface);
+    surface->failed=true;
+    uint16_t cols,rows;
+    check(!termole_session_get_size(session,&cols,&rows),"precision grid");
+    const unsigned depths[]={8,10,10,0,16,8}, expected[]={8,10,10,16,16,8};
+    uint32_t pixels[64*32]={0};
+    for (unsigned i=0;i<6;++i) {
+        sizes.surface_depth=depths[i];
+        sizes.gamma_correct=i==2 || i==3;
+        IDXGISwapChain *old=surface->chain;
+        check(!cview_scale_layout(view,&opts,NULL,&sizes,(termole_zoom){0},0),"precision reload");
+        if (original!=cview_renderer(view)) {
+            check(0,"precision reload keeps renderer and font resources");
+            break;
+        }
+        if (!i) {
+            check(surface->failed,"same format preserves software fallback");
+            continue;
+        }
+        check(!surface->failed && surface->chain==(expected[i]==expected[i-1] ? old : NULL),
+              "only format changes release the chain");
+        if (!win_surface_draw(surface,child,pixels,64,32,expected[i],1,D3D_DRIVER_TYPE_WARP)) {
+            check(0,"precision WARP chain");
+            break;
+        }
+        HDC dc=GetDC(child);
+        termole_cell cell={.width=1};
+        termole_frame frame={.columns=1,.rows=1,.cells=&cell};
+        IDXGISwapChain *primed=surface->chain;
+        termole_gdi_present(original,child,dc,&frame,1,64,32);
+        ReleaseDC(child,dc);
+        DXGI_SWAP_CHAIN_DESC desc={0};
+        DXGI_FORMAT format=expected[i]==10 ? DXGI_FORMAT_R10G10B10A2_UNORM :
+                           expected[i]==16 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_B8G8R8A8_UNORM;
+        check(surface->chain==primed && SUCCEEDED(IDXGISwapChain_GetDesc(primed,&desc)) &&
+              desc.BufferDesc.Format==format,"requested DXGI precision");
+        uint16_t w,h;
+        char *text=NULL;
+        check(!termole_session_get_size(session,&w,&h) && w==cols && h==rows &&
+              !termole_session_get_screen_text(session,&text,NULL) && text && strstr(text,"survives"),
+              "precision reload preserves terminal text and grid");
+        termole_free(text);
+    }
+    for (int border=16;border>=0;border-=16) {
+        grid_layout layout={.border.width=border};
+        uint16_t w,h;
+        char *text=NULL;
+        check(!cview_scale_layout(view,&opts,&layout,&sizes,(termole_zoom){0},0) &&
+              !termole_session_get_size(session,&w,&h) &&
+              (border ? w<cols && h<rows : w==cols && h==rows) &&
+              !termole_session_get_screen_text(session,&text,NULL) && text && strstr(text,"survives"),
+              "border reload reflows and restores the grid without losing text");
+        termole_free(text);
+    }
+    termole_cview_destroy(view);
+}
+
 static void preview(HWND parent)
 {
     wchar_t exe[MAX_PATH];
@@ -130,6 +203,7 @@ static void preview(HWND parent)
         }
         check(reads_preview(view, "End"), "hidden cursor cannot stall output indefinitely");
         termole_view_destroy(view);
+        precision_probe(parent,session,writer);
     }
     CloseHandle(writer);
     termole_session_destroy(session);

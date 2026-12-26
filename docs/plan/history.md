@@ -525,7 +525,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | reflow、control_keys | 两端验证 1049、47 往返、1047 后 DECSTR、RIS 清除拖选及重复进入保留 keep。Windows 切屏时验证捕获释放 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 通过 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
-| src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | 待映射 | 未测 |
+| src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | visual_preview_redraw、timer_script | 保留渲染器、网格与文本，检查 WARP 8/10/16 位、伽马和边框往返。脚本接受 10 位、拒绝 12 位并保留原值。 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 通过 | 待映射 | 未测 |
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | 待映射 | 未测 |
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 通过 | windows_grid_resize、windows_reload | 拖动延迟、缩放与字体重载，使用 GDI，未逐帧比对 Direct2D |

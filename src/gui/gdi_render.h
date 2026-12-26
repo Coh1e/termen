@@ -17,6 +17,7 @@ typedef struct termole_gdi_renderer termole_gdi_renderer;
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme);
 termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *family,double em,int theme,
     const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi);
+void termole_gdi_precision(termole_gdi_renderer *,unsigned depth,bool gamma);
 void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg);
 void termole_gdi_border(termole_gdi_renderer *renderer,grid_border border);
 void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style);

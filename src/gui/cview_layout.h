@@ -22,6 +22,8 @@ void cview_osc52_pump(termole_cview *);
 termole_status cview_create_layout(HWND parent, termole_session *session,
     const termole_cview_options *options, const grid_layout *layout, const termole_face_sizes *sizes,
     termole_gdi_renderer **prepared, termole_cview **out);
+/* Borrowed until a style or DPI change. */
+termole_gdi_renderer *cview_renderer(termole_cview *view);
 termole_status cview_scale_layout(termole_cview *view, const termole_cview_options *options,
     const grid_layout *layout, const termole_face_sizes *sizes, termole_zoom zoom, int keep_grid);
 void cview_regex_rules(termole_cview *,const regex_rules *,const wchar_t *command);

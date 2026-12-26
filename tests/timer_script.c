@@ -58,7 +58,7 @@ int main(void)
         CHECK(!sends);
         if (changes[i]) {
             CHECK(update==SCRIPT_SETTINGS && next.scroll_multiplier==changes[i]);
-            CHECK(!next.has_title);
+            CHECK(!next.has_title && next.face_sizes.surface_depth==10);
             cfg=next;
         } else CHECK(update==SCRIPT_NONE);
     }

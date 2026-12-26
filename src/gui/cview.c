@@ -94,7 +94,7 @@ struct termole_cview {
     termole_style style;
     grid_layout layout, logical_layout;
     termole_cview_options logical;
-    termole_zoom zoom;
+    termole_zoom zoom,renderer_zoom;
     termole_face_sizes face_sizes;
     UINT font_dpi;
     wchar_t family[256];
@@ -1200,11 +1200,24 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     int size = options->font_size > 0 ? options->font_size : 20;
     double base = options->font_points ? options->font_points*96.0/72 : size;
     double pixels = termole_font_pixels(view->zoom,base,font_dpi);
-    termole_gdi_renderer *next = prepared && *prepared ? *prepared :
+    /* Depth and blending change the output, not the measured faces. Compare
+       the remaining fields conservatively. A padding mismatch only costs a rebuild. */
+    termole_face_sizes comparable=sizes ? *sizes : (termole_face_sizes){0};
+    comparable.surface_depth=view->face_sizes.surface_depth;
+    comparable.gamma_correct=view->face_sizes.gamma_correct;
+    bool reuse=view->renderer && !prepared && view->font_dpi==font_dpi &&
+        view->logical.font_size==options->font_size && view->logical.font_points==options->font_points &&
+        view->logical.foreground==options->foreground && view->logical.background==options->background &&
+        view->logical.theme==options->theme && !wcscmp(family,view->family) &&
+        !memcmp(&view->renderer_zoom,&view->zoom,sizeof view->zoom) &&
+        !memcmp(&view->face_sizes,&comparable,sizeof comparable);
+    termole_gdi_renderer *next = reuse ? view->renderer : prepared && *prepared ? *prepared :
         termole_gdi_create_sized(family,pixels,options->theme,sizes,view->zoom,font_dpi);
     if (prepared) *prepared=NULL;
     if (!next) return false;
     view->face_sizes=sizes ? *sizes : (termole_face_sizes){0};
+    view->renderer_zoom=view->zoom;
+    if (reuse) termole_gdi_precision(next,view->face_sizes.surface_depth,view->face_sizes.gamma_correct);
     view->logical = *options;
     if (family != view->family) wcscpy(view->family, family);
     view->logical.font_family = view->family;
@@ -1219,7 +1232,7 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     termole_gdi_border(next,scaled.border);
     termole_gdi_style(next, &view->style);
     termole_gdi_colors(next, options->foreground, options->background);
-    termole_gdi_destroy(view->renderer);
+    if (!reuse) termole_gdi_destroy(view->renderer);
     view->renderer = next;
     view->last_resize_tick = 0;
     return true;
@@ -2200,6 +2213,11 @@ bool cview_snap_rect(termole_cview *view, HWND parent, WPARAM edge, RECT *rect)
     if (edge == WMSZ_BOTTOM || edge == WMSZ_BOTTOMLEFT || edge == WMSZ_BOTTOMRIGHT)
         rect->bottom = rect->top + h;
     return true;
+}
+
+termole_gdi_renderer *cview_renderer(termole_cview *view)
+{
+    return view->renderer;
 }
 
 termole_status cview_scale_layout(termole_cview *view, const termole_cview_options *options,
