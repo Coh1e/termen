@@ -55,6 +55,69 @@ static void alert_bytes(termole_vt *vt,const char *data)
     for (; *data; ++data) check(termole_vt_feed(vt,data,1)==TERMOLE_CORE_OK,"alert fragment");
 }
 
+static void test_osc99(termole_vt *vt)
+{
+    termole_shell_batch batch;
+    const termole_notification *msg=batch.notifications;
+    alert_bytes(vt,"\033]99;i=x:d=0:f=b2xk:t=am9i;title\a"
+                   "\033]99;i=x:p=body:f=5bel5YW3:f=/w==:t=AA==:t=!:t=ZG9uZQ;body\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && !strcmp(msg->app_name,"工具") &&
+          !strcmp(msg->category,"job,done"),"ignore malformed metadata without losing valid fields");
+    alert_bytes(vt,"\033]99;i=x;new\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && !*msg->app_name && !*msg->category,"reset metadata after completion");
+    alert_bytes(vt,"\033]99;f=");
+    for (int i=0;i<85;++i) alert_bytes(vt,"QUFB");
+    alert_bytes(vt,":f=");
+    for (int i=0;i<85;++i) alert_bytes(vt,"QUFB");
+    alert_bytes(vt,"QQ==:t=");
+    for (int i=0;i<85;++i) alert_bytes(vt,"QUFB");
+    alert_bytes(vt,":t=Qg==;limit\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && strspn(msg->app_name,"A")==255 &&
+          strspn(msg->category,"A")==255,"metadata length limit");
+    alert_bytes(vt,"\033]99;i=n1:d=0;标\a\033]99;i=n1:p=title:d=0;题\033\\\033]9;");
+    for (int i=0;i<8193;++i) alert_bytes(vt,"x");
+    alert_bytes(vt,"\a\033]777;notify;aborted\030");
+    termole_vt_take_shell_events(vt,&batch);
+    check(!batch.notification_count && !batch.ring,"wait for final notification packet");
+    alert_bytes(vt,"\033]99;i=n1:p=body:e=1;5Lit5paH\033\\");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && !strcmp(msg->title,"标题") && !strcmp(msg->body,"中文"),
+          "joined title and base64 body");
+    const char *bad[]={"\033]99;;abort\030","\033]99;e=1;!!!\a","\033]99;i=bad id:p=?;\a",
+                       "\033]99;e=1;AA==\a","\033c"};
+    for (int i=0;i<5;++i) {
+        alert_bytes(vt,"\033]99;d=0;stale\a");
+        alert_bytes(vt,bad[i]);
+        termole_vt_take_shell_events(vt,&batch);
+        check(!batch.notification_count && !batch.ring && batch.reset==(i==4),"discard corrupt OSC 99");
+        alert_bytes(vt,"\033]99;p=body;ok\a");
+        termole_vt_take_shell_events(vt,&batch);
+        check(batch.notification_count==1 && !*msg->title && !strcmp(msg->body,"ok"),"no stale heading");
+    }
+    alert_bytes(vt,"\033]99;;");
+    for (int i=0;i<8193;++i) alert_bytes(vt,"x");
+    alert_bytes(vt,"\a\033]99;;ok\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && !strcmp(msg->title,"ok"),"recover after overflow");
+    alert_bytes(vt,"\033]99;i=x:a=report:c=1:d=0;choice\a"
+                   "\033]99;i=x:p=buttons:d=0;A&B\u2028打开🦀\033\\"
+                   "\033]99;i=x:p=buttons:e=1;5Lit5paH\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && msg->button_count==3 && msg->report_click && msg->report_close &&
+          !strcmp(msg->labels,"A&B") && !strcmp(msg->labels+msg->label_offsets[1],"打开🦀") &&
+          !strcmp(msg->labels+msg->label_offsets[2],"中文"),"Unicode button chunks");
+    alert_bytes(vt,"\033]99;i=a:d=0:u=2:o=invisible:w=125:s=c3lzdGVt;urgent\a"
+                   "\033]99;i=a:p=body;text\a\033]99;i=a;normal\a"
+                   "\033]99;w=2147483648;overflow\a\033]99;w=-2;negative\a\033]99;u=3;bad\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==2 && msg->urgency==2 && msg->visibility==2 &&
+          msg->timeout_ms==125 && !strcmp(msg->sound_name,"system") &&
+          msg[1].urgency==1 && msg[1].timeout_ms==-1 && !msg[1].button_count,"display settings reset");
+}
+
 static void test_alerts(void)
 {
     termole_vt *one=NULL,*two=NULL;
@@ -105,6 +168,7 @@ static void test_alerts(void)
     for (int i=0;i<10;++i) alert_bytes(one,"\033]9;next\a");
     termole_vt_take_shell_events(one,&batch);
     check(!batch.script_start && batch.notification_count==8,"new batch starts at zero and caps displays");
+    test_osc99(one);
     termole_vt_free(one);
     termole_vt_free(two);
 }

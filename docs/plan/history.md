@@ -218,7 +218,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | timer_script、windows_script_timer、x11_script_timer | 双端通过 |
 | src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | session_script | 双端通过，覆盖源缓冲清空、派发中注销、缺省退出码、关闭时仍有事件排队 |
-| src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | 待映射 | 未测 |
+| src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | session_script | 双端通过，原缓冲覆盖、上下文隔离、声音与分类字段、待处理通知随上下文释放 |
 | src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | 待映射 | 未测 |
 | src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | command_script | 双端通过，候选失败保留原队列，关闭后新上下文独立收取事件 |
 | src/script.zig:3069 | timer cancellation, nested callbacks and atomic changes survive arena replacement | 通过 | timer_script | 双端取消、嵌套异步回调、配置提交通过，其他配置字段待补 |
@@ -356,16 +356,16 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | vt_adapter | 双端通过，DEC 1042 分片、查询和静音时仍接收 OSC 777 |
 | src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | vt_adapter | 双端通过，逐字节解析、首分号、纯数字标题和 Windows 子命令过滤 |
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
-| src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | 待映射 | 未测 |
-| src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | 待映射 | 未测 |
+| src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | vt_adapter | 双端通过，跨包元数据、无效字段、255 字节边界和完成后清空 |
+| src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端通过，逐字节标题及 Base64 正文、窗口脚本读取中文 |
 | src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | 待映射 | 未测 |
 | src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | 待映射 | 未测 |
 | src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | 待映射 | 未测 |
-| src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | 待映射 | 未测 |
-| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | 待映射 | 未测 |
+| src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | vt_adapter | 双端 Unicode 标签与报告标志通过，按钮编号应答及非法标签边界待测 |
+| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音和超时解析及清空通过，焦点策略与查询待测 |
 | src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | 待映射 | 未测 |
-| src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | 待映射 | 未测 |

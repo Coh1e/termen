@@ -60,6 +60,11 @@ const main = termole.on("ready", async e => {
 });
 termole.on("bell", e => termole.send(e.type));
 termole.on("notification", e => {
+    if (e.appName) {
+        check(e.appName === "工具" && e.category === "job" && !e.muted && e.soundName === "info");
+        termole.send(e.appName + e.title + "/" + e.body + e.category);
+        return;
+    }
     check(e.muted && !e.appName && !e.category && !e.soundName && !e.button && !e.buttons.length);
     check(e.cols === 80 && e.rows === 24);
     termole.send(e.title + "/" + e.body);

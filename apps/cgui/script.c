@@ -669,17 +669,25 @@ static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task
     if (task->notification) {
         const termole_notification *notice=(const termole_notification *)(task+1);
         const char *keys[]={"title","body","appName","category","soundName"};
-        const char *values[]={notice->title,notice->body,"","",""};
+        const char *values[]={notice->title,notice->body,notice->app_name,notice->category,notice->sound_name};
         for (unsigned i=0;i<5;++i) {
             JSValue text=JS_NewString(ctx,values[i]);
             if (JS_IsException(text) || JS_DefinePropertyValueStr(ctx,arg,keys[i],text,JS_PROP_C_W_E)<0)
                 return false;
         }
         JSValue buttons=JS_NewArray(ctx);
-        return !JS_IsException(buttons) &&
-               JS_DefinePropertyValueStr(ctx,arg,"buttons",buttons,JS_PROP_C_W_E)>=0 &&
+        if (JS_IsException(buttons)) return false;
+        for (unsigned i=0;i<notice->button_count;++i) {
+            JSValue label=JS_NewString(ctx,notice->labels+notice->label_offsets[i]);
+            if (JS_IsException(label) || JS_DefinePropertyValueUint32(ctx,buttons,i,label,JS_PROP_C_W_E)<0) {
+                JS_FreeValue(ctx,buttons);
+                return false;
+            }
+        }
+        bool muted=!notice->sound_name[0] || !strcmp(notice->sound_name,"silent");
+        return JS_DefinePropertyValueStr(ctx,arg,"buttons",buttons,JS_PROP_C_W_E)>=0 &&
                JS_DefinePropertyValueStr(ctx,arg,"button",JS_NewInt32(ctx,0),JS_PROP_C_W_E)>=0 &&
-               JS_DefinePropertyValueStr(ctx,arg,"muted",JS_TRUE,JS_PROP_C_W_E)>=0;
+               JS_DefinePropertyValueStr(ctx,arg,"muted",JS_NewBool(ctx,muted),JS_PROP_C_W_E)>=0;
     }
     const termole_shell_event *item=&task->shell;
     if (item->kind!=TERMOLE_COMMAND_START && item->kind!=TERMOLE_COMMAND_END) return true;

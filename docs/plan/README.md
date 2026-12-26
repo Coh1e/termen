@@ -119,7 +119,9 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - OSC 133 事件已从 VT 接入会话和脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。两个窗口测试仅在按序收到解码命令 echo ok 和退出码 -9 后才向子进程回传 J。`session_script` 检查事件数据归属和注销。`command_output` 逐字节测中文、容量和状态码，随后追加两条提示符导航完整视口断言，双端单独复跑通过。
 
-- BEL 和 OSC 9、777 已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 验证硬重置清空、重载保留原生通知与应答、UTF-16 截断和静音。`session_script` 核对同批顺序及 200 毫秒内重复响铃合并。两端窗口测试均要求收到 BEL 和 job/done 通知后按键才回传 J。OSC 99、系统通知、点击及响铃配置仍待验收。
+- BEL 和 OSC 9、777 已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 验证硬重置清空、重载保留原生通知与应答、UTF-16 截断和静音。`session_script` 核对同批顺序及 200 毫秒内重复响铃合并。两端窗口测试均要求收到 BEL 和 job/done 通知后按键才回传 J。系统通知、点击及响铃配置仍待验收。
+
+- OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。能力查询、图标、关闭与存活查询、点击回报和实际显示策略仍未完成。
 
 ## Server 与 IPC
 

@@ -76,7 +76,7 @@ static int child(void)
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]777;notify;job;done\a\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]777;notify;job;done\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
                 const wchar_t bound[]=L"中文\0\033[AJ";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
@@ -480,12 +480,13 @@ int main(int argc, char **argv)
     if (!GetTempFileNameW(dir,L"tjs",0,script_path)) return 4;
     FILE *script=_wfopen(script_path,L"wb");
     if (!script) return 5;
-    fputs("let started=false,ended=false,bell=false,notice=false;"
+    fputs("let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
         "termole.on('bell',()=>{bell=true});"
-        "termole.on('notification',e=>{notice=e.title==='job'&&e.body==='done'});"
-        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':'J'));"
+        "termole.on('notification',e=>{if(e.title==='job')notice=e.body==='done';"
+        "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
+        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
           "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
           "termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
           "const selected=termole.text('selected');termole.select();"

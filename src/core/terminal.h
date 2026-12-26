@@ -185,6 +185,16 @@ private:
     CommandRange commands_[2];
     bool shell_enabled_ = false;
     termole_shell_batch shell_{};
+    struct PendingNotification {
+        termole_notification message{};
+        std::string title, body;
+        size_t label_bytes = 0, label_units = 0;
+        PendingNotification() {
+            message.focus = message.urgency = 1;
+            message.timeout_ms = -1;
+        }
+    } notice_;
+    bool notification_packet(std::u32string_view packet);
     void simple_notification(std::u32string_view payload, bool growl);
     void shell_marker(termole_shell_kind kind, std::u32string_view fields);
     void finish_command(bool explicit_end);

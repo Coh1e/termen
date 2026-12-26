@@ -254,6 +254,13 @@ typedef struct termole_shell_event {
 /* UTF-8 storage for at most 63 and 255 UTF-16 code units, respectively. */
 typedef struct termole_notification {
     char title[192], body[768];
+    char id[129], app_name[256], category[256], sound_name[256];
+    char labels[768];
+    uint16_t label_offsets[8];
+    uint8_t button_count;
+    uint8_t urgency, visibility; /* low/normal/critical, always/unfocused/invisible */
+    int32_t timeout_ms; /* -1 uses the desktop default */
+    uint8_t focus, report_click, report_close;
 } termole_notification;
 
 typedef struct termole_shell_batch {

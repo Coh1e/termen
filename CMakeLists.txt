@@ -25,6 +25,7 @@ add_library(termole_core STATIC
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
   src/core/terminal.cpp
+  src/core/notification.cpp
   src/core/utf8.cpp)
 target_include_directories(termole_core PUBLIC include PRIVATE src)
 target_link_libraries(termole_core PUBLIC termole_unicode)

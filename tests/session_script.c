@@ -58,6 +58,30 @@ int main(void)
     CHECK(script_queue(host,"reload",20,2));
     script_tick(host,&io);
     termole_vt_reset_shell_events(vt,1);
+    startup_config other={0};
+    script_host *peer=NULL;
+#ifdef _WIN32
+    CHECK(script_load_peer(host,L"notice-peer.js",&other,&peer));
+#else
+    CHECK(script_load_peer(host,"notice-peer.js",&other,&peer));
+#endif
+    const char notice[]="\033]99;f=5bel5YW3:t=am9i:s=aW5mbw==:d=0;标题\a\033]99;p=body;消息🦀\a";
+    termole_shell_batch notices;
+    CHECK(termole_vt_feed(vt,notice,sizeof notice-1)==TERMOLE_CORE_OK);
+    termole_vt_take_shell_events(vt,&notices);
+    script_shell_events(host,&notices,80,24);
+    CHECK(script_wait(peer,1000)==1000);
+    const char next[]="\033]777;notify;next;second\a";
+    CHECK(termole_vt_feed(vt,next,sizeof next-1)==TERMOLE_CORE_OK);
+    termole_vt_take_shell_events(vt,&notices);
+    script_shell_events(peer,&notices,80,24);
+    script_shell_events(host,&notices,80,24);
+    memset(&notices,0,sizeof notices);
+    script_tick(host,&io);
+    script_tick(host,&io);
+    script_tick(peer,&io);
+    CHECK(script_wait(peer,1000)==1000);
+    script_close(peer);
     const char markers[]="\a\a\033]777;notify;标题;消息🦀\a\033]9;next;second\a"
                          "\033]133;A\a\033]133;B\a\033]133;C;cmdline_url=echo%20%E4%B8%AD\a"
                          "\033]133;C;cmdline=skip\a\033]133;D;;err=failure\a";
@@ -76,7 +100,7 @@ int main(void)
     script_close(host);
     termole_vt_free(vt);
     const char expected[]="hello\0世界\r\0\xff\x80\033[A\x34\x12\x11\x22\x33\x44\x11\x22"
-                          "🙂\xed\xa0\x80" "donelaterresultpromptStartinputStartecho 中failurebell标题/消息🦀next/second";
+                          "🙂\xed\xa0\x80" "donelaterresult工具标题/消息🦀jobnext/secondpeer/secondpromptStartinputStartecho 中failurebell标题/消息🦀next/second";
     if (used!=sizeof expected-1 || memcmp(sent,expected,used)) {
         for (size_t i=0;i<used;++i) fprintf(stderr,"%02x ",(unsigned char)sent[i]);
         return 1;
