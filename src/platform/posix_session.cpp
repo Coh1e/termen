@@ -223,6 +223,14 @@ void PosixSession::set_osc52(osc52_policy policy)
     vt_osc52_policy(vt_,policy);
 }
 
+bool PosixSession::check_osc52(uint64_t epoch,std::string_view reply)
+{
+    std::lock_guard lock(mutex_);
+    if (!vt_ || stopped_ || vt_osc52_epoch(vt_)!=epoch) return false;
+    std::string error;
+    return reply.empty() || write(reply,error);
+}
+
 void PosixSession::take_osc52(osc52_batch *batch)
 {
     std::lock_guard lock(mutex_);
@@ -566,6 +574,22 @@ void posix_set_colors(posix_view *v,termole_color_defaults colors)
     if (v->app) termole_vt_set_colors(v->vt,colors);
     else v->session->set_colors(colors);
 }
+
+void posix_osc52_set(posix_view *v,osc52_policy policy)
+{
+    if (!v->app) v->session->set_osc52(policy);
+}
+
+void posix_osc52_take(posix_view *v,osc52_batch *batch)
+{
+    if (!v->app) v->session->take_osc52(batch);
+    else *batch={};
+}
+
+bool posix_osc52_check(posix_view *v,uint64_t epoch,const char *reply,size_t size)
+try {
+    return !v->app && v->session->check_osc52(epoch,reply ? std::string_view(reply,size) : std::string_view{});
+} catch (...) { return false; }
 
 void posix_active_notification(posix_view *v,const termole_notification *notice)
 {

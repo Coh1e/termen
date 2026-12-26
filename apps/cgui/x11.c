@@ -19,6 +19,7 @@
 #include "gui/link_mode.h"
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
+#include "core/unicode.h"
 #include <X11/Xlib.h>
 #ifdef TERMOLE_XRANDR
 #include <X11/extensions/Xrandr.h>
@@ -58,7 +59,7 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
 typedef struct {
     Window window;
     Atom selection, property, utf8, incr;
-    bool streaming;
+    bool streaming,osc52;
     char *bytes;
     size_t used, capacity;
     time_t last;
@@ -258,6 +259,101 @@ static void selection_start(Display *d, selection_reader *s, Atom source, Time w
     XConvertSelection(d, source, s->utf8, s->property, s->window, when);
 }
 
+typedef struct {
+    Window owner;
+    uint64_t epoch;
+    char target;
+    bool bell;
+} selection_grant;
+
+static bool osc_focused(Display *d,Window win)
+{
+    Window focus;
+    int revert;
+    XGetInputFocus(d,&focus,&revert);
+    return focus==win;
+}
+
+static void osc_policy(Display *d,posix_view *v,osc52_policy policy,paste_prompt *p,selection_reader *s)
+{
+    posix_osc52_set(v,policy);
+    if (p->osc52_target) paste_clear(p);
+    if (s->osc52) selection_cancel(d,s);
+}
+
+static void osc_pump(Display *d,Window win,posix_view *v,selection_owner *primary,selection_owner *clip,
+                     selection_reader *s,paste_prompt *p,selection_grant *grant,bool busy,bool *dirty)
+{
+    osc52_batch batch={0};
+    posix_osc52_take(v,&batch);
+    if (grant->epoch!=batch.epoch) {
+        if (p->osc52_target) { paste_clear(p); *dirty=true; }
+        if (s->osc52) selection_cancel(d,s);
+    }
+    for (size_t i=0;i<batch.count && !p->text && !s->osc52;++i) {
+        const osc52_request *r=&batch.items[i];
+        if (!osc_focused(d,win) || !posix_osc52_check(v,batch.epoch,NULL,0)) break;
+        if (r->query) {
+            if (busy || s->window) break;
+            char target=r->target;
+            Window owner=XGetSelectionOwner(d,target=='c' ? clip->atom : XA_PRIMARY);
+            if (!owner && r->alternate) {
+                target=r->alternate;
+                owner=XGetSelectionOwner(d,target=='c' ? clip->atom : XA_PRIMARY);
+            }
+            if (!owner) continue;
+            char *msg=strdup(target=='c' ? "Send clipboard text to the running program?" :
+                                           "Send primary selection to the running program?");
+            if (!msg) break;
+            *grant=(selection_grant){owner,batch.epoch,target,r->bell};
+            *p=(paste_prompt){.text=msg,.size=strlen(msg),.osc52_target=target};
+            *dirty=true;
+            break;
+        }
+        char *data=strdup(r->text);
+        if (!data) break;
+        if (r->alternate) {
+            char *copy=strdup(r->text);
+            if (!copy || !own_selection(d,win,clip,CurrentTime,copy,r->size)) {
+                free(data);
+                break;
+            }
+        }
+        own_selection(d,win,!r->alternate && r->target=='c' ? clip : primary,CurrentTime,data,r->size);
+    }
+    osc52_release(&batch);
+}
+
+static void confirm_selection(Display *d,Window win,posix_view *v,Atom clipboard,selection_reader *s,
+                              paste_prompt *p,selection_grant grant)
+{
+    if (!p->osc52_target) { deliver_paste(v,p,true); return; }
+    paste_clear(p);
+    Atom source=grant.target=='c' ? clipboard : XA_PRIMARY;
+    if (s->window || !osc_focused(d,win) || XGetSelectionOwner(d,source)!=grant.owner ||
+        !posix_osc52_check(v,grant.epoch,NULL,0)) return;
+    selection_start(d,s,source,CurrentTime);
+    s->osc52=true;
+}
+
+static void osc_finish(Display *d,Window win,posix_view *v,Atom clipboard,paste_prompt *p,selection_grant grant)
+{
+    Atom source=grant.target=='c' ? clipboard : XA_PRIMARY;
+    const char *text=p->text;
+    size_t left=p->size,n;
+    termole_utf8_decoder decoder={0};
+    uint32_t cp;
+    while (termole_utf8_next(&decoder,&text,&left,&cp))
+        if (!cp || decoder.malformed) goto done;
+    if (!decoder.remaining && osc_focused(d,win) && XGetSelectionOwner(d,source)==grant.owner) {
+        char *reply=osc52_reply(grant.target,grant.bell,p->text,p->size,&n);
+        if (reply) posix_osc52_check(v,grant.epoch,reply,n);
+        free(reply);
+    }
+done:
+    paste_clear(p);
+}
+
 static bool selection_read(Display *d, selection_reader *s, XEvent *e, paste_prompt *p)
 {
     if (!s->window) return false;
@@ -274,14 +370,15 @@ static bool selection_read(Display *d, selection_reader *s, XEvent *e, paste_pro
     unsigned long count, after;
     unsigned char *data = NULL;
     bool ready = false;
-    if (XGetWindowProperty(d, s->window, s->property, 0, selection_limit / 4, True,
+    const size_t limit=s->osc52 ? 65536 : selection_limit;
+    if (XGetWindowProperty(d, s->window, s->property, 0, limit / 4, True,
                            AnyPropertyType, &type, &format, &count, &after, &data) != Success ||
         after || p->text) goto end;
     if (!s->streaming && type == s->incr && format == 32 && count == 1) {
-        if (*(unsigned long *)data > selection_limit) goto end;
+        if (*(unsigned long *)data > limit) goto end;
         s->streaming = true;
     } else {
-        if (type != s->utf8 || format != 8 || count > selection_limit - s->used) goto end;
+        if (type != s->utf8 || format != 8 || count > limit - s->used) goto end;
         if (s->used + count > s->capacity) {
             size_t capacity = s->capacity ? s->capacity : 4096;
             while (capacity < s->used + count) capacity *= 2;
@@ -296,7 +393,7 @@ static bool selection_read(Display *d, selection_reader *s, XEvent *e, paste_pro
             p->text = s->bytes;
             p->size = s->used;
             s->bytes = NULL;
-            ready = p->size != 0;
+            ready = s->osc52 || p->size != 0;
             goto end;
         }
     }
@@ -636,6 +733,7 @@ static int window_entry(int argc, char **argv)
     termole_find find={0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
+    selection_grant grant={0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
     unsigned dragging=0;
     int edge_x=0,edge_y=0;
@@ -744,8 +842,10 @@ static int window_entry(int argc, char **argv)
                     }
                     continue;
                 }
+                bool answering=request.osc52;
                 if (selection_read(d, &request, &e, &paste)) {
-                    if (find.active) {
+                    if (answering) osc_finish(d,win,v,clipboard,&paste,grant);
+                    else if (find.active) {
                         posix_find(v,&find,FIND_INSERT,paste.text,paste.size);
                         paste_clear(&paste);
                     } else deliver_paste(v, &paste, false);
@@ -767,7 +867,7 @@ static int window_entry(int argc, char **argv)
                     consumed[k] = 1;
                     if (sym == XK_Escape) paste_clear(&paste);
                     else if (sym == XK_Return || sym == XK_KP_Enter) {
-                        if (paste.accept && paste.button >= 10) deliver_paste(v, &paste, true);
+                        if (paste.accept && paste.button >= 10) confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                         else paste_clear(&paste);
                     } else if (sym == XK_Tab || sym == XK_Left || sym == XK_Right ||
                                sym == XK_Up || sym == XK_Down) paste.accept = !paste.accept;
@@ -859,7 +959,7 @@ static int window_entry(int argc, char **argv)
                 if (e.type == ButtonPress && e.xbutton.button == Button1) {
                     int hit = paste_click(&paste, (e.xbutton.x - f.font.style.pad_x) / f.font.width,
                                           (e.xbutton.y - f.font.style.pad_y) / f.font.height);
-                    if (hit > 0) deliver_paste(v, &paste, true);
+                    if (hit > 0) confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                     if (hit < 0) paste_clear(&paste);
                     dirty = true;
                 }
@@ -1078,6 +1178,7 @@ static int window_entry(int argc, char **argv)
                 }
                 if (!app_override && strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
                 options.config = next;
+                osc_policy(d,v,focused && mapped ? next.osc52 : OSC52_DISABLED,&paste,&request);
                 posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (!settings) {
                     desktop_clear(&desktop,true);
@@ -1130,11 +1231,13 @@ static int window_entry(int argc, char **argv)
                 (e.type==UnmapNotify && e.xunmap.window==win)) {
                 mapped=e.type==MapNotify;
                 posix_visibility(v,mapped);
+                osc_policy(d,v,focused && mapped ? options.config.osc52 : OSC52_DISABLED,&paste,&request);
             }
             if (e.type == FocusIn || e.type == FocusOut) {
                 if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
                     e.xfocus.detail == NotifyInferior) continue;
                 if (focused != (e.type == FocusIn)) {
+                    osc_policy(d,v,e.type==FocusIn && mapped ? options.config.osc52 : OSC52_DISABLED,&paste,&request);
                     posix_focus(v,e.type==FocusIn);
                     posix_emit(options.host,v,focused ? "blur" : "focus",cols,rows);
                 }
@@ -1182,6 +1285,9 @@ static int window_entry(int argc, char **argv)
                 edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
             else edge_due=0;
         }
+        if (focused && mapped && options.config.osc52)
+            osc_pump(d,win,v,&primary,&copied,&request,&paste,&grant,
+                     find.active || links.snapshot || unicode_input.active,&dirty);
         if (find.active) posix_find(v,&find,FIND_REFRESH,NULL,0);
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <termios.h>
+#include <poll.h>
 #include <time.h>
 #include <unistd.h>
 #include "selection_gestures.h"
@@ -237,6 +238,130 @@ static int target_probe(Display *d,Window win,int cw,const char *target)
     return 0;
 }
 
+static int osc_prompt(Display *d,Window win,int shown)
+{
+    XWindowAttributes a;
+    if (!XGetWindowAttributes(d,win,&a)) return 0;
+    for (int i=0;i<120;++i) {
+        delay();
+        XImage *image=XGetImage(d,win,8*(a.width/93)+1,5*(a.height/27)+1,1,1,AllPlanes,ZPixmap);
+        if (!image) return 0;
+        unsigned long pixel=XGetPixel(image,0,0);
+        XDestroyImage(image);
+        if (pixel==(shown ? 0xdaeeff : 0x123456)) return 1;
+    }
+    return 0;
+}
+
+static int osc_request(Display *d,Window win,const char *seq,int accept)
+{
+    fputs(seq,stdout);
+    fflush(stdout);
+    if (!osc_prompt(d,win,1)) return 0;
+    if (accept) shortcut(d,win,XK_Tab);
+    shortcut(d,win,XK_Return);
+    return osc_prompt(d,win,0);
+}
+
+static int osc_expect(const char *expected)
+{
+    char buf[256];
+    size_t left=strlen(expected);
+    while (left) {
+        ssize_t n=read(0,buf,left<sizeof buf ? left : sizeof buf);
+        if (n<=0 || memcmp(expected,buf,(size_t)n)) return 0;
+        expected+=n;
+        left-=(size_t)n;
+    }
+    return 1;
+}
+
+static int osc_reject(Display *d,Window win,Window owner,Atom clip,int change_owner)
+{
+    XSetSelectionOwner(d,clip,owner,CurrentTime);
+    XSync(d,False);
+    if (!osc_request(d,win,"\033]52;c;?\a",1)) return 0;
+    XEvent e;
+    int received=0;
+    for (int i=0;i<100 && !received;++i) {
+        delay();
+        received=XCheckTypedWindowEvent(d,owner,SelectionRequest,&e);
+    }
+    if (!received) return 0;
+    XSelectionRequestEvent r=e.xselectionrequest;
+    XSelectInput(d,r.requestor,StructureNotifyMask);
+    if (change_owner) XSetSelectionOwner(d,clip,None,CurrentTime);
+    static unsigned char data[65537];
+    memset(data,'x',sizeof data);
+    XChangeProperty(d,r.requestor,r.property,r.target,8,PropModeReplace,data,change_owner ? 1 : 65537);
+    XEvent response={0};
+    response.xselection=(XSelectionEvent){.type=SelectionNotify,.requestor=r.requestor,.selection=clip,
+        .display=d,.property=r.property,.target=r.target,.time=r.time};
+    XSendEvent(d,r.requestor,False,0,&response);
+    XFlush(d);
+    for (int i=0;i<100;++i) {
+        XEvent gone;
+        if (XCheckTypedWindowEvent(d,r.requestor,DestroyNotify,&gone))
+            return poll(&(struct pollfd){.fd=0,.events=POLLIN},1,100)==0;
+        delay();
+    }
+    return 0;
+}
+
+static int osc_probe(Display *d,Window win)
+{
+    Atom clip=XInternAtom(d,"CLIPBOARD",False);
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    fputs("\033[?25l\033[H\033[48;2;17;34;51mA\033[0m",stdout);
+    fflush(stdout);
+    if (!selected(d,win,1,0x112233)) return 80;
+    fputs("\033]52;cp;5Lit5paH\a",stdout);
+    fflush(stdout);
+    if (!clipboard_text(d,win,XA_PRIMARY,"中文") || !clipboard_text(d,win,clip,"中文")) return 81;
+    if (!osc_request(d,win,"\033]52;c;YQ==\a\033]52;pc;?\033\\",1) ||
+        !osc_expect("\033]52;p;5Lit5paH\033\\")) return 82;
+    if (!osc_request(d,win,"\033]52;cp;?\a",0) ||
+        !osc_request(d,win,"\033]52;cp;?\a",1) || !osc_expect("\033]52;c;YQ==\a")) return 83;
+    // Read our own selection through X11 INCR, including the empty final chunk.
+    char *large=malloc(87380+13);
+    if (!large) return 84;
+    memcpy(large,"\033]52;s;",7);
+    for (int i=0;i<87380;i+=4) memcpy(large+7+i,"YWFh",4);
+    strcpy(large+7+87380,"YQ==\a");
+    fputs(large,stdout);
+    fflush(stdout);
+    if (!osc_request(d,win,"\033]52;s;?\a",1) || !osc_expect(large)) return 85;
+    free(large);
+    Window owner=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,1,1,0,0,0);
+    if (!osc_reject(d,win,owner,clip,0)) return 89;
+    if (!osc_reject(d,win,owner,clip,1)) return 90;
+    XSetSelectionOwner(d,clip,owner,CurrentTime);
+    XSync(d,False);
+    if (!osc_request(d,win,"\033]52;c;?\a",1)) return 86;
+    XEvent e;
+    int received=0;
+    for (int i=0;i<100 && !received;++i) {
+        delay();
+        received=XCheckTypedWindowEvent(d,owner,SelectionRequest,&e);
+    }
+    if (!received) return 87;
+    XSelectInput(d,e.xselectionrequest.requestor,StructureNotifyMask);
+    XSetInputFocus(d,None,RevertToNone,CurrentTime);
+    XFlush(d);
+    for (int i=0;i<100;++i) {
+        XEvent gone;
+        if (XCheckTypedWindowEvent(d,e.xselectionrequest.requestor,DestroyNotify,&gone)) {
+            XDestroyWindow(d,owner);
+            XSetInputFocus(d,win,RevertToParent,CurrentTime);
+            XSync(d,False);
+            return 0;
+        }
+        delay();
+    }
+    return 88;
+}
+
 int main(int argc,char **argv)
 {
     if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
@@ -256,6 +381,7 @@ int main(int argc,char **argv)
     XWindowAttributes a;
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
+    if (argc==2 && !strcmp(argv[1],"osc52")) return osc_probe(d,win);
     if (argc==2) return target_probe(d,win,cw,argv[1]);
     printf("\033[?25l\033[H\033[48;2;17;34;51mA中BC\033[0m");
     fflush(stdout);

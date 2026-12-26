@@ -319,6 +319,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
     add_executable(x11_selection tests/x11_selection.c)
     target_link_libraries(x11_selection PRIVATE X11::X11)
+    add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled -e $<TARGET_FILE:x11_selection> osc52)
+    set_tests_properties(x11_osc52 PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection>)
     set_tests_properties(x11_selection PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
