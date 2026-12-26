@@ -1,6 +1,7 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
+#include "common/diagnostic.h"
 #include "terminal_spawn.h"
 #include <stdlib.h>
 #include <string.h>
@@ -249,5 +250,5 @@ void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects)
     bell_reap(state);
     pipe_jobs_reap(&state->pipes,false);
     if ((effects&BELL_COMMAND) && !launch(state,cfg->bell_command))
-        fputs("termole: failed to launch bell.command\n",stderr);
+        app_log(APP_WARNING,"termole: failed to launch bell.command\n");
 }

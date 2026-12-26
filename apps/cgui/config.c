@@ -1,6 +1,7 @@
 #if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 700
 #endif
+#include "common/diagnostic.h"
 #include <limits.h>
 #include <float.h>
 #include "config.h"
@@ -518,7 +519,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
         unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
         if (!a) continue;
         if (!termole_pipe_action(a) && (a & (a-1))) {
-            fputs("termole: conflicting key bindings\n",stderr);
+            app_log(APP_ERROR,"termole: conflicting key bindings\n");
             return false;
         }
     }
@@ -526,7 +527,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
     for (unsigned i=0;i<keys->modes.count;++i) {
         const termole_mode_binding *b=&keys->modes.bindings[i];
         if (termole_mode_lookup(keys,b->op>=MODE_URL_CANCEL,b->key,b->mods)<0) {
-            fputs("termole: conflicting modal key bindings\n",stderr);
+            app_log(APP_ERROR,"termole: conflicting modal key bindings\n");
             return false;
         }
     }
@@ -534,7 +535,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
         const termole_text_binding *b=&keys->text[i];
         if (termole_bound_action(keys,b->key,b->mods) ||
             termole_shortcut(keys,b->key,b->mods)!=TERMOLE_TEXT_ACTION+i) {
-            fputs("termole: conflicting text binding\n",stderr);
+            app_log(APP_ERROR,"termole: conflicting text binding\n");
             return false;
         }
     }
@@ -984,7 +985,7 @@ static bool include_path(config_loader *loader, const char *text, unsigned depth
     bool ok = file && load_file(loader, file, path, depth);
     if (file) fclose(file);
     free(path);
-    if (!ok) fprintf(stderr, "termole: cannot include %s\n", text);
+    if (!ok) app_log(APP_ERROR,"termole: cannot include %s\n", text);
     return ok;
 }
 
@@ -998,20 +999,20 @@ static bool collect(config_loader *loader, const char *bytes, size_t length, uns
 {
     if (length > FILE_LIMIT || loader->bytes + length > 8 * FILE_LIMIT ||
         loader->files >= MAX_FILES || depth >= MAX_DEPTH) {
-        fputs("termole: configuration import limit exceeded\n", stderr);
+        app_log(APP_ERROR,"termole: configuration import limit exceeded\n");
         return false;
     }
     ++loader->files;
     loader->bytes += length;
     toml_result_t result = toml_parse(bytes, (int)length);
     if (!result.ok) {
-        fprintf(stderr, "termole: TOML: %s\n", result.errmsg);
+        app_log(APP_ERROR,"termole: TOML: %s\n", result.errmsg);
         toml_free(result);
         return false;
     }
     if (toml_seek(result.toptab,"main.initial-window-size-chars").type!=TOML_UNKNOWN &&
         toml_seek(result.toptab,"main.initial-window-size-pixels").type!=TOML_UNKNOWN) {
-        fputs("termole: conflicting initial window sizes\n",stderr);
+        app_log(APP_ERROR,"termole: conflicting initial window sizes\n");
         toml_free(result);
         return false;
     }
@@ -1025,7 +1026,7 @@ static bool collect(config_loader *loader, const char *bytes, size_t length, uns
     if (choice.type != TOML_UNKNOWN) {
         if (choice.type != TOML_STRING || strlen(choice.u.s) != (size_t)choice.u.str.len ||
             (strcmp(choice.u.s, "dark") && strcmp(choice.u.s, "light"))) {
-            fputs("termole: invalid main.initial-color-theme\n", stderr);
+            app_log(APP_ERROR,"termole: invalid main.initial-color-theme\n");
             ok = false;
         } else loader->theme = !strcmp(choice.u.s, "light") ? "colors-light" : "colors-dark";
     }
@@ -1041,7 +1042,7 @@ static bool load_file(config_loader *loader, FILE *file, const config_char *path
     if (path && !name) return false;
     for (unsigned i = 0; name && i < depth; ++i) {
         if (loader->active[i] && !strcmp(name, loader->active[i])) {
-            fputs("termole: configuration include cycle\n", stderr);
+            app_log(APP_ERROR,"termole: configuration include cycle\n");
             free(name);
             return false;
         }
@@ -1071,7 +1072,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
-            fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
+            app_log(APP_ERROR,"termole: unsupported configuration section '%s'\n", section);
             ok = false;
             break;
         }
@@ -1130,7 +1131,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                         next.scrollback_lines = (uint32_t)n;
                         continue;
                     }
-                    fputs("termole: scrollback.lines must be an unsigned 32-bit whole number\n", stderr);
+                    app_log(APP_ERROR,"termole: scrollback.lines must be an unsigned 32-bit whole number\n");
                     ok = false;
                     break;
                 }
@@ -1141,7 +1142,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                         next.scroll_multiplier = (float)n;
                         continue;
                     }
-                    fprintf(stderr, "termole: scrollback.multiplier must be a number from 0 to 1000\n");
+                    app_log(APP_ERROR,"termole: scrollback.multiplier must be a number from 0 to 1000\n");
                     ok = false;
                     break;
                 }
@@ -1174,7 +1175,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
                 strlen(val.u.s) != (size_t)val.u.str.len ||
                 !config_assign(&next, section, key, val.u.s)) {
-                fprintf(stderr, "termole: invalid or unsupported option %s.%s\n", section, key);
+                app_log(APP_ERROR,"termole: invalid or unsupported option %s.%s\n", section, key);
                 ok = false;
                 break;
             }
@@ -1312,21 +1313,119 @@ bool config_resolve_directory(startup_config *cfg)
     cfg->directory_pending=false;
     return true;
 invalid:
-    fputs("termole: invalid working directory\n",stderr);
+    app_log(APP_ERROR,"termole: invalid working directory\n");
     return false;
 }
 
 bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host)
 {
+    return config_prepare_options(path,script,directory,previous,next,active,host,
+                                  previous ? previous->overrides : NULL,
+                                  previous ? previous->override_count : 0);
+}
+
+static bool apply_override(startup_config *cfg,char *item)
+{
+    char *value=strchr(item,'=');
+    if (!value) return false;
+    *value++=0;
+    char *dot=strchr(item,'.');
+    if (dot) *dot=0;
+    const char *section=dot ? item : "main";
+    const char *key=dot ? dot+1 : item;
+    if (!*section || !*key) return false;
+    if (!strcmp(section,"main") && !strcmp(key,"initial-color-theme")) {
+        if (strcmp(value,"dark") && strcmp(value,"light")) return false;
+        cfg->initial_light=!strcmp(value,"light");
+        config_set_theme(cfg,cfg->initial_light);
+        return true;
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"include")) {
+        if (*value!='[') return import_path(cfg,value);
+        size_t n=strlen(value)+16;
+        char *text=malloc(n);
+        if (!text) return false;
+        int len=snprintf(text,n,"value=%s",value);
+        toml_result_t parsed=toml_parse(text,len);
+        bool ok=parsed.ok && parsed.toptab.u.tab.size==1;
+        if (ok) {
+            toml_datum_t paths=toml_seek(parsed.toptab,"value");
+            ok=paths.type==TOML_ARRAY;
+            for (int i=0;ok && i<paths.u.arr.size;++i) {
+                toml_datum_t path=paths.u.arr.elem[i];
+                ok=path.type==TOML_STRING && strlen(path.u.s)==(size_t)path.u.str.len &&
+                   import_path(cfg,path.u.s);
+            }
+        }
+        toml_free(parsed);
+        free(text);
+        return ok;
+    }
+    bool light=cfg->light;
+    if (!strcmp(section,"colors-dark") || !strcmp(section,"colors-light")) {
+        config_set_theme(cfg,!strcmp(section,"colors-light"));
+        section="colors";
+    } else if (!strcmp(section,"colors")) config_set_theme(cfg,false);
+    // Numeric titles, hex colors and environment values are literal strings.
+    bool ok=config_assign(cfg,section,key,value);
+    if (!ok) {
+        char literal[128],text[256];
+        static const char names[]="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+        if (strlen(value)>=sizeof literal || strspn(section,names)!=strlen(section) ||
+            strspn(key,names)!=strlen(key)) return false;
+        for (size_t i=0;i<=strlen(value);++i)
+            literal[i]=value[i]>='A' && value[i]<='Z' ? value[i]+32 : value[i];
+        if (!strcmp(literal,"yes")) strcpy(literal,"true");
+        if (!strcmp(literal,"no")) strcpy(literal,"false");
+        if (strcmp(literal,"true") && strcmp(literal,"false") &&
+            strspn(literal,"0123456789.+-e")!=strlen(literal)) return false;
+        int len=snprintf(text,sizeof text,"%s.%s=%s",section,key,literal);
+        if (len<=0 || len>=(int)sizeof text) return false;
+        toml_result_t parsed=toml_parse(text,len);
+        ok=parsed.ok && apply_table(parsed.toptab,cfg);
+        toml_free(parsed);
+    }
+    config_set_theme(cfg,light);
+    return ok;
+}
+
+static bool override_item(startup_config *cfg,const config_char *arg)
+{
+#ifdef _WIN32
+    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,arg,-1,NULL,0,NULL,NULL);
+    char *item=n>0 ? malloc(n) : NULL;
+    bool ok=item && WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,arg,-1,item,n,NULL,NULL);
+#else
+    char *item=strdup(arg);
+    bool ok=item!=NULL;
+#endif
+    ok=ok && apply_override(cfg,item);
+    free(item);
+    return ok;
+}
+
+bool config_prepare_options(const config_char *path, const config_char *script, const config_char *directory,
+                         const startup_config *previous, startup_config *next, script_host *active, script_host **host,
+                         const config_char *const *items, size_t count)
+{
     startup_config candidate;
     if (!config_load(path, &candidate)) return false;
     if (previous && previous->file_loaded && !candidate.file_loaded) {
-        fputs("termole: configuration disappeared, keeping previous settings\n", stderr);
+        app_log(APP_ERROR,"termole: configuration disappeared, keeping previous settings\n");
         return false;
     }
     script_host *loaded=NULL;
     if (script && !script_load_peer(active,script,&candidate,&loaded)) return false;
+    candidate.overrides=count ? items : NULL;
+    candidate.override_count=count;
+    for (size_t i=0;i<count;++i) {
+        if (!override_item(&candidate,items[i])) {
+            app_log(APP_ERROR,"termole: invalid override #%zu\n",i+1);
+            script_close(loaded);
+            return false;
+        }
+    }
     if (directory) {
         size_t len=0;
         while (len<sizeof candidate.directory/sizeof *candidate.directory && directory[len]) ++len;

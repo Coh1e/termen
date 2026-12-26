@@ -1,3 +1,4 @@
+#include "common/diagnostic.h"
 #include "platform/posix_session.h"
 #include "core/app_id.h"
 
@@ -449,7 +450,7 @@ try {
         termole_vt_set_cursor_default(view->vt, cursor_code);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
-            std::fputs("termole: TUI load failed\n", stderr);
+            app_log(APP_ERROR,"termole: TUI load failed\n");
             return nullptr;
         }
         return view.release();
@@ -481,7 +482,7 @@ try {
     std::string error;
     view->session = termole::platform::PosixSession::create(opts, error);
     if (!view->session) {
-        std::fprintf(stderr, "termole: %s\n", error.c_str());
+        app_log(APP_ERROR,"termole: %s\n", error.c_str());
         return nullptr;
     }
     return view.release();

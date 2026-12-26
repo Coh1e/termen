@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "common/diagnostic.h"
 #include "modules.h"
 #include <quickjs.h>
 #include <stdlib.h>
@@ -180,7 +181,7 @@ static void report_error(JSContext *ctx,JSValue error,const char *phase)
         } else if (found<0) JS_FreeValue(ctx,JS_GetException(ctx));
     }
     const char *text=JS_IsString(message) ? JS_ToCString(ctx,message) : NULL;
-    fprintf(stderr,"termole: %s: %s\n",phase,text ? text : "evaluation failed");
+    app_log(APP_ERROR,"termole: %s: %s\n",phase,text ? text : "evaluation failed");
     if (text) JS_FreeCString(ctx,text);
     JS_FreeValue(ctx,message);
     JS_FreeValue(ctx,error);
@@ -308,7 +309,7 @@ static bool validate_script_keys(script_host *host,const startup_config *cfg)
 {
     for (listener *p=host->listeners;p;p=p->next) {
         if (p->key && taken(cfg,p->key,p->mods)) {
-            fputs("termole: conflicting script shortcut\n",stderr);
+            app_log(APP_ERROR,"termole: conflicting script shortcut\n");
             return false;
         }
     }
@@ -619,7 +620,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     if (!JS_IsException(result)) {
         while ((pending = termole_context_job(ctx,0)) > 0) {
             if (interrupt_eval(rt, JS_GetRuntimeOpaque(rt))) {
-                fputs("termole: startup script timed out\n", stderr);
+                app_log(APP_ERROR,"termole: startup script timed out\n");
                 JS_FreeValue(ctx, result);
                 return false;
             }
@@ -632,7 +633,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         report_error(ctx,exception,"startup script");
         ok = false;
     } else if (JS_PromiseState(ctx, result) == JS_PROMISE_PENDING) {
-        fputs("termole: unresolved startup promise\n", stderr);
+        app_log(APP_ERROR,"termole: unresolved startup promise\n");
         ok = false;
     }
     JS_FreeValue(ctx, result);
@@ -743,7 +744,7 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     }
     if (now_ms()>=host->runtime->deadline) {
         discard_jobs(ctx);
-        fputs("termole: script callback timed out\n",stderr);
+        app_log(APP_ERROR,"termole: script callback timed out\n");
         ok=false;
     }
     if (!check_rejections(host)) ok=false;
@@ -886,7 +887,7 @@ void script_shell_events(script_host *host,const termole_shell_batch *batch,int 
     for (unsigned i=0;i<batch->count;++i) {
         const termole_shell_event *item=&batch->items[i];
         if (!queue_event(host,names[item->kind],cols,rows,item,batch->bytes,NULL))
-            fputs("termole: cannot queue shell event\n",stderr);
+            app_log(APP_WARNING,"termole: cannot queue shell event\n");
     }
     if (batch->script_ring) {
         uint64_t now=now_ms();
@@ -897,7 +898,7 @@ void script_shell_events(script_host *host,const termole_shell_batch *batch,int 
     }
     for (unsigned i=batch->script_start;i<batch->notification_count;++i) {
         if (!queue_event(host,"notification",cols,rows,NULL,NULL,&batch->notifications[i]))
-            fputs("termole: cannot queue notification\n",stderr);
+            app_log(APP_WARNING,"termole: cannot queue notification\n");
     }
 }
 
@@ -917,7 +918,7 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
     size_t length;
     char *source = name ? script_source(name, &length) : NULL;
     if (!source) {
-        fputs("termole: unreadable, oversized or invalid script\n", stderr);
+        app_log(APP_ERROR,"termole: unreadable, oversized or invalid script\n");
         free(name);
         return false;
     }

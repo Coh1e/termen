@@ -17,6 +17,7 @@ add_library(termole_unicode STATIC src/core/unicode.c src/core/utf8_encode.c src
 target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 
 add_library(termole_core STATIC
+  src/common/diagnostic.c
   src/gui/software.c
   src/gui/find.c
   src/gui/keyboard.c

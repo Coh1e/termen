@@ -1,4 +1,5 @@
 #pragma once
+#include "common/diagnostic.h"
 #include "host.h"
 #include "terminal_spawn.h"
 #include "platform/posix_view.h"
@@ -37,7 +38,7 @@ static void open_terminal(posix_view *v,bell_state *bell,const cli_options *opti
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
     if (!spawn_terminal(bell,&options->config,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override))
-        fputs("termole: cannot open new terminal\n",stderr);
+        app_log(APP_ERROR,"termole: cannot open new terminal\n");
 }
 
 typedef void (*notice_handler)(void *,const termole_shell_batch *,int);
@@ -61,5 +62,5 @@ static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bel
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)
 {
     (void)v;
-    if (!script_queue(host,name,cols,rows)) fputs("termole: cannot queue script event\n",stderr);
+    if (!script_queue(host,name,cols,rows)) app_log(APP_WARNING,"termole: cannot queue script event\n");
 }

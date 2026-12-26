@@ -107,5 +107,24 @@ int main(void)
     CHECK(config_read_text("[main]\ninclude='~/level14.toml'", &cfg));
     CHECK(!config_read_text("[main]\ninclude='~/level15.toml'", &cfg));
     CHECK(!strcmp(cfg.title, "deep"));
+    CHECK(save("override.toml","[main]\ntitle='file'\nlocked-title=false"));
+    CHECK(save("override.js","termole.set('main.title','script');"));
+    const config_char *items[]={
+        PATH_ARG("include=['~/leaf.toml']"), PATH_ARG("title=12345"), PATH_ARG("locked-title=YeS"),
+        PATH_ARG("scrollback.lines=42"), PATH_ARG("colors.foreground=123456"),
+        PATH_ARG("colors-light.background=abc123"), PATH_ARG("environment.VALUE=one=two"),
+        PATH_ARG("main.title=中文 = final")
+    };
+    CHECK(config_prepare_options(PATH_ARG("override.toml"),PATH_ARG("override.js"),NULL,NULL,
+                                 &cfg,NULL,NULL,items,sizeof items/sizeof items[0]));
+    CHECK(!strcmp(cfg.title,"中文 = final") && cfg.locked_title && cfg.scrollback_lines==42);
+    CHECK(cfg.foreground==0x123456 && cfg.inactive.background==0xabc123);
+    CHECK(!strcmp(cfg.child_env,"VALUE=one=two"));
+    CHECK(save("override.toml","[main]\ntitle='changed'\nlocked-title=false"));
+    CHECK(config_prepare(PATH_ARG("override.toml"),PATH_ARG("override.js"),&cfg,&cfg));
+    CHECK(!strcmp(cfg.title,"中文 = final") && cfg.locked_title && cfg.override_count==8);
+    const config_char *bad[]={PATH_ARG("title=changed"),PATH_ARG("scrollback.lines=-1")};
+    CHECK(!config_prepare_options(PATH_ARG("override.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,bad,2));
+    CHECK(!strcmp(cfg.title,"中文 = final"));
     return 0;
 }

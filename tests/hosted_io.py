@@ -66,11 +66,19 @@ with tempfile.TemporaryDirectory() as directory:
         work = root / "目录 space"
         work.mkdir()
         (work / "marker").touch()
+        checked = sp.run([exe, "-dinfo", "-C", "-o", "title=1024", "--override=locked-title=true"],
+                         cwd=root, env=env, capture_output=True, timeout=3)
+        assert checked.returncode == 0 and checked.stderr == b"termole: configuration valid\n" and not checked.stdout
+        silent = sp.run([exe, "--log-level=none", "-C", "-o", "locked-title=invalid"],
+                        cwd=root, env=env, capture_output=True, timeout=3)
+        assert silent.returncode == 230 and not silent.stderr
         external = sp.run([exe, "--client", str(server.pid), "-D", work.name,
-                           "--env", "HOSTED_TEST=value", "--", "/bin/sh", "-c",
+                           "-d", "info", "-o", "environment.HOSTED_TEST=base", "--env", "HOSTED_TEST=value",
+                           "--override", "locked-title=yes", "--", "/bin/sh", "-c",
                            'test -f marker && test "$HOSTED_TEST" = value && '
                            'test "$1" = "中文 space" && exit 19', "test", "中文 space"],
-                          env=env, cwd=root, timeout=5)
+                          env=env, cwd=root, timeout=5, capture_output=True)
+        assert external.stderr.strip() == b"termole: terminal started", external.stderr
         assert external.returncode == 19, external.returncode
         prefix = [exe, "--client", str(server.pid)]
         client_env = dict(env, TERMOLE_CLIENT_MARK="第一=one", TERMOLE_OVERRIDE="client",

@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "common/diagnostic.h"
 #include <termole/tui.h>
 #include "modules.h"
 #include "ipc/share.h"
@@ -157,7 +158,7 @@ static JSValue timer(JSContext *ctx, JSValueConst self, int argc, JSValueConst *
 static void error_value(tui_program *app, JSValue exception)
 {
     const char *message = JS_ToCString(app->ctx, exception);
-    fprintf(stderr, "termole: TUI: %s\n", message ? message : "script error");
+    app_log(APP_ERROR,"termole: TUI: %s\n", message ? message : "script error");
     if (message) JS_FreeCString(app->ctx, message);
     JS_FreeValue(app->ctx, exception);
     app->code = 1;

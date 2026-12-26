@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "common/diagnostic.h"
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "terminal_spawn.h"
@@ -41,7 +42,7 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
         enum paste_result result = paste_encode(p->text, p->size, posix_modes(view).bracketed_paste,
                                                 confirmed, out, p->size + 12, &written);
         if (result == PASTE_READY && written && !posix_send(view, out, written))
-            fputs("termole: PTY rejected paste input\n", stderr);
+            app_log(APP_ERROR,"termole: PTY rejected paste input\n");
         free(out);
         if (result == PASTE_CONFIRM) return;
     }
@@ -548,14 +549,14 @@ static int window_entry(int argc, char **argv)
     int status = parse_cli(argc, argv, &options);
     if (status >= 0) return status;
     Display *d = XOpenDisplay(NULL);
-    if (!d) { free(options.owned_environment); script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
+    if (!d) { free(options.owned_environment); script_close(options.host); app_log(APP_ERROR,"termole: cannot open X display\n"); return 1; }
     int screen = DefaultScreen(d), code = 1;
     bool retained = false;
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
     if (visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 ||
         visual->blue_mask != 255 || !load_font(&f, &options.config,font_dpi(d,screen,&options.config))) {
-        fputs("termole: unsupported visual or font unavailable\n", stderr);
+        app_log(APP_ERROR,"termole: unsupported visual or font unavailable\n");
         goto cleanup;
     }
     int cols = options.config.columns, rows = options.config.rows;
@@ -567,7 +568,7 @@ static int window_entry(int argc, char **argv)
         rows=grid_cells(h-grid_vertical(options.config.layout),f.font.height);
     }
     if (w > 65535 || h > 65535) {
-        fputs("termole: initial grid exceeds X11 window dimensions\n", stderr);
+        app_log(APP_ERROR,"termole: initial grid exceeds X11 window dimensions\n");
         goto cleanup;
     }
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
@@ -643,6 +644,7 @@ static int window_entry(int argc, char **argv)
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
+    app_log(APP_INFO,"termole: %s started\n",options.pipe_io ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
@@ -1003,7 +1005,7 @@ static int window_entry(int argc, char **argv)
                 if (!load_font(&candidate, &next,font_dpi(d,screen,&next))) {
                     script_close(replacement);
                     release_font(&candidate);
-                    fputs("termole: could not reload font\n", stderr);
+                    app_log(APP_ERROR,"termole: could not reload font\n");
                     continue;
                 }
                 int c = grid_cells(w - grid_horizontal(next.layout), candidate.font.width), r = grid_cells(h - grid_vertical(next.layout), candidate.font.height);
@@ -1039,7 +1041,7 @@ static int window_entry(int argc, char **argv)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
                 if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
-                    fputs("termole: cannot reload word delimiters\n",stderr);
+                    app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);

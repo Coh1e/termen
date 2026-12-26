@@ -1,4 +1,5 @@
 #include "ipc/hosted.h"
+#include "common/diagnostic.h"
 #include "ipc/hosted_streams.h"
 #include "platform/terminal_environment.h"
 #include "ipc/session_protocol.h"
@@ -28,7 +29,7 @@ namespace {
 using Text=std::basic_string<share_char>;
 using Header=std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE>;
 constexpr size_t chunk=16384, max_request=1024*1024;
-enum : uint8_t { input=0x34, output, diagnostic, credit, result };
+enum : uint8_t { input=0x34, output, diagnostic, credit, result, log_message };
 
 bool send_frame(LocalHandle peer,uint8_t type,const void *data=nullptr,size_t size=0)
 {
@@ -89,6 +90,15 @@ struct Channel {
         }
         return static_cast<int>(frame.size);
     }
+    static void log(void *ctx,const char *data,size_t size) {
+        auto& c=*static_cast<Channel*>(ctx);
+        while (size && !c.failed && !c.detached) {
+            size_t n=std::min(size,chunk);
+            if (!send_frame(c.peer,log_message,data,n)) c.failed=true;
+            size-=n;
+            data+=n;
+        }
+    }
     static bool write(void *ctx,bool error,const char *data,size_t size) {
         auto& c=*static_cast<Channel*>(ctx);
         while (size && !c.failed) {
@@ -141,7 +151,10 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
                  arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
             if (++i==args.size() || !path(args[i])) return false;
         }
-        else if (arg==ARG("--env")) ++i;
+        else if (arg==ARG("-d") || arg==ARG("--log-level")) ++i;
+        else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
+        else if (arg==ARG("--env") || arg==ARG("-o") || arg==ARG("--override")) ++i;
+        else if (arg.starts_with(ARG("--override="))) continue;
         else if (arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
                  arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;
         else if (arg.starts_with(ARG("--window-size-chars=")) ||
@@ -209,7 +222,7 @@ int relay(LocalHandle peer,bool pipe,bool errors)
             send_frame(peer,TERMOLE_IPC_OK);
             return static_cast<int>(termole_ipc_load_u32(buffer.data()));
         } else {
-            if (!(frame.type==output && pipe) && !(frame.type==diagnostic && errors)) return 1;
+            if (frame.type!=log_message && !(frame.type==output && pipe) && !(frame.type==diagnostic && errors)) return 1;
             FILE *stream=frame.type==output ? stdout : stderr;
             if (fwrite(buffer.data(),1,frame.size,stream)!=frame.size || fflush(stream)) return 1;
         }
@@ -270,7 +283,9 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive,
                        detach ? Channel::detach_ready : nullptr,
                        external_pipe ? channel.streams.handles : nullptr,Channel::inherited};
+    app_log_route(Channel::log,&channel);
     int status=entry(static_cast<int>(args.size()),argv.data(),&io);
+    app_log_route(nullptr,nullptr);
     if (channel.detached || channel.failed) return;
     if (detach && !status) status=1; // No window reached readiness.
     uint8_t bytes[4];

@@ -80,15 +80,26 @@ bool local_directory(const char *uri,const char *host,config_char *path,size_t c
 static bool append_path(wchar_t *line,const wchar_t *flag,const wchar_t *path)
 {
     if (!path) return true;
-    if (wcschr(path,L'"')) return false;
-    size_t len=wcslen(path),tail=0;
-    while (tail<len && path[len-tail-1]==L'\\') ++tail;
-    if (wcslen(line)+wcslen(flag)+len+tail+4>=32768) return false;
+    size_t needed=wcslen(line)+wcslen(flag)+wcslen(path)+4;
+    size_t slashes=0;
+    for (const wchar_t *p=path;*p;++p) {
+        if (*p==L'\\') { ++slashes; continue; }
+        if (*p==L'"') needed+=slashes+1;
+        slashes=0;
+    }
+    if (needed+slashes>=32768) return false;
     wcscat(line,L" ");
     wcscat(line,flag);
     wcscat(line,L" \"");
-    wcscat(line,path);
-    wcscat(line,path+len-tail);
+    wchar_t *out=line+wcslen(line);
+    while (*path) {
+        size_t n=0;
+        while (*path==L'\\') { ++n; ++path; }
+        if (!*path || *path==L'"') n=2*n+(*path!=0);
+        while (n--) *out++=L'\\';
+        if (*path) *out++=*path++;
+    }
+    *out=0;
     wcscat(line,L"\"");
     return true;
 }
@@ -125,6 +136,8 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     if (!n || n>=ARRAYSIZE(exe) || !append_path(line,L"--config",config) ||
         !append_path(line,L"--script",script) || !append_path(line,L"-D",directory) ||
         !append_path(line,grid_pixels ? L"-w" : L"-W",grid)) return false;
+    for (size_t i=0;i<cfg->override_count;++i)
+        if (!append_path(line,L"-o",cfg->overrides[i])) return false;
     if (mode) {
         if (wcslen(line)+4>ARRAYSIZE(line)) return false;
         wcscat(line,mode==START_FULLSCREEN ? L" -F" : L" -m");
@@ -143,14 +156,22 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #else
     const char *exe="/proc/self/exe";
 #endif
-    char *args[11]={"termole"};
+    char **args=calloc(11+2*cfg->override_count,sizeof *args);
+    if (!args) return false;
+    args[0]="termole";
     int n=1;
     if (config) { args[n++]="--config"; args[n++]=(char *)config; }
     if (script) { args[n++]="--script"; args[n++]=(char *)script; }
     if (directory) { args[n++]="-D"; args[n++]=(char *)directory; }
     if (grid) { args[n++]=grid_pixels ? "-w" : "-W"; args[n++]=(char *)grid; }
     if (mode) args[n++]=mode==START_FULLSCREEN ? "-F" : "-m";
+    for (size_t i=0;i<cfg->override_count;++i) {
+        args[n++]="-o";
+        args[n++]=(char *)cfg->overrides[i];
+    }
     args[n]=NULL;
-    return gui_spawn_process(children,exe,args);
+    bool ok=gui_spawn_process(children,exe,args);
+    free(args);
+    return ok;
 #endif
 }

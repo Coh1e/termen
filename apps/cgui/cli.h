@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include "config.h"
+#include "common/diagnostic.h"
 #include "ipc/share.h"
 #include <termole/tui.h>
 #include "termole_licenses.h"
@@ -75,6 +76,7 @@ static _Thread_local const hosted_io *hosted_mode;
 
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
+    app_log_threshold(APP_WARNING);
     bool serve=false, no_syslog=false;
     const cli_char *pid_target=NULL;
     int next=1;
@@ -108,6 +110,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
+    size_t override_count=0;
     int i = 1;
     for (; i < argc; ++i) {
         if (CLI_EQ(argv[i], "-m") || CLI_EQ(argv[i], "--maximized")) {
@@ -120,6 +123,30 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         }
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
+        if (CLI_PREFIX(argv[i],"-d") || CLI_EQ(argv[i],"--log-level") || CLI_PREFIX(argv[i],"--log-level=")) {
+            const cli_char *level;
+            if (CLI_EQ(argv[i],"-d") || CLI_EQ(argv[i],"--log-level")) {
+                if (++i==argc) goto invalid;
+                level=argv[i];
+            } else level=argv[i]+(CLI_PREFIX(argv[i],"-d") ? 2 : sizeof("--log-level=")-1);
+            if (CLI_EQ(level,"none")) app_log_threshold(APP_SILENT);
+            else if (CLI_EQ(level,"error")) app_log_threshold(APP_ERROR);
+            else if (CLI_EQ(level,"warning")) app_log_threshold(APP_WARNING);
+            else if (CLI_EQ(level,"info")) app_log_threshold(APP_INFO);
+            else goto invalid;
+            continue;
+        }
+        if (CLI_EQ(argv[i],"-o") || CLI_EQ(argv[i],"--override") || CLI_PREFIX(argv[i],"--override=")) {
+            const cli_char *item;
+            if (CLI_PREFIX(argv[i],"--override=")) item=argv[i]+sizeof("--override=")-1;
+            else {
+                if (++i==argc) goto invalid;
+                item=argv[i];
+            }
+            if (!*item) goto invalid;
+            argv[1+options->environment_count+override_count++]=(cli_char *)item;
+            continue;
+        }
         if (CLI_EQ(argv[i], "--env")) {
             if (++i == argc) goto invalid_env;
 #ifdef _WIN32
@@ -128,7 +155,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             const cli_char *sep = strchr(argv[i], '=');
 #endif
             if (!sep || sep == argv[i]) goto invalid_env;
-            /* Reuse consumed option slots. The child argv suffix stays intact. */
+            /* Pack env followed by overrides into consumed argv slots. */
+            memmove(argv+2+options->environment_count,argv+1+options->environment_count,
+                    override_count*sizeof *argv);
             argv[++options->environment_count] = argv[i];
             options->environment = (const cli_char *const *)(argv + 1);
             continue;
@@ -151,6 +180,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       -a, --app-id, --class ID      set window application identity");
             puts("       -D, --working-directory DIR   start the child process in DIR");
+            puts("       -d, --log-level info|warning|error|none");
+            puts("       -o, --override [TABLE.]KEY=VALUE   override a setting after scripts (repeatable)");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");
             puts("       --gui                        retain failed child output unless --close-on-exit");
             puts("       termole --version | --licenses");
@@ -242,7 +273,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->directory = directory;
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
-    if (!config_prepare_live(path, script, directory, NULL, &options->config, NULL, check_config ? NULL : &options->host)) return check_config ? 230 : legacy_cwd ? 1 : 2;
+    if (!config_prepare_options(path,script,directory,NULL,&options->config,NULL,
+                                check_config ? NULL : &options->host,
+                                (const cli_char *const *)(argv+1+options->environment_count),override_count)) return check_config ? 230 : legacy_cwd ? 1 : 2;
     if (options->mode_override) options->config.initial_mode=options->mode_override;
     if (grid) {
         char text[32];
@@ -273,7 +306,10 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         if (!config_assign(&options->config, "main", "title", title)) goto invalid;
 #endif
     }
-    if (check_config) return 0;
+    if (check_config) {
+        app_log(APP_INFO,"termole: configuration valid\n");
+        return 0;
+    }
     if (!prepare_child_environment(options) || (!hosted_mode && !share_prepare(options->share, options->pipe_io))) {
         free(options->owned_environment);
         script_close(options->host);

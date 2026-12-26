@@ -1,3 +1,4 @@
+#include "common/diagnostic.h"
 #include "main.h"
 #include "terminal_spawn.h"
 #include "tray.h"
@@ -43,7 +44,7 @@ static bool script_select(void *view,const int *coords,bool block)
 
 static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
 {
-    if (!script_queue(host,event,cols,rows)) fputs("termole: cannot queue script event\n",stderr);
+    if (!script_queue(host,event,cols,rows)) app_log(APP_WARNING,"termole: cannot queue script event\n");
 }
 
 static void env_text(const wchar_t* name, wchar_t* out, size_t capacity)
@@ -231,7 +232,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
     if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
-        fputs("termole: cannot set window app-id\n",stderr);
+        app_log(APP_ERROR,"termole: cannot set window app-id\n");
         DestroyWindow(window);
         return 1;
     }
@@ -277,7 +278,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             !termole_gdi_client_rect(prepared,layout,dpi,pixels,
                 pixels ? cfg->client_width : session_options.columns,
                 pixels ? cfg->client_height : session_options.rows,&area)) {
-            fputs("termole: invalid initial client size (expected 1..32767 pixels per side)\n",stderr);
+            app_log(APP_ERROR,"termole: invalid initial client size (expected 1..32767 pixels per side)\n");
             termole_gdi_destroy(prepared);
             DestroyWindow(window);
             return 1;
@@ -297,7 +298,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     if (termole_create_tray_session(&session_options, &g_session) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
-        fprintf(stderr, "termole: %s\n", termole_last_error());
+        app_log(APP_ERROR,"termole: %s\n", termole_last_error());
         DestroyWindow(window);
         return 1;
     }
@@ -314,7 +315,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
     if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &options->config.face_sizes, &prepared, &g_view) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
-        fputs("termole: cannot create window\n", stderr);
+        app_log(APP_ERROR,"termole: cannot create window\n");
         termole_session_destroy(g_session);
         g_session=NULL;
         DestroyWindow(window);
@@ -364,6 +365,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
     if (hosted_mode && hosted_mode->streams) hosted_mode->inherited(hosted_mode->context);
+    app_log(APP_INFO,"termole: %s started\n",(options->session.stdin_handle || (options->session.tui && options->session.tui->pipe_io)) ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
@@ -384,7 +386,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             char id[TERMOLE_APP_ID_BYTES];
             if (termole_session_take_app_id(g_session,id)) {
                 if (set_window_app_id(window,*id ? id : current.app_id)) app_override=*id!=0;
-                else fputs("termole: cannot apply OSC 176\n",stderr);
+                else app_log(APP_ERROR,"termole: cannot apply OSC 176\n");
             }
             bool active=GetFocus()==termole_cview_hwnd(g_view);
             uint64_t now=GetTickCount64();
@@ -471,7 +473,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
                 if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override))
-                    fputs("termole: cannot open new terminal\n",stderr);
+                    app_log(APP_ERROR,"termole: cannot open new terminal\n");
                 continue;
             }
             script_host *replacement=NULL;
@@ -500,17 +502,17 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             bool change_id=!app_override && strcmp(current.app_id,next.app_id)!=0;
             if (change_id && !set_window_app_id(window,next.app_id)) {
                 script_close(replacement);
-                fputs("termole: cannot reload app-id\n",stderr);
+                app_log(APP_ERROR,"termole: cannot reload app-id\n");
                 continue;
             }
             if (cview_scale_layout(g_view,&style,&next.layout,&next.face_sizes,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
                 if (change_id) set_window_app_id(window,current.app_id);
-                fputs("termole: could not reload font\n", stderr);
+                app_log(APP_ERROR,"termole: could not reload font\n");
                 continue;
             }
             if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)
-                fputs("termole: cannot reload word delimiters\n",stderr);
+                app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             termole_session_set_colors(g_session,config_colors(&next));
             termole_session_set_light_theme(g_session,next.light);

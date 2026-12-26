@@ -1,0 +1,14 @@
+#pragma once
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef enum { APP_SILENT, APP_ERROR, APP_WARNING, APP_INFO } app_log_level;
+typedef void (*app_log_sink)(void *,const char *,size_t);
+void app_log_route(app_log_sink sink,void *context);
+void app_log_threshold(app_log_level level);
+void app_log(app_log_level level,const char *format,...);
+#ifdef __cplusplus
+}
+#endif

@@ -1,6 +1,7 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
+#include "common/diagnostic.h"
 #include "pipe_job.h"
 #include "terminal_spawn.h"
 #include <stdlib.h>
@@ -175,8 +176,8 @@ void pipe_jobs_reap(pipe_job **jobs,bool closing)
         bool written;
         uint32_t status;
         if (pipe_job_poll(job,&status,&written)) {
-            if (!written) fputs("termole: incomplete pipe write\n",stderr);
-            if (status) fprintf(stderr,"termole: pipe receiver exited with status %u\n",status);
+            if (!written) app_log(APP_WARNING,"termole: incomplete pipe write\n");
+            if (status) app_log(APP_WARNING,"termole: pipe receiver exited with status %u\n",status);
         } else if (closing) {
             // The application is exiting. Close stdin but leave the tool independent.
             pipe_job_cancel(job);
@@ -200,7 +201,7 @@ void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t 
     const char *error=NULL;
     config_char path[4096];
     pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path));
-    if (!job) { fprintf(stderr,"termole: %s\n",error); return; }
+    if (!job) { app_log(APP_ERROR,"termole: %s\n",error); return; }
     job->next=*jobs;
     *jobs=job;
 }

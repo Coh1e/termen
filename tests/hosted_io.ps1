@@ -58,11 +58,22 @@ try {
     }
     $work = New-Item -ItemType Directory -Path "$root/目录 space"
     Set-Content "$work/marker" 'ok'
+    $checked = Start-HostedProbe @('-dinfo','-C','-o','title=1024','--override=locked-title=true')
+    $clients += $checked
+    if (!$checked.WaitForExit(3000) -or $checked.ExitCode -or
+        $checked.StandardError.ReadToEnd().Trim() -cne 'termole: configuration valid' -or
+        $checked.StandardOutput.ReadToEnd()) { throw 'config log routing' }
+    $silent = Start-HostedProbe @('--log-level=none','-C','-o','locked-title=invalid')
+    $clients += $silent
+    if (!$silent.WaitForExit(3000) -or $silent.ExitCode -ne 230 -or
+        $silent.StandardError.ReadToEnd()) { throw 'silent check failed' }
     $external = Start-HostedProbe @('--client',"$($server.Id)",'-D','目录 space',
-        '--env','HOSTED_TEST=value','--','cmd.exe','/d','/c',
+        '-d','info','-o','environment.HOSTED_TEST=base','--env','HOSTED_TEST=value',
+        '--override','locked-title=yes','--','cmd.exe','/d','/c',
         'if exist marker if "%HOSTED_TEST%"=="value" exit 19')
     $clients += $external
-    if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19) {
+    if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19 -or
+        $external.StandardError.ReadToEnd().Trim() -cne 'termole: terminal started') {
         throw "hosted cmd failed: $($external.ExitCode)"
     }
     $detach = Start-HostedProbe @('--client',"$($server.Id)",'-E','-N','-D','目录 space',

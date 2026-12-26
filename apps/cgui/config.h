@@ -30,6 +30,9 @@ typedef struct {
 typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
 
 typedef struct {
+    /* Borrowed from this window's argv, also used on reload and spawn. */
+    const config_char *const *overrides;
+    size_t override_count;
     initial_window_mode initial_mode;
     termole_selection_target selection_target;
     bool has_word_delimiters;
@@ -117,6 +120,9 @@ bool script_load(const config_char *path, startup_config *out, script_host **hos
 bool config_resolve_directory(startup_config *cfg);
 bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host);
+bool config_prepare_options(const config_char *path, const config_char *script, const config_char *directory,
+                         const startup_config *previous, startup_config *next, script_host *active, script_host **host,
+                         const config_char *const *items, size_t count);
 bool config_script(const config_char *path, startup_config *out);
 bool config_prepare(const config_char *path, const config_char *script,
                     const startup_config *previous, startup_config *next);
