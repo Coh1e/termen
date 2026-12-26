@@ -94,7 +94,7 @@ static bool web(std::string_view uri) {
     return true;
 }
 
-// One byte per display column. DEL marks a cell that must never be
+// Byte offsets are mapped back to complete cell spans. DEL marks a cell that must never be
 // incorporated into a detected URL, including an explicit OSC 8 target.
 static size_t plain_length(std::string_view text, size_t& budget) {
     static constexpr std::string_view prefixes[] = {
@@ -139,7 +139,9 @@ static size_t plain_length(std::string_view text, size_t& budget) {
     return end > body ? end : 0;
 }
 
-static void scan_plain(termole_links& result, std::string_view token, size_t begin, bool copy) {
+struct TokenColumn { size_t first, last; };
+static void scan_plain(termole_links& result, std::string_view token,
+                       const std::vector<TokenColumn>& columns, bool copy) {
     size_t budget = token.size() * 4;
     for (size_t i = 0; i < token.size() && budget;) {
         if (i) {
@@ -152,7 +154,7 @@ static void scan_plain(termole_links& result, std::string_view token, size_t beg
         size_t length = plain_length(token.substr(i), budget);
         if (!length) { ++i; continue; }
         auto uri = token.substr(i, length);
-        if (copy || web(uri)) result.add(begin+i, begin+i+length-1, uri);
+        if (copy || web(uri)) result.add(columns[i].first, columns[i+length-1].last, uri);
         i += length;
     }
 }
@@ -167,13 +169,14 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     result->columns = screen.columns();
     result->cells.reserve(size_t(cols) * screen.rows());
     std::string token;
-    size_t begin = 0;
+    std::vector<TokenColumn> positions;
     // These views borrow immutable screen strings only while the session lock is held.
     std::set<std::pair<std::string_view, std::string_view>> seen_ids;
     const termole::Hyperlink *previous = nullptr;
     Hint *span = nullptr;
     auto flush = [&] {
-        scan_plain(*result, token, begin, copy);
+        scan_plain(*result, token, positions, copy);
+        positions.clear();
         token.clear();
     };
     for (int row = top; row < top + screen.rows(); ++row) {
@@ -184,15 +187,20 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             result->cells.push_back(convert(cell, screen));
             if (wrap && x >= wrap) continue;
             auto link = cell.link.get();
-            auto ch = cell.character;
-            if (link || cell.continuation || ch >= 127 || !cell.combining.empty()) ch = 127;
-            if (ch <= 32 || strchr("<>`{}", int(ch))) flush();
-            else {
-                if (token.empty()) begin = pos;
-                token.append(pos - begin - token.size(), char(127));
-                token.push_back(static_cast<char>(ch));
-            }
             if (cell.continuation) continue;
+            auto append = [&](char32_t ch) {
+                if (ch >= 127) ch = 127;
+                if (ch <= 32 || strchr("<>`{}", int(ch))) flush();
+                else {
+                    positions.push_back({pos,pos+cell.width-1});
+                    token.push_back(static_cast<char>(ch));
+                }
+            };
+            if (link || (!cell.sized && !cell.combining.empty())) append(127);
+            else {
+                append(cell.character);
+                if (cell.sized) for (auto ch : cell.combining) append(ch);
+            }
             if (link && (previous == link || (previous && previous->id == link->id &&
                                               previous->uri == link->uri))) {
                 if (span) span->last = pos + cell.width - 1;

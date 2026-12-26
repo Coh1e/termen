@@ -175,6 +175,7 @@ termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out) {
 static termole_cell convert(const termole::Cell& c, const termole::Terminal& screen) {
     termole_cell cell{};
     cell.width = c.width;
+    cell.sized = c.sized;
     cell.continuation = c.continuation;
     cell.attributes = c.attributes | (c.link ? TERMOLE_CELL_HYPERLINK : 0);
     const auto fg=screen.resolve_palette(c.foreground), bg=screen.resolve_palette(c.background);
@@ -215,12 +216,14 @@ termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) 
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i],vt->screen);
             if (vt->block && vt->first >= 0) {
-                const auto& cell = s.cells[i];
-                const int col = i % s.columns;
+                int col = i % s.columns;
+                int head = i;
+                while (col && s.cells[head].continuation) { --head; --col; }
+                const auto& cell = s.cells[head];
                 vt->cells[i].selected = (base+i)/s.columns >= vt->first/s.columns &&
                     (base+i)/s.columns <= vt->last/s.columns &&
-                    col + (cell.width == 2) >= vt->first%s.columns &&
-                    col - int(cell.continuation) <= vt->last%s.columns;
+                    col + cell.width - 1 >= vt->first%s.columns &&
+                    col <= vt->last%s.columns;
             } else vt->cells[i].selected = base + i >= vt->first && base + i <= vt->last;
         }
         vt->frame = {s.columns, s.rows, vt->cells.data(), s.cursor_column,
@@ -298,12 +301,12 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
     auto at=[&](int64_t p) -> const auto& { return s.document_cell(int(p/cols),int(p%cols)); };
     auto edge=[&](int64_t p, int64_t other, int dir) {
         while (p!=other && !at(p).character && !at(p).continuation) p-=dir;
-        if (at(p).continuation && p%cols) --p;
+        while (at(p).continuation && p%cols) --p;
         const int kind=word_class(at(p).character,unit==TERMOLE_DRAG_TOKEN,vt->delimiters);
         if (!kind) return int64_t(-1);
         for (;;) {
             int64_t next=p+dir;
-            if (dir>0 && at(p).width==2) ++next;
+            if (dir>0) next += at(p).width-1;
             if (next<0 || next>=limit) break;
             if (next/cols!=p/cols) {
                 const int row=int(std::min(next,p)/cols);
@@ -315,11 +318,11 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
                 next=(p/cols+1)*cols;
                 if (next>=limit) break;
             }
-            if (at(next).continuation && next%cols) --next;
+            while (at(next).continuation && next%cols) --next;
             if (next==p || word_class(at(next).character,unit==TERMOLE_DRAG_TOKEN,vt->delimiters)!=kind) break;
             p=next;
         }
-        return p+(dir>0 && at(p).width==2);
+        return p+(dir>0 ? at(p).width-1 : 0);
     };
     if (unit==TERMOLE_DRAG_ROW || unit==TERMOLE_DRAG_QUOTE || unit==TERMOLE_RANGE_INNER) {
         auto row_start=[&](int64_t p) {
@@ -389,9 +392,9 @@ static void select_range(termole_vt* vt,int64_t first,int64_t last)
     }
     vt->first = std::min(first,last);
     vt->last = std::max(first,last);
-    if (vt->first % cols && vt->screen.document_cell(vt->first / cols, vt->first % cols).continuation)
+    while (vt->first % cols && vt->screen.document_cell(vt->first / cols, vt->first % cols).continuation)
         --vt->first;
-    if (vt->last % cols + 1 < cols && vt->screen.document_cell(vt->last / cols, vt->last % cols).width == 2)
+    while (vt->last % cols + 1 < cols && vt->screen.document_cell(vt->last / cols, vt->last % cols+1).continuation)
         ++vt->last;
 }
 

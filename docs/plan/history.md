@@ -304,7 +304,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
 | src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
 | src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，links 验证重复 ID 宽尾，X11 窗口命中 OSC 8 |
-| src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | 待映射 | 未测 |
+| src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | sized_text | 双端逐格验证压缩、扩展、软换行、标点及混入中文 |
 | src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，Windows control_keys 右击普通地址 |
 | src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
 | src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符、非法目标和逐格命中 |
@@ -366,10 +366,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，实际桌面策略和能力列表仍待验证 |
 | src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | vt_adapter | 双端通过，两次软重置分别位于两个控制请求之间及末尾，取出后清空 |
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
-| src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | 待映射 | 未测 |
-| src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | 待映射 | 未测 |
+| src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖与文本，标题待验 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
 | src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | terminal_modes | 通过 |
@@ -377,13 +377,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | 待映射 | 未测 |
 | src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | 待映射 | 未测 |
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | 待映射 | 未测 |
-| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 部分，单列多字及长文本提取通过，超长字形显示待验 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
-| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，末列选择及整段重排通过，重排后反向选区待验 |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | 待映射 | 未测 |
-| src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | 待映射 | 未测 |
-| src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | 待映射 | 未测 |
-| src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | 待映射 | 未测 |
+| src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
+| src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
+| src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | sized_text | 双端逐字节验证自然宽度、显式宽度、无效参数与非法输入 |
 | src/vt.zig:7397 | ESC interrupts unfinished CSI parameters and intermediates across every split | 通过 | 待映射 | 未测 |
 | src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | 待映射 | 未测 |
 | src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | vt_adapter | 双端通过，重载隔离原生与脚本通知、保留两次应答及后续 BEL |

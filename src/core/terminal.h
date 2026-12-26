@@ -50,6 +50,7 @@ struct Cell {
     uint8_t width = 1;
     bool continuation = false;
     bool protected_cell = false;
+    bool sized = false;
     std::shared_ptr<const Hyperlink> link;
     std::u32string combining;
     uint32_t underline_color = kColorDefault;
@@ -233,6 +234,8 @@ private:
 
     void execute_control(char32_t codepoint);
     void print(char32_t codepoint);
+    void sized_text();
+    void place(char32_t codepoint, int width, std::u32string_view payload = {});
     void append_combining(char32_t codepoint);
     void clear_cell(uint16_t column, uint16_t row);
     void linefeed(uint16_t wrapped = 0);

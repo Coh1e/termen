@@ -455,6 +455,7 @@ termole_status TERMOLE_CALL termole_session_snapshot(termole_session* session, i
             memset(&out, 0, sizeof(out));
             out.width = cell.width == 0 ? 1 : cell.width;
             out.continuation = cell.continuation ? 1 : 0;
+            out.sized = cell.sized;
             out.attributes = cell.attributes;
             termole::encode_underline(out,cell.underline_color);
             if (!cell.continuation) {

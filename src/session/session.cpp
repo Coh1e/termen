@@ -16,6 +16,7 @@ Cell cell_from_c(const termole_cell& in)
     Cell out;
     out.character = in.codepoint_count > 0 ? static_cast<char32_t>(in.codepoints[0]) : U' ';
     out.width = in.width;
+    out.sized = in.sized != 0;
     out.continuation = in.continuation != 0;
     for (uint8_t index = 1; index < in.codepoint_count; ++index)
         out.combining.push_back(static_cast<char32_t>(in.codepoints[index]));

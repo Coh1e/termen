@@ -108,6 +108,8 @@ Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏�
 
 ## VT 核心
 
+OSC 66 最初在 w=0;abc 上不推进光标。新增 sized_text 逐字节验证自然宽度和 1–7 列显式宽度、4096 字节上限、软换行、滚动区域、底部滚动、选中末列、重排、覆盖与中间插删、压缩和扩展链接的逐格命中。软件绘制以固定覆盖率检查横向缩放和越界。两轮全套 Windows 46/46、WSL Ubuntu 51/51 通过，最近日志 build/theme-win.log、build/theme-linux.log。文本和复制保留完整载荷，当前帧接口最多传八个码点，长字形显示、组合字形质量、搜索、真实字体像素与资源上限仍待验。当前解码路径不能区分合法 U+FFFD 和非法输入生成的替代字符，OSC 66 暂均丢弃。
+
 Windows 42/42、Linux 47/47 通过。`vt_adapter` 逐字节复现 v0.2.9 vt.zig:7615 的 OSC 22 和 OSC 555，覆盖取消、相似编号、空名称、关闭响铃、单次消费和会话隔离。Windows 隐藏窗口用真实 ConPTY 输出指定手形，模拟指针位置和显示接口，检查全部 13 种系统资源及隐藏后恢复。`x11_wheel_reload` 用 Xfixes 检查指针变化和恢复时的序列号，并采样两次闪烁出现和恢复。OSC 555 的 50 毫秒计时由 `config` 断言，普通 BEL 仍使用 150 毫秒。macOS 仅接入原生可用形状，缺少的形状回退为箭头，未验证。
 
 - [ ] 对照 221 个 Zig VT 测试及旧 C 测试，覆盖 UTF-8、C0/C1、ESC/CSI/OSC/DCS、光标、换行、制表、编辑、边距、主备屏、DEC、SGR、颜色、宽字符、重排和历史。
@@ -127,7 +129,7 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
-普通网址识别按 v0.2.9 vt.zig:5784、5817、5829 补测。最初 Windows links 在协议数量检查失败。修复后逐字节验证 15 种前缀、成对符号、软换行、混合字符和显式目标的列范围。相同 OSC 8 ID 和 URI 只分配一个跳转位置，ID 复用且 URI 不同时分别保留。Linux 窗口首轮复制断言失败，原有第四行 dir/file:abc 现在参与复制标签排序。x11_wheel_reload 已分别验证 Shift+S 得到 file:abc、Shift+A 得到 HTTPS、打开模式 S 只选择 HTTPS，且窗口取得剪贴板所有权。定向连续四轮通过（build/prompt-linux.log），全套 Windows 45/45、WSL Ubuntu 50/50（build/theme-win.log、build/theme-linux.log）。OSC 66 和自定义正则仍待验。
+普通网址识别按 v0.2.9 vt.zig:5784、5817、5829 补测。最初 Windows links 在协议数量检查失败。修复后逐字节验证 15 种前缀、成对符号、软换行、混合字符和显式目标的列范围。相同 OSC 8 ID 和 URI 只分配一个跳转位置，ID 复用且 URI 不同时分别保留。Linux 窗口首轮复制断言失败，原有第四行 dir/file:abc 现在参与复制标签排序。x11_wheel_reload 已分别验证 Shift+S 得到 file:abc、Shift+A 得到 HTTPS、打开模式 S 只选择 HTTPS，且窗口取得剪贴板所有权。定向连续四轮通过（build/prompt-linux.log），全套 Windows 45/45、WSL Ubuntu 50/50（build/theme-win.log、build/theme-linux.log）。OSC 66 链接位置见 VT 核心，窗口和自定义正则仍待验。
 
 鼠标按 v0.2.9 window.zig:11114 在 Ctrl+Shift 按下左键时进入确认，右键复制。links 核对软换行范围、越界、中文宽尾、重复 ID 分段。Windows control_keys、windows_ime 测真实窗口确认条和隔离的 UTF-16 剪贴板内存块，首次失败 1073 是测试点击后焦点留在终端影响后续 DEC 1004 检查，恢复测试前焦点后原字节断言通过。Xvfb x11_wheel_reload 开启 DEC 1002/1006，左击 OSC 8 并取消，右击复制后 Ctrl+Shift+V 经 PTY 得到目标而非显示文本，未混入鼠标报告。Windows 45/45、WSL Ubuntu 50/50，见 build/theme-win.log 和 build/theme-linux.log。macOS 保留路径未实测。
 

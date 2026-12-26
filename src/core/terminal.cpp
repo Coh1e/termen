@@ -198,26 +198,27 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         for (int i = 0; i < length; ++i) {
             const Cell& c = src[i];
             if (c.continuation) continue;
-            const bool wide = c.width == 2 && columns > 1;
-            if (current.cells.size() + (wide ? 2 : 1) > columns) finish(true);
-            if (boundary == i || (wide && boundary == i+1)) {
+            const int span = std::min<int>(c.width,columns);
+            if (current.cells.size() + span > columns) finish(true);
+            if (boundary >= i && boundary < i+span) {
                 mapped_row = static_cast<int>(output.size());
                 mapped_column = static_cast<int>(current.cells.size());
             }
             if (prompt && !i) current.prompt = true;
-            if (i == anchor || (c.width == 2 && i + 1 == anchor)) {
+            if (anchor >= i && anchor < i+c.width) {
                 cursor_line = static_cast<int>(output.size());
-                cursor_x = static_cast<int>(current.cells.size()) + (wide && i != anchor);
+                cursor_x = static_cast<int>(current.cells.size()) + std::min(anchor-i,span-1);
             }
             current.cells.push_back(c);
-            if (wide) {
+            current.cells.back().width = static_cast<uint8_t>(span);
+            for (int j=1;j<span;++j) {
                 Cell tail = c;
                 tail.character = 0;
                 tail.combining.clear();
                 tail.width = 1;
                 tail.continuation = true;
                 current.cells.push_back(std::move(tail));
-            } else if (columns == 1) current.cells.back().width = 1;
+            }
         }
         if (boundary >= length) {
             mapped_row = static_cast<int>(output.size());
@@ -255,7 +256,9 @@ void Terminal::resize(uint16_t columns, uint16_t rows)
         for (int row = 0; row < std::min(rows, rows_); ++row) {
             auto dest = grid.begin() + static_cast<size_t>(row)*columns;
             std::copy_n(cells_.begin() + static_cast<size_t>(row)*columns_, std::min(columns,columns_), dest);
-            if (dest[columns-1].width == 2) dest[columns-1] = {};
+            int edge=columns-1;
+            while (edge && dest[edge].continuation) --edge;
+            if (edge+dest[edge].width>columns) std::fill(dest+edge,dest+columns,Cell{});
             if (columns_ == columns && row+1 < rows) alt_wraps[row] = wraps_[row];
         }
         cells_ = std::move(grid);
@@ -973,15 +976,16 @@ void Terminal::reset_osc()
 
 void Terminal::append_osc(char32_t cp)
 {
+    const bool sized = osc_payload_.starts_with(U"66;");
     const bool directory = osc_payload_.starts_with(U"7;");
     const bool link = osc_payload_.starts_with(U"8;");
     const bool notice = osc_payload_.starts_with(U"99;") || osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
     if ((cp < 32 || (cp >= 127 && cp < 160)) &&
         !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
-        if (link || notice || directory) osc_overflow_ = true;
+        if (sized || link || notice || directory) osc_overflow_ = true;
         return;
     }
-    const size_t limit = directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
+    const size_t limit = sized ? 4096 : directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
                          osc_payload_.starts_with(U"133;") ? 16384u : 512u;
     if (osc_payload_.size() < limit) osc_payload_.push_back(cp);
     else osc_overflow_ = true;
@@ -1305,7 +1309,9 @@ void Terminal::dispatch_osc(bool bell)
         reset_osc();
         return;
     }
-    if (osc_payload_==U"555" || osc_payload_.starts_with(U"555;")) {
+    if (osc_payload_.starts_with(U"66;")) {
+        if (!osc_overflow_) sized_text();
+    } else if (osc_payload_==U"555" || osc_payload_.starts_with(U"555;")) {
         shell_.flash=1;
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"22;")) {
         pointer_shape_=pointer_shape(std::u32string_view(osc_payload_).substr(3));
@@ -1487,8 +1493,10 @@ void Terminal::edit_rectangle(char32_t op)
         int row = origin + y + delta;
         if (copy) {
             for (int j = 0; j < width; ++j) line[j] = at(left + j, origin + top + delta);
-            if (line.front().continuation) line.front() = blank();
-            if (line.back().width == 2) line.back() = blank();
+            for (int j=0;j<width && line[j].continuation;++j) line[j]=blank();
+            int edge=width-1;
+            while (edge && line[edge].continuation) --edge;
+            if (edge+line[edge].width>width) std::fill(line.begin()+edge,line.end(),blank());
         }
         if (!style) {
             for (int j = 0; j < width; ++j) clear_cell(x + j, row);
@@ -1502,7 +1510,9 @@ void Terminal::edit_rectangle(char32_t op)
                 cell.link = link_;
                 cell.protected_cell = protected_;
             } else if (style) {
-                if ((!j && cell.continuation) || (j == width - 1 && cell.width == 2)) continue;
+                int head=j;
+                while (head && at(x+head,row).continuation) --head;
+                if (at(x+head,row).continuation || head+at(x+head,row).width>width) continue;
                 const auto old = cell.attributes;
                 cell.attributes = op == U't' ? old ^ set : (old & ~clear) | set;
                 if (!(cell.attributes & kAttrUnderline)) cell.attributes &= ~kUnderlineKind;
@@ -1515,10 +1525,11 @@ void Terminal::edit_rectangle(char32_t op)
 
 void Terminal::clear_cell(uint16_t column, uint16_t row)
 {
-    Cell& cell = at(column, row);
-    if (cell.continuation && column > 0) at(static_cast<uint16_t>(column - 1), row) = blank();
-    if (cell.width == 2 && column + 1 < columns_) at(static_cast<uint16_t>(column + 1), row) = blank();
-    cell = blank();
+    auto head=column;
+    while (head && at(head,row).continuation) --head;
+    const int end=std::min<int>(columns_,head+at(head,row).width);
+    if (column>=end) { at(column,row)=blank(); return; }
+    for (int i=head;i<end;++i) at(i,row)=blank();
 }
 
 void Terminal::append_combining(char32_t codepoint)
@@ -1535,15 +1546,11 @@ void Terminal::append_combining(char32_t codepoint)
     } else {
         return;
     }
+    while (column > 0 && at(column,row).continuation) --column;
     Cell& cell = at(static_cast<uint16_t>(column), static_cast<uint16_t>(row));
-    if (cell.continuation && column > 0) {
-        Cell& base = at(static_cast<uint16_t>(column - 1), static_cast<uint16_t>(row));
-        if (base.combining.size() < 16) base.combining.push_back(codepoint);
-        return;
-    }
     if (cell.combining.size() >= 16) return;
     cell.combining.push_back(codepoint);
-    if (grapheme_ && width_method_ == WidthMethod::DoubleWidth && codepoint == 0xfe0f &&
+    if (!cell.sized && grapheme_ && width_method_ == WidthMethod::DoubleWidth && codepoint == 0xfe0f &&
         termole_emoji_base(cell.character) && cell.width == 1 && row == cursor_row_ && column + 1 < columns_) {
         clear_cell(static_cast<uint16_t>(column + 1), cursor_row_);
         cell.width = 2;
@@ -1559,6 +1566,41 @@ void Terminal::append_combining(char32_t codepoint)
         cursor_column_ = static_cast<uint16_t>(std::min(column + 2, columns_ - 1));
         wrap_pending_ = auto_wrap_ && column + 2 >= columns_;
     }
+}
+
+void Terminal::sized_text()
+{
+    const std::u32string_view packet(osc_payload_);
+    auto split = packet.find(U';',3);
+    if (split == packet.npos || split+1 == packet.size()) return;
+    size_t bytes = 0;
+    for (auto cp : packet) {
+        if (cp == 0xfffd) return;
+        bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+        if (bytes > 4096) return;
+    }
+    int width = 0;
+    auto fields = packet.substr(3,split-3);
+    while (!fields.empty()) {
+        auto sep = fields.find(U':');
+        auto field = fields.substr(0,sep);
+        if (field.starts_with(U"w=") && field.size()>2) {
+            int value = 0;
+            for (auto c : field.substr(2)) {
+                if (c<U'0' || c>U'9') { value=8; break; }
+                value=value*10+int(c-U'0');
+                if (value>7) break;
+            }
+            if (value<=7) width=value;
+        }
+        if (sep==fields.npos) break;
+        fields.remove_prefix(sep+1);
+    }
+    auto text = packet.substr(split+1);
+    if (width) {
+        join_next_ = false;
+        place(text.front(),std::min<int>(columns_,width),text);
+    } else for (auto cp : text) print(cp);
 }
 
 void Terminal::print(char32_t codepoint)
@@ -1584,6 +1626,11 @@ void Terminal::print(char32_t codepoint)
         return;
     }
 
+    place(codepoint,width);
+}
+
+void Terminal::place(char32_t codepoint, int width, std::u32string_view payload)
+{
     if (wrap_pending_) {
         if (auto_wrap_) {
             cursor_column_ = 0;
@@ -1593,25 +1640,28 @@ void Terminal::print(char32_t codepoint)
     }
 
     if (cursor_column_ >= columns_) cursor_column_ = static_cast<uint16_t>(columns_ - 1);
-    if (width == 2 && cursor_column_ + 1 >= columns_) {
-        if (auto_wrap_ && columns_ > 1) {
+    if (cursor_column_ + width > columns_) {
+        if (auto_wrap_ && columns_ >= width) {
+            auto used = cursor_column_;
             cursor_column_ = 0;
-            linefeed(columns_ - 1);
-        } else {
-            width = 1;
-        }
+            linefeed(used);
+        } else width = columns_ - cursor_column_;
     }
 
     if (insert_mode_) insert_chars(width);
-    clear_cell(cursor_column_, cursor_row_);
+    for (int i=0;i<width;++i) clear_cell(cursor_column_+i,cursor_row_);
     Cell& cell = at(cursor_column_, cursor_row_);
     cell = Cell{ codepoint, foreground_, background_, attributes_ };
     cell.underline_color = underline_color_;
     cell.protected_cell = protected_;
     cell.link = link_;
     cell.width = static_cast<uint8_t>(width);
-    if (width == 2 && cursor_column_ + 1 < columns_) {
-        Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + 1), cursor_row_);
+    if (!payload.empty()) {
+        cell.sized = true;
+        cell.combining.assign(payload.substr(1));
+    }
+    for (int i=1;i<width;++i) {
+        Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + i), cursor_row_);
         continuation = Cell{};
         continuation.continuation = true;
         continuation.background = background_;
@@ -1853,6 +1903,8 @@ void Terminal::insert_chars(int count)
 {
     if (count <= 0) return;
     count = std::min<int>(count, columns_ - cursor_column_);
+    if (at(cursor_column_,cursor_row_).continuation) clear_cell(cursor_column_,cursor_row_);
+    if (at(columns_-count,cursor_row_).continuation) clear_cell(columns_-count,cursor_row_);
     for (uint16_t column = static_cast<uint16_t>(columns_ - 1); column >= cursor_column_ + count;
          --column)
         at(column, cursor_row_) = at(static_cast<uint16_t>(column - count), cursor_row_);
@@ -1864,6 +1916,9 @@ void Terminal::delete_chars(int count)
 {
     if (count <= 0) return;
     count = std::min<int>(count, columns_ - cursor_column_);
+    if (at(cursor_column_,cursor_row_).continuation) clear_cell(cursor_column_,cursor_row_);
+    if (cursor_column_+count<columns_ && at(cursor_column_+count,cursor_row_).continuation)
+        clear_cell(cursor_column_+count,cursor_row_);
     for (uint16_t column = cursor_column_; column + count < columns_; ++column)
         at(column, cursor_row_) = at(static_cast<uint16_t>(column + count), cursor_row_);
     for (uint16_t column = static_cast<uint16_t>(columns_ - count); column < columns_; ++column)
@@ -1875,7 +1930,7 @@ void Terminal::erase_chars(int count)
     if (count <= 0) return;
     const int end = std::min<int>(columns_, cursor_column_ + count);
     for (int column = cursor_column_; column < end; ++column)
-        at(static_cast<uint16_t>(column), cursor_row_) = blank();
+        clear_cell(static_cast<uint16_t>(column), cursor_row_);
 }
 
 void Terminal::apply_sgr()
@@ -2170,7 +2225,7 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
     std::string result;
     for (int row = first_row; row <= last_row; ++row) {
         int begin = block || row == first_row ? first_column : 0;
-        if (begin && document_cell(row, begin).continuation) --begin;
+        while (begin && document_cell(row, begin).continuation) --begin;
         const int wrap = document_wrap(row);
         int end = block || row == last_row ? last_column : columns_ - 1;
         if (wrap) end = std::min(end, wrap - 1);

@@ -3,6 +3,7 @@
 #include "gui/unicode_input.h"
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "core/unicode.h"
 #include "core/palette.h"
@@ -177,6 +178,46 @@ static void unicode_box(uint32_t *pixels,int stride,int width,int height,
     }
 }
 
+/* Font providers have two columns of scratch space. Sample each glyph
+   before requesting the next, scaling its advance into the explicit span. */
+static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
+                              int span,uint32_t fg,bool dim)
+{
+    int cw=font->width,ch=font->height;
+    if ((size_t)span>SIZE_MAX/sizeof(uint32_t)/ch) return NULL;
+    uint32_t *pixels=calloc((size_t)span*ch,sizeof *pixels);
+    if (!pixels) return NULL;
+    int units=0;
+    for (int i=0;i<cell->codepoint_count;++i) units+=termole_codepoint_width(cell->codepoints[i]);
+    if (!units) return pixels;
+    int advance=0;
+    for (int i=0;i<cell->codepoint_count;) {
+        termole_cell glyph=*cell;
+        int width=termole_codepoint_width(cell->codepoints[i]);
+        glyph.width=(uint8_t)width;
+        glyph.sized=0;
+        glyph.codepoint_count=0;
+        do {
+            glyph.codepoints[glyph.codepoint_count++]=cell->codepoints[i++];
+        } while (i<cell->codepoint_count && !termole_codepoint_width(cell->codepoints[i]));
+        if (width<=0) continue;
+        int left=advance*span/units;
+        advance+=width;
+        int right=advance*span/units;
+        const uint32_t *color=font->color_glyph ? font->color_glyph(font->context,&glyph) : NULL;
+        const uint32_t *mask=color ? NULL : font->glyph(font->context,&glyph);
+        for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
+            int sx=(int)((int64_t)(x-left)*width*cw/(right-left));
+            size_t src=(size_t)y*cw*2+sx;
+            unsigned a=mask ? mask[src]&255 : 0;
+            uint32_t value=color ? color[src] : (a<<24)|blend(0,fg,a);
+            if (color && dim) value=(value&0xff000000)|intensity(value,false,font->style.dim_amount);
+            pixels[(size_t)y*span+x]=value;
+        }
+    }
+    return pixels;
+}
+
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
                     const termole_frame *frame, bool focused)
 {
@@ -251,9 +292,13 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             bool draw = visible && cell->codepoint_count &&
                 cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
                 !(cell->codepoint_count == 1 && cell->codepoints[0] == ' ');
-            const uint32_t *color = draw && font->color_glyph ?
+            int columns=cell->width>=1 && cell->width<=7 ? cell->width : 1;
+            if (columns>frame->columns-col) columns=frame->columns-col;
+            int span=columns*cw;
+            bool sized=draw && (cell->sized || columns>2);
+            const uint32_t *color = draw && !sized && font->color_glyph ?
                 font->color_glyph(font->context, cell) : NULL;
-            const uint32_t *mask = draw && !color ? font->glyph(font->context, cell) : NULL;
+            const uint32_t *mask = draw && !sized && !color ? font->glyph(font->context, cell) : NULL;
             bool cursor = (focused || style->unfocused_cursor) && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
             uint32_t cursor_color = style->has_cursor ? style->cursor_color : fg;
@@ -276,8 +321,9 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         ((unsigned)(style->url_style - 1) << 9);
                 line_color = style->has_url_color ? style->url_color : fg;
             }
-            int span = cell->width == 2 && col + 1 < frame->columns ? cw * 2 : cw;
-            if (!cursor && !mask && !color && !attrs && bg == font->background) continue;
+            uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,dim) : NULL;
+            if (sized && !scaled) return false;
+            if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y == 0)
@@ -293,12 +339,16 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
                              underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch))
                         dst[x] = line_color;
-                    else if (color) {
+                    else if (scaled) {
+                        uint32_t src=scaled[(size_t)y*span+x];
+                        dst[x]=(src&0xffffff)+blend(bg,0,src>>24);
+                    } else if (color) {
                         uint32_t src = color[(size_t)y * cw * 2 + x];
                         dst[x] = (dim ? intensity(src,false,style->dim_amount) : (src & 0xffffff)) + blend(bg, 0, src >> 24);
                     } else dst[x] = alpha ? blend(bg, fg, alpha) : bg;
                 }
             }
+            free(scaled);
         }
     }
     indicator(pixels, stride, width, height, font, frame);
