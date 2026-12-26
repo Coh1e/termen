@@ -3,6 +3,7 @@
 #include "core/terminal.h"
 #include "core/clipboard.h"
 #include "core/app_id.h"
+#include "core/terminfo.h"
 #include "core/links.h"
 #include "core/legacy_selection.h"
 #include "core/search.h"
@@ -71,6 +72,11 @@ termole_core_status termole_vt_create_with_history(uint16_t cols, uint16_t rows,
 }
 
 void termole_vt_free(termole_vt* vt) { delete vt; }
+
+bool termole_vt_set_terminfo(termole_vt *vt,const char *name)
+try {
+    return vt && name && vt->screen.set_terminfo_name(name);
+} catch (...) { return false; }
 
 void termole_vt_set_width(termole_vt *vt, termole_width_policy policy)
 {

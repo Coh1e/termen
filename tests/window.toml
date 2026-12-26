@@ -1,4 +1,6 @@
 [main]
+# Pixel probes address the first cell at the client origin.
+pad = "0x0"
 word-delimiters = "[]。🦀'"
 title = "Termole configuration test"
 initial-window-size-chars = "93x27"

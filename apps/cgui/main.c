@@ -46,6 +46,22 @@ static bool open_url(const launch_command *cmd)
     return ok;
 }
 
+static bool script_metadata(void *view,script_info *out)
+{
+    (void)view;
+    termole_modes modes;
+    char *title=NULL;
+    size_t length=0;
+    if (termole_session_get_size(g_session,&out->cols,&out->rows)!=TERMOLE_STATUS_OK ||
+        termole_session_get_modes(g_session,&modes)!=TERMOLE_STATUS_OK ||
+        termole_session_get_title(g_session,&title,&length)!=TERMOLE_STATUS_OK) return false;
+    out->alternate=modes.alternate_screen;
+    if (length && length<sizeof out->title) memcpy(out->title,title,length);
+    termole_free(title);
+    termole_session_directory_uri(g_session,out->directory,sizeof out->directory);
+    return length<sizeof out->title;
+}
+
 static char *script_snapshot(void *view,enum script_text source,size_t *size)
 {
     char *bytes=NULL;
@@ -551,7 +567,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         enum script_update update=SCRIPT_NONE;
         if (IsWindow(window) &&
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
-            const script_io io={g_view,script_snapshot,termole_free,script_input,script_select,hosted_mode!=NULL};
+            const script_io io={g_view,script_snapshot,termole_free,script_input,script_select,hosted_mode!=NULL,
+                                .info=script_metadata,.visible=IsWindowVisible(window) && !IsIconic(window)};
             termole_shell_batch batch;
             cview_osc52_pump(g_view);
             termole_session_take_shell_events(g_session,&batch);

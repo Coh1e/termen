@@ -5,6 +5,7 @@ function rejects(fn) {
     try { fn(); } catch { return; }
     throw Error("invalid input accepted");
 }
+rejects(() => termole.sessionInfo());
 rejects(() => termole.text());
 rejects(() => termole.send("early"));
 rejects(() => termole.select());
@@ -22,6 +23,10 @@ const main = termole.on("ready", async e => {
     termole.off(main);
     await 0;
     check(e.type === "ready" && e.cols === 20 && e.rows === 2);
+    const info = termole.sessionInfo();
+    check(info.cols === 20 && info.rows === 2 && info.visible && !info.alternateScreen);
+    check(info.title === "窗口" && termole.sessionInfo(info.id).directoryUri === "file:///D:/demo");
+    for (const id of [0, -1, 1.5, "1", null]) rejects(() => termole.sessionInfo(id));
     check(termole.text() === "hello 世界\nlast");
     check(termole.text("visible") === termole.text());
     check(termole.text("scrollback") === "history\nhello 世界\nlast");

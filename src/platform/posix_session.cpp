@@ -1,6 +1,7 @@
 #include "common/diagnostic.h"
 #include "platform/posix_session.h"
 #include "core/app_id.h"
+#include "core/terminfo.h"
 
 #include <utility>
 #include <cstdlib>
@@ -28,6 +29,9 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
     termole_vt_window_pixels(session->vt_,options.pixels);
     termole_vt_resize_grid(session->vt_, options.columns, options.rows, options.cell_width, options.cell_height);
     termole_vt_set_width(session->vt_, options.width_policy);
+    for (const auto& entry : options.environment)
+        if (entry.starts_with("TERM="))
+            termole_vt_set_terminfo(session->vt_,entry.c_str()+5);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_colors(session->vt_,options.colors);
     vt_configure_sixel(session->vt_,options.sixel,options.colors.background);

@@ -98,7 +98,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | 位置 | 入口 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
 | build.zig:45 | test | 未测 | 待映射 | 未测 |
-| build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | VT 单项见下表，另有原 hosted --check-modes 协议探针，尚未单独确认当前程序通过该探针。Sixel 等差异保留在各行。 |
+| build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
 | build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
@@ -214,7 +214,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | command_script | 双端通过，重复按键、系统保留键及配置冲突 |
 | src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | command_script | 双端通过，孤立代理项拒绝、显式字节和有效代理对保留 |
 | src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | command_script | 双端通过，回调失败保留 F7 文本并拒绝复用 |
-| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
+| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话元数据、文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | timer_script、windows_script_timer、x11_script_timer | 双端通过 |
 | src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | session_script | 双端通过，覆盖源缓冲清空、派发中注销、缺省退出码、关闭时仍有事件排队 |

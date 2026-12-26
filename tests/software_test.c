@@ -924,7 +924,7 @@ static int client_border(void)
     render_cache_reset(&cache);
     CHECK(config_read_text("[csd]\npreferred='none'\nborder-width=32767",&cfg));
     CHECK(grid_scale(cfg.layout,144,&p) && !p.border.width);
-    CHECK(config_read_text("[csd]\npreferred='client'\nborder-width=32767",&cfg));
+    CHECK(config_read_text("[main]\npad='0x0'\n[csd]\npreferred='client'\nborder-width=32767",&cfg));
     CHECK(!grid_scale(cfg.layout,144,&p));
     CHECK(!config_read_text("[csd]\nborder-width=1.5",&cfg));
     CHECK(!config_read_text("[csd]\nborder-width=-1",&cfg));

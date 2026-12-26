@@ -523,6 +523,32 @@ static JSValue unlisten(JSContext *ctx,JSValueConst self,int argc,JSValueConst *
     return JS_UNDEFINED;
 }
 
+static JSValue session_info(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    const script_io *io=host->io;
+    if (!io || !io->info) return JS_ThrowTypeError(ctx,"session not active");
+    double id=1;
+    if (argc && (argc!=1 || !JS_IsNumber(argv[0]) || JS_ToFloat64(ctx,&id,argv[0])<0 || id!=1))
+        return JS_ThrowTypeError(ctx,"expected an active session id");
+    script_info data={.cols=io->cols,.rows=io->rows,.visible=io->visible};
+    if (!io->info(io->view,&data)) return JS_ThrowInternalError(ctx,"session query failed");
+    JSValue obj=JS_NewObject(ctx);
+    if (JS_IsException(obj)) return obj;
+    if (JS_SetPropertyStr(ctx,obj,"id",JS_NewInt32(ctx,1))<0 ||
+        JS_SetPropertyStr(ctx,obj,"cols",JS_NewInt32(ctx,data.cols))<0 ||
+        JS_SetPropertyStr(ctx,obj,"rows",JS_NewInt32(ctx,data.rows))<0 ||
+        JS_SetPropertyStr(ctx,obj,"visible",JS_NewBool(ctx,data.visible))<0 ||
+        JS_SetPropertyStr(ctx,obj,"alternateScreen",JS_NewBool(ctx,data.alternate))<0 ||
+        JS_SetPropertyStr(ctx,obj,"title",*data.title ? JS_NewString(ctx,data.title) : JS_NULL)<0 ||
+        JS_SetPropertyStr(ctx,obj,"directoryUri",*data.directory ? JS_NewString(ctx,data.directory) : JS_NULL)<0) {
+        JS_FreeValue(ctx,obj);
+        return JS_EXCEPTION;
+    }
+    return obj;
+}
+
 static JSValue read_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
 {
     (void)self;
@@ -1067,6 +1093,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"writeFile",JS_NewCFunction(ctx,write_file,"writeFile",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"readTextFile",JS_NewCFunctionMagic(ctx,read_file,"readTextFile",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"sessionInfo",JS_NewCFunction(ctx,session_info,"sessionInfo",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"selectBlock",JS_NewCFunctionMagic(ctx,select_text,"selectBlock",4,JS_CFUNC_generic_magic,1))>=0 &&

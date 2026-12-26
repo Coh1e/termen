@@ -37,7 +37,7 @@ static const startup_config defaults = {
     .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {APP_ANSI_COLORS, .insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
-    .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100, .caption=26, .button=26},
+    .font_step = 0.5, .resize_keep_grid = true, .layout = {.left=8, .right=8, .top=6, .bottom=6, .snap = true, .delay_ms = 100, .caption=26, .button=26},
     .scrollback_lines = 1000,
     .long_press_delay = 400,
     .scroll_multiplier = 3,

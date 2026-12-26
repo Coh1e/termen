@@ -802,7 +802,7 @@ int main(int argc, char **argv)
     pid_t child = fork();
     if (child == 0) {
         if (dpi) execl(argv[1],argv[1],"-c","dpi.toml","-e",argv[0],"dpi-child",(char *)NULL);
-        else if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
+        else if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-o","pad=0x0","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
         else execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
         _exit(127);
     }

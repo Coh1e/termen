@@ -15,6 +15,14 @@ static char *read_snapshot(void *vt,enum script_text source,size_t *size)
     return NULL;
 }
 
+static bool metadata(void *view,script_info *out)
+{
+    (void)view;
+    strcpy(out->title,"窗口");
+    strcpy(out->directory,"file:///D:/demo");
+    return true;
+}
+
 static char sent[256];
 static size_t used;
 static bool capture(void *vt,const char *bytes,size_t n)
@@ -44,7 +52,7 @@ int main(void)
 #endif
     CHECK(script_load(path,&cfg,&host));
     CHECK(termole_vt_create(20,2,&vt)==TERMOLE_CORE_OK);
-    const script_io io={vt,read_snapshot,free,capture,select_cells};
+    const script_io io={vt,read_snapshot,free,capture,select_cells,false,metadata,20,2,true};
     const char text[]="history\r\nhello 世界\r\nlast";
     CHECK(termole_vt_feed(vt,text,sizeof text-1)==TERMOLE_CORE_OK);
     CHECK(script_queue(host,"ready",20,2));

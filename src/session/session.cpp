@@ -1,6 +1,7 @@
 #include "session/session.h"
 #include "session/tray_session.h"
 #include "core/app_id.h"
+#include "core/terminfo.h"
 #include "core/legacy_selection.h"
 #include "core/utf8.h"
 
@@ -136,6 +137,9 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     }
     if (!session->vt_) return std::unexpected(make_error(TERMOLE_STATUS_OUT_OF_MEMORY, "VT creation failed"));
     termole_vt_set_width(session->vt_, options.width_policy);
+    for (const auto& entry : options.environment)
+        if (entry.starts_with(L"TERM="))
+            termole_vt_set_terminfo(session->vt_,win::wide_to_utf8(entry.substr(5)).c_str());
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_colors(session->vt_,options.colors);
     vt_configure_sixel(session->vt_,options.sixel,options.colors.background);

@@ -5,6 +5,11 @@
 
 typedef struct script_host script_host;
 enum script_text { SCRIPT_VISIBLE, SCRIPT_SCROLLBACK, SCRIPT_SELECTED, SCRIPT_OUTPUT };
+typedef struct {
+    uint16_t cols,rows;
+    bool alternate,visible;
+    char title[2049],directory[TERMOLE_DIRECTORY_URI_CAPACITY];
+} script_info;
 typedef struct script_io {
     void *view;
     char *(*read)(void *view, enum script_text source, size_t *length);
@@ -12,6 +17,9 @@ typedef struct script_io {
     bool (*send)(void *view, const char *bytes, size_t length);
     bool (*select)(void *view, const int *coords, bool block);
     bool hosted;
+    bool (*info)(void *view,script_info *out);
+    int cols,rows;
+    bool visible;
 } script_io;
 
 enum { SCRIPT_HTTP_LIMIT=16, SCRIPT_PROCESS_LIMIT=16 };

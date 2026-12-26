@@ -42,17 +42,17 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback=['[windows_reload.exe pipe-sink 0] F12','[windows_reload.exe pipe-sink 1] F2']\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-selected=['[windows_reload.exe pipe-sink 0] BTN_EXTRA','[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2']\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
-    {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
+    {"[main]\npad='0x0'\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
      "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\ntitle='Zero'\nresize-keep-grid=false\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\npad='0x0'\ntitle='Zero'\nresize-keep-grid=false\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
      L"Zero", RGB(52,86,120)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\npad='0x0'\ntitle='Final'\nlocked-title=true\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
      L"Final", RGB(101,67,33)}
 };
 
@@ -930,7 +930,7 @@ static bool font_file(int size)
     FILE *file=_wfopen(path,L"wb");
     if (!file) return false;
     bool points=physical_test && size==18;
-    int n=fprintf(file,"[main]\ndpi-aware=%s\nfont='TermoleMissingFont:pixelsize=16, Consolas:%s=%d'\n"
+    int n=fprintf(file,"[main]\npad='0x0'\ndpi-aware=%s\nfont='TermoleMissingFont:pixelsize=16, Consolas:%s=%d'\n"
         "app-id='Termole.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
         "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",
         physical_test && !points ? "false" : "true",points ? "size" : "pixelsize",points ? 12 : size);

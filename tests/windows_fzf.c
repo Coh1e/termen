@@ -176,7 +176,7 @@ static int standalone(const wchar_t *app,const wchar_t *work,const wchar_t *scri
     swprintf(result,MAX_PATH,L"%ls\\choice.txt",work);
     FILE *file=_wfopen(config,L"wb");
     REQUIRE(file);
-    fputs("[main]\ninitial-window-size-chars='81x25'\n",file);
+    fputs("[main]\npad='0x0'\ninitial-window-size-chars='81x25'\n",file);
     REQUIRE(!fclose(file));
     int n=swprintf(cmd,2048,L"\"%ls\" --config \"%ls\" --borderless --title \"%ls\" -e cmd.exe /D /Q /C \"%ls\"",
                    app,config,title,script);

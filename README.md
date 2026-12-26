@@ -152,7 +152,7 @@ Windows 和 Linux 下，双击按词选择，Ctrl 加双击只按空白分词。
 
 Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal`。新窗口沿用显式配置文件、启动脚本和 `-W` 网格参数，启动默认 Shell。若 Shell 通过 OSC 7 报告了仍可用的本机 `file://` 目录，新窗口优先使用它。缺失、远程或无效的报告回退到启动目录设置。原窗口的 `-e` 命令不会重放。
 
-新 PTY 会话默认设置 `COLORTERM=truecolor`，将 `PWD` 设为启动目录，并移除外层终端的窗口标识和控制地址，例如 `WT_SESSION`、`TERM_PROGRAM` 和 `KITTY_LISTEN_ON`。显式环境设置优先。Termole 保留继承的 `TERM` 和 `NO_COLOR`。如果 fastfetch 只显示灰白文字，可先在同一个 Shell 里检查 `NO_COLOR`。
+新 PTY 会话默认设置 `COLORTERM=truecolor`，将 `PWD` 设为启动目录，并移除外层终端的窗口标识和控制地址，例如 `WT_SESSION`、`TERM_PROGRAM` 和 `KITTY_LISTEN_ON`。显式环境设置优先。Termole 默认保留继承的 `TERM` 和 `NO_COLOR`。`-t xterm`、`--term xterm` 和 `--term=xterm` 可显式指定子进程的 `TERM`，优先于 `-o term=...`，并用于 VT 的终端名称查询。如果 fastfetch 只显示灰白文字，可先在同一个 Shell 里检查 `NO_COLOR`。
 
 在 `[main]` 用 `term = "xterm-256color"` 设置 TERM。在 `[environment]` 中设置其他 PTY 子进程变量，例如 `PROJECT_LABEL = "中文=1"` 或 `EMPTY = ""`。启动脚本可用 `termole.set("environment.PROJECT_LABEL", "项目 B")` 覆盖配置。启动命令中的 `--env NAME=VALUE` 可重复使用，最后一次赋值优先。配置与启动脚本的环境条目合计最多 8192 个 UTF-8 字节，包含等号和每条的结束符。重载不会修改已运行的 Shell 环境。
 
@@ -253,7 +253,7 @@ Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘�
 
 Windows 会在启动子进程前检查换算后的客户区大小，宽和高都必须在 1 至 32767 物理像素之间。Windows 普通窗口启动时会保留 `initial-window-size-chars` 或 `-W` 指定的行列数。如果窗口大于显示器工作区，窗口会靠左或靠上，右侧或底部可能超出屏幕。可用 `-W 80x24` 临时缩小网格，无需修改 TOML。
 
-在 `[main]` 中，`pad = "8x6"` 表示左右各 8、上下各 6。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
+`[main]` 默认使用 `pad = "8x6"`，左右各 8、上下各 6，随 DPI 缩放。设置 `pad = "0x0"` 可取消边距。Windows 旧版配置档沿用零边距。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
 
 默认 `resize-by-cells = true`。Windows 拖动边框时按整格调整，Linux X11 向窗口管理器提供尺寸步长，实际吸附取决于窗口管理器。`resize-delay-ms` 默认 100，设为 0 可立即重排。Windows 松开边框时立即提交最后的尺寸，X11 按最后一次尺寸变化计时。
 
@@ -297,6 +297,7 @@ termole.set("colors.background", "101820");
 
 在启动脚本中用 `termole.on(name, callback)` 监听 `ready`、`reload`、`focus`、`blur` 或 `resize`。用 `termole.off(id)` 注销返回的监听器编号。回调参数有 `type`、`cols`、`rows`。成功重载后，新脚本接收 `reload`。会话读写要放在回调里。
 
+- `termole.sessionInfo()` 在回调中返回当前会话的 `id`、`cols`、`rows`、`visible`、`alternateScreen`、`title` 和 `directoryUri`。没有标题或目录时对应值为 `null`。目前 ID 只在当前会话内有效，不能跨窗口查询。
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
 - `termole.httpGet(url, callback)` 异步请求 HTTP 或 HTTPS 地址，返回请求编号。回调收到 `{status, error, body}`，其中 `body` 是 ArrayBuffer。HTTP 404 等有效响应保留状态码和正文。传输失败或正文超过 4 MiB 时，`status` 为 0，`error` 给出原因，正文为空。地址中不能携带用户名或密码。每个脚本最多同时等待 16 个请求。

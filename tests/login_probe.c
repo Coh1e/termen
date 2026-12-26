@@ -24,6 +24,8 @@ int main(int argc,char **argv)
     } else if (argc!=5 || !EQ(argv[1],"中文 a") || !EQ(argv[2],"") ||
         !EQ(argv[3],"a\"b") || !EQ(argv[4],"tail\\")) return 31;
     if (!*argv[0] || (argv[0][0]=='-' && (!argv[0][1] || argv[0][1]=='-'))) return 32;
+    const char *term=getenv("TERMOLE_TEST_TERM");
+    if (term && (!getenv("TERM") || strcmp(getenv("TERM"),term))) return 36;
     FILE *f=fopen("login.result","wb");
     if (!f) return 33;
     fputs(argv[0][0]=='-' ? "login" : "regular",f);

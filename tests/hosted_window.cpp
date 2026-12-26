@@ -104,7 +104,11 @@ static bool sample(uint32_t pid,const char *title,bool red,char key)
             std::fprintf(stderr,"client %ldx%ld at %u DPI\n",client.right,client.bottom,GetDpiForWindow(view));
             reported=true;
         }
-        if (client.right%80 || client.bottom%24) return false;
+        // Only the grid grows from 80x24 to 100x30. Padding stays fixed.
+        const auto dpi=GetDpiForWindow(view);
+        client.right-=2*MulDiv(8,dpi,96);
+        client.bottom-=2*MulDiv(6,dpi,96);
+        if (client.right<=0 || client.bottom<=0 || client.right%80 || client.bottom%24) return false;
         if (!SetWindowPos(parent,nullptr,0,0,outer.right-outer.left+client.right/4,
                           outer.bottom-outer.top+client.bottom/4,
                           SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)) return false;

@@ -37,6 +37,7 @@ typedef struct {
     bool pipe_error;
     const cli_char *const *environment;
     int environment_count;
+    cli_char term_override[sizeof(((startup_config *)0)->child_env)];
     const cli_char **owned_environment;
     int first;
 } cli_options;
@@ -139,7 +140,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
                  !CLI_PREFIX(arg,"--log-colorize=")) break;
     }
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termole [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false, login_shell = false;
 #ifdef _WIN32
@@ -148,6 +149,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     bool no_config=false, long_config=false;
 #endif
     size_t override_count=0;
+    const cli_char *term_value=NULL;
     int i = 1;
     for (; i < argc; ++i) {
         if (CLI_EQ(argv[i], "-m") || CLI_EQ(argv[i], "--maximized")) {
@@ -177,6 +179,15 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         }
 #endif
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
+        if (CLI_EQ(argv[i],"-t") || CLI_EQ(argv[i],"--term") || CLI_PREFIX(argv[i],"--term=")) {
+            if (CLI_PREFIX(argv[i],"--term=")) term_value=argv[i]+sizeof("--term=")-1;
+            else {
+                if (++i==argc) goto invalid;
+                term_value=argv[i];
+            }
+            if (!*term_value) goto invalid;
+            continue;
+        }
         if (CLI_EQ(argv[i], "-L") || CLI_EQ(argv[i], "--login-shell")) { login_shell=true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
         if (CLI_PREFIX(argv[i],"-l") || CLI_EQ(argv[i],"--log-colorize") || CLI_PREFIX(argv[i],"--log-colorize=")) {
@@ -345,6 +356,18 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->directory = directory;
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
+    /* Dedicated flags follow generic overrides and survive configuration reloads. */
+    if (term_value) {
+        cli_char *item=options->term_override;
+        size_t n=0;
+        for (; n<5; ++n) item[n]="term="[n];
+        while (*term_value) {
+            if (n+1>=sizeof options->term_override/sizeof *item) goto invalid;
+            item[n++]=*term_value++;
+        }
+        item[n]=0;
+        argv[1+options->environment_count+override_count++]=item;
+    }
 #ifdef _WIN32
     /* v0.1.1 standalone callers pass grid dimensions without --gui.
        This selects the window configuration, not failed-child retention. */
@@ -358,6 +381,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     } else if (gui && path && (long_config || profile) && !check_config && !options->tui.path &&
                !load_legacy_profile(path,profile,&options->profile,&options->config)) return 2;
     if (options->profile.active) {
+        /* ABI 3 profile coordinates start at the client origin. */
+        grid_layout *layout=&options->config.layout;
+        layout->left=layout->right=layout->top=layout->bottom=0;
         if (script || override_count || directory) goto invalid;
         legacy_window *window=&options->profile.window;
         if (options->legacy.opacity) window->opacity=options->legacy.opacity;

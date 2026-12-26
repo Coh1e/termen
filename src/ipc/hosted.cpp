@@ -159,7 +159,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
                  arg==ARG("--log-colorize=always") || arg==ARG("--log-colorize=never")) continue;
         else if (arg==ARG("-d") || arg==ARG("--log-level")) ++i;
         else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
-        else if (arg==ARG("--env") || arg==ARG("-o") || arg==ARG("--override")) ++i;
+        else if (arg==ARG("--env") || arg==ARG("-t") || arg==ARG("--term") || arg==ARG("-o") || arg==ARG("--override")) ++i;
         else if (arg.starts_with(ARG("--override="))) continue;
         else if (arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
                  arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;

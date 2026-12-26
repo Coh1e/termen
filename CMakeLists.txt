@@ -389,7 +389,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set(dialog_script "missing-dialog.js")
       endif()
       file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml"
-        "[main]\ninitial-window-size-chars='93x27'\nselection-target='primary'\n[colors]\nscrollback-indicator='ffffff 0a821e'\nbackground='123456'\n[tui]\npaste='${dialog_script}'\n")
+        "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='primary'\n[colors]\nscrollback-indicator='ffffff 0a821e'\nbackground='123456'\n[tui]\npaste='${dialog_script}'\n")
       add_test(NAME x11_${mode} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
         -c "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml" -e $<TARGET_FILE:x11_selection> ${mode})
       set_tests_properties(x11_${mode} PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
@@ -398,7 +398,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       close-owner $<TARGET_FILE:termole> "${CMAKE_CURRENT_BINARY_DIR}/dialog.toml")
     set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml"
-      "[main]\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")
+      "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/regex-window.toml" CONTENT [=[
 [url]
 label-letters='12'
@@ -438,7 +438,7 @@ command='regex-command.js'
         set(paste_keys "[key-bindings]\nprimary-paste='none'\n")
       endif()
       file(GENERATE OUTPUT "${selection_config}" CONTENT
-        "[main]\ninitial-window-size-chars='93x27'\nselection-target='${target}'\n${paste_keys}")
+        "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='${target}'\n${paste_keys}")
       add_test(NAME x11_target_${target} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
         -c "${selection_config}" -e $<TARGET_FILE:x11_selection> ${target})
       set_tests_properties(x11_target_${target} PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
