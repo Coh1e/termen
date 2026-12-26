@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充动态调色板和覆盖层测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 190 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 79/79、Linux 76/76 通过，均无跳过，见 build/history/fresh-overlaywin.xml 和 build/overlaywin-linux.xml。旧版 Direct2D 的主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充链接标签、空心光标和 DEC 5 反色测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 188 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 79/79、Linux 76/76 通过，均无跳过，见 build/history/fresh-bmpcursor.xml 和 build/bmpcursor-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 

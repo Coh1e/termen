@@ -516,9 +516,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 未测 | 待映射 | 未测 |
 | src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 未测 | 待映射 | 未测 |
 | src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software、windows_overlay_palette、x11_overlay_palette、windows_reload、x11_wheel_reload | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。另用 Windows 隐藏窗口和 Xvfb 核对动态色与显式色，X11 同时验证链接确认框。 |
-| src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 未测 | 待映射 | 未测 |
-| src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 未测 | terminal_modes、software | 部分，待窗口像素对照 |
-| src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 未测 | 待映射 | 未测 |
+| src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 通过 | gdi_render、software | GDI 逐像素比较 ä、é 和筛选 äé 后的 é，未命中标签无红色墨迹。双端检查中文双宽后缀、邻格和最终 URI。 |
+| src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |
+| src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |

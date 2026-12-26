@@ -101,6 +101,7 @@ void Terminal::reset_modes()
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
     origin_mode_ = false;
+    reverse_video_ = false;
     mouse_mode_ = 0;
     mouse_format_ = 0;
     alternate_scroll_ = scroll_default_;
@@ -1172,6 +1173,19 @@ void Terminal::set_colors(termole_color_defaults colors)
     rgb[TERMOLE_CURSOR]=s && s->has_cursor ? s->cursor_color : kColorDefault;
     rgb[TERMOLE_SELECTION_BG]=s && s->has_selection_bg ? s->selection_bg : 0x265b98;
     rgb[TERMOLE_SELECTION_FG]=s && s->has_selection_fg ? s->selection_fg : 0xffffff;
+}
+
+termole_dynamic_colors Terminal::dynamic_colors() const
+{
+    auto colors=dynamic_;
+    // DECSCNM changes presentation only. Keep the OSC colors and palette
+    // stack intact so a reset reveals the current, possibly reloaded theme.
+    if (reverse_video_) {
+        colors.rgb[TERMOLE_FG]=active_color(TERMOLE_BG);
+        colors.rgb[TERMOLE_BG]=active_color(TERMOLE_FG);
+        colors.mask|=(1u<<TERMOLE_FG) | (1u<<TERMOLE_BG);
+    }
+    return colors;
 }
 
 uint32_t Terminal::active_color(unsigned role) const
@@ -2254,6 +2268,7 @@ int Terminal::private_status(int mode) const
     bool active;
     switch (mode) {
     case 1: active = application_cursor_; break;
+    case 5: active = reverse_video_; break;
     case 6: active = origin_mode_; break;
     case 7: active = auto_wrap_; break;
     case 12: active = blink_mode_; break;
@@ -2290,6 +2305,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
 {
     switch (mode) {
     case 1: application_cursor_ = enabled; break;
+    case 5: reverse_video_ = enabled; break;
     case 6:
         origin_mode_ = enabled;
         cursor_column_ = 0;

@@ -184,6 +184,29 @@ static int overlay_palette(void)
     return 0;
 }
 
+static int wide_label_suffix(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create(16,3,&vt)==TERMOLE_CORE_OK);
+    const char input[]="https://a.org\r\nhttps://b.org\r\nhttps://c.org";
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    termole_style s={.has_jump_colors=1,.jump_fg=0xff0000,.jump_bg=0xff};
+    CHECK(termole_parse_alphabet("中文",&s.url_letters));
+    termole_links *links=termole_links_capture(vt,-1,&s.url_letters,true);
+    CHECK(termole_links_count(links)==3);
+    termole_frame f={.columns=16,.rows=3};
+    CHECK(!termole_links_input(links,0x4e2d));
+    CHECK(termole_links_frame(links,&s,&f,false));
+    CHECK(f.cells[0].codepoints[0]==0x6587 && f.cells[0].width==2 && f.cells[1].continuation);
+    CHECK(f.cells[2].codepoints[0]=='t' && !f.cells[2].continuation);
+    CHECK(f.cells[32].codepoints[0]=='h' && !(f.cells[32].attributes&TERMOLE_CELL_URL_HINT));
+    const char *uri=termole_links_input(links,0x6587);
+    CHECK(uri && !strcmp(uri,"https://a.org"));
+    termole_links_free(links);
+    termole_vt_free(vt);
+    return 0;
+}
+
 static int url_styles(void)
 {
     termole_vt *vt;
@@ -355,6 +378,49 @@ static int recolor_blocks(void)
     return 0;
 }
 
+static int reverse_and_cursor(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create(8,2,&vt)==TERMOLE_CORE_OK);
+    termole_font font={12,24,0xff0000,0x0000ff,NULL,record};
+    termole_vt_set_colors(vt,(termole_color_defaults){NULL,font.foreground,font.background});
+    const termole_frame *frame;
+    uint32_t pixels[96*48];
+    const char start[]="\033[?25l\033[48;2;0;255;0m \033[0m";
+    CHECK(termole_vt_feed(vt,start,sizeof start-1)==TERMOLE_CORE_OK);
+    for (int split=0;split<2;++split) for (int i=0;i<3;++i) {
+        const char *seq=i==1 ? "\033[?5h" : "\033[?5l";
+        for (size_t j=0;j<5;j+=split ? 1 : 5)
+            CHECK(termole_vt_feed(vt,seq+j,split ? 1 : 5)==TERMOLE_CORE_OK);
+        CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+        CHECK(termole_render(pixels,96,48,&font,frame,true));
+        CHECK(pixels[6]==0x00ff00 && pixels[42]==(i==1 ? 0xff0000 : 0x0000ff));
+    }
+    const char osc[]="\033[?5h\033]10;#123456\a";
+    CHECK(termole_vt_feed(vt,osc,sizeof osc-1)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+    CHECK(termole_render(pixels,96,48,&font,frame,true) && pixels[42]==0x123456);
+    CHECK(termole_vt_feed(vt,"\033c",2)==TERMOLE_CORE_OK);
+    termole_vt_set_cursor_default(vt,8);
+    font.style.has_cursor=1;
+    font.style.cursor_color=0xff0000;
+    font.style.beam=1;
+    font.style.underline_thickness=2;
+    const char *seq[]={"\033[1 q","\033[6 q","\033[4 q","\033c\033[2 q","\033[2 q"};
+    const int code[]={7,6,4,8,2};
+    for (int i=0;i<5;++i) {
+        if (i==4) termole_vt_set_cursor_default(vt,2);
+        CHECK(termole_vt_feed(vt,seq[i],strlen(seq[i]))==TERMOLE_CORE_OK);
+        CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK && frame->cursor_code==code[i]);
+        CHECK(termole_render(pixels,96,48,&font,frame,true));
+        CHECK((pixels[12*96+6]==0xff0000)==(code[i]==2));
+        CHECK((pixels[12*96]==0xff0000)==(code[i]!=4));
+        CHECK((pixels[23*96+6]==0xff0000)==(code[i]!=6));
+    }
+    termole_vt_free(vt);
+    return 0;
+}
+
 static int theme_defaults(void)
 {
     termole_vt *vt;
@@ -386,8 +452,10 @@ static int theme_defaults(void)
 int main(void)
 {
     CHECK(!recolor_blocks());
+    CHECK(!reverse_and_cursor());
     CHECK(!theme_defaults());
     CHECK(!overlay_palette());
+    CHECK(!wide_label_suffix());
     CHECK(!url_styles());
     {
         termole_cell cell={.width=1,.background_is_default=1};

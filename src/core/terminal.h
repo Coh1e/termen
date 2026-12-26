@@ -97,7 +97,7 @@ public:
     }
 
     void set_colors(termole_color_defaults colors);
-    termole_dynamic_colors dynamic_colors() const { return dynamic_; }
+    termole_dynamic_colors dynamic_colors() const;
     const auto& palette_overrides() const { return palette_overrides_; }
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
@@ -359,6 +359,7 @@ private:
     bool cursor_visible_ = true;
     std::vector<uint8_t> tabs_;
     bool reverse_wrap_ = true;
+    bool reverse_video_ = false;
     bool auto_wrap_ = true;
     bool wrap_pending_ = false;
 

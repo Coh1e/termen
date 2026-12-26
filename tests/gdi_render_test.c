@@ -1,4 +1,5 @@
 #include "gui/gdi_render.h"
+#include "core/links.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -111,6 +112,42 @@ static void fractional_grid(void)
     }
 }
 
+static void label_suffixes(HDC dc)
+{
+    termole_gdi_renderer *r=termole_gdi_create(L"Consolas",24,0);
+    if (!r) { check(0,"label renderer"); return; }
+    termole_gdi_colors(r,0,0);
+    int w=(int)termole_gdi_cell_width(r),h=(int)termole_gdi_cell_height(r);
+    termole_style s={.has_jump_colors=1,.jump_fg=0xff0000,.jump_bg=0xff};
+    COLORREF sample[4][64*64]={0};
+    if (w>64 || h>64) { check(0,"label metrics"); termole_gdi_destroy(r); return; }
+    for (int i=0;i<4;++i) {
+        termole_vt *vt=NULL;
+        termole_alphabet alphabet;
+        check(termole_parse_alphabet(i==1 ? "éä" : "äé",&alphabet),"BMP alphabet");
+        if (termole_vt_create(16,3,&vt)!=TERMOLE_CORE_OK) { check(0,"label VT"); break; }
+        const char *input=i<2 ? "https://a.org" : "https://a.org\r\nhttps://b.org\r\nhttps://c.org";
+        check(termole_vt_feed(vt,input,strlen(input))==TERMOLE_CORE_OK,"label input");
+        termole_links *links=termole_links_capture(vt,-1,&alphabet,true);
+        if (i>=2) check(!termole_links_input(links,0xe4),"partial label");
+        termole_frame f={.columns=16,.rows=3};
+        check(termole_links_frame(links,&s,&f,false),"filter label frame");
+        termole_gdi_paint(r,dc,&f,0);
+        int ink=0;
+        for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+            COLORREF c=GetPixel(dc,x,y+(i==3 ? 2*h : 0));
+            sample[i][y*w+x]=c;
+            ink+=GetRValue(c)>32;
+        }
+        check((ink>0)==(i!=3),"only matching URL labels have red ink");
+        termole_links_free(links);
+        termole_vt_free(vt);
+    }
+    check(memcmp(sample[0],sample[1],w*h*sizeof(COLORREF))!=0 &&
+          !memcmp(sample[1],sample[2],w*h*sizeof(COLORREF)),"filtered BMP suffix matches a standalone glyph");
+    termole_gdi_destroy(r);
+}
+
 int main(int argc, char **argv)
 {
     variants();
@@ -200,6 +237,7 @@ int main(int argc, char **argv)
     }
     check(ink > 20, "renderer paints non-background pixels");
 
+    label_suffixes(memory);
     termole_gdi_renderer *toml = termole_gdi_create(
         L"Cascadia Mono, Microsoft YaHei, Segoe UI Emoji", 16.0*120/72, 0);
     check(toml != NULL, "create 16pt fallback chain at 125 percent");
