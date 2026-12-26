@@ -337,6 +337,23 @@ void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_c
     if (session && session->implementation) session->implementation->set_colors(colors);
 }
 
+void session_osc52_set(termole_session *s,osc52_policy policy)
+{
+    if (s && s->implementation) s->implementation->set_osc52(policy);
+}
+
+void session_osc52_take(termole_session *s,osc52_batch *batch)
+{
+    if (s && s->implementation) s->implementation->take_osc52(batch);
+    else *batch = {};
+}
+
+bool session_osc52_check(termole_session *s,uint64_t epoch,const char *reply,size_t size)
+{
+    return s && s->implementation && s->implementation->check_osc52(epoch,
+        reply ? std::string_view(reply,size) : std::string_view{});
+}
+
 void TERMOLE_CALL termole_session_active_notification(termole_session* session,const termole_notification* message)
 {
     if (session && session->implementation) session->implementation->active_notification(message);

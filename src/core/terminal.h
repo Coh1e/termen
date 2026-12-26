@@ -93,6 +93,7 @@ public:
         bool bell = false, query = false;
         std::string text;
     };
+    uint64_t clipboard_epoch() const { return clipboard_epoch_; }
     void clipboard_policy(ClipboardPolicy policy);
     std::vector<ClipboardRequest> take_clipboard();
     void reset();
@@ -262,6 +263,7 @@ private:
     void queue_clipboard(bool bell);
     ClipboardPolicy clipboard_policy_ = ClipboardPolicy::Disabled;
     std::vector<ClipboardRequest> clipboard_;
+    uint64_t clipboard_epoch_ = 0;
     bool clipboard_started_ = false;
     bool osc_overflow_ = false;
     void reset_modes();

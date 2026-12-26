@@ -7,6 +7,9 @@ typedef struct {
     size_t size, page, next;
     int left, row, button;
     bool accept;
+    char osc52_target;
+    bool osc52_bell;
+    uint64_t osc52_epoch;
 } paste_prompt;
 
 enum paste_result { PASTE_ERROR, PASTE_CONFIRM, PASTE_READY };

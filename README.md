@@ -160,6 +160,8 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 在 `[main]` 设置 `selection-target` 可指定松开鼠标时的复制目标。默认值 `"primary"` 使用主选区，Windows 将它保存在当前视图中，Linux 使用 X11 PRIMARY。中键和 Shift+Insert 粘贴主选区，Ctrl+Shift+V 粘贴系统剪贴板。设为 `"clipboard"` 只更新系统剪贴板，`"both"` 同时更新两者，`"none"` 关闭自动复制。手动按 Ctrl+Shift+C 仍可复制选中文本。
 
+Windows 终端默认禁用 OSC 52。可在 `[security]` 设置 `osc52 = "copy-enabled"`，允许前台终端中的程序写入主选区或系统剪贴板。`"paste-enabled"` 仅允许请求读取，`"enabled"` 开放两个方向，`"disabled"` 关闭。写入无需确认。每次读取都要确认，默认取消，按 Tab 选择 Allow 后按 Enter 才会发送，最多返回 64 KiB 的 UTF-8 文本。失焦或终端重置会撤销请求。Linux 当前仅解析此设置。
+
 Windows 和 Linux 的 `[key-bindings]` 支持剪贴板操作 `clipboard-copy`、`clipboard-paste`、`primary-paste`，主题操作 `color-theme-toggle`、`color-theme-switch-dark`、`color-theme-switch-light`，以及 `reload-config`、`quit` 和 `noop`。用 `noop` 可以拦截指定按键，防止它传给终端中的程序。每项替换该操作的原有快捷键，多个组合用空格隔开，`"none"` 禁用该操作的快捷键。这些操作支持字母、数字、F1 至 F24、导航键、标点键、小键盘和媒体键，可组合 Control、Shift、Alt、Super。`question` 与 `Shift+slash` 等价。`KP_Enter` 可单独设置，未设置时沿用 `Return` 的绑定。以下设置让 Shift+Insert 粘贴系统剪贴板，F9 粘贴主选区。
 
 ```toml

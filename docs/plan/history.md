@@ -569,9 +569,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | links、x11_wheel_reload | URL 末键及插入开关、Linux PTY 通过，命名正则待验 |
 | src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | 待映射 | 未测 |
 | src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 通过 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
-| src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | 待映射 | 未测 |
-| src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | 待映射 | 未测 |
-| src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | 待映射 | 未测 |
+| src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | windows_osc52 | 隔离剪贴板、双目标回退、中文和 BEL/ST 回复通过 |
+| src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | windows_osc52 | 隔离 WM_RENDERFORMAT 保留与撤销授权通过 |
+| src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | windows_osc52 | 64 KiB UTF-8 边界、超限拒绝和双写失败保留主选区通过 |
 | src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | 待映射 | 未测 |

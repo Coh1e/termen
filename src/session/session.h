@@ -55,6 +55,7 @@ public:
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
     void set_osc52(osc52_policy policy);
+    bool check_osc52(uint64_t epoch, std::string_view reply);
     void take_osc52(osc52_batch *batch);
     void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);

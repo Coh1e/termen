@@ -7,6 +7,20 @@
 #include "legacy_window.h"
 
 static HGLOBAL block;
+static HWND delayed_focus, delayed_owner;
+static int delayed_mode,rendered;
+static int seed_clipboard(const wchar_t *value);
+static LRESULT CALLBACK owner_proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l)
+{
+    if (msg!=WM_RENDERFORMAT || w!=CF_UNICODETEXT) return DefWindowProcW(hwnd,msg,w,l);
+    if (delayed_mode==2) {
+        SetFocus(NULL);
+        SetFocus(delayed_focus);
+    }
+    if (seed_clipboard(L"延迟🦀")) ++rendered;
+    delayed_mode=0;
+    return 0;
+}
 static int opened, reads, writes, denied, invalid;
 static BOOL WINAPI clip_open(HWND hwnd)
 {
@@ -19,6 +33,7 @@ static HANDLE WINAPI clip_get(UINT format)
 {
     if (!opened || format != CF_UNICODETEXT) invalid = 1;
     ++reads;
+    if (delayed_mode) SendMessageW(delayed_owner,WM_RENDERFORMAT,format,0);
     return block;
 }
 static BOOL WINAPI clip_empty(void)
@@ -41,7 +56,8 @@ static BOOL WINAPI clip_close(void)
     return TRUE;
 }
 
-const win_clipboard_api win_clipboard = {clip_open,clip_get,clip_empty,clip_set,clip_close};
+static BOOL WINAPI clip_available(UINT format) { return format==CF_UNICODETEXT && block!=NULL; }
+const win_clipboard_api win_clipboard = {clip_open,clip_get,clip_empty,clip_set,clip_close,clip_available};
 
 static int seed_clipboard(const wchar_t *value)
 {
@@ -357,14 +373,133 @@ static int child(void)
     return 0;
 }
 
+static int osc_child(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 2;
+    static const struct { const wchar_t *input; const char *output; } steps[]={
+        {L"0","\033]52;pc;?\a\033]52;c;YQ==\a\033]52;pc;?\a"},
+        {L"\033]52;c;YQ==\a:","\033]52;cs;Yg==\a\033]52;spc;?\a"},
+        {L"\033]52;s;Yg==\a;","\033]52;p;5Lit5paH\a\033]52;c;YQ==\a\033]52;pc;?\033\\"},
+        {L"\033]52;p;5Lit5paH\033\\1","\033]52;cp;?\a"},
+        {L"\033]52;c;5bu26L+f8J+mgA==\a2","\033]52;c;?\a"},
+        {L"3","\033]52;c;?\a"},
+        {L"4","\033]52;c;?\a"},
+        {L"5","\033]52;cp;Yg==\a\033[9;9H"},
+        {L"6","\033]52;s;?\a"},
+        {L"\033]52;s;5Lit5paH\a7","\033]52;p;?\a"},
+        {L"8","\033[!p\033[7;7H"},
+        {L"9",NULL}
+    };
+    for (size_t i=0;i<ARRAYSIZE(steps);++i) {
+        DWORD n;
+        for (const wchar_t *p=steps[i].input;*p;++p) {
+            wchar_t ch=0;
+            if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=*p) return (int)i+10;
+        }
+        if (steps[i].output && !WriteFile(out,steps[i].output,(DWORD)strlen(steps[i].output),&n,NULL)) return 3;
+    }
+    return 0;
+}
+
+static int osc_limits(HWND hwnd)
+{
+    static wchar_t sample[65538];
+    wmemset(sample,L'a',65532);
+    sample[65532]=0xd83e;
+    sample[65533]=0xdd80;
+    if (!seed_clipboard(sample)) return 0;
+    size_t size,n;
+    char *text=cview_osc52_read(hwnd,&size);
+    if (!text || size!=65536 || memcmp(text+65532,"🦀",4)) return 0;
+    char *reply=osc52_reply('c',0,text,size,&n);
+    if (!reply || n!=9+4*((65536+2)/3) || memcmp(reply+n-10,"8J+mgA==\033\\",10)) return 0;
+    free(reply);
+    free(text);
+    sample[65534]=L'x';
+    if (!seed_clipboard(sample) || cview_osc52_read(hwnd,&size)) return 0;
+    wmemset(sample,L'x',65537);
+    if (!seed_clipboard(sample) || cview_osc52_read(hwnd,&size)) return 0;
+    return 1;
+}
+
+static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
+{
+    WNDCLASSW wc={.lpfnWndProc=owner_proc,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"TermoleDelayedOwner"};
+    if (!RegisterClassW(&wc)) return 1;
+    delayed_owner=CreateWindowW(wc.lpszClassName,L"",WS_POPUP,0,0,1,1,NULL,NULL,wc.hInstance,NULL);
+    if (!delayed_owner) return 1;
+    delayed_focus=hwnd;
+    SetFocus(hwnd);
+    cview_osc52_policy(v,OSC52_ENABLED);
+    HDC dc=GetDC(hwnd),mem=CreateCompatibleDC(dc);
+    HBITMAP bmp=CreateCompatibleBitmap(dc,800,600);
+    HGDIOBJ old=SelectObject(mem,bmp);
+    int ok=1;
+    for (int i=-2;i<=9 && ok;++i) {
+        char key=i==-2 ? '0' : i==-1 ? ':' : i==0 ? ';' : (char)('0'+i);
+        denied=i==5;
+        if (termole_session_write(s,&key,1)!=TERMOLE_STATUS_OK) return 1;
+        if (i==9) break;
+        bool marker=i==5 || i==8;
+        bool ready=false;
+        for (int j=0;j<150 && !ready;++j) {
+            Sleep(10);
+            cview_osc52_pump(v);
+            uint16_t x=0,y=0;
+            int visible;
+            termole_session_get_cursor(s,&x,&y,&visible);
+            ready=marker ? x==y && x==(i==5 ? 8 : 6) : termole_cview_paste_pending(v);
+        }
+        if (!ready) { fprintf(stderr,"OSC52 timeout step %d reads=%d writes=%d\n",i,reads,writes); return 1; }
+        if (marker) { ok=!termole_cview_paste_pending(v); continue; }
+        SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)mem,PRF_CLIENT);
+        if (i==7) continue;
+        if (i==2) { SetFocus(NULL); SetFocus(hwnd); }
+        else {
+            if (i==1 || i==4) {
+                if (block) GlobalFree(block);
+                block=NULL;
+                delayed_mode=i==1 ? 1 : 2;
+            }
+            if (i!=3) SendMessageW(hwnd,WM_KEYDOWN,VK_TAB,1);
+            SendMessageW(hwnd,WM_KEYDOWN,VK_RETURN,1);
+        }
+        ok=!termole_cview_paste_pending(v);
+    }
+    int running=1;
+    for (int i=0;i<100 && running;++i) {
+        Sleep(10);
+        termole_session_is_running(s,&running);
+    }
+    int32_t code=-1;
+    termole_session_get_exit_code(s,&code);
+    if (!ok || code || running || invalid || opened || reads!=3 || writes!=3 || delayed_mode || rendered!=2) {
+        fprintf(stderr,"OSC52 ok=%d code=%d reads=%d writes=%d\n",ok,(int)code,reads,writes);
+        ok=0;
+    }
+    DestroyWindow(delayed_owner);
+    UnregisterClassW(wc.lpszClassName,wc.hInstance);
+    if (!osc_limits(hwnd)) { fprintf(stderr,"OSC52 size limits failed\n"); ok=0; }
+    SelectObject(mem,old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(hwnd,dc);
+    if (block) GlobalFree(block);
+    return !ok;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc>1 && !strcmp(argv[1],"osc-child")) return osc_child();
+    int test_osc=argc>1 && !strcmp(argv[1],"--osc52");
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
-    const wchar_t *args[] = {L"child"};
+    const wchar_t *args[] = {test_osc ? L"osc-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     o.arguments = args;
@@ -389,6 +524,13 @@ int main(int argc, char **argv)
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
+    if (test_osc) {
+        int rc=osc_window(s,view,hwnd);
+        termole_cview_destroy(view);
+        DestroyWindow(parent);
+        termole_session_destroy(s);
+        return rc;
+    }
     uint16_t col = 0, row = 0;
     int visible = 1;
     for (int i = 0; i < 100 && (col != 4 || row != 2 || visible); ++i) {

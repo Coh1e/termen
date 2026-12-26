@@ -46,6 +46,7 @@ struct termole_cview {
     termole_key_handler key_handler;
     uint32_t flash_argb;
     void *key_data;
+    osc52_policy osc52;
     termole_selection_target selection_target;
     char *primary_text;
     size_t primary_size;
@@ -577,8 +578,126 @@ static void commit_ime(termole_cview* view, LPARAM flags)
     }
     ImmReleaseContext(view->window, context);
 }
+static bool osc52_current(termole_cview *v,uint64_t epoch)
+{
+    return v->window && GetFocus()==v->window && v->osc52!=OSC52_DISABLED &&
+           session_osc52_check(v->session,epoch,NULL,0);
+}
+
+void cview_osc52_policy(termole_cview *v,osc52_policy policy)
+{
+    if (!v) return;
+    v->osc52=v->tui ? OSC52_DISABLED : policy;
+    session_osc52_set(v->session,v->window && GetFocus()==v->window ? v->osc52 : OSC52_DISABLED);
+    if (v->paste.osc52_target) {
+        paste_clear(&v->paste);
+        InvalidateRect(v->window,NULL,FALSE);
+    }
+}
+
+char *cview_osc52_read(HWND hwnd,size_t *size)
+{
+    *size=0;
+    if (!win_clipboard.open(hwnd)) return NULL;
+    HANDLE data=win_clipboard.get(CF_UNICODETEXT);
+    const wchar_t *s=data ? GlobalLock(data) : NULL;
+    char *result=NULL;
+    if (s) {
+        size_t limit=GlobalSize(data)/sizeof *s;
+        const wchar_t *end=wmemchr(s,0,limit>65537 ? 65537 : limit);
+        if (end) {
+            int n=(int)(end-s);
+            int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s,n,NULL,0,NULL,NULL);
+            if ((!n || bytes>0) && bytes<=65536) {
+                result=malloc((size_t)bytes+1);
+                if (result && bytes && WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s,n,result,bytes,NULL,NULL)!=bytes) {
+                    free(result);
+                    result=NULL;
+                }
+                *size=(size_t)bytes;
+            }
+        }
+        GlobalUnlock(data);
+    }
+    win_clipboard.close();
+    return result;
+}
+
+static void osc52_confirm(termole_cview *v)
+{
+    char target=v->paste.osc52_target;
+    uint64_t epoch=v->paste.osc52_epoch;
+    bool bell=v->paste.osc52_bell;
+    paste_clear(&v->paste);
+    InvalidateRect(v->window,NULL,FALSE);
+    if (!osc52_current(v,epoch)) return;
+    size_t size=v->primary_size,n;
+    // GetClipboardData may dispatch owner messages. Never change sources after consent.
+    char *system=target=='c' ? cview_osc52_read(v->window,&size) : NULL;
+    if (target=='c' && !system) return;
+    char *reply=osc52_reply(target,bell,system ? system : v->primary_text,size,&n);
+    free(system);
+    if (reply && v->window && GetFocus()==v->window)
+        session_osc52_check(v->session,epoch,reply,n);
+    free(reply);
+}
+
+void cview_osc52_pump(termole_cview *v)
+{
+    if (!v || v->osc52==OSC52_DISABLED || !v->window || GetFocus()!=v->window) return;
+    osc52_batch batch={0};
+    session_osc52_take(v->session,&batch);
+    if (v->paste.osc52_target && v->paste.osc52_epoch!=batch.epoch) {
+        paste_clear(&v->paste);
+        InvalidateRect(v->window,NULL,FALSE);
+    }
+    for (size_t i=0;i<batch.count && !v->paste.text;++i) {
+        const osc52_request *r=&batch.items[i];
+        if (!osc52_current(v,batch.epoch)) break;
+        if (r->query) {
+            if (v->find.active || v->links.snapshot || v->composing) break;
+            char target=r->target;
+            if (r->alternate) {
+                bool system=win_clipboard.available(CF_UNICODETEXT)!=0;
+                if (!system && !v->primary_text) continue;
+                if (target=='c' ? !system : !v->primary_text) target=r->alternate;
+            }
+            const char *msg=target=='c' ? "Send clipboard text to the running program?" :
+                                         "Send primary selection to the running program?";
+            char *copy=malloc(strlen(msg)+1);
+            if (!copy) break;
+            strcpy(copy,msg);
+            v->paste=(paste_prompt){.text=copy,.size=strlen(msg),.osc52_target=target,
+                                    .osc52_bell=r->bell,.osc52_epoch=batch.epoch};
+            InvalidateRect(v->window,NULL,FALSE);
+            break;
+        }
+        char *next=NULL;
+        if (r->target!='c' || r->alternate) {
+            next=malloc(r->size+1);
+            if (!next) break;
+            memcpy(next,r->text,r->size+1);
+        }
+        if ((r->target=='c' || r->alternate) && !write_clipboard(v,r->text,r->size)) {
+            free(next);
+            break;
+        }
+        if (next) {
+            if (!osc52_current(v,batch.epoch)) { free(next); break; }
+            termole_free(v->primary_text);
+            v->primary_text=next;
+            v->primary_size=r->size;
+        }
+    }
+    osc52_release(&batch);
+}
+
 static void finish_paste(termole_cview *view, bool confirmed)
 {
+    if (view->paste.osc52_target) {
+        if (confirmed) osc52_confirm(view);
+        return;
+    }
     paste_prompt *p = &view->paste;
     termole_modes modes = {0};
     char *out = malloc(p->size + 12);
@@ -1080,7 +1199,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST && !view->selection_drag) return 0;
     }
     if (view && view->paste.text) {
-        if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
+        if (message == WM_KEYDOWN) { if (!(lparam & (1L<<30))) paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;
         if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
             if (message == WM_LBUTTONDOWN) {
@@ -1399,6 +1518,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_SETFOCUS:
         if (view) {
+            if (view->osc52) cview_osc52_policy(view,view->osc52);
             termole_session_focus(view->session, 1);
             InvalidateRect(window, NULL, FALSE);
         }
@@ -1406,6 +1526,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_KILLFOCUS:
         if (view) {
             view->clicks.count=0;
+            if (view->osc52) {
+                session_osc52_set(view->session,OSC52_DISABLED);
+                if (view->paste.osc52_target) paste_clear(&view->paste);
+            }
             termole_session_focus(view->session, 0);
             InvalidateRect(window, NULL, FALSE);
             view->composing = 0;

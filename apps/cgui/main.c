@@ -340,6 +340,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
     cview_mouse_bindings(g_view,&options->config.mouse);
     termole_cview_set_selection_target(g_view, options->config.selection_target);
+    cview_osc52_policy(g_view,options->config.osc52);
     termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
     termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
     MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
@@ -416,6 +417,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
             termole_shell_batch batch;
+            cview_osc52_pump(g_view);
             termole_session_take_shell_events(g_session,&batch);
             char id[TERMOLE_APP_ID_BYTES];
             if (termole_session_take_app_id(g_session,id)) {
@@ -588,6 +590,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_shortcuts(g_view,&next.shortcuts);
             cview_mouse_bindings(g_view,&next.mouse);
             termole_cview_set_selection_target(g_view, next.selection_target);
+            cview_osc52_policy(g_view,next.osc52);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;

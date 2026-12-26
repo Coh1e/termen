@@ -34,6 +34,7 @@ add_library(termole_core STATIC
   src/core/search.cpp
   src/core/terminal.cpp
   src/core/clipboard.cpp
+  src/core/clipboard_reply.c
   src/core/notification.cpp
   src/core/utf8.cpp)
 target_include_directories(termole_core PUBLIC include PRIVATE src)
@@ -841,6 +842,8 @@ args=[4]
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmd_quotes.toml" quotes)
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
+  add_test(NAME windows_osc52 COMMAND control_keys --osc52)
+  set_tests_properties(windows_osc52 PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   find_program(TERMOLE_CLINK NAMES clink clink.cmd)

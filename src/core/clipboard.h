@@ -19,12 +19,15 @@ typedef struct {
 typedef struct {
     osc52_request items[16];
     size_t count;
+    uint64_t epoch;
     void *storage;
 } osc52_batch;
 
 /* Drain under the session lock, then process outside it. Release before reuse. */
 void vt_osc52_policy(termole_vt *vt, osc52_policy policy);
+uint64_t vt_osc52_epoch(termole_vt *vt);
 void vt_osc52_take(termole_vt *vt, osc52_batch *batch);
+char *osc52_reply(char target,int bell,const char *text,size_t size,size_t *written);
 void osc52_release(osc52_batch *batch);
 
 #ifdef __cplusplus

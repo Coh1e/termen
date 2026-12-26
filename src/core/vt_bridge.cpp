@@ -711,10 +711,16 @@ void vt_osc52_policy(termole_vt *vt, osc52_policy policy)
 
 using ClipboardStorage = std::vector<termole::Terminal::ClipboardRequest>;
 
+uint64_t vt_osc52_epoch(termole_vt *vt)
+{
+    return vt ? vt->screen.clipboard_epoch() : 0;
+}
+
 void vt_osc52_take(termole_vt *vt, osc52_batch *batch)
 {
     *batch = {};
     if (!vt) return;
+    batch->epoch = vt_osc52_epoch(vt);
     auto requests = vt->screen.take_clipboard();
     if (requests.empty() || requests.size() > std::size(batch->items)) return;
     auto storage = new (std::nothrow) ClipboardStorage(std::move(requests));

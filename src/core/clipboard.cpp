@@ -7,6 +7,7 @@ namespace termole {
 void Terminal::clipboard_policy(ClipboardPolicy policy)
 {
     // Even a revoke followed immediately by a grant invalidates an open OSC.
+    ++clipboard_epoch_;
     clipboard_started_ = false;
     clipboard_.clear();
     clipboard_policy_ = policy;

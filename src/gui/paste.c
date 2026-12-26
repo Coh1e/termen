@@ -104,10 +104,12 @@ void paste_draw(paste_prompt *p, termole_frame *f)
     p->next = p->size - left;
     char title[96];
     snprintf(title, sizeof title, " Paste?  %zu/%zu bytes   PgDn: next   Home: first   Esc: cancel", p->next, p->size);
+    if (p->osc52_target)
+        snprintf(title,sizeof title," Share %s?  Esc: cancel",p->osc52_target=='c' ? "clipboard" : "primary");
     label(top, w, title, true);
     termole_cell *bottom = top + (h - 1) * f->columns;
     label(bottom, p->button, "[ Cancel ]", !p->accept);
-    if (h > 2 && w >= 20) label(bottom + p->button, p->button, "[ Paste ]", p->accept);
+    if (h > 2 && w >= 20) label(bottom + p->button, p->button, p->osc52_target ? "[ Allow ]" : "[ Paste ]", p->accept);
     else p->accept = false;
 }
 

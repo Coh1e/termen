@@ -553,6 +553,13 @@ void NativeSession::set_osc52(osc52_policy policy)
     vt_osc52_policy(vt_,policy);
 }
 
+bool NativeSession::check_osc52(uint64_t epoch, std::string_view reply)
+{
+    std::lock_guard lock(mutex_);
+    if (!vt_ || tui_ || stopping_.load() || vt_osc52_epoch(vt_) != epoch) return false;
+    return reply.empty() || write_raw(reply).has_value();
+}
+
 void NativeSession::take_osc52(osc52_batch *batch)
 {
     std::lock_guard lock(mutex_);
