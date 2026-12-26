@@ -127,8 +127,10 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。响铃命令和脚本通知已接入。Windows 41/41、WSL Linux 45/45。`config` 以可控时间检查命令聚焦策略、通知开关、可见性和两条独立的 1 秒限流。`windows_reload` 通过测试子进程和信号量验证带空格参数，`x11_wheel_reload` 在临时目录检查命令调用次数。两端均连续发送两条通知，验证只收到第一条回执，超过 1 秒后再验证分包中文通知。实际系统弹窗和点击仍待验收。
 
-- Windows 已接入 Shell_NotifyIconW。验证使用隐藏窗口、真实 ConPTY 子进程和注入的托盘接口，未向用户桌面发送通知。`windows_reload` 核对匿名活动编号 0、过期点击、菜单标签转义、超时、点击先于关闭及清空后查询。`session_script` 在两端验证点击快照、尺寸和注销。Linux 系统桌面后端和 Windows 实际弹窗、人工点击仍待验证。
+- Windows 已接入 Shell_NotifyIconW。验证使用隐藏窗口、真实 ConPTY 子进程和注入的托盘接口，未向用户桌面发送通知。`windows_reload` 核对匿名活动编号 0、过期点击、菜单标签转义、超时、点击先于关闭及清空后查询。`session_script` 在两端验证点击快照、尺寸和注销。Windows 实际弹窗与人工点击仍待验证。
 - 复跑结果见 `build/tray-win.log`（41/41）和 `build/theme-linux.log`（45/45）。Windows 首次接入时修正了存活查询仍期待空列表的断言。另一次 `t21_idle_paint` 五秒内由 5 增至 6，原因未定位。保持原断言连续复跑三次，计数 3→3、3→3、2→2，见 `build/tray-idle.log`，随后整套通过。
+
+- Linux X11 已接入可选的系统 libsystemd sd-bus。Windows 41/41、WSL Linux 46/46，见 `build/theme-win.log` 和 `build/theme-linux.log`。`x11_notification` 在 dbus-run-session 与 Xvfb 内启动模拟通知服务和真实 Termole、PTY 子进程，核对中文、正文转义、按钮、过期编号、点击与关闭顺序、超时、取消后迟到的服务应答。服务收到 3 条通知和对 17、19 的关闭请求，见 `build/desktop.log`。另由 `x11_wheel_reload` 禁用会话总线验证脚本独立工作。WSL 本机 libsystemd0 259.5-0ubuntu3.4。真实桌面服务的显示、焦点及人工点击仍未验收。
 
 ## Server 与 IPC
 

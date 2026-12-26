@@ -219,7 +219,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | session_script | 双端通过，覆盖源缓冲清空、派发中注销、缺省退出码、关闭时仍有事件排队 |
 | src/script.zig:2966 | notification snapshots survive OSC replacement and are released on context teardown | 通过 | session_script | 双端通过，原缓冲覆盖、上下文隔离、声音与分类字段、待处理通知随上下文释放 |
-| src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | session_script | 双端通过，点击尺寸、第二个 Unicode 按钮、原型 setter 隔离、注销取消重复回调 |
+| src/script.zig:3007 | notification click handlers receive window dimensions and can unsubscribe | 通过 | session_script | 双端通过，点击尺寸、第二个 Unicode 按钮、原型 setter 隔离、注销取消重复回调。另由 x11_notification 经独立 D-Bus 验证第二个按钮及 PTY 回报 |
 | src/script.zig:3045 | event registrations and queued callbacks belong only to the originating context | 通过 | command_script | 双端通过，候选失败保留原队列，关闭后新上下文独立收取事件 |
 | src/script.zig:3069 | timer cancellation, nested callbacks and atomic changes survive arena replacement | 通过 | timer_script | 双端取消、嵌套异步回调、配置提交通过，其他配置字段待补 |
 | src/script.zig:3134 | a queued rejection from another realm cannot invalidate a healthy window | 通过 | shared_script | 双端同一运行时另一上下文任务保留至所属上下文释放 |

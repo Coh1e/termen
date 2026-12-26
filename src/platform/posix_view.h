@@ -9,6 +9,7 @@ typedef struct posix_view posix_view;
 posix_view *posix_open(char **args, int count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
                        bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events);
+void posix_active_notification(posix_view *v,const termole_notification *notice);
 void posix_reset_shell_events(posix_view *v, bool enable);
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch);
 bool posix_set_word_delimiters(posix_view *view,const char *text);

@@ -197,6 +197,12 @@ void PosixSession::set_colors(termole_color_defaults colors)
     ++revision_;
 }
 
+void PosixSession::active_notification(const termole_notification *notice)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_active_notification(vt_,notice);
+}
+
 void PosixSession::reset_shell_events(bool enable)
 {
     std::lock_guard lock(mutex_);
@@ -442,6 +448,12 @@ void posix_set_colors(posix_view *v,termole_color_defaults colors)
 {
     if (v->app) termole_vt_set_colors(v->vt,colors);
     else v->session->set_colors(colors);
+}
+
+void posix_active_notification(posix_view *v,const termole_notification *notice)
+{
+    if (v->app) termole_vt_active_notification(v->vt,notice);
+    else v->session->active_notification(notice);
 }
 
 void posix_reset_shell_events(posix_view *v, bool enable)

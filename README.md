@@ -8,7 +8,7 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`，另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`，另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -140,7 +140,7 @@ flash-alpha = 0.25
 
 默认开启系统响铃，关闭闪屏和失焦提醒。闪屏持续约 150 毫秒，颜色和透明度可以分别在深浅主题中设置。`flash-alpha` 取 0 到 1，默认 0.5。可在 `[bell]` 中设置 `command`。默认仅在窗口失焦时执行，设置 `command-focused = true` 后聚焦时也会执行。每个窗口每秒最多启动一次，标准输入为空，输出丢弃。Windows 直接启动配置的命令行，Linux 和 macOS 通过 `/bin/sh -c` 执行。任何能向终端输出 BEL 的程序都能触发这条命令，请只使用可信配置。
 
-设置 `bell.notify = true` 后，若同批没有显式通知，响铃会产生正文为 `Terminal bell` 的通知。脚本通知默认开启，聚焦时抑制。可在 `[desktop-notifications]` 中设置 `enabled = false` 关闭，或设置 `inhibit-when-focused = false` 允许聚焦时送达。每个窗口每秒最多送达一条通知，独立于响铃命令的计时。Windows 已接入系统托盘通知。Linux 和 macOS 目前只向脚本派发通知。
+设置 `bell.notify = true` 后，若同批没有显式通知，响铃会产生正文为 `Terminal bell` 的通知。脚本通知默认开启，聚焦时抑制。可在 `[desktop-notifications]` 中设置 `enabled = false` 关闭，或设置 `inhibit-when-focused = false` 允许聚焦时送达。每个窗口每秒最多送达一条通知，独立于响铃命令的计时。Windows 使用系统托盘。Linux 按需加载 `libsystemd.so.0`，通过会话 D-Bus 调用 `org.freedesktop.Notifications`。没有该库或通知服务时仍可收到脚本事件。macOS 目前只向脚本派发通知。
 
 脚本还可监听 `bell` 和 `notification`。同批事件先派发 Shell 标记，再派发响铃和通知。每个脚本上下文在 200 毫秒内最多收到一次响铃。DEC 1042 静音不影响通知。
 
@@ -150,7 +150,7 @@ termole.on("notification", e => {
 });
 ```
 
-这个回调接收 OSC 9、OSC 777 和 OSC 99 的文本通知，标题和正文分别在 `e.title` 与 `e.body`。每批最多 8 条。标题最多 63 个 UTF-16 代码单元，正文最多 255 个，截断时保留完整字符。OSC 99 的标题、正文和按钮可以分包发送。脚本在最后一包到达后收到完整通知。`e.appName`、`e.category`、`e.soundName` 和 `e.buttons` 提供应用名、分类、声音名和按钮标签。`e.muted` 表示没有指定声音或指定了 silent。损坏的元数据字段会被忽略。OSC 99 能力查询会列出当前支持的文本、按钮和控制请求。只有桌面后端确认显示后，存活查询才会返回活动通知的标识。Windows 以系统托盘接口接受通知为准，实际弹窗受系统设置影响。右键单击托盘图标可打开通知按钮菜单。`termole.on("notificationClick", callback)` 读取点击时的窗口尺寸和通知内容，`e.button` 为 0 表示点击正文，按钮从 1 开始编号。Windows 已用模拟托盘回调验证协议和脚本，实际桌面弹窗和人工点击尚未验收。
+这个回调接收 OSC 9、OSC 777 和 OSC 99 的文本通知，标题和正文分别在 `e.title` 与 `e.body`。每批最多 8 条。标题最多 63 个 UTF-16 代码单元，正文最多 255 个，截断时保留完整字符。OSC 99 的标题、正文和按钮可以分包发送。脚本在最后一包到达后收到完整通知。`e.appName`、`e.category`、`e.soundName` 和 `e.buttons` 提供应用名、分类、声音名和按钮标签。`e.muted` 表示没有指定声音或指定了 silent。损坏的元数据字段会被忽略。OSC 99 能力查询会列出当前支持的文本、按钮和控制请求。只有桌面后端确认显示后，存活查询才会返回活动通知的标识。Windows 以系统托盘接口接受通知为准，右键单击托盘图标可打开通知按钮菜单。Linux 收到通知服务返回的编号后才标记为活动通知。弹窗和按钮的实际显示受桌面环境及系统设置影响。`termole.on("notificationClick", callback)` 读取点击时的窗口尺寸和通知内容，`e.button` 为 0 表示点击正文，按钮从 1 开始编号。Windows 已用模拟托盘回调验证协议和脚本，Linux 已用独立 D-Bus 服务验证按钮和关闭回报。两端实际桌面弹窗和人工点击尚未验收。
 
 ### 脚本命令和快捷键
 

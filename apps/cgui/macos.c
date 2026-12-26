@@ -291,7 +291,7 @@ int main(int argc, char **argv)
         clock_gettime(CLOCK_MONOTONIC,&now);
         unsigned effects=posix_tick(options.host,v,grid_cols,grid_rows,&bell,&options.config,focused,
                                     !SEND(BOOL)(window,SEL_OF("isMiniaturized")),
-                                    (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000);
+                                    (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL);
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
         id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),

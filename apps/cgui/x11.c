@@ -2,6 +2,7 @@
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "posix_script.h"
+#include "desktop.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
@@ -500,6 +501,7 @@ int main(int argc, char **argv)
     termole_frame frame = {0};
     XImage *image = NULL;
     bell_state bell={0};
+    desktop_state desktop={.view=v,.display=d,.window=win};
     bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
@@ -520,7 +522,13 @@ int main(int argc, char **argv)
             } else if (focused) XSetICFocus(ic);
             ime_disabled = disabled;
         }
-        unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,monotonic_ms());
+        desktop.host=options.host;
+        desktop.cols=cols;
+        desktop.rows=rows;
+        desktop.now=monotonic_ms();
+        unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,
+                                    desktop.now,desktop_update,&desktop);
+        desktop_poll(&desktop,&options.config,focused,mapped);
         if (effects&BELL_SOUND) XBell(d,0);
         if (effects&BELL_REDRAW) dirty=true;
         if ((effects&BELL_URGENT) || (urgent && focused)) {
@@ -743,6 +751,7 @@ int main(int argc, char **argv)
                 posix_set_light_theme(v,next.light);
                 options.config = next;
                 if (!settings) {
+                    desktop_clear(&desktop,true);
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);
@@ -871,6 +880,7 @@ int main(int argc, char **argv)
         }
     }
 done:
+    desktop_close(&desktop);
     bell_close(&bell);
     for (int i=0;i<transfer_count;++i) free(transfers[i].data);
     free(primary.data);
