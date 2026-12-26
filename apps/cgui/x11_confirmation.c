@@ -35,6 +35,7 @@ void x11_confirmation_start(Display *d,Window owner,x11_confirmation *p,const ch
     if (rows>16) rows=16;
     if (cols<1 || rows<1 || termole_vt_create(cols,rows,&p->vt)!=TERMOLE_CORE_OK) return;
     termole_vt_set_colors(p->vt,(termole_color_defaults){&font->style,font->foreground,font->background});
+    p->authorization=request->kind==CONFIRM_CLIPBOARD || request->kind==CONFIRM_PRIMARY;
     p->app=confirmation_open(path,p->vt,cols,rows,request);
     if (!p->app) {
         x11_confirmation_close(d,owner,p);
@@ -66,7 +67,7 @@ void x11_confirmation_start(Display *d,Window owner,x11_confirmation *p,const ch
     unsigned long hints[5]={2,0,0,0,0};
     XChangeProperty(d,win,XInternAtom(d,"_MOTIF_WM_HINTS",False),XInternAtom(d,"_MOTIF_WM_HINTS",False),
                     32,PropModeReplace,(unsigned char *)hints,5);
-    XSelectInput(d,win,ExposureMask|StructureNotifyMask|KeyPressMask|KeyReleaseMask|
+    XSelectInput(d,win,ExposureMask|FocusChangeMask|StructureNotifyMask|KeyPressMask|KeyReleaseMask|
                         ButtonPressMask|ButtonReleaseMask|PointerMotionMask);
     XMapRaised(d,win);
     p->dirty=true;
@@ -110,6 +111,9 @@ bool x11_confirmation_event(Display *d,x11_confirmation *p,XEvent *e,Atom close)
         return e->type==KeyPress || e->type==KeyRelease || e->type==ButtonPress ||
                e->type==ButtonRelease || e->type==MotionNotify;
     switch (e->type) {
+    case FocusOut:
+        if (p->authorization && e->xfocus.mode==NotifyNormal) p->cancelled=true;
+        break;
     case DestroyNotify: p->window=None; p->cancelled=true; break;
     case ClientMessage: if ((Atom)e->xclient.data.l[0]==close) p->cancelled=true; break;
     case MapNotify: {

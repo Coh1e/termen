@@ -78,7 +78,7 @@ struct termole_cview {
     HIMC detached_ime;
     int composing;
     paste_prompt paste;
-    const wchar_t *paste_program;
+    const wchar_t *paste_program,*clipboard_program,*primary_program;
     win_confirmation *dialog;
     termole_unicode_input unicode_input;
     termole_find find;
@@ -661,7 +661,7 @@ static void osc52_confirm(termole_cview *v)
 
 void cview_osc52_pump(termole_cview *v)
 {
-    if (!v || v->osc52==OSC52_DISABLED || !v->window || GetFocus()!=v->window) return;
+    if (!v || v->dialog || v->osc52==OSC52_DISABLED || !v->window || GetFocus()!=v->window) return;
     osc52_batch batch={0};
     session_osc52_take(v->session,&batch);
     if (v->paste.osc52_target && v->paste.osc52_epoch!=batch.epoch) {
@@ -686,6 +686,10 @@ void cview_osc52_pump(termole_cview *v)
             strcpy(copy,msg);
             v->paste=(paste_prompt){.text=copy,.size=strlen(msg),.osc52_target=target,
                                     .osc52_bell=r->bell,.osc52_epoch=batch.epoch};
+            const wchar_t *path=target=='c'?v->clipboard_program:v->primary_program;
+            v->dialog=win_confirmation_open(v->window,path,target,NULL,0,
+                &v->logical,&v->face_sizes,v->zoom,v->font_dpi);
+            win_confirmation_show(v->dialog);
             InvalidateRect(v->window,NULL,FALSE);
             break;
         }
@@ -709,6 +713,12 @@ void cview_osc52_pump(termole_cview *v)
     osc52_release(&batch);
 }
 
+void cview_osc52_programs(termole_cview *view,const wchar_t *clipboard,const wchar_t *primary)
+{
+    view->clipboard_program=clipboard;
+    view->primary_program=primary;
+}
+
 void cview_paste_program(termole_cview *view,const wchar_t *path)
 {
     view->paste_program=path;
@@ -729,8 +739,9 @@ static void finish_paste(termole_cview *view, bool confirmed)
                                                 confirmed, out, p->size + 12, &written);
         if (result == PASTE_CONFIRM) {
             free(out);
-            view->dialog=win_confirmation_open(view->window,view->paste_program,p->text,p->size,
+            view->dialog=win_confirmation_open(view->window,view->paste_program,0,p->text,p->size,
                 &view->logical,&view->face_sizes,view->zoom,view->font_dpi);
+            win_confirmation_show(view->dialog);
             InvalidateRect(view->window, NULL, FALSE);
             return;
         }
@@ -1394,10 +1405,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_TIMER:
         if (view && view->dialog && wparam==TERMOLE_CVIEW_TIMER) {
             bool grant=false;
-            if (!win_confirmation_poll(view->dialog,&grant)) {
+            bool authorization=view->paste.osc52_target!=0;
+            if (!view->paste.text ||
+                (authorization && !session_osc52_check(view->session,view->paste.osc52_epoch,NULL,0)) ||
+                !win_confirmation_poll(view->dialog,&grant)) {
                 win_confirmation *dialog=view->dialog;
                 win_confirmation_close(dialog);
                 view->dialog=NULL;
+                if (authorization && GetFocus()!=view->window)
+                    session_osc52_set(view->session,OSC52_DISABLED);
                 int running=0;
                 if (grant && view->window &&
                     termole_session_is_running(view->session,&running)==TERMOLE_STATUS_OK && running)
@@ -1626,7 +1642,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_SETFOCUS:
         if (view) {
-            if (view->osc52) cview_osc52_policy(view,view->osc52);
+            if (view->osc52 && !(view->dialog && view->paste.osc52_target)) cview_osc52_policy(view,view->osc52);
             termole_session_focus(view->session, 1);
             InvalidateRect(window, NULL, FALSE);
         }
@@ -1635,7 +1651,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) {
             view->paste.pressed=0;
             view->clicks.count=0;
-            if (view->osc52) {
+            if (view->osc52 && !(view->dialog && view->paste.osc52_target)) {
                 session_osc52_set(view->session,OSC52_DISABLED);
                 if (view->paste.osc52_target) paste_clear(&view->paste);
             }

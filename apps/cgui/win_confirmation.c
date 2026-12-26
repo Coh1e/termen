@@ -12,7 +12,7 @@ struct win_confirmation {
     tui_program *app;
     int cw,ch,cols,rows;
     uint64_t revision;
-    bool disabled,cancelled;
+    bool disabled,cancelled,authorization;
     WCHAR high;
 };
 
@@ -47,6 +47,9 @@ static LRESULT CALLBACK dialog_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp)
     }
     if (!d) return DefWindowProcW(hwnd,msg,wp,lp);
     switch (msg) {
+    case WM_KILLFOCUS:
+        if (d->authorization) d->cancelled=true;
+        break;
     case WM_NCDESTROY:
         d->window=NULL;
         d->cancelled=true;
@@ -114,6 +117,15 @@ static LRESULT CALLBACK dialog_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp)
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
 
+void win_confirmation_show(win_confirmation *d)
+{
+    if (!d || !d->window) return;
+    d->disabled=true;
+    EnableWindow(d->owner,FALSE);
+    ShowWindow(d->window,SW_SHOW);
+    SetFocus(d->window);
+}
+
 void win_confirmation_close(win_confirmation *d)
 {
     if (!d) return;
@@ -130,7 +142,7 @@ void win_confirmation_close(win_confirmation *d)
 bool win_confirmation_poll(win_confirmation *d,bool *allow)
 {
     *allow=false;
-    if (d->cancelled) return false;
+    if (d->cancelled || (d->authorization && GetFocus()!=(d->window?d->window:d->canvas))) return false;
     int code=1;
     if (!tui_poll(d->app,&code)) {
         *allow=code==0;
@@ -144,7 +156,7 @@ bool win_confirmation_poll(win_confirmation *d,bool *allow)
 }
 
 win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
-    const char *text,size_t size,const termole_cview_options *options,
+    char target,const char *text,size_t size,const termole_cview_options *options,
     const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi)
 {
     if (!path || !*path) return NULL;
@@ -172,7 +184,8 @@ win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
     if (d->rows>16) d->rows=16;
     if (d->cols<1 || d->rows<1 || termole_vt_create(d->cols,d->rows,&d->vt)!=TERMOLE_CORE_OK)
         goto fallback;
-    confirmation_request request={CONFIRM_PASTE,text,size};
+    d->authorization=target!=0;
+    confirmation_request request={target=='c'?CONFIRM_CLIPBOARD:target=='p'?CONFIRM_PRIMARY:CONFIRM_PASTE,text,size};
     d->app=confirmation_open(path,d->vt,d->cols,d->rows,&request);
     if (!d->app) goto fallback;
     int code;
@@ -184,10 +197,6 @@ win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
     if (!CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termole",WS_POPUP,
             rect.left+(rect.right-rect.left-width)/2,rect.top+(rect.bottom-rect.top-height)/2,
             width,height,d->owner,NULL,wc.hInstance,d)) goto reject;
-    d->disabled=true;
-    EnableWindow(d->owner,FALSE);
-    ShowWindow(d->window,SW_SHOW);
-    SetFocus(d->window);
     return d;
 reject:
     d->cancelled=true;

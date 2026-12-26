@@ -517,7 +517,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
-    if (!view_options.tui) cview_paste_program(g_view,current.confirmations[CONFIRM_PASTE]);
+    if (!view_options.tui) {
+        cview_paste_program(g_view,current.confirmations[CONFIRM_PASTE]);
+        cview_osc52_programs(g_view,current.confirmations[CONFIRM_CLIPBOARD],current.confirmations[CONFIRM_PRIMARY]);
+    }
     cview_url_handler(g_view,open_url,current.url_launch);
     bool app_override=false;
     script_bind(host,&current);

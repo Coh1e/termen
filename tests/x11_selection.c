@@ -256,10 +256,46 @@ static int osc_prompt(Display *d,Window win,int shown)
     return 0;
 }
 
+static int scripted_osc;
 static int osc_request(Display *d,Window win,const char *seq,int accept)
 {
     fputs(seq,stdout);
     fflush(stdout);
+    if (scripted_osc) {
+        Window popup=None,parent=None;
+        int revert;
+        for (int j=0;j<100;j++) {
+            delay();
+            XGetInputFocus(d,&popup,&revert);
+            if (popup && popup!=PointerRoot && popup!=win &&
+                XGetTransientForHint(d,popup,&parent) && parent==win) break;
+        }
+        if (parent!=win) return 0;
+        if (accept<0) {
+            XEvent event;
+            Window owner=XGetSelectionOwner(d,XInternAtom(d,"CLIPBOARD",False));
+            XSelectInput(d,popup,StructureNotifyMask);
+            XSetInputFocus(d,None,RevertToNone,CurrentTime);
+            XSync(d,False);
+            for (int j=0;j<100;j++) {
+                delay();
+                if (!XCheckTypedWindowEvent(d,popup,DestroyNotify,&event)) continue;
+                if (XCheckTypedWindowEvent(d,owner,SelectionRequest,&event)) return 0;
+                XSetInputFocus(d,win,RevertToParent,CurrentTime);
+                XSync(d,False);
+                return 1;
+            }
+            return 0;
+        }
+        if (accept) shortcut(d,popup,XK_Tab);
+        shortcut(d,popup,XK_Return);
+        for (int j=0;j<100;j++) {
+            delay();
+            XGetInputFocus(d,&popup,&revert);
+            if (popup==win) return 1;
+        }
+        return 0;
+    }
     if (!osc_prompt(d,win,1)) return 0;
     if (accept) shortcut(d,win,XK_Tab);
     shortcut(d,win,XK_Return);
@@ -341,6 +377,7 @@ static int osc_probe(Display *d,Window win)
     if (!osc_reject(d,win,owner,clip,1)) return 90;
     XSetSelectionOwner(d,clip,owner,CurrentTime);
     XSync(d,False);
+    if (scripted_osc && !osc_request(d,win,"\033]52;c;?\a",-1)) return 91;
     if (!osc_request(d,win,"\033]52;c;?\a",1)) return 86;
     XEvent e;
     int received=0;
@@ -517,7 +554,8 @@ int main(int argc,char **argv)
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
     if (argc==2 && !strncmp(argv[1],"dialog",6)) return dialog_probe(d,win,cw,a.height/27,argv[1]);
-    if (argc==2 && !strcmp(argv[1],"osc52")) return osc_probe(d,win);
+    scripted_osc=argc==2 && !strcmp(argv[1],"osc52_dialog");
+    if (scripted_osc || (argc==2 && !strcmp(argv[1],"osc52"))) return osc_probe(d,win);
     if (argc==2) return target_probe(d,win,cw,argv[1]);
     printf("\033[?25l\033[H\033[48;2;17;34;51mA中BC\033[0m");
     fflush(stdout);

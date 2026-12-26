@@ -5,6 +5,7 @@
 #include "gui/opacity.h"
 termole_status cview_legacy_selection(termole_cview*,char**,size_t*);
 /* Borrowed from the active standalone configuration until view destruction. */
+void cview_osc52_programs(termole_cview *,const wchar_t *clipboard,const wchar_t *primary);
 void cview_paste_program(termole_cview *,const wchar_t *path);
 void cview_background(termole_cview *,background_effect);
 void cview_osc52_policy(termole_cview *,osc52_policy);

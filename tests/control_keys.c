@@ -426,6 +426,7 @@ static int osc_limits(HWND hwnd)
     return 1;
 }
 
+static int scripted_osc;
 static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
 {
     WNDCLASSW wc={.lpfnWndProc=owner_proc,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"TermoleDelayedOwner"};
@@ -446,6 +447,7 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     int ok=1;
     for (int i=-2;i<=9 && ok;++i) {
         char key=i==-2 ? '0' : i==-1 ? ':' : i==0 ? ';' : (char)('0'+i);
+        int before=reads;
         denied=i==5;
         if (termole_session_write(s,&key,1)!=TERMOLE_STATUS_OK) return 1;
         if (i==9) break;
@@ -453,6 +455,7 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
         bool ready=false;
         for (int j=0;j<150 && !ready;++j) {
             Sleep(10);
+            if (scripted_osc) SendMessageW(hwnd,WM_TIMER,1,0);
             cview_osc52_pump(v);
             uint16_t x=0,y=0;
             int visible;
@@ -462,7 +465,16 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
         if (!ready) { fprintf(stderr,"OSC52 timeout step %d reads=%d writes=%d\n",i,reads,writes); return 1; }
         if (marker) { ok=!termole_cview_paste_pending(v); continue; }
         SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)mem,PRF_CLIENT);
-        if (i==-2) {
+        if (reads!=before) {
+            fprintf(stderr,"OSC52 read before approval at %d\n",i);
+            return 1;
+        }
+        HWND input=scripted_osc ? GetFocus() : hwnd;
+        if (scripted_osc && (!input || GetWindow(input,GW_OWNER)!=GetAncestor(hwnd,GA_ROOT))) {
+            fprintf(stderr,"Missing OSC dialog at %d\n",i);
+            return 1;
+        }
+        if (i==-2 && !scripted_osc) {
             int bottom=py+24*ch-1;
             if (GetPixel(mem,px+50*cw,bottom)!=RGB(10,130,30) ||
                 GetPixel(mem,px+64*cw,bottom)!=RGB(64,80,96)) {
@@ -471,15 +483,20 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
             }
         }
         if (i==7) continue;
-        if (i==2) { SetFocus(NULL); SetFocus(hwnd); }
+        if (i==2) {
+            SetFocus(NULL);
+            if (scripted_osc) SendMessageW(hwnd,WM_TIMER,1,0);
+            SetFocus(hwnd);
+        }
         else {
             if (i==1 || i==4) {
                 if (block) GlobalFree(block);
                 block=NULL;
                 delayed_mode=i==1 ? 1 : 2;
             }
-            if (i!=3) SendMessageW(hwnd,WM_KEYDOWN,VK_TAB,1);
-            SendMessageW(hwnd,WM_KEYDOWN,VK_RETURN,1);
+            if (i!=3) SendMessageW(input,WM_KEYDOWN,VK_TAB,1);
+            SendMessageW(input,WM_KEYDOWN,VK_RETURN,1);
+            if (scripted_osc) SendMessageW(hwnd,WM_TIMER,1,0);
         }
         ok=!termole_cview_paste_pending(v);
     }
@@ -526,7 +543,8 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc>1 && !strcmp(argv[1],"osc-child")) return osc_child();
-    int test_osc=argc>1 && !strcmp(argv[1],"--osc52");
+    scripted_osc=argc>1 && !strcmp(argv[1],"--osc52-dialog");
+    int test_osc=scripted_osc || (argc>1 && !strcmp(argv[1],"--osc52"));
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
@@ -563,6 +581,7 @@ int main(int argc, char **argv)
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
     if (test_osc) {
+        if (scripted_osc) cview_osc52_programs(view,L"osc-decision.js",L"osc-decision.js");
         int rc=osc_window(s,view,hwnd);
         termole_cview_destroy(view);
         DestroyWindow(parent);

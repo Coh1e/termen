@@ -10,7 +10,7 @@ typedef struct {
     XImage *image;
     int width,height,cw,ch;
     uint64_t revision;
-    bool dirty,cancelled;
+    bool dirty,cancelled,authorization;
 } x11_confirmation;
 
 void x11_confirmation_start(Display *d,Window owner,x11_confirmation *dialog,const char *path,

@@ -392,6 +392,12 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_dialog_close COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_selection>
       close-owner $<TARGET_FILE:termole> "${CMAKE_CURRENT_BINARY_DIR}/dialog.toml")
     set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml"
+      "[main]\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")
+    add_test(NAME x11_osc52_dialog COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml" -o security.osc52=enabled
+      -e $<TARGET_FILE:x11_selection> osc52_dialog)
+    set_tests_properties(x11_osc52_dialog PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> osc52)
@@ -989,7 +995,9 @@ args=[4]
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
-  set_tests_properties(windows_osc52 PROPERTIES TIMEOUT 15 LABELS desktop)
+  configure_file(examples/tui/paste.js osc-decision.js COPYONLY)
+  add_test(NAME windows_osc52_dialog COMMAND control_keys --osc52-dialog)
+  set_tests_properties(windows_osc52 windows_osc52_dialog PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   find_program(TERMOLE_CLINK NAMES clink clink.cmd)

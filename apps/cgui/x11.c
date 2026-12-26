@@ -1316,6 +1316,8 @@ static int window_entry(int argc, char **argv)
             if (e.type == FocusIn || e.type == FocusOut) {
                 if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
                     e.xfocus.detail == NotifyInferior) continue;
+                if (e.type==FocusOut && dialog.authorization && dialog.window && osc_focused(d,dialog.window))
+                    continue;
                 if (focused != (e.type == FocusIn)) {
                     osc_policy(d,v,e.type==FocusIn && mapped ? options.config.osc52 : OSC52_DISABLED,&paste,&request);
                     posix_focus(v,e.type==FocusIn);
@@ -1352,9 +1354,21 @@ static int window_entry(int argc, char **argv)
         }
         if (dialog.app) {
             bool allowed=false;
+            if (dialog.authorization && (!paste.osc52_target || !mapped ||
+                !posix_osc52_check(v,grant.epoch,NULL,0) ||
+                XGetSelectionOwner(d,grant.target=='c'?clipboard:XA_PRIMARY)!=grant.owner ||
+                (!osc_focused(d,win) && !(dialog.window && osc_focused(d,dialog.window)))))
+                dialog.cancelled=true;
             if (!x11_confirmation_poll(d,&dialog,&f.font,&allowed)) {
                 x11_confirmation_close(d,win,&dialog);
-                if (allowed && !retained && posix_running(v)) deliver_paste(v,&paste,true);
+                if (focused && !osc_focused(d,win)) {
+                    focused=false;
+                    osc_policy(d,v,OSC52_DISABLED,&paste,&request);
+                    posix_focus(v,false);
+                    posix_emit(options.host,v,"blur",cols,rows);
+                }
+                if (allowed && !retained && posix_running(v))
+                    confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                 else paste_clear(&paste);
                 dirty=true;
             }
@@ -1377,9 +1391,15 @@ static int window_entry(int argc, char **argv)
                 edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
             else edge_due=0;
         }
-        if (focused && mapped && options.config.osc52)
+        if (focused && mapped && options.config.osc52 && !dialog.app) {
+            bool pending=paste.osc52_target!=0;
             osc_pump(d,win,v,&primary,&copied,&request,&paste,&grant,
                      find.active || links.snapshot || unicode_input.active,&dirty);
+            if (!pending && paste.osc52_target && !options.tui.path) {
+                confirmation_request question={paste.osc52_target=='c'?CONFIRM_CLIPBOARD:CONFIRM_PRIMARY,NULL,0};
+                x11_confirmation_start(d,win,&dialog,options.config.confirmations[question.kind],&question,&f.font,close);
+            }
+        }
         if (find.active) posix_find(v,&find,FIND_REFRESH,NULL,0);
         if (posix_refresh(v, &frame)) {
             const char *title = posix_title(v, options.config.title, options.config.locked_title);
