@@ -459,7 +459,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | reflow | 自定义斜杠、双向跨行及宽字符通过 |
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | software | 逐字节擦除旧文本并写入中文，验证光标第 4 列和隐藏状态 |
-| src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
+| src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | vt_adapter | 旧版见 zig-vt-runs.log:295。C 接口像素宽高为 uint16_t，无法传入旧版 0xffffffff。双端验证零列及单边零像素被拒、无尺寸事件、网格和光标不变，最大宽度 65535 的十列报告 655350 像素，恢复 20×4 后完整文档仍为 ok。见 build/history/invalid-geometry.xml 和 build/invalid-geometry-linux.xml。 |
 | src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
 | src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | terminal_modes | 逐项比对 v0.2.9 实测的 276 个响应，系统名随平台变化。另测嵌入 NUL、非法修饰键与功能键编号。 |
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |

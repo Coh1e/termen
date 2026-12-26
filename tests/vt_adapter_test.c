@@ -424,6 +424,40 @@ static void test_window_reports(void)
     termole_vt_free(vt);
 }
 
+static void test_invalid_geometry(void)
+{
+    termole_vt *vt = NULL;
+    check(!termole_vt_create(10, 2, &vt), "geometry terminal");
+    if (!vt) return;
+    callback_state output = {0};
+    termole_vt_callbacks hooks = {&output, on_write_pty, on_bell, on_title};
+    termole_vt_set_callbacks(vt, &hooks);
+    check(!termole_vt_resize_grid(vt, 10, 2, 9, 17), "initial geometry");
+    alert_bytes(vt, "ok\033[?2048h");
+    memset(&output, 0, sizeof output);
+
+    /* Cell dimensions are uint16_t here. Even their maximum product with
+       a grid dimension fits uint32_t. Exercise the largest legal width
+       and reject a half-specified pixel size without changing the grid. */
+    check(termole_vt_resize_grid(vt, 10, 1, UINT16_MAX, 0) == TERMOLE_CORE_INVALID_ARGUMENT &&
+          termole_vt_resize_grid(vt, 10, 1, 0, 1) == TERMOLE_CORE_INVALID_ARGUMENT &&
+          termole_vt_resize_grid(vt, 0, 1, 8, 16) == TERMOLE_CORE_INVALID_ARGUMENT &&
+          !output.length, "invalid geometry emits no resize");
+    alert_bytes(vt, "\033[18t\033[16t\033[6n");
+    check(!strcmp(output.buffer, "\033[8;2;10t\033[6;17;9t\033[1;3R"),
+          "invalid geometry preserves grid, pixels and cursor");
+    memset(&output, 0, sizeof output);
+    check(!termole_vt_resize_grid(vt, 10, 2, UINT16_MAX, 1) &&
+          !termole_vt_resize_grid(vt, 20, 4, 8, 16) &&
+          !strcmp(output.buffer, "\033[48;2;10;2;655350t\033[48;4;20;64;160t"),
+          "pixel arithmetic and resize recovery");
+    char text[64] = {0};
+    size_t len = 0;
+    check(!termole_vt_text_at(vt, -1, text, sizeof text, &len) &&
+          len == 2 && !strcmp(text, "ok"), "invalid geometry preserves document");
+    termole_vt_free(vt);
+}
+
 static void test_size_replies(void)
 {
     termole_vt *vt=NULL;
@@ -532,6 +566,7 @@ int main(void)
     interrupted_queries();
     independent_screens();
     test_window_reports();
+    test_invalid_geometry();
     test_size_replies();
     test_resize_fragments();
     test_alerts();
