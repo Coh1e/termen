@@ -7,6 +7,9 @@ enum view_notification { VIEW_ATTACH, VIEW_PAINT, VIEW_DETACH };
 #ifdef __cplusplus
 extern "C" {
 #endif
+termole_status termole_retain_view_session(termole_session *source,termole_session **out);
+void termole_release_view_session(termole_session *retained);
+termole_status termole_view_status(termole_status status);
 void termole_view_notify(termole_session *session, HWND window, enum view_notification action);
 #ifdef __cplusplus
 }

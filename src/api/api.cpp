@@ -64,6 +64,40 @@ struct termole_session {
 
 extern "C" {
 
+termole_status termole_retain_view_session(termole_session *source,termole_session **out)
+{
+    return guard([&]() -> termole_status {
+        if (!source || !source->implementation || !out)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT,"invalid session");
+        auto retained=std::make_unique<termole_session>(*source);
+        if (!retained->implementation->attach_view())
+            return fail(TERMOLE_STATUS_INVALID_STATE,"session already has a view");
+        *out=retained.release();
+        return TERMOLE_STATUS_OK;
+    });
+}
+
+void termole_release_view_session(termole_session *retained)
+{
+    if (!retained) return;
+    retained->implementation->detach_view();
+    termole_session_destroy(retained);
+}
+
+termole_status termole_view_status(termole_status status)
+{
+    return guard([&]() -> termole_status {
+        switch (status) {
+        case TERMOLE_STATUS_OK: return status;
+        case TERMOLE_STATUS_ABI_MISMATCH: return fail(status,"invalid view options size or ABI version");
+        case TERMOLE_STATUS_INVALID_ARGUMENT: return fail(status,"invalid view argument");
+        case TERMOLE_STATUS_INVALID_STATE: return fail(status,"view operation unavailable in current state");
+        case TERMOLE_STATUS_OUT_OF_MEMORY: return fail(status,"view allocation failed");
+        default: return fail(status,"native view operation failed");
+        }
+    });
+}
+
 void termole_view_notify(termole_session *session, HWND window, view_notification action)
 {
     if (!session || !session->implementation) return;

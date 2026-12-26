@@ -211,7 +211,7 @@ static void paste_primary(termole_cview *view)
     termole_cview_paste_text(view,view->primary_text,view->primary_size);
 }
 
-static void paste_clipboard(termole_cview *view);
+static termole_status paste_clipboard(termole_cview *view);
 static void copy_selection(termole_cview *view);
 
 int termole_cview_paste_pending(const termole_cview *view)
@@ -599,9 +599,9 @@ void termole_cview_paste_text(termole_cview *view, const char *text, size_t size
     finish_paste(view, false);
 }
 
-static void paste_clipboard(termole_cview* view)
+static termole_status paste_clipboard(termole_cview* view)
 {
-    if (!win_clipboard.open(view->window)) return;
+    if (!win_clipboard.open(view->window)) return TERMOLE_STATUS_SYSTEM_ERROR;
     HANDLE data = win_clipboard.get(CF_UNICODETEXT);
     char *utf8 = NULL;
     int bytes = 0;
@@ -620,8 +620,10 @@ static void paste_clipboard(termole_cview* view)
         }
     }
     win_clipboard.close();
+    if (bytes>0 && !utf8) return TERMOLE_STATUS_OUT_OF_MEMORY;
     if (bytes > 0) termole_cview_paste_text(view, utf8, (size_t)bytes);
     free(utf8);
+    return bytes>0 ? TERMOLE_STATUS_OK : TERMOLE_STATUS_EMPTY;
 }
 
 static void paste_key(termole_cview *view, WPARAM key)
@@ -1362,7 +1364,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 if (key == VK_BACK || key == VK_TAB || key == VK_RETURN || key == VK_ESCAPE)
                     return 0;
                 UINT repeat = LOWORD(lparam);
-                do { send_utf16_unit(view, (uint32_t)wparam); } while (repeat > 1 && --repeat);
+                /* Host-injected Backspace lacks a scan code. BS can
+                   trigger Ctrl+H (delete word) in PSReadLine. */
+                do {
+                    if (wparam == '\b' && !(lparam & 0xff0000) && !(key_modifiers() & KM_CTRL))
+                        (void)termole_session_send_key(view->session, TERMOLE_KEY_BACKSPACE);
+                    else
+                        send_utf16_unit(view, (uint32_t)wparam);
+                } while (repeat > 1 && --repeat);
             }
         }
         return 0;
@@ -1393,7 +1402,11 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
 
     termole_cview* view = calloc(1, sizeof(*view));
     if (!view) return TERMOLE_STATUS_OUT_OF_MEMORY;
-    view->session = session;
+    termole_status retained=termole_retain_view_session(session,&view->session);
+    if (retained!=TERMOLE_STATUS_OK) {
+        free(view);
+        return retained;
+    }
     /* An embedded view has no configuration file until the host installs its bindings. */
     view->shortcuts.replaced=ACTION_RELOAD;
     view->selection_target=TERMOLE_SELECTION_PRIMARY;
@@ -1402,6 +1415,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
     UINT dpi = GetDpiForWindow(parent);
     if (!apply_style(view, options ? options : &defaults, dpi)) {
+        termole_release_view_session(view->session);
         free(view);
         return TERMOLE_STATUS_OUT_OF_MEMORY;
     }
@@ -1422,6 +1436,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                    0, 0, 0, 0, parent, NULL, GetModuleHandleW(NULL), view);
     if (!view->window) {
         termole_gdi_destroy(view->renderer);
+        termole_release_view_session(view->session);
         free(view);
         return TERMOLE_STATUS_SYSTEM_ERROR;
     }
@@ -1449,6 +1464,7 @@ void termole_cview_destroy(termole_cview* view)
     termole_free(view->primary_text);
     link_close(&view->links);
     termole_paint_free(view->paint_cache);
+    termole_release_view_session(view->session);
     free(view);
 }
 
@@ -1587,4 +1603,149 @@ termole_status termole_cview_scale(termole_cview *view, const termole_cview_opti
     if (GetClientRect(view->window,&client)) resize_grid(view,client.right,client.bottom);
     InvalidateRect(view->window, NULL, TRUE);
     return TERMOLE_STATUS_OK;
+}
+
+/* The public View ABI and the standalone window share a single C renderer. */
+struct termole_view { termole_cview *child; };
+
+static termole_status view_style(termole_cview_options *style,const wchar_t *family,
+                                 uint32_t size,uint32_t theme)
+{
+    if ((size && (size<8 || size>96)) || theme>TERMOLE_THEME_LIGHT)
+        return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    *style=(termole_cview_options)TERMOLE_CVIEW_OPTIONS_INIT;
+    style->font_family=family;
+    style->font_size=size ? (int)size : 16;
+    style->theme=theme==TERMOLE_THEME_LIGHT;
+    style->style.unfocused_cursor=1;
+    return TERMOLE_STATUS_OK;
+}
+
+termole_status TERMOLE_CALL termole_view_create(termole_session *session,HWND parent,
+                                                const termole_view_options *options,termole_view **out)
+{
+    if (out) *out=NULL;
+    if (!out || !options || !session || !IsWindow(parent) ||
+        GetWindowThreadProcessId(parent,NULL)!=GetCurrentThreadId())
+        return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    if (options->size<sizeof *options || options->abi_version!=TERMOLE_ABI_VERSION)
+        return termole_view_status(TERMOLE_STATUS_ABI_MISMATCH);
+    termole_cview_options style;
+    termole_status status=view_style(&style,options->font_family,options->font_size_dip,options->theme);
+    if (status) return status;
+    termole_view *v=calloc(1,sizeof *v);
+    if (!v) return termole_view_status(TERMOLE_STATUS_OUT_OF_MEMORY);
+    status=termole_cview_create(parent,session,&style,&v->child);
+    if (status) free(v);
+    else *out=v;
+    return termole_view_status(status);
+}
+
+void TERMOLE_CALL termole_view_destroy(termole_view *v)
+{
+    if (v) termole_cview_destroy(v->child);
+    free(v);
+}
+
+HWND TERMOLE_CALL termole_view_hwnd(termole_view *v)
+{
+    return v ? termole_cview_hwnd(v->child) : NULL;
+}
+
+termole_status TERMOLE_CALL termole_view_focus(termole_view *v)
+{
+    HWND hwnd=termole_view_hwnd(v);
+    if (!hwnd) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    SetFocus(hwnd);
+    return termole_view_status(GetFocus()==hwnd ? TERMOLE_STATUS_OK : TERMOLE_STATUS_SYSTEM_ERROR);
+}
+
+termole_status TERMOLE_CALL termole_view_set_appearance(termole_view *v,const termole_appearance *a)
+{
+    if (!termole_view_hwnd(v) || !a) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    if (a->size<sizeof *a || a->abi_version!=TERMOLE_ABI_VERSION)
+        return termole_view_status(TERMOLE_STATUS_ABI_MISMATCH);
+    termole_cview_options style;
+    termole_status status=view_style(&style,a->font_family,a->font_size_dip,a->theme);
+    if (status) return status;
+    return termole_view_status(termole_cview_restyle(v->child,&style));
+}
+
+termole_status TERMOLE_CALL termole_view_scroll(termole_view *v,int32_t lines)
+{
+    if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    termole_cview *c=v->child;
+    sync_document(c);
+    int64_t next=lines ? (int64_t)c->scroll_offset+lines : 0;
+    c->scroll_offset=next<0 ? 0 : next>c->document.history ? (int)c->document.history : (int)next;
+    InvalidateRect(c->window,NULL,FALSE);
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_set_selection(termole_view *v,int32_t r,int32_t x,int32_t end_r,int32_t end_x)
+{
+    if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    termole_cview *c=v->child;
+    sync_document(c);
+    int row=(int)c->document.history+c->document.rows-1,col=c->document.columns-1;
+    if (row<0 || col<0) return termole_view_status(TERMOLE_STATUS_INVALID_STATE);
+    termole_cview_set_selection(c,r<0 ? 0 : r>row ? row : r,x<0 ? 0 : x>col ? col : x,
+        end_r<0 ? 0 : end_r>row ? row : end_r,end_x<0 ? 0 : end_x>col ? col : end_x);
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_clear_selection(termole_view *v)
+{
+    if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    termole_cview_clear_selection(v->child);
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_get_selection_text(termole_view *v,char **out,size_t *size)
+{
+    if (out) *out=NULL;
+    if (size) *size=0;
+    if (!v) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    return termole_view_status(termole_cview_get_selection_text(v->child,out,size));
+}
+
+termole_status TERMOLE_CALL termole_view_get_text(termole_view *v,char **out,size_t *size)
+{
+    if (!v) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    return termole_session_get_text_at(v->child->session,termole_cview_scroll_offset(v->child),out,size);
+}
+
+termole_status TERMOLE_CALL termole_view_get_cell_metrics(termole_view *v,float *width,float *height)
+{
+    if (!termole_view_hwnd(v) || !width || !height) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    UINT dpi=GetDpiForWindow(v->child->window);
+    if (!dpi) return termole_view_status(TERMOLE_STATUS_SYSTEM_ERROR);
+    *width=96.0f*termole_gdi_cell_width(v->child->renderer)/dpi;
+    *height=96.0f*termole_gdi_cell_height(v->child->renderer)/dpi;
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_get_paint_count(termole_view *v,uint64_t *count)
+{
+    if (!v || !count) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    *count=termole_cview_paint_count(v->child);
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_copy_selection(termole_view *v)
+{
+    if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    char *text=NULL;
+    size_t size=0;
+    termole_status status=termole_view_get_selection_text(v,&text,&size);
+    if (status) return status;
+    bool ok=write_clipboard(v->child,text,size);
+    termole_free(text);
+    return termole_view_status(ok ? TERMOLE_STATUS_OK : TERMOLE_STATUS_SYSTEM_ERROR);
+}
+
+termole_status TERMOLE_CALL termole_view_paste(termole_view *v)
+{
+    if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    return termole_view_status(paste_clipboard(v->child));
 }

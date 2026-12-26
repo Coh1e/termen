@@ -31,7 +31,7 @@ typedef struct termole_cview_options {
     { sizeof(termole_cview_options), 1u, NULL, 20, 0, 0, 0, 0, UINT32_MAX, UINT32_MAX }
 
 /* Creates a child window under parent that renders a C session via the C GDI
-   renderer. The session must outlive the view. */
+   renderer. The view retains the session until destruction. */
 termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view);

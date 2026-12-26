@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入 CMD、会话参数和 WSL 探针后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 54 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 61 项中 60 通过、1 跳过，Linux 63/63 通过。
+加入宿主 API 和会话生命周期测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 52 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 61 项中 60 通过、1 跳过，Linux 63/63 通过。
 
 ### 第一轮先复现用户现场
 
@@ -171,6 +171,8 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 滚动指示器已接入共享渲染器。config、software 覆盖固定、相对、隐藏、百分比、行号、中文标签及颜色对。windows_reload、x11_wheel_reload 验证滚动定位和回底隐藏。实际 TOML 在 80×24 下显示 100 行输出时，#8898b3 色块从顶部 y=42 移至中途 y=404（49%），底部消失。截图位于本地 build/publish-030/scroll-indicator-{top,middle,bottom}.png。Windows 32/32、Linux 33/33。自定义标签暂限 255 个 UTF-8 字节，复杂字形与旧版 DPI 边距尚未逐像素对齐。
 
 ## CLI、PTY、Session 与 Pipe
+
+Windows 下用 v0.1.1 的 termole.hpp、host_api_test.cpp 和 t03_t05_test.cpp 链接当前静态库，测试与窗口共用进程内剪贴板。修复无扫描码 WM_CHAR 退格导致 PowerShell 输出 termole-C 后，两个程序均返回 0，输出恢复为 termole-VC。已安装 PowerShell 7，原测试跳过模拟 PATH 分支。日志见 build/history/current-{host_api_test,t03_t05_test}.log。cview_test 持续验证重复挂接、释放原会话句柄后继续编辑和窗口销毁。
 
 Windows `ctest --test-dir build/audit-win -R "^(t02_host_args|t17_)" -V` 验证并发子进程各自的参数、目录和环境，CMD 命令结果与退出，以及 200 个 X 按 80、80、40 分布。用矩形选区核对物理行，屏幕文本接口会连接软折行。
 

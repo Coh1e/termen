@@ -14,9 +14,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:100 | t01_host_api | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |
-| tests/CMakeLists.txt:112 | t03_t05_session | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:112 | t03_t05_session | 通过 | t03_t05_test、cview_test | 旧源码链接当前库通过，剪贴板进程内隔离 |
 | tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:144 | t19_lazygit | 通过 | editor_lazygit_direct | 双端临时仓库差异、缩放、退出码通过 |
 | tests/CMakeLists.txt:147 | t19_lazygit_shell | 通过 | editor_lazygit_shell | 双端临时仓库差异、缩放、返回 shell 和后续命令通过 |

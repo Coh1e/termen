@@ -7,9 +7,8 @@
  *   synchronized and may be called from any thread, except that
  *   termole_session_destroy must not race another call on the same handle.
  * - A View is a native child window and every View call must happen on the UI
- *   thread that owns the parent HWND. The Session must be kept alive by the
- *   caller while a View exists; the library also retains a reference so a View
- *   does not observe a destroyed Session.
+ *   thread that owns the parent HWND. A View retains its Session until destruction.
+ *   Only one View can be attached to a Session at a time.
  * - The library never calls a host callback from its I/O thread. This slice
  *   redraws through the View's own window messages.
  *

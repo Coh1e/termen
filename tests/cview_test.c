@@ -151,6 +151,33 @@ int main(int argc,char **argv)
         termole_cview_destroy(light_view);
     }
 
+    termole_view_options host_options = TERMOLE_VIEW_OPTIONS_INIT;
+    termole_view *host = NULL, *duplicate = NULL;
+    check(termole_view_create(session, parent, &host_options, &host) == TERMOLE_STATUS_OK,
+          "public view attaches after C view teardown");
+    if (host) {
+        check(termole_view_create(session, parent, &host_options, &duplicate) ==
+              TERMOLE_STATUS_INVALID_STATE && !duplicate, "reject duplicate attachment");
+        termole_session_destroy(session);
+        session = NULL;
+        HWND child = termole_view_hwnd(host);
+        const wchar_t command[] = L"echo VIEW-VX\bC\r";
+        for (const wchar_t *p = command; *p; ++p) SendMessageW(child, WM_CHAR, *p, 0);
+        int found = 0;
+        ULONGLONG start = GetTickCount64();
+        while (!found && GetTickCount64() - start < 4000) {
+            pump();
+            char *text = NULL;
+            size_t len = 0;
+            if (termole_view_get_text(host, &text, &len) == TERMOLE_STATUS_OK)
+                found = text && strstr(text, "VIEW-VC") != NULL;
+            termole_free(text);
+            Sleep(10);
+        }
+        check(found, "host retains session and edits input with injected Backspace");
+        termole_view_destroy(host);
+        check(!IsWindow(child), "public view destroys child");
+    }
     termole_session_destroy(session);
     DestroyWindow(parent);
 
