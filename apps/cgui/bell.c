@@ -10,9 +10,8 @@
 #endif
 #include <windows.h>
 
-static bool launch(bell_state *state,const char *command)
+bool gui_spawn_hidden(const char *command,HANDLE input,HANDLE *child)
 {
-    (void)state;
     wchar_t line[4096];
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,command,-1,line,4096)) return false;
     STARTUPINFOEXW startup={0};
@@ -29,16 +28,18 @@ static bool launch(bell_state *state,const char *command)
         HANDLE nul=CreateFileW(L"NUL",GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
                                &security,OPEN_EXISTING,0,NULL);
         if (nul!=INVALID_HANDLE_VALUE) {
-            startup.StartupInfo.hStdInput=nul;
+            HANDLE handles[]={nul,input};
+            startup.StartupInfo.hStdInput=input ? input : nul;
             startup.StartupInfo.hStdOutput=nul;
             startup.StartupInfo.hStdError=nul;
             PROCESS_INFORMATION process={0};
             if (UpdateProcThreadAttribute(startup.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                          &nul,sizeof nul,NULL,NULL) &&
+                                          handles,input ? sizeof handles : sizeof nul,NULL,NULL) &&
                 CreateProcessW(NULL,line,NULL,NULL,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,
                                NULL,NULL,&startup.StartupInfo,&process)) {
                 CloseHandle(process.hThread);
-                CloseHandle(process.hProcess);
+                if (child) *child=process.hProcess;
+                else CloseHandle(process.hProcess);
                 ok=true;
             }
             CloseHandle(nul);
@@ -47,6 +48,12 @@ static bool launch(bell_state *state,const char *command)
     }
     free(startup.lpAttributeList);
     return ok;
+}
+
+static bool launch(bell_state *state,const char *command)
+{
+    (void)state;
+    return gui_spawn_hidden(command,NULL,NULL);
 }
 
 void bell_reap(bell_state *state) { (void)state; }
@@ -94,21 +101,19 @@ void bell_close(bell_state *state)
     }
 }
 
-bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
+bool gui_spawn_redirected(pid_t *pid,const char *program,char *const *args,int input)
 {
-    struct bell_child *child=malloc(sizeof *child);
-    if (!child) return false;
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attributes;
     int error=posix_spawn_file_actions_init(&actions);
-    if (error) { free(child); return false; }
+    if (error) return false;
     error=posix_spawnattr_init(&attributes);
     if (error) {
         posix_spawn_file_actions_destroy(&actions);
-        free(child);
         return false;
     }
-    for (int fd=0;fd<3 && !error;++fd)
+    if (input>=0) error=posix_spawn_file_actions_adddup2(&actions,input,0);
+    for (int fd=input>=0 ? 1 : 0;fd<3 && !error;++fd)
         error=posix_spawn_file_actions_addopen(&actions,fd,"/dev/null",fd ? O_WRONLY : O_RDONLY,0);
 #ifdef __APPLE__
     if (!error) error=posix_spawnattr_setflags(&attributes,POSIX_SPAWN_CLOEXEC_DEFAULT);
@@ -117,10 +122,17 @@ bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
     if (!error) error=posix_spawn_file_actions_addclosefrom_np(&actions,3);
 #endif
 #endif
-    if (!error) error=posix_spawn(&child->pid,program,&actions,&attributes,args,BELL_ENV);
+    if (!error) error=posix_spawn(pid,program,&actions,&attributes,args,BELL_ENV);
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
-    if (error) { free(child); return false; }
+    return !error;
+}
+
+bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
+{
+    struct bell_child *child=malloc(sizeof *child);
+    if (!child) return false;
+    if (!gui_spawn_redirected(&child->pid,program,args,-1)) { free(child); return false; }
     child->next=state->children;
     state->children=child;
     return true;

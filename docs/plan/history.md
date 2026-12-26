@@ -11,7 +11,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | spikes/core/minimal/CMakeLists.txt:38 | core_probe | 未测 | 待映射 | 未测 |
 | spikes/native-view/CMakeLists.txt:21 | native_primitives | 未测 | 待映射 | 未测 |
 | spikes/picker/CMakeLists.txt:25 | picker_channels | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
@@ -260,8 +260,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | 未测 |
 | src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | 待映射 | 未测 |
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | 待映射 | 未测 |
-| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | 待映射 | 未测 |
-| src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | 待映射 | 未测 |
+| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |
+| src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
 | src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 未测 | 待映射 | 未测 |
 | src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 未测 | 待映射 | 未测 |
 | src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 未测 | 待映射 | 未测 |
