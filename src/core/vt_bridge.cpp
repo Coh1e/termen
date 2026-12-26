@@ -1,6 +1,7 @@
 #include <termole/core.h>
 #include "common/limits.h"
 #include "core/terminal.h"
+#include "core/app_id.h"
 #include "core/links.h"
 #include "core/search.h"
 #include "core/frame_text.h"
@@ -684,6 +685,10 @@ void termole_vt_active_notification(termole_vt* vt, const termole_notification* 
 
 void termole_vt_reset_shell_events(termole_vt* vt, int enable) {
     if (vt) vt->screen.reset_shell_events(enable != 0);
+}
+
+bool termole_vt_take_app_id(termole_vt *vt,char *id) {
+    return vt && id && vt->screen.take_app_id(id);
 }
 
 void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch) {

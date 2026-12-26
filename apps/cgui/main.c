@@ -2,6 +2,7 @@
 #include "terminal_spawn.h"
 #include "tray.h"
 #include "window_app_id.h"
+#include "core/app_id.h"
 #include "cli.h"
 #include "gui/cview_layout.h"
 #include "gui/gdi_render.h"
@@ -338,6 +339,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
+    bool app_override=false;
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
@@ -357,6 +359,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
             termole_shell_batch batch;
             termole_session_take_shell_events(g_session,&batch);
+            char id[TERMOLE_APP_ID_BYTES];
+            if (termole_session_take_app_id(g_session,id)) {
+                if (set_window_app_id(window,*id ? id : current.app_id)) app_override=*id!=0;
+                else fputs("termole: cannot apply OSC 176\n",stderr);
+            }
             bool active=GetFocus()==termole_cview_hwnd(g_view);
             uint64_t now=GetTickCount64();
             termole_cview_set_pointer(g_view,batch.pointer_shape);
@@ -455,7 +462,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
-            bool change_id=strcmp(current.app_id,next.app_id)!=0;
+            bool change_id=!app_override && strcmp(current.app_id,next.app_id)!=0;
             if (change_id && !set_window_app_id(window,next.app_id)) {
                 script_close(replacement);
                 fputs("termole: cannot reload app-id\n",stderr);

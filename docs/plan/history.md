@@ -394,7 +394,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7519 | DEC 12 controls blinking independently of the selected cursor style | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | vt_adapter、control_keys、x11_layout | 双端通过，逐格核对历史视口和焦点字节 |
-| src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
+| src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | vt_adapter、windows_reload、x11_reload_window | 逐字节输入、隔离、查询静默、非法值、取消、显式清空和复位。两端从真实窗口读取临时标识与恢复值。 |
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | vt_adapter、config、windows_reload、x11_wheel_reload | 双端核心通过，Xvfb 已验证闪烁和指针恢复 |
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端 URI 和传参通过，Linux 验证第二窗口 Shell 目录 |
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
@@ -489,7 +489,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |
 | src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
-| src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 未测 | 待映射 | 未测 |
+| src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 通过 | windows_reload | 两个 HWND 分别设置，修改和清空第一个，验证第二个不变，连续三轮通过。 |
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
@@ -532,7 +532,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 未测 |
-| src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 未测 | 待映射 | 未测 |
+| src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | 待映射 | X11 已覆盖临时标识跨重载，Windows 字体回退与临时标识组合待测。 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |

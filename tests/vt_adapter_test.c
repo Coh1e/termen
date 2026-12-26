@@ -6,6 +6,7 @@
  * touching the C++ Session.
  */
 #include <termole/core.h>
+#include "core/app_id.h"
 #include <termole/shortcuts.h>
 
 #include <stdio.h>
@@ -215,6 +216,27 @@ static void test_alerts(void)
           termole_vt_create(40,4,&two)==TERMOLE_CORE_OK,"alert terminals");
     if (!one || !two) return;
     termole_shell_batch batch;
+    char app_id[TERMOLE_APP_ID_BYTES];
+    callback_state app_reply={0};
+    termole_vt_callbacks app_hooks={&app_reply,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(one,&app_hooks);
+    alert_bytes(one,"\033]176;Termole.项目\033\\");
+    check(termole_vt_take_app_id(one,app_id) && !strcmp(app_id,"Termole.项目") &&
+          !termole_vt_take_app_id(two,app_id) && !termole_vt_take_app_id(one,app_id),
+          "OSC 176 fragmented UTF-8, session isolation and one-shot drain");
+    alert_bytes(one,"\033]176;?\a\033]176;bad id\a\033]176;\xff\a\033]176;cancel\030");
+    check(!app_reply.length && !termole_vt_take_app_id(one,app_id),"OSC 176 no query reply or invalid update");
+    alert_bytes(one,"\033c");
+    check(termole_vt_take_app_id(one,app_id) && !*app_id,"RIS restores configured app-id");
+    alert_bytes(one,"\033]176;A\a\033]176;\a");
+    check(termole_vt_take_app_id(one,app_id) && !*app_id,"OSC 176 explicit restore wins");
+    alert_bytes(one,"\033]176;");
+    for (int i=0;i<129;i++) alert_bytes(one,"x");
+    alert_bytes(one,"\a\033]176;a\tb\a");
+    check(!termole_vt_take_app_id(one,app_id),"OSC 176 rejects long IDs and controls");
+    alert_bytes(one,"\033]176;A\a\033[!p");
+    check(termole_vt_take_app_id(one,app_id) && !*app_id,"DECSTR restores pending app-id");
+    termole_vt_set_callbacks(one,NULL);
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     check(termole_vt_directory_uri(one,uri,sizeof uri)==TERMOLE_CORE_INVALID_STATE,"directory initially absent");
     alert_bytes(one,"\033]7;file:///D:/my%20folder\033\\");

@@ -4,6 +4,7 @@
 #include "session/session.h"
 #include "session/paint_frame.h"
 #include "core/decoration.h"
+#include "core/app_id.h"
 
 
 #include <cstdlib>
@@ -324,6 +325,11 @@ void TERMOLE_CALL termole_session_active_notification(termole_session* session,c
 void TERMOLE_CALL termole_session_reset_shell_events(termole_session* session, int enable)
 {
     if (session && session->implementation) session->implementation->reset_shell_events(enable != 0);
+}
+
+bool termole_session_take_app_id(termole_session *session,char *id)
+{
+    return session && session->implementation && session->implementation->take_app_id(id);
 }
 
 void TERMOLE_CALL termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch)

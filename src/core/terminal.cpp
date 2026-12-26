@@ -1,4 +1,5 @@
 #include "core/unicode.h"
+#include "core/app_id.h"
 #include "core/terminal.h"
 
 #include "common/limits.h"
@@ -107,6 +108,10 @@ void Terminal::reset_modes()
     report_focus_ = false;
     report_visibility_ = false;
     bell_enabled_ = true;
+    if (!app_id_.empty()) {
+        app_id_.clear();
+        app_id_pending_=true;
+    }
     pointer_shape_ = TERMOLE_POINTER_TEXT;
     reset_notifications();
     bracketed_paste_ = false;
@@ -337,7 +342,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
 void Terminal::input(char32_t codepoint, bool malformed)
 {
     if (malformed && (state_ == State::OscString || state_ == State::OscEscape) &&
-        osc_payload_.starts_with(U"66;")) osc_overflow_ = true;
+        (osc_payload_.starts_with(U"66;") || osc_payload_.starts_with(U"176;"))) osc_overflow_ = true;
     if (codepoint < 0x20) join_next_ = false;
     if (codepoint == 0x18 || codepoint == 0x1a) {
         if ((state_ == State::OscString || state_ == State::OscEscape) &&
@@ -1083,7 +1088,7 @@ void Terminal::append_osc(char32_t cp)
     const bool notice = osc_payload_.starts_with(U"99;") || osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
     if ((cp < 32 || (cp >= 127 && cp < 160)) &&
         !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
-        if (sized || link || notice || directory) osc_overflow_ = true;
+        if (sized || link || notice || directory || osc_payload_.starts_with(U"176;")) osc_overflow_ = true;
         return;
     }
     const size_t limit = sized ? 4096 : directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
@@ -1414,6 +1419,16 @@ void Terminal::dispatch_osc(bool bell)
         if (!osc_overflow_) sized_text();
     } else if (osc_payload_==U"555" || osc_payload_.starts_with(U"555;")) {
         shell_.flash=1;
+    } else if (!osc_overflow_ && osc_payload_.starts_with(U"176;")) {
+        const auto value=std::u32string_view(osc_payload_).substr(4);
+        if (value!=U"?" && value.size()<=128) {
+            std::string id;
+            for (auto cp : value) append_utf8(id,cp);
+            if (id.empty() || termole_valid_app_id(id.data(),id.size())) {
+                app_id_=std::move(id);
+                app_id_pending_=true;
+            }
+        }
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"22;")) {
         pointer_shape_=pointer_shape(std::u32string_view(osc_payload_).substr(3));
     } else if (osc_payload_.starts_with(U"99;")) {

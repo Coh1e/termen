@@ -1,4 +1,5 @@
 #include "session/session.h"
+#include "core/app_id.h"
 #include "core/utf8.h"
 
 #include <algorithm>
@@ -539,6 +540,12 @@ bool NativeSession::directory_uri(char *buffer,size_t capacity) const
 {
     std::lock_guard lock(mutex_);
     return termole_vt_directory_uri(vt_,buffer,capacity)==TERMOLE_CORE_OK;
+}
+
+bool NativeSession::take_app_id(char *id)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_take_app_id(vt_,id);
 }
 
 void NativeSession::take_shell_events(termole_shell_batch& batch)

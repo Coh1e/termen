@@ -102,6 +102,13 @@ public:
         shell_.count = shell_.used = shell_.script_ring = 0;
         shell_.script_start = shell_.notification_count;
     }
+    bool take_app_id(char *id) {
+        if (!app_id_pending_) return false;
+        app_id_.copy(id,app_id_.size());
+        id[app_id_.size()]=0;
+        app_id_pending_=false;
+        return true;
+    }
     void take_shell_events(termole_shell_batch& out) {
         if (shell_.count || shell_.ring || shell_.flash || shell_.reset || shell_.request_count) {
             out = shell_;
@@ -197,6 +204,8 @@ private:
     bool shell_enabled_ = false;
     std::string directory_uri_;
     termole_shell_batch shell_{};
+    std::string app_id_;
+    bool app_id_pending_ = false;
     uint8_t pointer_shape_ = TERMOLE_POINTER_TEXT;
     struct PendingNotification {
         termole_notification message{};

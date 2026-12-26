@@ -567,6 +567,21 @@ static int wheel_probe(Display *d, Window win)
     return 0;
 }
 
+static int wait_class(Display *d,Window win,const char *expected)
+{
+    for (int attempt=0;attempt<100;++attempt) {
+        XClassHint hint={0};
+        if (XGetClassHint(d,win,&hint)) {
+            int ok=!strcmp(hint.res_name,"termole") && !strcmp(hint.res_class,expected);
+            XFree(hint.res_name);
+            XFree(hint.res_class);
+            if (ok) return 1;
+        }
+        nanosleep(&(struct timespec){0,10000000},NULL);
+    }
+    return 0;
+}
+
 static int probe(int wheel)
 {
     Display *d = XOpenDisplay(NULL);
@@ -586,13 +601,10 @@ static int probe(int wheel)
             seen = matches(d, win, pass ? "After" : "Before", pass ? 0x123456 : 0x080808);
         }
         if (!seen) return 4 + pass;
-        XClassHint hint={0};
-        if (!XGetClassHint(d,win,&hint)) return 11;
-        int correct=!strcmp(hint.res_name,"termole") &&
-                    !strcmp(hint.res_class,pass ? "Termole.After" : "Termole.Start");
-        XFree(hint.res_name);
-        XFree(hint.res_class);
-        if (!correct) return 12;
+        if (!wait_class(d,win,pass ? "Termole.Override" : "Termole.Start")) return 11;
+        printf("\033]176;%s\a",pass ? "" : "Termole.Override");
+        fflush(stdout);
+        if (!wait_class(d,win,pass ? "Termole.After" : "Termole.Override")) return 12;
         if (!pass) {
             if (!save("theme.js", "termole.set('main.app-id','Termole.After');termole.set('main.title','After');"
                                   "termole.set('colors.background','123456');")) return 6;

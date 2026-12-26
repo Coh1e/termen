@@ -57,6 +57,7 @@ public:
     bool find(termole_find*,int,const char*,size_t,int);
     termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
     bool directory_uri(char *buffer,size_t capacity) const;
+    bool take_app_id(char *id);
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);

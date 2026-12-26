@@ -1,6 +1,21 @@
 #include "core/unicode.h"
+#include "core/app_id.h"
 #include <termole/tui.h>
 #include <limits.h>
+
+bool termole_valid_app_id(const char *id,size_t bytes)
+{
+    if (!bytes || bytes>=TERMOLE_APP_ID_BYTES) return false;
+    termole_utf8_decoder decoder={0};
+    uint32_t cp;
+    size_t units=0;
+    while (termole_utf8_next(&decoder,&id,&bytes,&cp)) {
+        if (decoder.malformed || cp<=32 || (cp>=127 && cp<=159)) return false;
+        units+=cp>0xffff ? 2 : 1;
+        if (units>128) return false;
+    }
+    return !decoder.remaining;
+}
 
 bool termole_utf8_next(termole_utf8_decoder *state, const char **data, size_t *size, uint32_t *out)
 {

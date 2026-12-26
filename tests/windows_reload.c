@@ -104,11 +104,36 @@ static int save(void)
     return !fclose(f) && ok;
 }
 
+static bool has_app_id(HWND target,const wchar_t *want)
+{
+    IPropertyStore *store=NULL;
+    PROPVARIANT id={0};
+    if (FAILED(SHGetPropertyStoreForWindow(target,&IID_IPropertyStore,(void **)&store))) return false;
+    bool ok=SUCCEEDED(store->lpVtbl->GetValue(store,&window_app_id_key,&id)) &&
+            (want ? id.vt==VT_LPWSTR && !wcscmp(id.pwszVal,want) : id.vt==VT_EMPTY);
+    PropVariantClear(&id);
+    store->lpVtbl->Release(store);
+    return ok;
+}
+
+static bool independent_app_ids(void)
+{
+    HWND first=CreateWindowExW(0,L"STATIC",L"first",WS_OVERLAPPEDWINDOW,0,0,240,126,NULL,NULL,NULL,NULL);
+    HWND second=CreateWindowExW(0,L"STATIC",L"second",WS_OVERLAPPEDWINDOW,0,0,240,126,NULL,NULL,NULL,NULL);
+    bool ok=first && second && set_window_app_id(first,"Termole.First") &&
+        set_window_app_id(second,"Termole.Second") && has_app_id(first,L"Termole.First") &&
+        set_window_app_id(first,"Termole.Updated") && has_app_id(first,L"Termole.Updated") &&
+        set_window_app_id(first,"") && has_app_id(first,NULL) && has_app_id(second,L"Termole.Second");
+    if (first) { set_window_app_id(first,""); DestroyWindow(first); }
+    if (second) { set_window_app_id(second,""); DestroyWindow(second); }
+    return ok;
+}
+
 static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033]7;file:///C:/\a\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
+    const char start[] = "\033]176;\a\033]7;file:///C:/\a\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
     char queries[4096], expected[8192], actual[8192];
@@ -147,7 +172,7 @@ static int child(void)
     len+=snprintf(history+len,sizeof history-len,"\033[6;1H\033[2K" GESTURE_FIRST
                   "\033[7;1H\033[2K" GESTURE_SECOND
                   "\033[8;1H\033[2K" GESTURE_SIZED
-                  "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]2;HistoryReady\a");
+                  "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]176;Termole.Override\a\033]2;HistoryReady\a");
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
@@ -513,6 +538,7 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     GetWindowTextW(window,title,256);
     static int history_checked;
     if (view && !history_checked && !wcscmp(title,L"HistoryReady")) {
+        if (!has_app_id(window,L"Termole.Override")) return;
         history_checked=1;
         RECT before;
         if (!GetWindowRect(window, &before)) goto fail;
@@ -590,17 +616,11 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     } else if (stage || switched || !zoom_step) {
         COLORREF pixel=corner(view,toggled);
         COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
-        IPropertyStore *store=NULL;
-        PROPVARIANT id={0};
         const wchar_t *want=stage==0 ? L"Termole.Start" : stage<3 ? L"Termole.After" : NULL;
-        if (FAILED(SHGetPropertyStoreForWindow(window,&IID_IPropertyStore,(void **)&store)) ||
-            FAILED(store->lpVtbl->GetValue(store,&window_app_id_key,&id)) ||
-            (want ? id.vt!=VT_LPWSTR || wcscmp(id.pwszVal,want) : id.vt!=VT_EMPTY)) {
+        if (!has_app_id(window,want)) {
             fprintf(stderr,"stage %d wrong window app-id\n",stage);
             failed=1;
         }
-        PropVariantClear(&id);
-        if (store) store->lpVtbl->Release(store);
         if (wcscmp(title,steps[stage].title) || pixel != expected) {
             fprintf(stderr,"stage %d title=%ls pixel=%lx\n",stage,title,(unsigned long)pixel);
             goto fail;
@@ -701,6 +721,7 @@ int main(int argc, char **argv)
     if (!menu || GetMenuItemCount(menu)!=2 || GetMenuItemID(menu,1)!=2 ||
         GetMenuStringW(menu,1,text,ARRAYSIZE(text),MF_BYCOMMAND)!=4 || wcscmp(text,L"A&&B")) return 92;
     DestroyMenu(menu);
+    if (!independent_app_ids()) return 94;
     if (!tray_lifetime()) return 93;
     options.notify_icon=tray_probe;
     options.path=path;

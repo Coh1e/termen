@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充窗口应用标识测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 205 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 75/75、Linux 74/74 通过，均无跳过，见 build/history/fresh-appid.xml 和 build/appid-linux.xml。
+补充窗口应用标识测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 203 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 75/75、Linux 74/74 通过，均无跳过，见 build/history/fresh-osc176.xml 和 build/osc176-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -76,7 +76,7 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 ## TOML 与重载
 
-main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 独立跟踪。
+main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 使用独立的内部通道，保持公开事件结构布局。vt_adapter 验证会话隔离与复位，X11 在覆盖期间重载，清除后恢复新配置。Windows 在双窗口测试加入后单独复跑 windows_reload 三轮通过，见 build/history/osc176-repeat.log。旧 Zig 用测试名称筛选原版 window.zig:56、4823 和 vt.zig:7593，3/3 通过，见 build/history/zig-id-audit.log。
 
 独立复制 v0.2.9 源码和本地依赖，复用 test-script 的模块和工作目录，仅将测试过滤器改为 config.test.，入口名 test-config-audit。build/history/zig-config-audit.log 和 zig-config-names.log 记录 46/46 通过，包括 main.test_0 与 45 条逐名匹配的 config.zig 测试。源码与历史副本哈希一致。原版结果和迁移结果分列。
 

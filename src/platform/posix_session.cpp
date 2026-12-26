@@ -1,4 +1,5 @@
 #include "platform/posix_session.h"
+#include "core/app_id.h"
 
 #include <utility>
 #include <cstdlib>
@@ -227,6 +228,12 @@ bool PosixSession::directory_uri(char *buffer,size_t capacity) const
 {
     std::lock_guard lock(mutex_);
     return termole_vt_directory_uri(vt_,buffer,capacity)==TERMOLE_CORE_OK;
+}
+
+bool PosixSession::take_app_id(char *id)
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_take_app_id(vt_,id);
 }
 
 void PosixSession::take_shell_events(termole_shell_batch& batch)
@@ -519,6 +526,11 @@ bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity)
 {
     return v->app ? termole_vt_directory_uri(v->vt,buffer,capacity)==TERMOLE_CORE_OK :
                     v->session->directory_uri(buffer,capacity);
+}
+
+bool posix_take_app_id(posix_view *v,char *id)
+{
+    return v->app ? termole_vt_take_app_id(v->vt,id) : v->session->take_app_id(id);
 }
 
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch)

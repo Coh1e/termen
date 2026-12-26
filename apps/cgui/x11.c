@@ -570,6 +570,7 @@ int main(int argc, char **argv)
     Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
     XDefineCursor(d,win,shown_pointer);
     bool pointer_hidden=false;
+    bool app_override=false;
     if (options.config.app_id[0]) set_app_id(d,win,options.config.app_id);
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
@@ -658,6 +659,11 @@ int main(int argc, char **argv)
         unsigned shape;
         unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,
                                     desktop.now,desktop_update,&desktop,&shape);
+        char id[sizeof options.config.app_id];
+        if (posix_take_app_id(v,id)) {
+            app_override=*id!=0;
+            set_app_id(d,win,app_override ? id : options.config.app_id);
+        }
         if (pointer_shape!=shape) {
             Cursor next_pointer=shape_cursor(d,shape);
             if (!pointer_hidden) XDefineCursor(d,win,next_pointer);
@@ -1029,7 +1035,7 @@ int main(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
-                if (strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
+                if (!app_override && strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
                 options.config = next;
                 if (!settings) {
                     desktop_clear(&desktop,true);
