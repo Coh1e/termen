@@ -9,6 +9,8 @@ typedef struct termole_zoom {
 typedef struct termole_face {
     double points, pixels;
     unsigned weight, slant, no_antialias;
+    unsigned feature_count;
+    struct { unsigned tag, value; } features[16]; /* DirectWrite byte order */
 } termole_face;
 
 typedef struct termole_face_list {

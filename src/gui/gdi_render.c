@@ -45,6 +45,7 @@ struct termole_gdi_renderer {
     termole_style style;
     IDWriteBitmapRenderTarget *target;
     IDWriteRenderingParams *params;
+    IDWriteTextAnalyzer *analyzer;
     uint32_t *ink;
     bool bottom_up;
     HDC scratch;
@@ -207,6 +208,7 @@ static void init_ink(termole_gdi_renderer *r)
     IDWriteGdiInterop *interop=NULL;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory))) return;
     int w=2*(int)r->cell_width,h=(int)r->cell_height;
+    (void)IDWriteFactory_CreateTextAnalyzer(factory,&r->analyzer);
     if (SUCCEEDED(IDWriteFactory_CreateRenderingParams(factory,&r->params)) &&
         SUCCEEDED(IDWriteFactory_GetGdiInterop(factory,&interop)) &&
         SUCCEEDED(IDWriteGdiInterop_CreateBitmapRenderTarget(interop,NULL,w,h,&r->target)) &&
@@ -366,6 +368,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     for (unsigned b=0;b<32;++b)
         for (unsigned i=0;i<4;++i) free(renderer->strikes[b][i].mask);
     if (renderer->target) IDWriteBitmapRenderTarget_Release(renderer->target);
+    if (renderer->analyzer) IDWriteTextAnalyzer_Release(renderer->analyzer);
     if (renderer->params) IDWriteRenderingParams_Release(renderer->params);
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
@@ -561,12 +564,41 @@ static const uint32_t *strike_mask(termole_gdi_renderer *r,font_family *family,U
     return mask;
 }
 
+/* Shape one scalar within its terminal cell. Never join neighboring cells. */
+static UINT16 feature_index(termole_gdi_renderer *r,font_family *family,UINT32 cp,UINT16 fallback)
+{
+    const termole_face *spec=&family->request;
+    if (!spec->feature_count || !r->analyzer) return fallback;
+    DWRITE_FONT_FEATURE features[16];
+    for (unsigned i=0;i<spec->feature_count;++i) {
+        features[i].nameTag=(DWRITE_FONT_FEATURE_TAG)spec->features[i].tag;
+        features[i].parameter=spec->features[i].value;
+    }
+    DWRITE_TYPOGRAPHIC_FEATURES set={features,spec->feature_count};
+    const DWRITE_TYPOGRAPHIC_FEATURES *sets[]={&set};
+    WCHAR text[2]={(WCHAR)cp,0};
+    UINT32 length=1,count=0;
+    if (cp>0xffff) {
+        text[0]=(WCHAR)(0xd800+((cp-0x10000)>>10));
+        text[1]=(WCHAR)(0xdc00+(cp&1023));
+        length=2;
+    }
+    DWRITE_SCRIPT_ANALYSIS script={0};
+    UINT16 clusters[2],indices[8];
+    DWRITE_SHAPING_TEXT_PROPERTIES props[2];
+    DWRITE_SHAPING_GLYPH_PROPERTIES glyphs[8];
+    HRESULT hr=IDWriteTextAnalyzer_GetGlyphs(r->analyzer,text,length,family->face,FALSE,FALSE,
+        &script,L"en-us",NULL,sets,&length,1,8,clusters,props,indices,glyphs,&count);
+    return SUCCEEDED(hr) && count==1 && indices[0] ? indices[0] : fallback;
+}
+
 static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family,UINT32 cp,uint32_t fg,uint32_t bg)
 {
     if (!r->ink || family->request.no_antialias) return NULL;
     if (!family->face && FAILED(IDWriteFont_CreateFontFace(family->coverage,&family->face))) return NULL;
     UINT16 index=0;
     if (FAILED(IDWriteFontFace_GetGlyphIndices(family->face,&cp,1,&index)) || !index) return NULL;
+    index=feature_index(r,family,cp,index);
     const uint32_t *mask=strike_mask(r,family,index);
     if (mask) {
         size_t count=2*(size_t)r->cell_width*(size_t)r->cell_height;
@@ -620,6 +652,16 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
     RECT rect = {0, 0, 2 * (int)renderer->cell_width, (int)renderer->cell_height};
     UINT flags=ETO_OPAQUE;
     WCHAR missing=0;
+    WCHAR alternate=0;
+    if (count==1 && family->request.feature_count &&
+        (family->face || SUCCEEDED(IDWriteFont_CreateFontFace(family->coverage,&family->face)))) {
+        alternate=feature_index(renderer,family,points[0],0);
+        if (alternate) {
+            flags|=ETO_GLYPH_INDEX;
+            text=&alternate;
+            length=1;
+        }
+    }
     if (count && private_use(points[0])) {
         // GDI font linking can substitute an unrelated private-use symbol.
         // Use the selected font's .notdef glyph when no face covers the icon.

@@ -62,6 +62,32 @@ static bool number(const char **text, unsigned *out)
     return positive_number(text,out,1000);
 }
 
+static bool add_feature(termole_face *face,const char *s)
+{
+    unsigned tag=0,value=1;
+    for (unsigned i=0;i<4;++i) {
+        unsigned c=(unsigned char)*s++;
+        if (!(c>='a' && c<='z') && !(c>='A' && c<='Z') && !(c>='0' && c<='9')) return false;
+        tag|=c<<(8*i);
+    }
+    if (*s) {
+        if (*s++!='=' || !*s) return false;
+        value=0;
+        while (*s) {
+            unsigned digit=(unsigned)(*s++-'0');
+            if (digit>9 || value>(UINT32_MAX-digit)/10) return false;
+            value=value*10+digit;
+        }
+    }
+    unsigned i=0;
+    while (i<face->feature_count && face->features[i].tag!=tag) ++i;
+    if (i>=sizeof face->features/sizeof *face->features) return false;
+    if (i==face->feature_count) ++face->feature_count;
+    face->features[i].tag=tag;
+    face->features[i].value=value;
+    return true;
+}
+
 static bool parse_face(termole_face *face,const char *suffix,const char *end)
 {
     static const struct { const char *name; unsigned value; } weights[]={
@@ -87,6 +113,8 @@ static bool parse_face(termole_face *face,const char *suffix,const char *end)
             if (!strcmp(part+6,"italic")) face->slant=2;
             else if (!strcmp(part+6,"oblique")) face->slant=1;
             else if (strcmp(part+6,"roman") && strcmp(part+6,"normal")) return false;
+        } else if (!strncmp(part,"fontfeatures=",13)) {
+            if (!add_feature(face,part+13)) return false;
         } else if (!strncmp(part,"antialias=",10) && !antialias) {
             antialias=true;
             if (!strcmp(part+10,"false")) face->no_antialias=1;

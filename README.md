@@ -4,11 +4,11 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 下载与启动
 
-从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、libxkbcommon、FreeType、Fontconfig 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
+从 [GitHub Releases](https://github.com/Coh1e/termole/releases/latest) 下载。Windows x64 直接运行 `termole.exe`。Linux x86-64 解压 `termole-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termole`，需要 Xlib、libxkbcommon、FreeType、Fontconfig、HarfBuzz 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termole --version` 查看版本。
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType、Fontconfig 和 HarfBuzz 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -232,7 +232,7 @@ Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+
 
 还可以在 `[main]` 中指定 `shell` 作为默认命令。Windows 按 Windows 命令行拆分，Linux 和 macOS 通过 `/bin/sh -c` 执行。显式指定的命令优先。请仅使用可信配置。`initial-color-theme` 可选 `dark` 或 `light`，分别从 `[colors-dark]` 或 `[colors-light]` 读取前景和背景色。字体列表只在末尾写 `:size=15` 或 `:pixelsize=18` 时共用字号。Windows 和 Linux 也支持分别设置最多八个字体的字号，支持小数，例如 `font = "Missing:pixelsize=16, Consolas:pixelsize=18, DejaVu Sans Mono:size=12"`。缺失的字体不会占用下一个字体的字号。颜色使用六位十六进制字符串，可带 `#`。
 
-在 Windows 和 Linux 上，`[main]` 中的 `font-bold`、`font-italic` 和 `font-bold-italic` 可分别指定粗体、斜体和粗斜体字体列表。网格尺寸由常规字体决定。未配置某种样式或该列表中的字体都不可用时，Termole 从常规字体自动派生该样式。显式指定字体时默认使用常规字重和直立字形。例如，`font-bold = "Consolas"` 会让粗体单元使用常规字重，而 `font-bold = "Consolas:pixelsize=18.5:weight=bold"` 会请求粗体。可用 `:slant=roman`、`:slant=italic` 或 `:slant=oblique` 指定倾斜方式。用 `:antialias=false` 可关闭指定字体的文字抗锯齿，默认值为 `true`。Windows 在系统启用 ClearType 时保留文字边缘的 RGB 子像素覆盖率，缩放文字使用灰度覆盖率。例如 `font = "Consolas:antialias=false, Segoe UI Emoji:antialias=true"`。Windows 上的私用区图标需要在字体列表中指定含对应字形的字体。例如，已安装 JetBrainsMono Nerd Font 时，可用 `font = "Cascadia Mono, JetBrainsMono Nerd Font, Microsoft YaHei, Segoe UI Emoji:size=16"`。缺字时显示所选字体的缺字符号。实际效果受已安装字体和系统渲染器限制，Windows 对字体可覆盖的单码点抗锯齿文本优先使用 DirectWrite，按实际字号和单元格颜色绘制。多码点文本及禁用抗锯齿的字形仍可走 GDI，GDI 对 `italic` 和 `oblique` 使用同一个倾斜标记。
+在 Windows 和 Linux 上，`[main]` 中的 `font-bold`、`font-italic` 和 `font-bold-italic` 可分别指定粗体、斜体和粗斜体字体列表。网格尺寸由常规字体决定。未配置某种样式或该列表中的字体都不可用时，Termole 从常规字体自动派生该样式。显式指定字体时默认使用常规字重和直立字形。例如，`font-bold = "Consolas"` 会让粗体单元使用常规字重，而 `font-bold = "Consolas:pixelsize=18.5:weight=bold"` 会请求粗体。可用 `:slant=roman`、`:slant=italic` 或 `:slant=oblique` 指定倾斜方式。用 `:fontfeatures=onum` 选择字体提供的旧式数字，或用 `:fontfeatures=onum=0` 关闭。每种字体可重复指定最多 16 个不同的四位字母数字标签，同名标签取最后的值。当前支持单个字符的替代字形，不跨单元格连字。用 `:antialias=false` 可关闭指定字体的文字抗锯齿，默认值为 `true`。Windows 在系统启用 ClearType 时保留文字边缘的 RGB 子像素覆盖率，缩放文字使用灰度覆盖率。例如 `font = "Consolas:antialias=false, Segoe UI Emoji:antialias=true"`。Windows 上的私用区图标需要在字体列表中指定含对应字形的字体。例如，已安装 JetBrainsMono Nerd Font 时，可用 `font = "Cascadia Mono, JetBrainsMono Nerd Font, Microsoft YaHei, Segoe UI Emoji:size=16"`。缺字时显示所选字体的缺字符号。实际效果受已安装字体和系统渲染器限制，Windows 对字体可覆盖的单码点抗锯齿文本优先使用 DirectWrite，按实际字号和单元格颜色绘制。多码点文本及禁用抗锯齿的字形仍可走 GDI，GDI 对 `italic` 和 `oblique` 使用同一个倾斜标记。
 
 默认按单元格绘制框线、色块、盲文和部分传统计算符号。在 `[main]` 设置 `box-drawings-uses-font-glyphs = true` 可改用字体字形。在 `[tweak]` 中，`box-drawing-base-thickness` 默认为 `0.04`，线宽随网格对角线和 DPI 换算，最细为一个像素。`box-drawing-solid-shades = false` 将浅、中、深色块改为点阵。Windows 和 Linux 检测到主字体的字母宽度不一致时会发出警告，可用 `font-monospace-warn = false` 关闭。
 

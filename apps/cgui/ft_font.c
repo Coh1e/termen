@@ -55,6 +55,15 @@ static bool load_list(typeface *f,unsigned style,const char *names,const termole
         FT_Face face=match_face(f,name,request,(unsigned)(em+0.5));
         if (!face) continue;
         f->configured[style][used]=face;
+        if (request.feature_count) {
+            f->shapers[style][used]=hb_ft_font_create_referenced(face);
+            f->feature_count[style][used]=request.feature_count;
+            for (unsigned i=0;i<request.feature_count;++i) {
+                unsigned t=request.features[i].tag;
+                f->features[style][used][i]=(hb_feature_t){
+                    HB_TAG(t,t>>8,t>>16,t>>24),request.features[i].value,0,HB_FEATURE_GLOBAL_END};
+            }
+        }
         f->synthetic[style][used]=(request.weight>=700 && !(face->style_flags&FT_STYLE_FLAG_BOLD) ? 1 : 0) |
             (request.slant && !(face->style_flags&FT_STYLE_FLAG_ITALIC) ? 2 : 0) |
             (request.no_antialias ? 4 : 0);
@@ -175,6 +184,25 @@ FT_Face cluster_face(typeface *f, const termole_cell *cell)
     return styled_face(f,cell_style(cell),cell->codepoints,cell->codepoint_count,NULL);
 }
 
+static FT_UInt feature_index(typeface *f,FT_Face face,unsigned style,uint32_t cp)
+{
+    FT_UInt index=FT_Get_Char_Index(face,cp);
+    if (!index) return 0;
+    for (unsigned i=0;i<8 && f->configured[style][i];++i) {
+        if (f->configured[style][i]!=face || !f->shapers[style][i]) continue;
+        hb_buffer_t *buffer=hb_buffer_create();
+        hb_buffer_add_utf32(buffer,&cp,1,0,1);
+        hb_buffer_guess_segment_properties(buffer);
+        hb_shape(f->shapers[style][i],buffer,f->features[style][i],f->feature_count[style][i]);
+        unsigned n=0;
+        const hb_glyph_info_t *glyphs=hb_buffer_get_glyph_infos(buffer,&n);
+        if (n==1 && glyphs[0].codepoint) index=glyphs[0].codepoint;
+        hb_buffer_destroy(buffer);
+        break;
+    }
+    return index;
+}
+
 static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32_t *points,
                                size_t count, bool *colored)
 {
@@ -190,7 +218,7 @@ static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32
         FT_Face face = shared ? shared : styled_face(f,style,&cp,1,&synthetic);
         if (!face) face = face_for(f, 'M');
         bool mono=(synthetic&4)!=0;
-        if (!face || FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP | (mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL))) continue;
+        if (!face || FT_Load_Glyph(face, feature_index(f,face,style,cp), FT_LOAD_NO_BITMAP | (mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL))) continue;
         FT_GlyphSlot slot = face->glyph;
         if (synthetic&1) FT_GlyphSlot_Embolden(slot);
         if (synthetic&2) FT_GlyphSlot_Oblique(slot);
@@ -265,7 +293,7 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     }
     bool styled=individual;
     for (unsigned i=0;i<8;++i)
-        if (regular->faces[i].weight || regular->faces[i].slant || regular->faces[i].no_antialias) styled=true;
+        if (regular->faces[i].weight || regular->faces[i].slant || regular->faces[i].no_antialias || regular->faces[i].feature_count) styled=true;
     for (unsigned s=0;s<4;++s) {
         const termole_face_list *custom=&config->face_sizes.lists[s];
         if (s && *custom->names && load_list(f,s,custom->names,custom,0,config,dpi,em)) continue;
@@ -305,7 +333,10 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
 void release_font(typeface *f)
 {
     for (unsigned s=0;s<4;++s)
-        for (unsigned i=0;i<8 && f->configured[s][i];++i) FT_Done_Face(f->configured[s][i]);
+        for (unsigned i=0;i<8 && f->configured[s][i];++i) {
+            if (f->shapers[s][i]) hb_font_destroy(f->shapers[s][i]);
+            FT_Done_Face(f->configured[s][i]);
+        }
     if (f->faces) {
         for (int i = 0; i < f->matches->nfont; ++i)
             if (f->faces[i]) FT_Done_Face(f->faces[i]);

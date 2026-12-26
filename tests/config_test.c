@@ -12,6 +12,27 @@
 int main(void)
 {
     startup_config cfg = {0};
+    const char *spec="[main]\nfont='Consolas:fontfeatures=ss01:fontfeatures=cv01=1:fontfeatures=cv06=2:fontfeatures=ss01=0,Calibri:fontfeatures=onum'";
+    CHECK(config_read_text(spec,&cfg));
+    termole_face_list saved=cfg.face_sizes.lists[0];
+    CHECK(saved.faces[0].feature_count==3 && !saved.faces[0].features[0].value &&
+          saved.faces[0].features[2].value==2 && saved.faces[1].feature_count==1);
+    CHECK(config_read_text(spec,&cfg) && !memcmp(&saved,&cfg.face_sizes.lists[0],sizeof saved));
+    char feature_spec[512];
+    const char *bad_tags[]={"abc","abcd=","abcd=-1","abcde","abcd=4294967296","ab?d","abcd=1_2"};
+    for (unsigned i=0;i<sizeof bad_tags/sizeof *bad_tags;++i) {
+        snprintf(feature_spec,sizeof feature_spec,"[main]\nfont='Consolas:fontfeatures=%s'",bad_tags[i]);
+        CHECK(!config_read_text(feature_spec,&cfg));
+        CHECK(!memcmp(&saved,&cfg.face_sizes.lists[0],sizeof saved));
+    }
+    snprintf(feature_spec,sizeof feature_spec,"%.*s:fontfeatures=onum=0'",(int)strlen(spec)-1,spec);
+    CHECK(config_read_text(feature_spec,&cfg) && memcmp(&saved,&cfg.face_sizes.lists[0],sizeof saved));
+    strcpy(feature_spec,"[main]\nfont='Consolas");
+    for (int i=0;i<16;++i) sprintf(feature_spec+strlen(feature_spec),":fontfeatures=ss%02d",i);
+    strcat(feature_spec,":fontfeatures=ss01=0'");
+    CHECK(config_read_text(feature_spec,&cfg) && cfg.face_sizes.lists[0].faces[0].feature_count==16);
+    strcpy(feature_spec+strlen(feature_spec)-1,":fontfeatures=cv01'");
+    CHECK(!config_read_text(feature_spec,&cfg));
     CHECK(config_read_text("",&cfg) && cfg.render_lower_ns==500000 && cfg.render_upper_ns==8333333);
     CHECK(!cfg.face_sizes.workers_set && cfg.face_sizes.scaling_filter==FILTER_LANCZOS3);
     CHECK(config_read_text("[main]\nworkers=0",&cfg) && cfg.face_sizes.workers_set && cfg.face_sizes.workers==0);

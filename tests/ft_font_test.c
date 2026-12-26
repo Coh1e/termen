@@ -27,10 +27,37 @@ static int nerd_icons(const char *path)
     return !ink[0] || !ink[1] || ink[0]==ink[1];
 }
 
+static int feature_probe(void)
+{
+    uint64_t hash[2]={0};
+    for (int mode=0;mode<2;++mode) {
+        typeface f={0};
+        startup_config cfg={0};
+        char spec[192];
+        snprintf(spec,sizeof spec,"[main]\nfont='DejaVu Sans:pixelsize=36:fontfeatures=salt=%d,DejaVu Sans Mono:fontfeatures=ss01:fontfeatures=cv06=1'",mode);
+        if (!config_read_text(spec,&cfg) || !load_font(&f,&cfg,96)) return 0;
+        int ok=1;
+        for (int s=0;s<4;++s)
+            if (f.feature_count[s][1]!=2 || f.features[s][1][1].tag!=HB_TAG('c','v','0','6') ||
+                f.features[s][1][1].value!=1) ok=0;
+        for (unsigned cp='0';cp<='z';++cp) {
+            termole_cell cell={.width=1,.codepoint_count=1,.codepoints={cp}};
+            const uint32_t *ink=f.font.glyph(&f,&cell);
+            if (ink) for (int i=0;i<2*f.font.width*f.font.height;++i)
+                hash[mode]=hash[mode]*16777619u+ink[i];
+        }
+        release_font(&f);
+        if (!ok) return 0;
+    }
+    fprintf(stderr,"DejaVu Sans salt hashes %llu %llu\n",(unsigned long long)hash[0],(unsigned long long)hash[1]);
+    return hash[0] && hash[1] && hash[0]!=hash[1];
+}
+
 int main(int argc, char **argv)
 {
     if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    if (!feature_probe()) return 24;
     if (!width_warning_probe()) return 22;
     if (!timer_probe()) return 23;
     if (!gamma_probe()) return 21;

@@ -225,6 +225,47 @@ static void surface_probe(void)
     DestroyWindow(window);
 }
 
+static bool feature_probe(bool mono)
+{
+    HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,240,80);
+    HGDIOBJ previous=SelectObject(dc,bitmap);
+    bool ok=true;
+    uint64_t hashes[2]={0};
+    for (int mode=0;mode<2;++mode) {
+        startup_config cfg;
+        char spec[256];
+        snprintf(spec,sizeof spec,"[main]\nfont='Calibri:pixelsize=36:fontfeatures=onum=%d:antialias=%s,Consolas:fontfeatures=ss01:fontfeatures=cv06=1'",mode,mono ? "false" : "true");
+        if (!config_read_text(spec,&cfg)) { ok=false; break; }
+        termole_gdi_renderer *r=termole_gdi_create_sized(L"Calibri,Consolas",36,0,&cfg.face_sizes,(termole_zoom){0},96);
+        if (!r) { ok=false; break; }
+        for (unsigned s=0;s<4;++s) {
+            termole_face request;
+            if (!termole_gdi_face(r,s,1,NULL,&request) || request.feature_count!=2 ||
+                request.features[1].tag!=0x36307663 || request.features[1].value!=1) ok=false;
+        }
+        termole_cell cells[10]={0};
+        for (int i=0;i<10;++i) cells[i]=(termole_cell){.width=1,.codepoint_count=1,
+            .codepoints={'0'+i},.foreground=0xffffff,.background=0};
+        termole_frame frame={.columns=10,.rows=1,.cells=cells};
+        termole_gdi_paint_client(r,dc,&frame,0,240,80);
+        unsigned ink=0;
+        for (int y=0;y<80;++y) for (int x=0;x<240;++x) {
+            COLORREF pixel=GetPixel(dc,x,y);
+            hashes[mode]=hashes[mode]*16777619u+pixel;
+            ink+=GetRValue(pixel);
+        }
+        if (ink<=255) ok=false;
+        termole_gdi_destroy(r);
+    }
+    SelectObject(dc,previous);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(NULL,screen);
+    printf("Calibri onum hashes %llu %llu\n",(unsigned long long)hashes[0],(unsigned long long)hashes[1]);
+    return ok && hashes[0]!=hashes[1];
+}
+
 static bool strike_probe(void)
 {
     HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
@@ -348,6 +389,8 @@ int main(int argc, char **argv)
     fractional_grid();
     fractional_ink();
     surface_probe();
+    check(feature_probe(true),"Aliased OpenType figures");
+    check(feature_probe(false),"OpenType old-style figures and per-face features");
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");
     check(width_warning_probe(),"proportional font warning and opt-out");
     check(timer_probe(),"frame timer at the top right");

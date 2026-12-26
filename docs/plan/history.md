@@ -149,7 +149,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求，x11_window_manager 验证 Fluxbox 实际切换、还原和 PTY 尺寸 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
-| src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | 待映射 | 未测 |
+| src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | config | 双端标签、覆盖、16 项限制、重读差异和非法值保持原配置通过 |
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，dpi-aware 严格布尔，TOML 与 JS 验证粗体变体 18.5px、无效设置回滚。 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | software | 四边距、七项字体长度、负偏移、单位换算及十种非法设置保留旧值 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
@@ -509,7 +509,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | bitmap | 513×517 到 257×259，十种滤镜 0/4 线程输出逐像素相同，检查预乘通道和每行两个填充像素 |
 | src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | bitmap | 128 行、8 块，串行、2、4、自动、UINT32_MAX 逐行一次，峰值不超过线程限制，返回无活动回调 |
 | src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | bitmap | 1919×1081 非对齐 FP16 输入，1920 像素行距，五组线程数逐字节一致，填充不变，另独立核对全部 65536 种半精度编码 |
-| src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 通过 | 待映射 | 未测 |
+| src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 通过 | gdi_render、ft_font | Windows Calibri onum 两种抗锯齿状态和 Linux DejaVu Sans salt 像素变化、四种样式独立备用字体通过 |
 | src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | gdi_render | Calibri 10px 最近邻和 Lanczos3 区分、蓝底保留、换色及重绘像素通过。缓存仅存覆盖率，原按前景色轮换的内部槽位断言不适用 |
 | src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
 | src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 通过 | 待映射 | 未测 |
