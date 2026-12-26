@@ -505,7 +505,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 通过 | config | Windows 等待一次后再次等待超时，取消定时器、清除挂起批次、禁用后写入不排期 |
 | src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | 待映射 | 未测 |
 | src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
-| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | 未测 |
+| src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | software 已验 128 覆盖时正反向 188、187，半透明背景 source 待验 |
 | src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | 待映射 | 未测 |
 | src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | 待映射 | 未测 |
 | src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | 待映射 | 未测 |
@@ -546,7 +546,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | software | Windows 和 Linux 共享软件渲染。1、2、3px 行高分别检查双线、波浪线、URL、下划线与空心光标，擦除与还原仅重绘目标行，逐像素对照整帧，另测跨行移动、背景切换 |
 | src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 通过 | 待映射 | 未测 |
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | 待映射 | 未测 |
-| src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | 待映射 | 未测 |
+| src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | gdi_render、ft_font、software | 双端实测黑白互换的 A，边缘绿色通道总值增加，端点不变。另测灰阶、LCD 和预乘彩色像素 |
 | src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 常规与粗体彩色字形暗相隐藏且保留下划线，Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度，伽马开关与资源恢复待测 |
 | src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 未测 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | 待映射 | 未测 |

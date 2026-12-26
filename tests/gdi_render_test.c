@@ -153,6 +153,7 @@ int main(int argc, char **argv)
 {
     variants();
     fractional_grid();
+    check(gamma_probe(),"linear edge blending on black and white");
     check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
     startup_config geometry;
     check(config_read_text("[main]\nfont='Consolas:pixelsize=20'\nline-height='32px'\nletter-spacing='3px'",&geometry),

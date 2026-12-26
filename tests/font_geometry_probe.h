@@ -2,6 +2,57 @@
 #include "config.h"
 #include <stdio.h>
 
+static bool gamma_probe(void)
+{
+    termole_cell cells[2]={
+        {.foreground=0xffffff,.width=1,.codepoints={'A'},.codepoint_count=1},
+        {.background=0xffffff,.width=1,.codepoints={'A'},.codepoint_count=1}
+    };
+    termole_frame frame={.columns=2,.rows=1,.cells=cells};
+    uint32_t pixels[2][128*96];
+    int advance=0;
+    for (int mode=0;mode<2;++mode) {
+        startup_config cfg;
+        if (!config_read_text(mode ? "[main]\ngamma-correct-blending=true" : "[main]",&cfg)) return false;
+#ifdef _WIN32
+        termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",32,0,&cfg.face_sizes,(termole_zoom){0},96);
+        if (!r) return false;
+        int w=(int)termole_gdi_cell_width(r);
+        HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+        HBITMAP bitmap=CreateCompatibleBitmap(screen,128,96);
+        HGDIOBJ old=SelectObject(dc,bitmap);
+        termole_gdi_paint_client(r,dc,&frame,0,128,96);
+        for (int y=0;y<96;++y) for (int x=0;x<128;++x)
+            pixels[mode][y*128+x]=GetPixel(dc,x,y);
+        SelectObject(dc,old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        ReleaseDC(NULL,screen);
+        termole_gdi_destroy(r);
+#else
+        typeface f={0};
+        if (!load_font(&f,&cfg,192)) return false;
+        int w=f.font.width;
+        bool ok=termole_render(pixels[mode],128,96,&f.font,&frame,false);
+        release_font(&f);
+        if (!ok) return false;
+#endif
+        if (w<1 || w>64 || (mode && advance!=w)) return false;
+        advance=w;
+    }
+    for (int col=0;col<2;++col) {
+        unsigned gain=0;
+        for (int y=0;y<96;++y) for (int x=0;x<advance;++x) {
+            int i=y*128+col*advance+x;
+            int a=(pixels[0][i]>>8)&255,b=(pixels[1][i]>>8)&255;
+            if (b<a || ((!a || a==255) && a!=b)) return false;
+            gain+=b-a;
+        }
+        if (!gain) return false;
+    }
+    return true;
+}
+
 /* Render an I beside a blank decorated cell, as in the Zig renderer test.
    Compare physical ink coordinates, not only the calculated grid dimensions. */
 static bool font_geometry_probe(void)

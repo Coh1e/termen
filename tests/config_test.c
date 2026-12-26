@@ -653,6 +653,10 @@ int main(void)
     CHECK(config_assign(&cfg,"main","font","Courier New"));
     CHECK(termole_face_em(&cfg.face_sizes,0,plain,raw,0)==16);
     CHECK(termole_face_em(&cfg.face_sizes,0,(termole_zoom){.points=1.5,.pixels=2},raw,0)==22);
+    CHECK(!cfg.face_sizes.gamma_correct);
+    CHECK(config_read_text("[main]\ngamma-correct-blending=true",&cfg) && cfg.face_sizes.gamma_correct);
+    CHECK(!config_read_text("[main]\ngamma-correct-blending=1",&cfg));
+    CHECK(!config_read_text("[main]\ngamma-correct-blending='true'",&cfg));
     CHECK(!config_read_text("[main]\ndpi-aware=1",&cfg));
     CHECK(!config_read_text("[main]\ndpi-aware='true'",&cfg));
     CHECK(config_read_text("[main]\nfont='Consolas:pixelsize=16'\ndpi-aware=true",&cfg));

@@ -33,6 +33,9 @@ add_library(termole_core STATIC
   src/core/utf8.cpp)
 target_include_directories(termole_core PUBLIC include PRIVATE src)
 target_link_libraries(termole_core PUBLIC termole_unicode)
+if(UNIX)
+  target_link_libraries(termole_core PRIVATE m)
+endif()
 target_compile_definitions(termole_core PRIVATE TERMOLE_MAJOR=${PROJECT_VERSION_MAJOR}
   TERMOLE_MINOR=${PROJECT_VERSION_MINOR} TERMOLE_PATCH=${PROJECT_VERSION_PATCH})
 

@@ -802,6 +802,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"main.gamma-correct-blending")) cfg->face_sizes.gamma_correct=value;
     else if (!strcmp(key,"main.dpi-aware")) cfg->face_sizes.dpi_aware=value;
     else if (!strcmp(key,"main.resize-by-cells")) cfg->layout.snap=value;
     else if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;

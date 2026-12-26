@@ -226,6 +226,8 @@ Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+
 
 在 Windows 和 Linux 上，`[main]` 中的 `font-bold`、`font-italic` 和 `font-bold-italic` 可分别指定粗体、斜体和粗斜体字体列表。网格尺寸由常规字体决定。未配置某种样式或该列表中的字体都不可用时，Termole 从常规字体自动派生该样式。显式指定字体时默认使用常规字重和直立字形。例如，`font-bold = "Consolas"` 会让粗体单元使用常规字重，而 `font-bold = "Consolas:pixelsize=18.5:weight=bold"` 会请求粗体。可用 `:slant=roman`、`:slant=italic` 或 `:slant=oblique` 指定倾斜方式。用 `:antialias=false` 可关闭指定字体的文字抗锯齿，默认值为 `true`。Windows 在系统启用 ClearType 时保留文字边缘的 RGB 子像素覆盖率，缩放文字使用灰度覆盖率。例如 `font = "Consolas:antialias=false, Segoe UI Emoji:antialias=true"`。Windows 上的私用区图标需要在字体列表中指定含对应字形的字体。例如，已安装 JetBrainsMono Nerd Font 时，可用 `font = "Cascadia Mono, JetBrainsMono Nerd Font, Microsoft YaHei, Segoe UI Emoji:size=16"`。缺字时显示所选字体的缺字符号。实际效果受已安装字体和系统渲染器限制，Windows GDI 对后两者使用同一个倾斜标记。
 
+在 `[main]` 设置 `gamma-correct-blending = true` 可在线性光空间混合字形边缘，黑底白字和白底黑字的边缘都会变亮。默认关闭。Windows 和 Linux 目前仍输出 8 位 sRGB 通道。
+
 `[main]` 的 `dpi-aware` 默认为 `false`。Windows 默认按系统缩放换算 `size`（磅）和 `pixelsize`（像素），X11 默认按 96 DPI 换算。设为 `true` 后，`pixelsize` 固定为物理像素，`size` 和磅值缩放步长使用 Windows 当前显示器或 X11 屏幕报告的物理 DPI。报告值无效时回退到默认 DPI。此选项不改变窗口和边距的缩放规则。例如，Windows 在 125% 缩放下，`pixelsize=16` 默认显示为 20px，开启后为 16px。
 
 显式传入 `--script FILE` 可加载启动配置脚本。请只加载可信脚本。启动脚本在 TOML 之后执行，可用 `termole.set` 覆盖上述选项。脚本最大 1 MiB，运行时内存上限 16 MiB，执行预算约一秒。

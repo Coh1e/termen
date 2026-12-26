@@ -3,6 +3,7 @@
 #include "gui/unicode_input.h"
 #include "gui/find.h"
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,8 +70,61 @@ static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
     return result;
 }
 
+/* Decode sRGB before weighting coverage. Half-code thresholds implement
+   nearest rounding on encoding without a pow() per channel per pixel. */
+static double srgb_decode(double v)
+{
+    double x=v/255;
+    return x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4);
+}
+
+static unsigned linear_channel(unsigned bg,unsigned fg,unsigned alpha)
+{
+    if (!alpha || bg==fg) return bg;
+    if (alpha==255) return fg;
+    static _Thread_local double linear[256], threshold[255];
+    if (!linear[255]) {
+        for (int i=0;i<255;++i) {
+            linear[i]=srgb_decode(i);
+            threshold[i]=srgb_decode(i+0.5);
+        }
+        linear[255]=1;
+    }
+    double value=(linear[bg]*(255-alpha)+linear[fg]*alpha)/255;
+    unsigned lo=0,hi=255;
+    while (lo<hi) {
+        unsigned mid=(lo+hi)/2;
+        if (value<threshold[mid]) hi=mid;
+        else lo=mid+1;
+    }
+    return lo;
+}
+
+static uint32_t color_pixel(const termole_font *font,uint32_t bg,uint32_t src)
+{
+    unsigned alpha=src>>24;
+    if (!font->placement.gamma_correct) return (src&0xffffff)+blend(bg,0,alpha);
+    if (!alpha) return bg;
+    if (alpha==255) return src&0xffffff;
+    uint32_t out=0;
+    for (int shift=0;shift<=16;shift+=8) {
+        /* The font backend supplies premultiplied sRGB, not straight RGB. */
+        unsigned fg=(((src>>shift)&255)*255+alpha/2)/alpha;
+        out|=linear_channel((bg>>shift)&255,fg>255 ? 255 : fg,alpha)<<shift;
+    }
+    return out;
+}
+
 static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uint32_t mask)
 {
+    if (font->placement.gamma_correct) {
+        uint32_t out=0;
+        for (int shift=0;shift<=16;shift+=8) {
+            unsigned alpha=(mask>>(font->rgb_coverage ? shift : 0))&255;
+            out|=linear_channel((bg>>shift)&255,(fg>>shift)&255,alpha)<<shift;
+        }
+        return out;
+    }
     if (!font->rgb_coverage) return blend(bg,fg,mask & 255);
     uint32_t result=0;
     for (int shift=0;shift<=16;shift+=8) {
@@ -213,7 +267,7 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
                         size_t index=(size_t)y*2*cw+k;
                         if (color) {
                             uint32_t src=color[index];
-                            line[k]=(src&0xffffff)+blend(bg,0,src>>24);
+                            line[k]=color_pixel(font,bg,src);
                         } else line[k]=glyph_pixel(font,bg,fg,mask[index]);
                     }
                 }
@@ -261,7 +315,7 @@ static const uint32_t *draw_cluster(const termole_font *font, const termole_cell
 }
 
 static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
-                              int span,uint32_t fg,bool dim,const uint32_t *points,size_t count)
+                              int span,uint32_t fg,uint32_t bg,bool dim,const uint32_t *points,size_t count)
 {
     int cw=font->width,ch=font->height;
     if ((size_t)span>SIZE_MAX/sizeof(uint32_t)/ch) return NULL;
@@ -306,6 +360,12 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
             uint32_t sample=mask ? mask[src] : 0;
             unsigned a=font->rgb_coverage ? ((sample&255)+2*((sample>>8)&255)+((sample>>16)&255)+2)/4 : sample&255;
             uint32_t value=color ? color[src] : (a<<24)|blend(0,fg,a);
+            if (!color && font->placement.gamma_correct && a) {
+                uint32_t rgb=0;
+                for (int shift=0;shift<=16;shift+=8)
+                    rgb|=linear_channel((bg>>shift)&255,(fg>>shift)&255,a)<<shift;
+                value=0xff000000u|rgb;
+            }
             pixels[(size_t)y*span+x]=value;
         }
     }
@@ -432,7 +492,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         ((unsigned)(style->url_style - 1) << 9);
                 line_color = style->has_url_color ? style->url_color : fg;
             }
-            uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,dim,points,point_count) : NULL;
+            uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,bg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
             if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
@@ -452,11 +512,11 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         dst[x] = line_color;
                     else if (scaled) {
                         uint32_t src=scaled[(size_t)y*span+x];
-                        dst[x]=(src&0xffffff)+blend(bg,0,src>>24);
+                        dst[x]=color_pixel(font,bg,src);
                     } else if (color) {
                         int sx=x-font->placement.dx,sy=y-font->placement.dy;
                         uint32_t src=sx>=0 && sx<span && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
-                        dst[x] = (src & 0xffffff) + blend(bg, 0, src >> 24);
+                        dst[x] = color_pixel(font,bg,src);
                     } else dst[x] = coverage ? glyph_pixel(font, bg, fg, coverage) : bg;
                 }
             }

@@ -28,7 +28,7 @@ typedef struct {
 
 typedef struct termole_face_sizes {
     termole_face_list lists[4];
-    int dpi_aware;
+    int dpi_aware, gamma_correct;
     termole_font_layout layout;
 } termole_face_sizes;
 
