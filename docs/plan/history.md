@@ -368,7 +368,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
-| src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索及去重存储待验 |
+| src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索 xyz! 命中完整组合，去重存储待验 |
 | src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖、文本和后续 OSC 2 标题 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
@@ -380,7 +380,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
 | src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，五列逐格选择、完整复制及整段重排通过，重排后反向选区待验 |
-| src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | 待映射 | 未测 |
+| src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | sized_text | 双端通过，DEC 2027 两种模式下保留空格和 NBSP，重排后搜索忽略占位 |
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
 | src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
 | src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | sized_text | 双端逐字节验证自然宽度、显式宽度、无效参数与非法输入 |

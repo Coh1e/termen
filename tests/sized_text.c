@@ -325,6 +325,33 @@ int main(void)
     grid_clusters();
     repeat_character();
     sized_selection();
+    for (int clusters=0;clusters<2;++clusters) {
+        CHECK(!termole_vt_create(20,3,&vt));
+        feed(clusters ? "\033[?2027h" : "\033[?2027l");
+        feed("a  \xc2\xa0\033]66;w=5;X\ayz");
+        CHECK(!termole_vt_select(vt,0,0,0,10));
+        char copy[128];
+        CHECK(!termole_vt_selected_text(vt,copy,sizeof copy,NULL));
+        CHECK(!strcmp(copy,"a  \xc2\xa0Xyz"));
+        CHECK(!termole_vt_resize(vt,7,3));
+        termole_search_result hit;
+        CHECK(!termole_vt_search(vt,TERMOLE_SEARCH_UPDATE,"xyz",3,-1,&hit) && hit.total==1);
+        CHECK(!termole_vt_selected_text(vt,copy,sizeof copy,NULL));
+        CHECK(!strcmp(copy,"Xyz"));
+        termole_vt_free(vt);
+    }
+    {
+        CHECK(!termole_vt_create(12,3,&vt));
+        CHECK(feed("\033]66;w=3;跨列组合文本-abcdefghijklmnopqrstuvwxyz\a"
+                   "\033]66;w=1;跨列组合文本-abcdefghijklmnopqrstuvwxyz\033\\!")->cursor_column==5);
+        CHECK(!termole_vt_resize(vt,9,3));
+        termole_search_result hit;
+        CHECK(!termole_vt_search(vt,TERMOLE_SEARCH_UPDATE,"xyz!",4,-1,&hit) && hit.total==1);
+        char copy[128];
+        CHECK(!termole_vt_selected_text(vt,copy,sizeof copy,NULL));
+        CHECK(!strcmp(copy,"跨列组合文本-abcdefghijklmnopqrstuvwxyz!"));
+        termole_vt_free(vt);
+    }
     rectangular_selection();
     document_cells();
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
