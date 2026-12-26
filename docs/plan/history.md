@@ -461,10 +461,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | software | 逐字节擦除旧文本并写入中文，验证光标第 4 列和隐藏状态 |
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
 | src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
-| src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | 待映射 | 未测 |
+| src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | terminal_modes | 逐项比对 v0.2.9 实测的 276 个响应，系统名随平台变化。另测嵌入 NUL、非法修饰键与功能键编号。 |
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |
-| src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes（部分） | 验证 128 字节上限、双会话隔离、cup、cr 和 ind。Ms 暂回不支持，未对齐旧版剪贴板能力。 |
-| src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | terminal_modes（部分） | 取消、非法十六进制、跨段、大小写、TN、Co、RGB、kcuu1 和未知项逐字节核对。旧版中途切换 Sixel 的步骤未覆盖。 |
+| src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes | 验证 128 字节上限、双会话隔离、cup、cr、ind 和 Ms 原始模板。查询不执行剪贴板操作。 |
+| src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | terminal_modes | 取消、非法十六进制、跨段切换 Sixel、大小写、TN、Co、RGB、kcuu1 和未知项逐字节核对。 |
 | src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes、sixel_frame | 双端通过输入模式、标题栈、响铃、IME 状态、文本、调色板及 Sixel 存储释放，未验 IME 事件 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |

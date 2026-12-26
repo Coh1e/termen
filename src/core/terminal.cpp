@@ -1,5 +1,6 @@
 #include "core/unicode.h"
 #include "core/app_id.h"
+#include "core/capabilities.h"
 #include "core/terminal.h"
 
 #include "common/limits.h"
@@ -485,19 +486,7 @@ void Terminal::input(char32_t codepoint, bool malformed)
 
 void Terminal::query_capabilities(std::string_view names)
 {
-    static constexpr struct { std::string_view name, value; } caps[] = {
-        {"am",""}, {"bw",""}, {"XF",""}, {"Co","256"}, {"colors","256"},
-        {"pairs","65536"}, {"RGB","8"}, {"clear","\033[H\033[2J"},
-        {"cup","\033[%i%p1%d;%p2%dH"}, {"cr","\r"}, {"ind","\n"},
-        {"kcuu1","\033OA"}, {"kcud1","\033OB"}, {"kcuf1","\033OC"}, {"kcub1","\033OD"},
-#if defined(_WIN32)
-        {"query-os-name","Windows"},
-#elif defined(__APPLE__)
-        {"query-os-name","Darwin"},
-#elif defined(__linux__)
-        {"query-os-name","Linux"},
-#endif
-    };
+    constexpr size_t key_buffer_size = 16;
     constexpr char hex[]="0123456789ABCDEF";
     auto digit=[](char c) {
         if (c>='0' && c<='9') return c-'0';
@@ -520,12 +509,13 @@ void Terminal::query_capabilities(std::string_view names)
         if (key.size()*2!=raw.size()) continue;
         bool known=key=="TN" || key=="name";
         std::string_view value;
+        char scratch[key_buffer_size];
         if (known) value=terminfo_name_;
-        else for (const auto &cap:caps) {
-            if (key!=cap.name) continue;
-            known=true;
-            value=cap.value;
-            break;
+        else if (key.find('\0')==key.npos) {
+            if (const char *cap=termole_capability(key.c_str(),scratch)) {
+                known=true;
+                value=cap;
+            }
         }
         output+=known ? "\033P1+r" : "\033P0+r";
         output+=raw;

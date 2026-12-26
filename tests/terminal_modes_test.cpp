@@ -68,6 +68,8 @@ static int control_sequences()
     return failures;
 }
 
+#include "capability_replies.h"
+
 static int capabilities()
 {
     int failures = 0;
@@ -85,11 +87,38 @@ static int capabilities()
         replies.clear();
     };
     check(t.set_terminfo_name("xterm"),"session terminfo");
+    static_assert(sizeof capability_replies / sizeof *capability_replies == 276);
+    auto probe = [&](std::string_view name, const char *value) {
+        constexpr char digits[] = "0123456789abcdef";
+        std::string key;
+        for (unsigned char c : name) {
+            key += digits[c >> 4];
+            key += digits[c & 15];
+        }
+        feed("\033P+q" + key + "\033\\");
+        std::string expected = (value ? "\033P1+r" : "\033P0+r") + key;
+        if (value && *value) expected += std::string("=") + value;
+        check(replies == expected + "\033\\", std::string(name).c_str());
+        replies.clear();
+    };
+    for (auto cap : capability_replies) {
+#if defined(__linux__)
+        if (std::string_view(cap.name) == "query-os-name") cap.hex = "4C696E7578";
+#elif defined(__APPLE__)
+        if (std::string_view(cap.name) == "query-os-name") cap.hex = "44617277696E";
+#endif
+        probe(cap.name, cap.hex);
+    }
+    for (auto name : {"kf0","kf01","kf64","kf1x","kDN2","kDN8","kLFT33"})
+        probe(name, nullptr);
+    probe(std::string_view("am\0", 3), nullptr);
     feed("\033P+q544e\030\033P+qXYZ;1;zz\033\\");
     reply("");
     feed("\033P+q54");
     reply("");
+    t.configure_sixel(false);
     feed("4E\033\\");
+    t.configure_sixel(true);
     reply("\033P1+r544E=787465726D\033\\");
     feed("\033P+q544e;6162637879;436f;524742;6b63757531\033\\");
     reply("\033P1+r544e=787465726D\033\\\033P0+r6162637879\033\\\033P1+r436f=323536\033\\"
@@ -115,7 +144,7 @@ static int capabilities()
           !t.set_terminfo_name(std::string(129,'x')),"bounded session name");
     const std::string_view query="\033P+q6e616d65;637570;6372;696e64;4d73\033\\";
     const std::string tail="\033P1+r637570=1B5B256925703125643B257032256448\033\\"
-        "\033P1+r6372=0D\033\\\033P1+r696e64=0A\033\\\033P0+r4d73\033\\";
+        "\033P1+r6372=0D\033\\\033P1+r696e64=0A\033\\\033P1+r4d73=1B5D35323B25703125733B25703225731B5C\033\\";
     feed(query);
     std::string xs;
     for (int i=0;i<128;++i) xs+="78";

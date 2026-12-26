@@ -28,6 +28,7 @@ add_library(termole_core STATIC
   src/gui/mouse.c
   src/gui/paste.c
   src/core/cell.c
+  src/core/capabilities.c
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
   src/core/links.cpp
