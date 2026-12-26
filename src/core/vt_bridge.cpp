@@ -176,7 +176,7 @@ static termole_cell convert(const termole::Cell& c, const termole::Terminal& scr
     termole_cell cell{};
     cell.width = c.width;
     cell.continuation = c.continuation;
-    cell.attributes = c.attributes;
+    cell.attributes = c.attributes | (c.link ? TERMOLE_CELL_HYPERLINK : 0);
     const auto fg=screen.resolve_palette(c.foreground), bg=screen.resolve_palette(c.background);
     termole::encode_underline(cell,screen.resolve_palette(c.underline_color));
     cell.foreground_is_default = c.foreground == termole::kColorDefault;

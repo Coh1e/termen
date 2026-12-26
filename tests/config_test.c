@@ -7,6 +7,21 @@ int main(void)
 {
     startup_config cfg = {0};
     CHECK(termole_shortcut(&cfg.shortcuts,'U',5)==ACTION_UNICODE_INPUT);
+    CHECK(config_read_text("",&cfg) && cfg.style.url_style==4 && !cfg.style.osc8_always &&
+          cfg.style.url_letters.count==14 && cfg.style.url_letters.letters[0]=='S');
+    CHECK(config_read_text("[url]\nlabel-letters='zX'\nstyle='single'\nosc8-underline='always'\n"
+          "[colors]\nurls='ff0088'\njump-labels='282c34 f6c982'\n"
+          "[colors-light]\njump-labels='f7f4ed 9e5c10'",&cfg));
+    CHECK(cfg.style.url_letters.count==2 && cfg.style.url_letters.letters[0]=='Z' &&
+          cfg.style.url_style==1 && cfg.style.osc8_always && cfg.style.has_url_color &&
+          cfg.style.url_color==0xff0088 && cfg.style.jump_bg==0xf6c982);
+    config_set_theme(&cfg,true);
+    CHECK(cfg.style.jump_fg==0xf7f4ed && cfg.style.jump_bg==0x9e5c10 && !cfg.style.has_url_color &&
+          cfg.style.url_letters.letters[0]=='Z' && cfg.style.osc8_always && cfg.style.url_style==1);
+    CHECK(!config_assign(&cfg,"url","label-letters","aA") && cfg.style.url_letters.letters[0]=='Z');
+    CHECK(!config_read_text("[url]\nstyle='bold'",&cfg));
+    CHECK(!config_read_text("[url]\nosc8-underline='never'",&cfg));
+    CHECK(!config_read_text("[colors]\njump-labels='ffffff 112233 extra'",&cfg));
     CHECK(config_read_text("[key-bindings]\nunicode-input='F6'\n[colors-dark]\nsearch-box-match='102030 405060'\n"
         "search-box-no-match='ffffff ab2345'\n[colors-light]\nsearch-box-match='010203 040506'",&cfg));
     CHECK(!termole_shortcut(&cfg.shortcuts,'U',5) && termole_shortcut(&cfg.shortcuts,117,0)==ACTION_UNICODE_INPUT);

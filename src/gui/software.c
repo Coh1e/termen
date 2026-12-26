@@ -270,6 +270,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 line_color=(cell->underline_red<<16) | (cell->underline_green<<8) | cell->underline_blue;
             if (dim && (attrs & (TERMOLE_CELL_UNDERLINE_RGB | TERMOLE_CELL_UNDERLINE_INDEX)))
                 line_color=intensity(line_color,false,style->dim_amount);
+            if (style->url_style && ((attrs & TERMOLE_CELL_URL_HINT) ||
+                ((attrs & TERMOLE_CELL_HYPERLINK) && style->osc8_always))) {
+                attrs = (attrs & ~TERMOLE_CELL_UNDERLINE_KIND) | TERMOLE_CELL_UNDERLINE |
+                        ((unsigned)(style->url_style - 1) << 9);
+                line_color = style->has_url_color ? style->url_color : fg;
+            }
             int span = cell->width == 2 && col + 1 < frame->columns ? cw * 2 : cw;
             if (!cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {

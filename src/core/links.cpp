@@ -1,4 +1,5 @@
 #include "core/links.h"
+#include "core/palette.h"
 #include "core/terminal.h"
 #include "core/utf8.h"
 #include <algorithm>
@@ -43,7 +44,8 @@ struct Hint {
 struct termole_links {
     Targets targets;
     std::vector<Hint> hints;
-    std::vector<termole_cell> cells;
+    std::vector<termole_cell> cells, overlay;
+    uint16_t columns = 0;
     Label prefix{};
     size_t used = 0;
     size_t bytes = 0;
@@ -96,6 +98,7 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     auto result = std::make_unique<termole_links>();
     const int cols = screen.columns(), history = static_cast<int>(screen.scrollback_line_count());
     const int top = history - std::clamp(offset, 0, history);
+    result->columns = screen.columns();
     result->cells.reserve(size_t(cols) * screen.rows());
     std::string token;
     size_t begin = 0, end = 0;
@@ -146,6 +149,66 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     if (result->hints.empty()) return nullptr;
     result->assign(alphabet);
     return result.release();
+}
+
+bool termole_links_frame(termole_links *l, const termole_style *style,
+                         termole_frame *frame, bool show_uri) {
+    if (!l || !style || !frame || frame->columns != l->columns ||
+        size_t(frame->columns) * frame->rows != l->cells.size()) return false;
+    try { l->overlay = l->cells; } catch (...) { return false; }
+    const auto fg = style->has_jump_colors ? style->jump_fg :
+        (style->palette_mask[0] & 1) ? style->palette[0] : palette_rgb(0);
+    const auto bg = style->has_jump_colors ? style->jump_bg :
+        (style->palette_mask[0] & 8) ? style->palette[3] : palette_rgb(3);
+    for (size_t i = 0; i < l->hints.size(); ++i) {
+        if (!termole_links_suffix(l, i)) continue;
+        auto& h = l->hints[i];
+        for (size_t j = h.first; j <= h.last; ++j)
+            l->overlay[j].attributes |= TERMOLE_CELL_URL_HINT;
+    }
+    for (size_t i = 0; i < l->hints.size(); ++i) {
+        auto label = termole_links_suffix(l, i);
+        if (!label) continue;
+        const auto& h = l->hints[i];
+        size_t pos = h.first;
+        const auto limit = pos - pos % l->columns + l->columns;
+        auto draw = [&](uint32_t cp) {
+            int width = termole_codepoint_width(cp);
+            if (width <= 0) return true;
+            if (pos + width > limit) return false;
+            termole_cell cell{};
+            cell.foreground = fg;
+            cell.background = bg;
+            cell.codepoints[0] = cp;
+            cell.codepoint_count = 1;
+            cell.width = static_cast<uint8_t>(width);
+            l->overlay[pos++] = cell;
+            if (width == 2) {
+                cell.continuation = 1;
+                cell.codepoint_count = 0;
+                l->overlay[pos++] = cell;
+            }
+            if (pos < limit && l->overlay[pos].continuation) {
+                auto& tail = l->overlay[pos];
+                tail.continuation = 0;
+                tail.width = 1;
+                tail.codepoint_count = 0;
+            }
+            return true;
+        };
+        while (*label && draw(*label)) ++label;
+        if (show_uri && !*label && draw(' ')) {
+            auto data = h.target->first.data();
+            auto size = h.target->first.size();
+            termole_utf8_decoder decoder{};
+            uint32_t cp;
+            while (termole_utf8_next(&decoder, &data, &size, &cp) && draw(cp)) {}
+        }
+    }
+    frame->cells = l->overlay.data();
+    frame->cursor_visible = 0;
+    frame->dirty = 2;
+    return true;
 }
 
 void termole_links_free(termole_links *l) { delete l; }

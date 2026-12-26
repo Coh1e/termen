@@ -134,7 +134,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | 待映射 | 未测 |
 | src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
-| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | config、control_keys、x11_wheel_reload | 搜索框配色按主题解析并用于码点输入，跳转标签待补 |
+| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析及离屏像素通过，窗口待验 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
@@ -154,7 +154,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
-| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | links | 部分，字符集及失败保留原值已测，配置与渲染待验 |
+| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
@@ -530,7 +530,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 未测 | 待映射 | 未测 |
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 未测 | 待映射 | 未测 |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
-| src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | 待映射 | 未测 |
+| src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 未测 |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 未测 | 待映射 | 未测 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |

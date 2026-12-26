@@ -7,15 +7,14 @@ extern "C" {
 #endif
 
 typedef struct termole_links termole_links;
-typedef struct termole_alphabet {
-    uint16_t letters[36];
-    unsigned count;
-} termole_alphabet;
 
 bool termole_parse_alphabet(const char *utf8, termole_alphabet *out);
 /* Negative offset selects the current viewport. The snapshot owns all returned pointers. */
 termole_links *termole_links_capture(const termole_vt *vt, int offset,
                                      const termole_alphabet *alphabet, bool copy);
+/* Replaces frame cells with a borrowed overlay until the next draw or free. */
+bool termole_links_frame(termole_links *links, const termole_style *style,
+                         termole_frame *frame, bool show_uri);
 void termole_links_free(termole_links *links);
 size_t termole_links_count(const termole_links *links);
 const termole_cell *termole_links_cells(const termole_links *links);

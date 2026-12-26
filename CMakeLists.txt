@@ -435,7 +435,7 @@ if(MINGW)
 elseif(UNIX)
   target_link_libraries(termole_quickjs PUBLIC m Threads::Threads)
 endif()
-target_link_libraries(termole_config PRIVATE termole_quickjs termole_unicode)
+target_link_libraries(termole_config PRIVATE termole_quickjs termole_core)
 
 # Keep the single-file executable self-contained, including license texts.
 set(license_header "static const unsigned char termole_licenses[] = {\n")

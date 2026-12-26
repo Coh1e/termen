@@ -48,7 +48,9 @@ typedef enum termole_cell_attribute {
     TERMOLE_CELL_OVERLINE = 1u << 8,
     TERMOLE_CELL_UNDERLINE_KIND = 7u << 9, /* 0 single, 1 double, 2 curly, 3 dotted, 4 dashed */
     TERMOLE_CELL_UNDERLINE_RGB = 1u << 12,
-    TERMOLE_CELL_UNDERLINE_INDEX = 1u << 13
+    TERMOLE_CELL_UNDERLINE_INDEX = 1u << 13,
+    TERMOLE_CELL_HYPERLINK = 1u << 14,
+    TERMOLE_CELL_URL_HINT = 1u << 15
 } termole_cell_attribute;
 
 #define TERMOLE_CELL_MAX_CODEPOINTS 8u
@@ -56,6 +58,11 @@ typedef enum termole_cell_attribute {
 enum termole_indicator_position {
     TERMOLE_INDICATOR_RELATIVE, TERMOLE_INDICATOR_FIXED, TERMOLE_INDICATOR_NONE
 };
+
+typedef struct termole_alphabet {
+    uint16_t letters[36];
+    unsigned count;
+} termole_alphabet;
 
 typedef struct termole_style {
     uint32_t palette[256], cursor_color, cursor_text, selection_fg, selection_bg;
@@ -75,6 +82,10 @@ typedef struct termole_style {
     uint8_t has_search_colors[2];
     uint8_t indicator_position, has_indicator_colors;
     char indicator_format[256];
+    termole_alphabet url_letters;
+    uint32_t url_color, jump_fg, jump_bg;
+    uint8_t has_url_color, has_jump_colors, osc8_always;
+    uint8_t url_style; /* 0 none, 1 single, 2 double, 3 curly, 4 dotted, 5 dashed */
 } termole_style;
 
 typedef struct termole_cell {

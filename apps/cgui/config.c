@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <float.h>
 #include "config.h"
+#include "core/links.h"
 #include "modules.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -18,7 +19,8 @@
 
 static const startup_config defaults = {
     .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
-    .style = {.dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
+    .style = {.url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
+              .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .font_step = 0.5, .resize_keep_grid = true,
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
@@ -111,6 +113,9 @@ void config_set_theme(startup_config *c, bool light)
     c->style.dim_amount = previous.style.dim_amount;
     /* Padding and cursor geometry are shared by both palettes. */
     c->style.indicator_position = previous.style.indicator_position;
+    c->style.url_letters = previous.style.url_letters;
+    c->style.url_style = previous.style.url_style;
+    c->style.osc8_always = previous.style.osc8_always;
     memcpy(c->style.indicator_format, previous.style.indicator_format, sizeof c->style.indicator_format);
     c->style.pad_x = previous.style.pad_x;
     c->style.pad_y = previous.style.pad_y;
@@ -440,6 +445,24 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
+    if (!strcmp(section,"url")) {
+        if (!strcmp(key,"label-letters")) return termole_parse_alphabet(s,&style->url_letters);
+        if (!strcmp(key,"osc8-underline")) {
+            if (strcmp(s,"always") && strcmp(s,"url-mode")) return false;
+            style->osc8_always = !strcmp(s,"always");
+            return true;
+        }
+        if (!strcmp(key,"style")) {
+            static const char *const names[] = {"none","single","double","curly","dotted","dashed"};
+            for (unsigned i=0; i<sizeof names/sizeof *names; ++i) {
+                if (!strcmp(s,names[i])) {
+                    style->url_style = (uint8_t)i;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright")) {
         if (strcmp(s,"palette-based")) return false;
         style->bold_bright = 2;
@@ -507,7 +530,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             return true;
         }
         bool match=!strcmp(key,"search-box-match"),miss=!strcmp(key,"search-box-no-match");
-        if (match || miss || !strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
+        if (match || miss || !strcmp(key,"jump-labels") || !strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
             const char *sep = strchr(s, ' ');
             char text[8];
             if (!sep || (size_t)(sep - s) >= sizeof text) return false;
@@ -519,6 +542,10 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
                 style->cursor_text = rgb;
                 style->cursor_color = bg;
                 style->has_cursor = true;
+            } else if (!strcmp(key,"jump-labels")) {
+                style->jump_fg=rgb;
+                style->jump_bg=bg;
+                style->has_jump_colors=1;
             } else if (match || miss) {
                 style->search_fg[miss]=rgb;
                 style->search_bg[miss]=bg;
@@ -531,6 +558,11 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             return true;
         }
         if (!rgb_value(s, &rgb)) return false;
+        if (!strcmp(key,"urls")) {
+            style->url_color=rgb;
+            style->has_url_color=1;
+            return true;
+        }
         if (!strcmp(key,"flash")) {
             c->flash.rgb=rgb;
             c->flash.has_rgb=true;
@@ -773,7 +805,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
-             strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
+             strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
             fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
             ok = false;
             break;
@@ -870,7 +902,6 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 }
                 if (legacy_key(section,key)) {
                     fprintf(stderr,"termole: inactive option %s.%s\n",root.u.tab.key[i],key);
-                    continue;
                 }
             }
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||

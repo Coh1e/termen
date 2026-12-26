@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "core/links.h"
 #include "gui/unicode_input.h"
 #include "gui/cursor.h"
 #include <stdio.h>
@@ -69,6 +70,53 @@ static int unicode_input_test(void)
     CHECK(termole_render(pixels,48,8,&font,&frame,true) && pixels[0]==0xab2345 && pixels[383]!=0xab2345);
     uint32_t tiny[3]={123,0,456};
     CHECK(termole_render(tiny+1,1,1,&font,&frame,true) && tiny[0]==123 && tiny[2]==456);
+    return 0;
+}
+
+static int url_styles(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create(16,2,&vt)==TERMOLE_CORE_OK);
+    const char input[]="\033]8;;https://a.org\alinked text\033]8;;\a\r\nhttps://b.org";
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    const termole_frame *live;
+    CHECK(termole_vt_frame(vt,&live)==TERMOLE_CORE_OK);
+    termole_font font={8,12,0xffffff,0,NULL,record};
+    termole_style *s=&font.style;
+    s->has_jump_colors=s->has_url_color=1;
+    s->jump_fg=0x282c34;
+    s->jump_bg=0xf6c982;
+    s->url_color=0xff00ff;
+    CHECK(termole_parse_alphabet("中Ä",&s->url_letters));
+    termole_links *links=termole_links_capture(vt,-1,&s->url_letters,true);
+    CHECK(termole_links_count(links)==2);
+    uint32_t pixels[128*24];
+    for (unsigned kind=0;kind<6;++kind) for (int always=0;always<2;++always)
+        for (int mode=0;mode<2;++mode) {
+            s->url_style=kind;
+            s->osc8_always=always;
+            termole_frame frame=*live;
+            if (mode) {
+                CHECK(termole_links_frame(links,s,&frame,false));
+                CHECK(frame.cells[16].codepoints[0]==0x4e2d && frame.cells[17].continuation &&
+                      frame.cells[0].codepoints[0]==0xc4 && frame.cells[0].foreground==0x282c34);
+            }
+            CHECK(termole_render(pixels,128,24,&font,&frame,false));
+            if (mode) CHECK(pixels[0]==0xf6c982 && pixels[128*12+15]==0xf6c982);
+            for (int row=0;row<2;++row) {
+                unsigned count=0;
+                for (int y=0;y<12;++y) for (int x=24;x<32;++x)
+                    count+=pixels[(row*12+y)*128+x]==0xff00ff;
+                const unsigned expected[]={0,8,16,8,3,5};
+                CHECK(count==((mode || (!row && always)) ? expected[kind] : 0));
+            }
+        }
+    termole_frame frame=*live;
+    CHECK(termole_links_frame(links,s,&frame,true) && frame.cells[2].codepoints[0]=='h');
+    CHECK(live->cells[0].codepoints[0]=='l');
+    termole_links_free(links);
+    termole_vt_free(vt);
+    glyph_count=0;
     return 0;
 }
 
@@ -147,6 +195,7 @@ static int scroll_indicator(void)
 
 int main(void)
 {
+    CHECK(!url_styles());
     {
         termole_cell cell={.width=1,.background_is_default=1};
         termole_font font={2,2,0xffffff,0,NULL,record};
