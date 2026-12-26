@@ -316,7 +316,6 @@ static void track_confirmation_rejection(JSContext *ctx,JSValueConst promise,JSV
 
 static JSValue request_json(JSContext *ctx,const confirmation_request *r)
 {
-    static const char *const names[]={"paste","url","launcher","command","clipboard","primary"};
     static const char *const titles[]={
         "Paste text that may run commands?", "Open this URL?", "Open URL with this command?",
         "Run this command?", "Read clipboard?", "Read primary selection?"
@@ -345,7 +344,7 @@ static JSValue request_json(JSContext *ctx,const confirmation_request *r)
     }
     JSValue obj=JS_NewObjectProto(ctx,JS_NULL),json=JS_EXCEPTION;
     if (!JS_IsException(obj) &&
-        JS_SetPropertyStr(ctx,obj,"type",JS_NewString(ctx,names[r->kind]))>=0 &&
+        JS_SetPropertyStr(ctx,obj,"type",JS_NewString(ctx,confirmation_name(r->kind)))>=0 &&
         JS_SetPropertyStr(ctx,obj,"title",JS_NewString(ctx,titles[r->kind]))>=0 &&
         JS_SetPropertyStr(ctx,obj,"preview",JS_NewStringLen(ctx,preview,n))>=0 &&
         JS_SetPropertyStr(ctx,obj,"lines",JS_NewInt64(ctx,lines))>=0 &&

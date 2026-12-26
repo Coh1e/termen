@@ -1341,6 +1341,7 @@ enum { MAX_FILES = CONFIG_MAX_FILES, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
 typedef struct {
     toml_result_t layers[MAX_FILES];
     char *active[MAX_DEPTH];
+    char *sources[MAX_FILES];
     size_t count, files, bytes;
     const char *theme;
 } config_loader;
@@ -1442,12 +1443,51 @@ static bool load_file(config_loader *loader, FILE *file, const config_char *path
     loader->active[depth] = name;
     bool ok = !ferror(file) && collect(loader, bytes, length, depth);
     loader->active[depth] = NULL;
-    free(name);
+    if (ok) loader->sources[loader->count-1]=name;
+    else free(name);
     free(bytes);
     return ok;
 }
 
-static bool apply_table(toml_datum_t root, startup_config *out)
+/* Resolve now, but load only when a confirmation is requested. Missing
+ * scripts can still use the native prompt. The declaring file may be an include. */
+static bool confirmation_path(startup_config *cfg,const char *source,const char *key,toml_datum_t val)
+{
+    unsigned kind=0;
+    while (kind<CONFIRM_COUNT && strcmp(confirmation_name(kind),key)) ++kind;
+    if (kind==CONFIRM_COUNT || !source || val.type!=TOML_STRING || !val.u.str.len ||
+        strlen(val.u.s)!=(size_t)val.u.str.len) return false;
+    config_char *out=cfg->confirmations[kind];
+    size_t cap=sizeof cfg->confirmations[kind]/sizeof(*out);
+    const char *slash=strrchr(source,'/');
+    if (!slash) return false;
+    size_t prefix=(size_t)(slash-source)+1;
+#ifdef _WIN32
+    wchar_t path[4096];
+    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,val.u.s,-1,path,ARRAYSIZE(path))) return false;
+    for (wchar_t *p=path;*p;p++) if (*p==L'/') *p=L'\\';
+    if (absolute(path)) return _wfullpath(out,path,cap)!=NULL;
+    if (path[0]==L'\\' || path[1]==L':') return false;
+    /* script_path uses the final handle spelling, including the device prefix. */
+    bool unc=!strncmp(source,"//?/UNC/",8);
+    size_t skip=unc ? 8 : !strncmp(source,"//?/",4) ? 4 : 0;
+    wchar_t joined[4096]={L'\\',L'\\'};
+    int offset=unc ? 2 : 0;
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,source+skip,(int)(prefix-skip),
+                              joined+offset,(int)ARRAYSIZE(joined)-offset);
+    if (!n || offset+n+wcslen(path)>=ARRAYSIZE(joined)) return false;
+    wcscpy(joined+offset+n,path);
+    return _wfullpath(out,joined,cap)!=NULL && absolute(out);
+#else
+    if (absolute(val.u.s)) prefix=0;
+    if (prefix+strlen(val.u.s)>=cap) return false;
+    memcpy(out,source,prefix);
+    strcpy(out+prefix,val.u.s);
+    return absolute(out);
+#endif
+}
+
+static bool apply_table(toml_datum_t root, startup_config *out,const char *source)
 {
     startup_config next = *out;
     bool ok = true;
@@ -1457,13 +1497,24 @@ static bool apply_table(toml_datum_t root, startup_config *out)
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "tui") && strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
             app_log(APP_ERROR,"termole: unsupported configuration section '%s'\n", section);
             ok = false;
             break;
+        }
+        if (!strcmp(section,"tui")) {
+            for (int j=0;j<table.u.tab.size;j++) {
+                const char *key=table.u.tab.key[j];
+                if (strlen(key)!=(size_t)table.u.tab.len[j] ||
+                    !confirmation_path(&next,source,key,table.u.tab.value[j])) {
+                    app_log(APP_ERROR,"termole: invalid tui.%s path\n",key);
+                    return false;
+                }
+            }
+            continue;
         }
         if (!strncmp(section, "colors", 6)) {
             config_set_theme(&next, !strcmp(section, "colors-light"));
@@ -1622,7 +1673,8 @@ static bool finish_load(config_loader *loader, bool ok, const startup_config *ba
     if (next) *next=*base;
     else ok=false;
     for (size_t i = 0; i < loader->count; ++i) {
-        if (ok) ok = apply_table(loader->layers[i].toptab, next);
+        if (ok) ok = apply_table(loader->layers[i].toptab, next,loader->sources[i]);
+        free(loader->sources[i]);
         toml_free(loader->layers[i]);
     }
     if (ok) {
@@ -1835,7 +1887,7 @@ static bool apply_override(startup_config *cfg,char *item)
         int len=snprintf(text,sizeof text,"%s.%s=%s",table_name,key,literal);
         if (len<=0 || len>=(int)sizeof text) return false;
         toml_result_t parsed=toml_parse(text,len);
-        ok=parsed.ok && apply_table(parsed.toptab,cfg);
+        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL);
         toml_free(parsed);
     }
     config_set_theme(cfg,light);

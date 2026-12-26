@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "host.h"
+#include "confirmation.h"
 #include "core/sixel.h"
 #include <termole/core.h>
 #include "core/clipboard.h"
@@ -48,6 +49,7 @@ typedef struct {
     char app_id[385]; /* At most 128 UTF-16 units, encoded in UTF-8. */
     char title[1024], family[256], shell[4096];
     config_char directory[4096];
+    config_char confirmations[CONFIRM_COUNT][4096];
     /* Packed UTF-8 NAME=VALUE strings survive config copies and parser teardown. */
     char child_env[8192];
     size_t child_env_used, child_env_count;

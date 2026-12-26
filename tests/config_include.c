@@ -59,6 +59,29 @@ int main(void)
 #define LAST_COMPONENT(s) (strrchr(s,'/')+1)
 #define SAME_PATH(a,b) (!strcmp(a,b))
 #endif
+    CHECK(save("src/decisions.toml","[tui]\npaste='child.js'\nprimary='授权.js'\n"
+               "url='link.js'\ncommand='command.js'\nlauncher='launcher.js'\nclipboard='clip.js'"));
+    CHECK(save("decisions.toml","[main]\ninclude='~/src/decisions.toml'\n[tui]\npaste='parent.js'"));
+    CHECK(config_load(PATH_ARG("decisions.toml"),&cfg));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_PASTE]),PATH_ARG("parent.js")));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_URL]),PATH_ARG("link.js")));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_COMMAND]),PATH_ARG("command.js")));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_LAUNCHER]),PATH_ARG("launcher.js")));
+    CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_CLIPBOARD]),PATH_ARG("clip.js")));
+#ifdef _WIN32
+    CHECK(wcsstr(cfg.confirmations[CONFIRM_PRIMARY],L"\\src\\授权.js"));
+#else
+    CHECK(strstr(cfg.confirmations[CONFIRM_PRIMARY],"/src/授权.js"));
+#endif
+    const char *bad_paths[]={"paste=''","url=42","unknown='test.js'","primary=['test.js']"};
+    for (size_t i=0;i<sizeof bad_paths/sizeof *bad_paths;i++) {
+        char bad[128];
+        snprintf(bad,sizeof bad,"[tui]\n%s",bad_paths[i]);
+        CHECK(save("bad-dialog.toml",bad));
+        CHECK(!config_load(PATH_ARG("bad-dialog.toml"),&cfg));
+        CHECK(SAME_PATH(LAST_COMPONENT(cfg.confirmations[CONFIRM_PASTE]),PATH_ARG("parent.js")));
+    }
+    CHECK(!config_read_text("[tui]\npaste='without-a-file.js'",&cfg));
     CHECK(save("delay.toml","[tweak]\ndelayed-render-lower=9000000\ndelayed-render-upper=10000000"));
     const config_char *effects[]={PATH_ARG("colors-light.alpha=0.75"),PATH_ARG("colors-dark.alpha=0.5"),
                                   PATH_ARG("colors-light.blur=yes"),PATH_ARG("colors-light.flash-alpha=0.25")};

@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "confirmation.h"
+#include "config.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +13,8 @@
 #endif
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"confirmation line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
 #define SCRIPT "confirmation-request-test.js"
+#define CONFIG "confirmation-request-test.toml"
+static startup_config config;
 
 static int run(const char *source,enum confirmation_kind kind,const char *detail,int grant)
 {
@@ -21,7 +23,7 @@ static int run(const char *source,enum confirmation_kind kind,const char *detail
     termole_vt *vt=NULL;
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     confirmation_request request={kind,detail,strlen(detail)};
-    tui_program *app=confirmation_open(PATH_TEXT(SCRIPT),vt,40,10,&request);
+    tui_program *app=confirmation_open(config.confirmations[kind],vt,40,10,&request);
     int code=-1;
     CHECK(!remove(SCRIPT));
     CHECK(app);
@@ -41,6 +43,13 @@ static int run(const char *source,enum confirmation_kind kind,const char *detail
 int main(void)
 {
     const char *names[]={"paste","url","launcher","command","clipboard","primary"};
+    FILE *file=fopen(CONFIG,"wbx");
+    CHECK(file && fputs("[tui]\n",file)>=0);
+    for (int i=0;i<CONFIRM_COUNT;i++)
+        CHECK(fprintf(file,"%s='%s'\n",names[i],SCRIPT)>0);
+    CHECK(!fclose(file));
+    int loaded=config_load(PATH_TEXT(CONFIG),&config);
+    CHECK(!remove(CONFIG) && loaded);
     for (int i=0;i<CONFIRM_COUNT;i++) {
         char script[1024];
         int empty=i>=CONFIRM_CLIPBOARD;
@@ -62,7 +71,7 @@ int main(void)
     termole_vt *vt=NULL;
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     confirmation_request request={CONFIRM_PASTE,"abc",3};
-    CHECK(!confirmation_open(PATH_TEXT(SCRIPT),vt,40,10,&request));
+    CHECK(!confirmation_open(config.confirmations[CONFIRM_PASTE],vt,40,10,&request));
     termole_vt_free(vt);
     return 0;
 }
