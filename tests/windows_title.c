@@ -98,26 +98,30 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
 }
 
 // T12 wire checks. Each title signals that the next input mode is active.
+static const struct { const char *send,*expect; } phases[]={
+    {"\033[?1002;1006;2004h\033]2;Mouse1\a",
+     "\033[<0;4;3M\033[<32;7;3M\033[<0;7;3m\033[<64;4;3M\033[<65;4;3M"},
+    {"\033[?1002l\033[?1000h\033]2;Mouse2\a","\033[<0;4;3M\033[<0;7;3m"},
+    {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
+    {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
+    {"\033[?1l\033]2;Mouse5\a","\033[B"},
+    {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"},
+    {"\033[?1000l\033[?1002;1006h\033]2;Mouse7\a",""},
+    {"\033[?25l\033[2;4H\033[48;2;1;221;33m \033[27;93H \033[0m\033]2;Mouse8\a",
+     "\033[<0;4;2M\033[<0;4;2m\033[<0;93;27M\033[<0;93;27m"},
+    {"\033[2;4H\033[48;2;221;33;1m \033[27;93H \033[0m\033]2;Mouse9\a","\033[B"}
+};
+
+static const char wire_alphabet[]="^[]<;0123456789MmOAB $#";
+
 static int verify_mouse(void)
 {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 50;
-    static const struct { const char *send,*expect; } phases[]={
-        {"\033[?1002;1006;2004h\033]2;Mouse1\a",
-         "\033[<0;4;3M\033[<32;7;3M\033[<0;7;3m\033[<64;4;3M\033[<65;4;3M"},
-        {"\033[?1002l\033[?1000h\033]2;Mouse2\a","\033[<0;4;3M\033[<0;7;3m"},
-        {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
-        {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
-        {"\033[?1l\033]2;Mouse5\a","\033[B"},
-        {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"},
-        {"\033[?1000l\033[?1002;1006h\033]2;Mouse7\a",""},
-        {"\033[2J\033[?25l\033[2;4H\033[48;2;1;221;33m \033[27;93H \033[0m\033]2;Mouse8\a",
-         "\033[<0;4;2M\033[<0;4;2m\033[<0;93;27M\033[<0;93;27m"},
-        {"\033[2;4H\033[48;2;221;33;1m \033[27;93H \033[0m\033]2;Mouse9\a","\033[B"}
-    };
+    char received[80]={0};
     for (unsigned i=0;i<ARRAYSIZE(phases);i++) {
-        if (i<6) {
+        if (i<7) {
             // A different background for each phase detects stale captures.
             char marker[128];
             int length=snprintf(marker,sizeof marker,
@@ -137,30 +141,97 @@ static int verify_mouse(void)
                 Sleep(10);
             }
         }
+        // Print the actual bytes received in the preceding phase. Keep the
+        // last report through the resize handshake, which sends no input.
+        char text[512];
+        int size=snprintf(text,sizeof text,
+            "%s\033[HInput probe %u\033[K\033[6;1H\033[2KREPORT: %s"
+            "\033[10;1H%s\033[11;1HESC is shown as ^",
+            i==7 ? "\033[2J" : "",i+1,received,wire_alphabet);
         DWORD n,len=(DWORD)strlen(phases[i].send);
+        if (size<=0 || size>=(int)sizeof text ||
+            !WriteFile(out,text,(DWORD)size,&n,NULL) || n!=(DWORD)size) return 56;
         if (!WriteFile(out,phases[i].send,len,&n,NULL) || n!=len) return 51;
         for (unsigned j=0;phases[i].expect[j];j++) {
             char byte;
             if (!ReadFile(in,&byte,1,&n,NULL) || n!=1) return 55;
             if (byte!=phases[i].expect[j])
                 return (100*(i+1)+j)*256+(unsigned char)byte;
+            if (j+1>=sizeof received) return 57;
+            received[j]=byte=='\033' ? '^' : byte;
+            received[j+1]=0;
         }
     }
     return 0;
 }
 
-static int mouse_pixels(HWND view,RECT r,int cw,int ch,COLORREF expected)
+static int check_wire_image(const DWORD *pixels,int width,int cw,int ch,int phase)
+{
+    // Compare glyphs using the same face and DPI inside each frame. This also
+    // detects swapped digits and stale text even when ink counts are equal.
+    const char *report="";
+    for (int i=0;i<phase-1;i++)
+        if (*phases[i].expect) report=phases[i].expect;
+    if (width<(int)strlen(wire_alphabet)*cw) return 0;
+    for (int row=0;row<=5;row+=5) {
+        int ink=0;
+        for (int y=row*ch;y<(row+1)*ch;y++) {
+            const DWORD *line=pixels+(size_t)y*width;
+            for (int x=0;x<width;x++)
+                if ((line[x]^line[width-1])&0xffffff) ++ink;
+        }
+        if (ink<40) return 0;
+    }
+    for (int j=0;report[j];j++) {
+        const char *ref=strchr(wire_alphabet,report[j]=='\033' ? '^' : report[j]);
+        if (!ref || (9+j)*cw>width) return 0;
+        int ink=0;
+        for (int y=0;y<ch;y++) {
+            const DWORD *actual=pixels+(size_t)(5*ch+y)*width+(8+j)*cw;
+            const DWORD *sample=pixels+(size_t)(9*ch+y)*width+(ref-wire_alphabet)*cw;
+            for (int x=0;x<cw;x++) {
+                if ((actual[x]^sample[x])&0xffffff) return 0;
+                if ((actual[x]^pixels[width-1])&0xffffff) ++ink;
+            }
+        }
+        if (!ink && report[j]!=' ') return 0;
+    }
+    int end=(8+(int)strlen(report))*cw;
+    for (int y=5*ch;y<6*ch;y++)
+        for (int x=end;x<width;x++)
+            if ((pixels[(size_t)y*width+x]^pixels[width-1])&0xffffff) return 0;
+    return 1;
+}
+
+static int mouse_pixels(HWND view,RECT r,int cw,int ch,COLORREF expected,int phase)
 {
     HDC screen=GetDC(view);
     if (!screen) return 0;
     HDC copy=CreateCompatibleDC(screen);
-    HBITMAP image=CreateCompatibleBitmap(screen,r.right,r.bottom);
+    BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=r.right,
+        .biHeight=-r.bottom,.biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
+    void *bits=NULL;
+    HBITMAP image=CreateDIBSection(screen,&info,DIB_RGB_COLORS,&bits,NULL,0);
     HGDIOBJ old=copy && image ? SelectObject(copy,image) : NULL;
     int ok=old && old!=HGDI_ERROR && PatBlt(copy,0,0,r.right,r.bottom,BLACKNESS) &&
         PrintWindow(view,copy,PW_CLIENTONLY) &&
         GetPixel(copy,3*cw+cw/2,ch+ch/2)==expected &&
         GetPixel(copy,r.right-cw/2,r.bottom-ch/2)==expected &&
         GetPixel(copy,2*cw+cw/2,ch+ch/2)!=expected;
+    if (ok && GdiFlush()) {
+        char name[64];
+        DWORD pid=0;
+        GetWindowThreadProcessId(view,&pid);
+        snprintf(name,sizeof name,"wire-%s-%02d.bmp",pid==GetCurrentProcessId() ? "host" : "app",phase);
+        DWORD size=(DWORD)r.right*r.bottom*4;
+        BITMAPFILEHEADER header={.bfType=0x4d42,.bfOffBits=sizeof header+sizeof info.bmiHeader};
+        header.bfSize=header.bfOffBits+size;
+        FILE *f=fopen(name,"wb");
+        ok=f && fwrite(&header,sizeof header,1,f)==1 &&
+            fwrite(&info.bmiHeader,sizeof info.bmiHeader,1,f)==1 && fwrite(bits,size,1,f)==1;
+        if (f && fclose(f)) ok=0;
+        if (ok) ok=check_wire_image(bits,r.right,cw,ch,phase);
+    } else ok=0;
     static int logged;
     if (!ok && !logged++) fprintf(stderr,"mouse pixels %ldx%ld cell %dx%d got %06lx %06lx expected %06lx\n",
         r.right,r.bottom,cw,ch,(long)GetPixel(copy,3*cw+cw/2,ch+ch/2),
@@ -178,7 +249,7 @@ static int send_mouse_phase(HWND window,int phase)
     RECT r;
     if (!view || !GetClientRect(view,&r) || r.right<80 || r.bottom<24) return 0;
     int cw=r.right/80,ch=r.bottom/24;
-    if (phase<=6 && !mouse_pixels(view,r,cw,ch,RGB(30+phase,101,177))) return 0;
+    if (phase<=7 && !mouse_pixels(view,r,cw,ch,RGB(30+phase,101,177),phase)) return 0;
     if (phase==7) {
         RECT bounds;
         if (!GetWindowRect(window,&bounds)) return 0;
@@ -190,7 +261,7 @@ static int send_mouse_phase(HWND window,int phase)
         cw=r.right/93;
         ch=r.bottom/27;
         if (!cw || !ch || r.right%93 || r.bottom%27 ||
-            !mouse_pixels(view,r,cw,ch,phase==8 ? RGB(1,221,33) : RGB(221,33,1))) return 0;
+            !mouse_pixels(view,r,cw,ch,phase==8 ? RGB(1,221,33) : RGB(221,33,1),phase)) return 0;
         if (phase==8) {
             LPARAM points[]={MAKELPARAM(3*cw+cw/2,ch+ch/2),
                              MAKELPARAM(r.right-1,r.bottom-1)};
