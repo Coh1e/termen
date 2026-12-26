@@ -286,12 +286,28 @@ int main(int argc,char **argv)
         HDC dc = GetDC(termole_cview_hwnd(view));
         int ink = 0;
         if (dc) {
-            for (int y = 0; y < 300; y += 2) {
-                for (int x = 0; x < 600; x += 2) {
-                    const COLORREF pixel = GetPixel(dc, x, y);
-                    if (pixel != RGB(12, 12, 12) && pixel != RGB(0, 0, 0)) ++ink;
+            // Read the window once instead of synchronizing GDI for each sample.
+            BITMAPINFO info = {.bmiHeader = {.biSize=sizeof(BITMAPINFOHEADER),
+                .biWidth=600,.biHeight=-300,.biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
+            void *bits = NULL;
+            HDC copy = CreateCompatibleDC(dc);
+            HBITMAP image = CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,NULL,0);
+            HGDIOBJ old = copy && image ? SelectObject(copy,image) : NULL;
+            int captured = old && old!=HGDI_ERROR &&
+                BitBlt(copy,0,0,600,300,dc,0,0,SRCCOPY) && GdiFlush();
+            check(captured,"capture C view pixels");
+            if (captured) {
+                const DWORD *pixels = bits;
+                for (int y = 0; y < 300; y += 2) {
+                    for (int x = 0; x < 600; x += 2) {
+                        DWORD pixel = pixels[y*600+x] & 0xffffff;
+                        if (pixel != 0x0c0c0c && pixel != 0) ++ink;
+                    }
                 }
             }
+            if (old && old!=HGDI_ERROR) SelectObject(copy,old);
+            if (image) DeleteObject(image);
+            if (copy) DeleteDC(copy);
             ReleaseDC(termole_cview_hwnd(view), dc);
         }
         check(ink > 20, "C view draws text pixels");

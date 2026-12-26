@@ -95,8 +95,66 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
     return ok;
 }
 
+// T12 wire checks. Each title signals that the next input mode is active.
+static int verify_mouse(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 50;
+    static const struct { const char *send,*expect; } phases[]={
+        {"\033[?1002;1006;2004h\033]2;Mouse1\a",
+         "\033[<0;4;3M\033[<32;7;3M\033[<0;7;3m\033[<64;4;3M\033[<65;4;3M"},
+        {"\033[?1002l\033[?1000h\033]2;Mouse2\a","\033[<0;4;3M\033[<0;7;3m"},
+        {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
+        {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
+        {"\033[?1l\033]2;Mouse5\a","\033[B"},
+        {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"}
+    };
+    for (unsigned i=0;i<ARRAYSIZE(phases);i++) {
+        DWORD n,len=(DWORD)strlen(phases[i].send);
+        if (!WriteFile(out,phases[i].send,len,&n,NULL) || n!=len) return 51;
+        for (unsigned j=0;phases[i].expect[j];j++) {
+            char byte;
+            if (!ReadFile(in,&byte,1,&n,NULL) || n!=1 || byte!=phases[i].expect[j])
+                return 100*(i+1)+j;
+        }
+    }
+    return 0;
+}
+
+static int send_mouse_phase(HWND window,int phase)
+{
+    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    RECT r;
+    if (!view || !GetClientRect(view,&r) || r.right<80 || r.bottom<24) return 0;
+    int cw=r.right/80,ch=r.bottom/24;
+    POINT pt={3*cw+cw/2,2*ch+ch/2};
+    LPARAM from=MAKELPARAM(pt.x,pt.y),to=MAKELPARAM(pt.x+3*cw,pt.y);
+    if (phase==6) {
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,from);
+        SendMessageW(view,WM_LBUTTONUP,0,from);
+    } else if (phase<=2) {
+        SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,from);
+        SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,to);
+        SendMessageW(view,WM_LBUTTONUP,0,to);
+        if (phase==1) {
+            if (!ClientToScreen(view,&pt)) return 0;
+            LPARAM screen=MAKELPARAM(pt.x,pt.y);
+            SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),screen);
+            SendMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA),screen);
+        }
+    } else if (phase==3) SendMessageW(view,WM_MOUSEMOVE,0,from);
+    else {
+        WPARAM key=phase==4 ? VK_UP : VK_DOWN;
+        SendMessageW(view,WM_KEYDOWN,key,1);
+        SendMessageW(view,WM_KEYUP,key,1);
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"verify-mouse")) return verify_mouse();
     if (argc==2 && !strcmp(argv[1],"verify-mode")) {
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD flags;
@@ -191,11 +249,13 @@ int main(int argc, char **argv)
         if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
         swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
+    int mouse=!strcmp(argv[3],"mouse");
+    if (mouse) wcscat(command,L" verify-mouse");
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
     int full=!strcmp(argv[3],"fullscreen"), maximized=!strcmp(argv[3],"maximized");
-    if (pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
@@ -223,6 +283,12 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (mouse) {
+            int phase;
+            if (swscanf(p.title,L"Mouse%d",&phase)==1 && phase==samples+1 &&
+                send_mouse_phase(p.window,phase)) ++samples;
+            continue;
+        }
         if (full || maximized) {
             RECT bounds;
             MONITORINFO mi={.cbSize=sizeof mi};
@@ -293,6 +359,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (full || maximized) return code || samples!=2 || changed!=2;
+    if (mouse) return code || samples!=6;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);
     if (directory) return code!=0;

@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 34 条待映射，Zig 的 15 个构建入口还有 13 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 82/82、Linux 78/78 通过，均无跳过，见 build/history/fresh-pressure.xml 和 build/pressure-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 13 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 83/83、Linux 78/78 通过，均无跳过，见 build/history/fresh-wire-snapshot.xml 和 build/pressure-linux.xml。后续仅改动 Windows 测试，Linux 沿用上轮结果。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -71,7 +71,7 @@ v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log
 - [ ] 核对[历史测试映射](history.md)、旧验收文档和已知缺陷，分别构建 v0.1.1、v0.2.9 并保存原始测试、截图和性能证据。
 - [ ] 直接复用可运行的 C/C++ 和外部黑盒测试，逐项把 Zig 用例的输入、断言及边界迁至当前测试。旧实现特有用例提取等价契约。确实不适用的逐项请用户确认，跳过、缺环境、未测均不记通过。
 
-原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，首轮通过 63 个，预览重绘单独复跑通过，见 `build/history/original-redraw-retest.log`。另两项输入测试会清空系统剪贴板，待隔离。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
+原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，首轮通过 63 个，预览重绘单独复跑通过，见 `build/history/original-redraw-retest.log`。另两项输入测试会清空系统剪贴板，待隔离。当前版本按 T12 拆分验证，control_keys 使用测试剪贴板。windows_mouse_wire 通过独立 termole -e 启动子进程，禁用选区发布，按 OSC 标题同步六个输入阶段，用 SendMessageW 驱动 View 并在子进程逐字节核对。连续 10 轮通过，见 build/history/mouse-wire.log。两项原版测试仍标为未测。Windows 首轮 cview_test 超过 12 秒（fresh-mouse-wire.log），改为一次 BitBlt 后在内存中检查原 45000 个采样点，保留超时与像素阈值，另检查抓取是否成功。单独三轮 2.81 至 3.11 秒（cview-snapshot.log），完整复跑通过。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试受 PowerShell 签名策略阻挡。原始日志位于本地 build/history/。
 
 ## 终端与键盘
 

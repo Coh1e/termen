@@ -654,6 +654,10 @@ if(BUILD_TESTING AND WIN32)
   set_tests_properties(windows_reload windows_font_reload windows_physical_reload PROPERTIES TIMEOUT 12 LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='1x3x16x18 center'\n")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/mouse-wire.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='0x0'\nselection-target='none'\n")
+  add_test(NAME windows_mouse_wire COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_BINARY_DIR}/mouse-wire.toml" mouse)
+  set_tests_properties(windows_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
   add_test(NAME windows_default_grid COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" grid)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml" "[main]\nfont='Consolas:pixelsize=36'\n")

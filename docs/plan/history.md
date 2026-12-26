@@ -31,8 +31,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
 | tests/CMakeLists.txt:238 | visual_preview_redraw | 首轮失败，单独复跑通过 | visual_preview_redraw、cview_test | 原包装层直接链接当前库 34/34 通过，未含 Direct2D 故障注入 |
 | tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | visual_test --mode alt-screen | 原始源码链接当前库通过，标记行 1286 个墨迹像素 |
-| tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:272 | visual_input_standalone | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | control_keys、mouse | 部分覆盖，隐藏 View 注入测试剪贴板，核对 Shift+Insert、Unicode 括号粘贴与选区。鼠标协议另测，缺原版桌面剪贴板和逐步像素截图。 |
+| tests/CMakeLists.txt:272 | visual_input_standalone | 未测 | windows_mouse_wire | 部分覆盖，独立程序经 Win32 消息与 ConPTY 核对 SGR 拖动、双向滚轮、1000 抑制拖动、1003 无按键移动、X10 按下释放、应用和普通方向键。未覆盖缩放后坐标、系统剪贴板和各阶段像素。 |
 | tests/CMakeLists.txt:287 | visual_fzf | 通过 | visual_fzf_interaction | Windows 实测候选行和 U+258C 指针像素，方向键移动高亮通过 |
 | tests/CMakeLists.txt:304 | visual_fzf_interaction | 通过 | visual_fzf_interaction | Windows 上下键、Esc 130、筛选、Enter 0、回传、主屏恢复和光标像素通过 |
 | tests/CMakeLists.txt:321 | visual_fzf_standalone | 通过 | visual_fzf_standalone | Windows 独立窗口 81×25，方向键高亮、Esc 130、筛选、Enter 0、回传字节、主屏、光标和后续输入通过 |
