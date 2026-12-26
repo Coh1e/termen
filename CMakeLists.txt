@@ -466,6 +466,11 @@ if(BUILD_TESTING)
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config termole_core)
   add_test(NAME config COMMAND config_test)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-diagnostics")
+  add_test(NAME script_diagnostics COMMAND "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE:termole>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/script_diagnostics.cmake")
+  set_tests_properties(script_diagnostics PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-diagnostics")
   add_executable(session_script_test tests/session_script.c)
   target_link_libraries(session_script_test PRIVATE termole_config termole_core)
   add_test(NAME session_script COMMAND session_script_test)

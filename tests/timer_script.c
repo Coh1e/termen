@@ -1,4 +1,5 @@
 #include "config.h"
+#include "common/diagnostic.h"
 #include <string.h>
 #ifdef _WIN32
 #define PATH(s) L##s
@@ -7,6 +8,15 @@
 #endif
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
 static int sends;
+static char diagnostic[256];
+static void record(void *unused,const char *data,size_t size)
+{
+    (void)unused;
+    size_t used=strlen(diagnostic);
+    if (size>=sizeof diagnostic-used) { strcpy(diagnostic,"overflow"); return; }
+    memcpy(diagnostic+used,data,size);
+    diagnostic[used+size]=0;
+}
 static bool capture(void *view,const char *data,size_t size)
 {
     (void)view;
@@ -24,7 +34,9 @@ int main(void)
     const script_io io={.send=capture};
     CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
     script_bind(host,&cfg);
+    app_log_route(record,NULL);
     CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
+    CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: candidate failure\n"));
     script_host *peer=NULL;
     startup_config peer_cfg={0};
     CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
@@ -36,7 +48,12 @@ int main(void)
     const int changes[]={7,0,0,17,0,0,13,8};
     for (size_t i=0;i<sizeof changes/sizeof *changes;++i) {
         CHECK(script_wait(host,5000)==0);
+        diagnostic[0]=0;
         script_tick(host,&io);
+        if (i==1) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation\n"));
+        if (i==2) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: detached callback\n"));
+        if (i==3) CHECK(!*diagnostic);
+        if (i==3) app_log_route(NULL,NULL);
         enum script_update update=script_take(host,&next);
         CHECK(!sends);
         if (changes[i]) {

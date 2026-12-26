@@ -164,8 +164,33 @@ static void track_rejection(JSContext *ctx,JSValueConst promise,JSValueConst rea
     }
 }
 
+static bool valid_string(const char *bytes,size_t length);
+
+// QuickJS emits UTF-8 except for unpaired surrogates. Keep diagnostics on one
+// line, reserving room for a complete scalar at the legacy 208-byte boundary.
+static void diagnostic_text(char *out,size_t capacity,const char *text,size_t length)
+{
+    size_t used=0;
+    if (text && valid_string(text,length)) {
+        for (size_t i=0;i<length && used+4<=capacity;) {
+            const unsigned char *p=(const unsigned char *)text+i;
+            size_t width=p[0]<128 ? 1 : p[0]<224 ? 2 : p[0]<240 ? 3 : 4;
+            if (width>length-i) break;
+            if (p[0]<32 || p[0]==127 || (p[0]==0xc2 && p[1]<=0x9f) ||
+                (p[0]==0xe2 && p[1]==0x80 && (p[2]==0xa8 || p[2]==0xa9))) {
+                out[used++]=' ';
+            } else {
+                memcpy(out+used,p,width);
+                used+=width;
+            }
+            i+=width;
+        }
+    }
+    out[used]=0;
+}
+
 // Formatting an arbitrary thrown value must not call back into the script.
-static void report_error(JSContext *ctx,JSValue error,const char *phase)
+static void report_error(JSContext *ctx,JSValue error)
 {
     JSValue message=JS_UNDEFINED;
     if (JS_IsString(error)) message=JS_DupValue(ctx,error);
@@ -180,21 +205,26 @@ static void report_error(JSContext *ctx,JSValue error,const char *phase)
             JS_FreeValue(ctx,desc.setter);
         } else if (found<0) JS_FreeValue(ctx,JS_GetException(ctx));
     }
-    const char *text=JS_IsString(message) ? JS_ToCString(ctx,message) : NULL;
-    app_log(APP_ERROR,"termole: %s: %s\n",phase,text ? text : "evaluation failed");
+    size_t length=0;
+    const char *text=JS_IsString(message) ? JS_ToCStringLen(ctx,&length,message) : NULL;
+    if (!text && JS_IsString(message)) JS_FreeValue(ctx,JS_GetException(ctx));
+    enum { limit=208-(sizeof("ScriptEvaluation: ")-1) };
+    char clean[limit+1];
+    diagnostic_text(clean,sizeof clean-1,text,length);
+    app_log(APP_ERROR,"termole: ScriptEvaluation%s%s\n",*clean ? ": " : "",clean);
     if (text) JS_FreeCString(ctx,text);
     JS_FreeValue(ctx,message);
     JS_FreeValue(ctx,error);
 }
 
-static bool check_rejections(script_host *host)
+static bool check_rejections(script_host *host,bool report)
 {
     bool ok=!host->failures && !host->rejected;
     host->rejected=false;
     while (host->failures) {
         rejection *item=host->failures;
         host->failures=item->next;
-        if (!host->failures) report_error(host->ctx,JS_PromiseResult(host->ctx,item->promise),"unhandled rejection");
+        if (report && !host->failures) report_error(host->ctx,JS_PromiseResult(host->ctx,item->promise));
         JS_FreeValue(host->ctx,item->promise);
         js_free(host->ctx,item);
     }
@@ -681,7 +711,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_PromiseState(ctx, result) == JS_PROMISE_REJECTED) {
         JSValue exception = pending < 0 ? JS_GetException(ctx) :
             JS_IsException(result) ? JS_GetException(ctx) : JS_PromiseResult(ctx, result);
-        report_error(ctx,exception,"startup script");
+        report_error(ctx,exception);
         ok = false;
     } else if (JS_PromiseState(ctx, result) == JS_PROMISE_PENDING) {
         app_log(APP_ERROR,"termole: unresolved startup promise\n");
@@ -698,7 +728,7 @@ void script_close(script_host *host)
     JSRuntime *rt=JS_GetRuntime(ctx);
     script_runtime *runtime=host->runtime;
     discard_jobs(ctx);
-    check_rejections(host);
+    check_rejections(host,false);
     JS_SetContextOpaque(ctx,NULL);
     free(host->pending);
     while (host->timers) {
@@ -784,14 +814,14 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         JS_FreeValue(ctx,arg);
     }
     bool ok=!JS_IsException(result);
-    if (!ok) report_error(ctx,JS_GetException(ctx),"script callback");
+    if (!ok) report_error(ctx,JS_GetException(ctx));
     JS_FreeValue(ctx,result);
     while (now_ms()<host->runtime->deadline) {
         int pending=termole_context_job(ctx,0);
         if (!pending) break;
         if (pending<0) {
             ok=false;
-            report_error(ctx,JS_GetException(ctx),"script job");
+            report_error(ctx,JS_GetException(ctx));
         }
     }
     if (now_ms()>=host->runtime->deadline) {
@@ -799,7 +829,7 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         app_log(APP_ERROR,"termole: script callback timed out\n");
         ok=false;
     }
-    if (!check_rejections(host)) ok=false;
+    if (!check_rejections(host,ok)) ok=false;
     host->allow_reload=false;
     host->io=NULL;
     if (ok && host->requested) {
@@ -1003,7 +1033,7 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
         ok=evaluate(ctx,source,length,name) && validate_script_keys(host,next);
-        if (!check_rejections(host)) ok=false;
+        if (!check_rejections(host,ok)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;
         else script_close(host);

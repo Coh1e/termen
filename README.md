@@ -276,6 +276,8 @@ termole.on("ready", () => {
 });
 ~~~
 
+启动脚本抛出异常或有未处理的 Promise 拒绝时，`--check-config` 返回 230。错误写入标准错误流，以 `termole: ScriptEvaluation` 开头。消息中的控制字符和换行会替换为空格，过长的消息按完整 Unicode 字符截断。
+
 ### 本地模块和手动重载
 
 启动脚本可通过 `import "./theme.js"` 或 `await import("../theme.js")` 加载可信本地模块。路径相对于发起导入的文件。每个文件上限 1 MiB。每次启动或重载都会创建新的脚本环境，同一次加载中的相同模块只执行一次。

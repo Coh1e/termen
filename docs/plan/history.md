@@ -187,7 +187,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/regex.zig:784 | named classes in negated and mixed sets, escaped literals and Unicode | 通过 | 待映射 | 未测 |
 | src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | 待映射 | 未测 |
 | src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | 待映射 | 未测 |
-| src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | 待映射 | 未测 |
+| src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | script_diagnostics、timer_script | 控制符替换、UTF-8 边界、拒绝 getter、连续回调清空旧消息和单条诊断通过 |
 | src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | 待映射 | 未测 |
 | src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | 待映射 | 未测 |
 | src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | 待映射 | 未测 |
@@ -228,7 +228,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3208 | handled returned promises preserve peer state and allow settings and reload | 通过 | timer_script | 双端已处理拒绝后跨上下文取值 17，设置和重载通过 |
 | src/script.zig:3248 | unhandled microtask failures reject a candidate and cancel only the failed turn | 通过 | timer_script | 双端候选拒绝、失败回调取消和后续定时器通过 |
 | src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | timer_script | 双端失败回调放弃标题与倍率，失败候选释放定时器，main.term 待测 |
-| src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | 待映射 | 未测 |
+| src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | script_diagnostics | 两种动态导入均抛 ReferenceError 且未执行有效前缀，随后正常导入通过。静态导入返回 230 和原诊断 |
 | src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | 待映射 | 未测 |
 | src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | 待映射 | 未测 |
 | src/server.zig:166 | client environment validates the full Windows block before decoding | 通过 | 待映射 | 未测 |
