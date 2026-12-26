@@ -1,4 +1,5 @@
 #include "platform/windows_pty.h"
+#include "platform/terminal_environment.h"
 
 #include "common/limits.h"
 
@@ -199,10 +200,10 @@ struct EnvironmentBlock {
     std::vector<wchar_t> data;
 };
 
-Result<EnvironmentBlock> build_environment_block(const std::vector<std::wstring>& overrides)
+Result<EnvironmentBlock> build_environment_block(const std::vector<std::wstring>& overrides,
+                                                 const std::wstring& directory)
 {
     EnvironmentBlock block;
-    if (overrides.empty()) return block;
 
     wchar_t* raw = ::GetEnvironmentStringsW();
     if (!raw) {
@@ -228,6 +229,9 @@ Result<EnvironmentBlock> build_environment_block(const std::vector<std::wstring>
         cursor += entry.size() + 1;
     }
 
+    for (auto key : outer_terminal_keys) values.erase(std::wstring(key.begin(),key.end()));
+    values[L"COLORTERM"] = L"truecolor";
+    values[L"PWD"] = directory.empty() ? absolute_path(L".") : directory;
     for (const auto& override_entry : overrides) {
         const size_t separator = override_entry.find(L'=');
         if (separator == std::wstring::npos || separator == 0 || override_entry[0] == L'=') {
@@ -367,7 +371,7 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     if (!working_directory) return std::unexpected(working_directory.error());
     if (!working_directory_path.empty()) working_directory_path = absolute_path(working_directory_path);
 
-    auto environment = build_environment_block(options.environment);
+    auto environment = build_environment_block(options.environment, working_directory_path);
     if (!environment) return std::unexpected(environment.error());
 
     auto readable_program = preflight_program_image(program);

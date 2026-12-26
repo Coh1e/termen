@@ -59,8 +59,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
 | tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:598 | conventions_release_size | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
+| tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | Windows Release 6528914 字节，低于 7340032 字节 |
 | tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:615 | t14_window_config | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
@@ -240,8 +240,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | 待映射 | 未测 |
 | src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | 待映射 | 未测 |
 | src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 四种焦点、响铃及查询顺序通过，首条 DA 的能力声明仍未对齐 |
-| src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | 待映射 | 未测 |
-| src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | 待映射 | 未测 |
+| src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | terminal_environment、pipe_job | 两端检查外层标识清理、TERM 保留、PWD、真彩色和重定向继承 |
+| src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | terminal_environment | 两端独立 PTY 子进程核对中文、等号、空值、当前目录和宿主环境，Windows 另测大小写覆盖和 SystemRoot |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |
 | src/session.zig:858 | invalid and missing commands | 通过 | 待映射 | 未测 |
 | src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | pipe_stream | Windows、Linux 真实窗口，逐字节二进制输出、终端快照、诊断分流、EOF 尾字节与退出码 23 |

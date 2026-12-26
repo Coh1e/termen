@@ -33,6 +33,9 @@ static int receive(const char *mode)
 #ifdef _WIN32
     _setmode(_fileno(stdin),_O_BINARY);
 #endif
+    /* Redirected receivers are not PTY children. Keep the caller's identity. */
+    const char *outer=getenv("TERM_PROGRAM");
+    if (!outer || strcmp(outer,"pipe-parent")) return 34;
     fputs("RECEIVER-NOISE\n",stdout);
     fputs("RECEIVER-NOISE\n",stderr);
     if (!strcmp(mode,"stall")) {

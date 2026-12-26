@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 Pipe 不可用来源测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 37 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 183 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 80/80、Linux 77/77 通过，均无跳过，见 build/history/fresh-pipeempty.xml 和 build/pipeempty-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 35 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 81/81、Linux 78/78 通过，均无跳过，见 build/history/fresh-tenv.xml 和 build/tenv-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -204,6 +204,8 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 
 ## CLI、PTY、Session 与 Pipe
 
+两端 terminal_environment 在修复前均返回 11 和 13，分别为 COLORTERM 错误和外层窗口标识泄漏。PTY 创建时过滤外层终端标识并设置 COLORTERM 和 PWD，再应用显式变量。并发会话各自读取独立环境和输入，重定向接收程序保留调用方身份。实际 TOML，80×24，120 DPI，独立 pwsh -NoProfile 启动 fastfetch，见 build/history/desktop/{environment,color}-{before,zig,current}.png。注入 TERM_PROGRAM=OuterTest、COLORTERM=outer 后 3c46907 原样继承，Zig 与修复版清空前者并设 truecolor。三版继承 NO_COLOR 时均灰白，仅从测试启动环境移除 NO_COLOR 后均有黄色字段和绿色占比，不能将该颜色差异归因于终端身份。Zig 与当前版的字形边缘仍不同。
+
 文本动作的接收进程与写线程已在两端通过 pipe_job。5 路并发，正常、空输入、1 MiB 写入均收到 EOF 并返回 7，提前关闭和停读取消分别返回 42、9，未观察到接收程序的 stdout/stderr 标记。旧 C t25_pipe_runner 首次创建临时目录失败，见 build/history/old-pipe-runner.xml。仅将 TEMP、TMP 指向 build/history/tmp 后原版通过，见 old-pipe-runner-workspace.log。旧 Zig 两项用例见 zig-pjtest-names.log。四种来源已接入 TOML 键盘动作及窗口生命周期。Windows 和 X11 从 28 行输出中分别核对屏幕第 5 至 28 行、历史第 3 至 4 行、选区 27 和命令输出 28。接收进程返回 7 后会话继续交互。Pipe 接收程序沿用本机 OSC 7 目录解析和配置环境，Windows 核对 C 盘根目录与宿主变量不变，X11 核对含中文和空格的目录，两端均用含中文和等号的值覆盖父进程同名变量。旧 Zig session.zig:1540 和 window.zig:3916 已逐名重跑，见 build/history/zig-empty-names.log。主屏和备用屏没有选区与命令输出时，F3/F4 不启动接收程序且不发送按键。备用屏 F2 对应历史绑定，PTY 收到 ESC O Q。Windows 信号量和 Linux 追加计数均确认全过程只启动 4 个有效接收程序。鼠标路径尚未验证。旧 C t25_pipe_e2e 要求选区每行补全未写入的空格，当前选区快照裁掉行尾未写入单元，待确认取舍。Windows 定向测试首次新终端参数探针失败，复跑与全套均通过，原因未确定。Linux 首轮窗口用例失败见 build/pipekeys-linux.log，输出同步由重复校验全调色板改为仅查询未变的背景色后通过。
 
 pipe_stream 在关闭输入前验证原始字节和诊断去向，关闭后检查尾字节与退出码。Windows 当前 Release 复跑旧 C t26_cli_pipelines 通过，临时脚本仅将 --stdio 替换为 --pipe -e，见 build/history/current-cli-pipelines.log。未覆盖旧别名和文本动作。Windows 首轮 session_contract 同步输出超时检查失败，见 build/history/pipe-sync-first.log。测试改用单调时钟确认等待满指定时长，保持 1000 ms 上限及模式查询断言，连续十次通过，见 build/history/sync-repeat.log。首次失败原因未独立证实。
@@ -272,7 +274,7 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 
 ## 性能、稳定性和发布
 
-61d0ec4 源码归档试构建见 build/history/clean-61d0ec4。两端在独立目录从 git archive 解包构建。旧 C t02_cli_no_console 与 t26_cli_parallel 使用原程序和原脚本对 Windows dist/termole.exe 直接通过，见 original-c.log、no-console.log 和 parallel.log。Linux 首轮 76/77，Windows 的 core.autocrlf=true 使归档中的 tests/x11_wm.sh 携带 CRLF，dash 报 Illegal option。新增 .gitattributes 固定 Shell 脚本 LF。Windows 首轮应用测试在系统 TEMP 目录失败，Helix 无法初始化日志，lazygit 明确报告临时目录不可写，见 win.log。待用工作区内独立 TEMP 复验。
+61d0ec4 源码归档试构建见 build/history/clean-61d0ec4。两端在独立目录从 git archive 解包构建。旧 C t02_cli_no_console 与 t26_cli_parallel 使用原程序和原脚本对 Windows dist/termole.exe 直接通过，见 original-c.log、no-console.log 和 parallel.log。Linux 首轮 76/77，Windows 的 core.autocrlf=true 使归档中的 tests/x11_wm.sh 携带 CRLF，dash 报 Illegal option。新增 .gitattributes 固定 Shell 脚本 LF。Windows 首轮应用测试在系统 TEMP 目录失败，Helix 无法初始化日志，lazygit 明确报告临时目录不可写，见 win.log。Windows 自带 tar 还把主题.js 解成错误名称，导致 config 失败。3c46907 使用同一份 Git tar 源码，Windows 用 System.Formats.Tar.TarFile 解包并将 TEMP、TMP 指向独立工作区目录，两端均从空目录重建并打包。Windows 80/80、Linux 77/77 无跳过，见 build/history/clean-3c46907/{win,linux}.xml。加入 PTY 环境修复后直接运行 v0.1.1 的 CheckDeps 和 CheckSize 通过，见 build/history/current-size.log。
 
 本地打包演练使用 7e2bf83 的程序代码和新增 release_artifact 目标。Windows x64 单文件在 build/history/local-preview/win64/termole.exe，SHA256 e77edff85754a71fb488545bf5e4e9fa143a784750463573af2306471d14c161。Linux x86-64 在 build/audit-linux/dist/termole-linux-x86_64.tar.gz，SHA256 c11b25df3af5c1cc875840cf2ddbc8a0a6afb2dc9ce85de84af09012c467543e，归档清单仅 termole。两端在独立目录使用系统 PATH 验证校验值、版本 0.3.0、许可证、配置检查、窗口与 pipe_stream_test，Linux 另在 Xvfb 复跑 x11_readline 的原始键和 Bash 历史搜索。Debug 参数被打包脚本拒绝。制品来自现有 Release 构建树，尚待干净候选提交重建、正式发布与回下载验证。
 

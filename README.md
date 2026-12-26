@@ -81,6 +81,8 @@ Windows 和 Linux 下，双击按词选择，Ctrl 加双击只按空白分词。
 
 Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal`。新窗口沿用显式配置文件、启动脚本和 `-W` 网格参数，启动默认 Shell。若 Shell 通过 OSC 7 报告了仍可用的本机 `file://` 目录，新窗口优先使用它。缺失、远程或无效的报告回退到启动目录设置。原窗口的 `-e` 命令不会重放。
 
+新 PTY 会话默认设置 `COLORTERM=truecolor`，将 `PWD` 设为启动目录，并移除外层终端的窗口标识和控制地址，例如 `WT_SESSION`、`TERM_PROGRAM` 和 `KITTY_LISTEN_ON`。显式环境设置优先。Termole 保留继承的 `TERM` 和 `NO_COLOR`。如果 fastfetch 只显示灰白文字，可先在同一个 Shell 里检查 `NO_COLOR`。
+
 在 `[main]` 用 `term = "xterm-256color"` 设置 TERM。在 `[environment]` 中设置其他 PTY 子进程变量，例如 `PROJECT_LABEL = "中文=1"` 或 `EMPTY = ""`。启动脚本可用 `termole.set("environment.PROJECT_LABEL", "项目 B")` 覆盖配置。启动命令中的 `--env NAME=VALUE` 可重复使用，最后一次赋值优先。配置与启动脚本的环境条目合计最多 8192 个 UTF-8 字节，包含等号和每条的结束符。重载不会修改已运行的 Shell 环境。
 
 用 `-a ID`、`--app-id ID` 或 `--class ID` 设置窗口的应用标识，也可以在 TOML 的 `[main]` 中写 `app-id = "Termole.Work"`，或在启动脚本里调用 `termole.set("main.app-id", "Termole.Work")`。Windows 将它写入窗口的 AppUserModelID，Linux X11 将它写入 WM_CLASS 的类名。标识不能为空，最多 128 个 UTF-16 代码单元，不能包含 ASCII 空格、C0/C1 控制字符或 DEL。窗口会随配置重载更新标识。终端程序可用 OSC 176 临时覆盖当前窗口的标识，覆盖期间重载不会替换临时值。发送空值或复位终端会恢复最新配置，未配置时清除标识。查询不会收到回复。
