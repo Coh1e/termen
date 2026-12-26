@@ -570,6 +570,38 @@ if(BUILD_TESTING)
   set_tests_properties(licenses PROPERTIES PASS_REGULAR_EXPRESSION "Fabrice Bellard")
 endif()
 
+# Release assets contain just the native executable. Notices are embedded above.
+if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"))
+  set(asset_dir "${CMAKE_CURRENT_BINARY_DIR}/dist")
+  if(WIN32)
+    set(asset_name "termole.exe")
+  else()
+    set(asset_name "termole-linux-x86_64.tar.gz")
+  endif()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/make-asset.cmake" CONTENT [=[
+cmake_minimum_required(VERSION 3.20)
+if(NOT config STREQUAL "Release")
+  message(FATAL_ERROR "Build the Release configuration before packaging")
+endif()
+file(MAKE_DIRECTORY "${dest}")
+set(asset "${dest}/${name}")
+if(name STREQUAL exe)
+  configure_file("${exe}" "${asset}" COPYONLY)
+else()
+  file(ARCHIVE_CREATE OUTPUT "${asset}" PATHS "${exe}" FORMAT gnutar COMPRESSION GZip)
+endif()
+file(SHA256 "${asset}" digest)
+file(WRITE "${asset}.sha256" "${digest}  ${name}\n")
+message(STATUS "${asset}  SHA256 ${digest}")
+]=])
+  add_custom_target(release_artifact
+    COMMAND "${CMAKE_COMMAND}" "-Dconfig=$<CONFIG>" "-Ddest=${asset_dir}" "-Dname=${asset_name}"
+      "-Dexe=$<TARGET_FILE_NAME:termole>" -P "${CMAKE_CURRENT_BINARY_DIR}/make-asset.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:termole>"
+    BYPRODUCTS "${asset_dir}/${asset_name}" "${asset_dir}/${asset_name}.sha256"
+    DEPENDS termole VERBATIM)
+endif()
+
 add_library(termole_tui STATIC apps/cgui/tui.c)
 target_link_libraries(termole_tui PUBLIC termole_core PRIVATE termole_config termole_quickjs)
 target_link_libraries(termole_session PUBLIC termole_tui)

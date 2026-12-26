@@ -272,6 +272,8 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 
 ## 性能、稳定性和发布
 
+本地打包演练使用 7e2bf83 的程序代码和新增 release_artifact 目标。Windows x64 单文件在 build/history/local-preview/win64/termole.exe，SHA256 e77edff85754a71fb488545bf5e4e9fa143a784750463573af2306471d14c161。Linux x86-64 在 build/audit-linux/dist/termole-linux-x86_64.tar.gz，SHA256 c11b25df3af5c1cc875840cf2ddbc8a0a6afb2dc9ce85de84af09012c467543e，归档清单仅 termole。两端在独立目录使用系统 PATH 验证校验值、版本 0.3.0、许可证、配置检查、窗口与 pipe_stream_test，Linux 另在 Xvfb 复跑 x11_readline 的原始键和 Bash 历史搜索。Debug 参数被打包脚本拒绝。制品来自现有 Release 构建树，尚待干净候选提交重建、正式发布与回下载验证。
+
 Windows 迁移 v0.1.1 两项 T21 延迟测试，运行 `ctest --test-dir build/audit-win -R visual_t21_latency --repeat until-fail:4 -V`。两种窗口各 20 次交替 WM_CHAR，观察客户区 (80/160/240,80) 红绿切换，计时后保存 BMP 和工作集。独立窗口用空 TOML 隔离配置。初始蓝色帧另查矩形外 (80,300)，定位后仅首帧允许重试刷新，启动数据不作冷启动结论。
 
 改动前嵌入与独立中位数 47.28/46.57ms。读线程每窗口最多挂起一条输出通知，绘制前重新允许通知，保留 33ms 轮询。改动后各连续通过四轮共 160 帧，各轮中位数 15.45–15.71ms，详见 build/latency{,-wake,-final}.log。以 `windows_latency.exe <程序> <旧版 termole_visual_child.exe>` 同机对照独立窗口，旧 C 和当前版各 20 帧，中位数 15.81/15.52ms，P95 31.60/16.39ms。Zig 加 --single-window 读取顶层客户区，矩形内外均为蓝色背景，5 秒内未验证首帧，不能判断输入性能。见 build/audit-win/t21-{legacy,zig,current}.log。Windows 35/35、Linux 33/33。三版完整性能对照仍未验收。

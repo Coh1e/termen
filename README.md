@@ -16,6 +16,8 @@ cmake --build build/native
 ctest --test-dir build/native --output-on-failure
 ~~~
 
+Windows x64 和 Linux x86-64 完成 Release 构建后，用 `cmake --build build/native --config Release --target release_artifact` 在 `build/native/dist` 生成本机制品和同名 `.sha256` 文件。Windows 生成 `termole.exe`，用 `Get-FileHash .\termole.exe` 对照校验值。Linux 生成仅含 `termole` 的压缩包，在制品目录运行 `sha256sum -c termole-linux-x86_64.tar.gz.sha256`，通过后用 `tar -xzf termole-linux-x86_64.tar.gz` 解压。该目标只生成本地文件。
+
 Windows 和 Linux 配置时，CMake 为找到的 `nvim`、`hx`、`lazygit` 分别注册直接启动和 shell 启动测试。可通过 `-DTERMOLE_EDITOR_nvim=路径`、`-DTERMOLE_EDITOR_helix=路径`、`-DTERMOLE_EDITOR_lazygit=路径` 指定可执行文件。lazygit 测试还需要 Git，会在临时目录创建仓库。
 
 Linux 配置时，CMake 为找到的 `tmux`、`fzf`、`htop` 和 `btop` 分别注册真实 PTY 测试。可用 `ctest --test-dir build/native -L application --output-on-failure` 单独运行。若程序放在独立目录，配置时追加 `-DCMAKE_PROGRAM_PATH=/path/to/bin`。缺少的程序不会注册测试，验收时请核对测试名称。Windows 找到 `fzf.exe` 后会注册 Session、嵌入窗口和独立窗口三项测试。
