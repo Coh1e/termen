@@ -77,7 +77,27 @@ int wmain(int argc,wchar_t **argv)
     termole_session_options options=TERMOLE_SESSION_OPTIONS_INIT;
     options.columns=80;
     options.rows=24;
-    if (!wcscmp(argv[1],L"wsl")) {
+    if (!wcscmp(argv[1],L"interactive")) {
+        const wchar_t *args[]={L"/d",L"/q",L"/v:on",L"/c",
+            L"set /p n=number: & set /a result=n*456 >nul & echo !result! & echo diagnostic 1>&2 & exit 37"};
+        options.program=L"cmd.exe";
+        options.arguments=args;
+        options.argument_count=ARRAYSIZE(args);
+        REQUIRE(!termole_session_create(&options,&s));
+        int running=0;
+        int32_t code=0;
+        REQUIRE(!termole_session_is_running(s,&running) && running);
+        REQUIRE(termole_session_get_exit_code(s,&code)==TERMOLE_STATUS_INVALID_STATE);
+        REQUIRE(termole_session_resize(s,0,10)==TERMOLE_STATUS_INVALID_ARGUMENT);
+        REQUIRE(wait_screen(s,"number:"));
+        REQUIRE(!termole_session_resize(s,81,24));
+        termole_document_state doc;
+        REQUIRE(!termole_session_document_state(s,&doc) && doc.columns==81 && doc.rows==24);
+        ULONGLONG start=GetTickCount64();
+        REQUIRE(!termole_session_write(s,"123\r",4));
+        REQUIRE(exited(s,37) && GetTickCount64()-start<=5000);
+        REQUIRE(wait_screen(s,"56088") && wait_screen(s,"diagnostic"));
+    } else if (!wcscmp(argv[1],L"wsl")) {
         if (argc!=3) return 2;
         const wchar_t *args[]={L"sh",L"-c",L"printf 'WSL-OK\\n'"};
         options.program=argv[2];

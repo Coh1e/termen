@@ -232,7 +232,8 @@ int main(int argc, char **argv)
         }
         return 37;
     }
-    if (argc != 4) return 1;
+    int zsh = argc == 5 && !strcmp(argv[4], "--zsh");
+    if (argc != 4 && !zsh) return 1;
     int raw = layout || !strcmp(argv[3], "--raw");
     char dir[] = "/tmp/termole-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
@@ -245,8 +246,12 @@ int main(int argc, char **argv)
             else execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
             _exit(127);
         }
-        execl(argv[1], argv[1], "-c", argv[2], "-e", argv[3], "--noprofile", "--norc", "-i",
-              (char *)NULL);
+        if (zsh) {
+            if (setenv("ZDOTDIR",dir,1) || setenv("EDITOR","emacs",1) ||
+                setenv("VISUAL","emacs",1)) _exit(126);
+            execl(argv[1],argv[1],"-c",argv[2],"-e",argv[3],"-f","-i",(char *)NULL);
+        } else execl(argv[1], argv[1], "-c", argv[2], "-e", argv[3], "--noprofile", "--norc", "-i",
+                     (char *)NULL);
         _exit(127);
     }
     if (child < 0) { rmdir(dir); return 3; }
@@ -374,7 +379,7 @@ int main(int argc, char **argv)
                  "\022termole%ld\007echo cancel >>log\n"
                  "\022termole%ld\necho done >>log\n",id,id,id);
         type_keys(d,win,keys);
-        for (const char *p = "history -s exit 37"; *p; ++p)
+        for (const char *p = zsh ? "print -s exit 37" : "history -s exit 37"; *p; ++p)
             send_key(d, win, (KeySym)*p, 0);
         send_key(d, win, XK_Return, 0);
         XFlush(d);
@@ -406,12 +411,12 @@ int main(int argc, char **argv)
         if (f) fclose(f);
         unlink(path);
         if (n!=strlen(expected) || strcmp(actual,expected)) {
-            fprintf(stderr,"Bash history execution order mismatch: %s\n",actual);
+            fprintf(stderr,"%s history execution order mismatch: %s\n",zsh ? "Zsh" : "Bash",actual);
             done=-1;
         }
     }
     rmdir(dir);
     if (done == child && WIFEXITED(status) && WEXITSTATUS(status) == 37) return 0;
-    fprintf(stderr, "%s failed (wait status %d)\n", raw ? "PTY keys" : "Readline reverse search", status);
+    fprintf(stderr, "%s failed (wait status %d)\n", raw ? "PTY keys" : zsh ? "ZLE reverse search" : "Readline reverse search", status);
     return 4;
 }

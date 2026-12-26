@@ -242,7 +242,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 四种焦点、响铃及查询顺序通过，首条 DA 的能力声明仍未对齐 |
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | terminal_environment、pipe_job | 两端检查外层标识清理、TERM 保留、PWD、真彩色和重定向继承 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | terminal_environment | 两端独立 PTY 子进程核对中文、等号、空值、当前目录和宿主环境，Windows 另测大小写覆盖和 SystemRoot |
-| src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |
+| src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | windows_interactive_conpty | 通过。C ABI 用运行中且退出码暂不可用对应 wait(0) 超时。CMD 80×24 拒绝 0×10，等待 number: 后调至 81×24，送入 123 和 CR，5 秒内退出 37，退出后仍有 56088 和 stderr diagnostic。 |
 | src/session.zig:858 | invalid and missing commands | 通过 | 待映射 | 未测 |
 | src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | pipe_stream | Windows、Linux 真实窗口，逐字节二进制输出、终端快照、诊断分流、EOF 尾字节与退出码 23 |
 | src/session.zig:959 | failed Terminal and Pipe launches release readers and preserve caller streams | 通过 | 待映射 | 未测 |
