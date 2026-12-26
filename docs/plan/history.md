@@ -303,11 +303,11 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，分配器释放待测 |
 | src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
 | src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
-| src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，窗口命中待测 |
+| src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，links 验证重复 ID 宽尾，X11 窗口命中 OSC 8 |
 | src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | 待映射 | 未测 |
-| src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，鼠标待验 |
+| src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，Windows control_keys 右击普通地址 |
 | src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
-| src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符及非法目标，鼠标待验 |
+| src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符、非法目标和逐格命中 |
 | src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
 | src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |
@@ -572,7 +572,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 未测 | 待映射 | 未测 |
 | src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 未测 | 待映射 | 未测 |
 | src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 未测 | 待映射 | 未测 |
-| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 未测 | 待映射 | 未测 |
+| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 未测 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |

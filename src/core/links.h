@@ -15,6 +15,7 @@ bool termole_links_frame(termole_links *links, const termole_style *style,
                          termole_frame *frame, bool show_uri);
 void termole_links_free(termole_links *links);
 size_t termole_links_count(const termole_links *links);
+const char *termole_links_hit(const termole_links *links, int column, int row);
 const termole_cell *termole_links_cells(const termole_links *links);
 const uint16_t *termole_links_suffix(const termole_links *links, size_t index);
 const char *termole_links_target(const termole_links *links, size_t index,

@@ -962,6 +962,34 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return 0;
         }
     }
+    if (view && !view->held.count && !view->selection_drag &&
+        message>=WM_MOUSEFIRST && message<=WM_MOUSELAST) {
+        if (view->links.snapshot) return 0;
+        if (!view->tui && view->session && view->renderer &&
+            (message==WM_LBUTTONDOWN || message==WM_RBUTTONDOWN) &&
+            (wparam & (MK_CONTROL|MK_SHIFT))==(MK_CONTROL|MK_SHIFT) &&
+            !(GetKeyState(VK_MENU)&0x8000)) {
+            sync_document(view);
+            bool copy=message==WM_RBUTTONDOWN;
+            termole_links *snapshot=termole_session_links(view->session,view->scroll_offset,
+                                                           &view->style.url_letters,copy);
+            const char *uri=link_pick(&view->links,snapshot,GET_X_LPARAM(lparam)-view->style.pad_x,
+                GET_Y_LPARAM(lparam)-view->style.pad_y,termole_gdi_cell_width(view->renderer),
+                termole_gdi_cell_height(view->renderer),copy);
+            if (uri) {
+                view->clicks.count=0;
+                if (copy) {
+                    write_clipboard(view,uri,strlen(uri));
+                    link_close(&view->links);
+                } else {
+                    SetFocus(window);
+                    sync_ime(view);
+                    InvalidateRect(window,NULL,FALSE);
+                }
+                return 0;
+            }
+        }
+    }
     if (view && view->tui && message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
         POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         const char *type = NULL;

@@ -19,6 +19,21 @@ static inline void link_close(link_mode *mode)
     *mode=(link_mode){0};
 }
 
+/* Takes ownership of the captured viewport, including on a miss. */
+static inline const char *link_pick(link_mode *mode,termole_links *snapshot,int x,int y,
+                                    int width,int height,bool copy)
+{
+    const char *target=x>=0 && y>=0 && width>0 && height>0 ?
+        termole_links_hit(snapshot,x/width,y/height) : NULL;
+    if (!target) {
+        termole_links_free(snapshot);
+        return NULL;
+    }
+    *mode=(link_mode){.snapshot=snapshot,.action=copy ? ACTION_URL_COPY : ACTION_URL_LAUNCH,
+                      .target=target};
+    return target;
+}
+
 static inline bool link_action(unsigned action)
 {
     return action==ACTION_URL_COPY || action==ACTION_URL_LAUNCH || action==ACTION_URL_PERSISTENT;

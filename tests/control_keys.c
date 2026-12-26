@@ -397,6 +397,29 @@ int main(int argc, char **argv)
             valid=0;
         }
     }
+    HWND before_link=GetFocus();
+    LPARAM link_point=MAKELPARAM(x,y-h);
+    SendMessageW(hwnd,WM_RBUTTONDOWN,MK_RBUTTON|MK_CONTROL|MK_SHIFT,link_point);
+    SendMessageW(hwnd,WM_RBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
+    const wchar_t *uri=block ? GlobalLock(block) : NULL;
+    if (!uri || wcscmp(uri,L"https://termole.invalid") || writes!=1 || invalid || opened) {
+        fprintf(stderr,"mouse link clipboard mismatch\n");
+        valid=0;
+    }
+    if (uri) GlobalUnlock(block);
+    if (block) GlobalFree(block);
+    block=NULL;
+    writes=0;
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
+    SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
+    SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
+    if (GetPixel(memory,area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1,
+                 area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1)!=RGB(246,201,130)) valid=0;
+    MSG cancel_link={hwnd,WM_KEYDOWN,VK_ESCAPE,1};
+    if (!termole_cview_filter_key(view,&cancel_link)) valid=0;
+    cancel_link.message=WM_KEYUP;
+    if (!termole_cview_filter_key(view,&cancel_link)) valid=0;
+    SetFocus(before_link);
     const char *entries[]={"01F60D0\r","4E0F\b8\r","D800\r","110000\r","12Q","0000\r","\x66" "1 "};
     for (unsigned i=0;i<ARRAYSIZE(entries);i++) {
         const char *p=entries[i];

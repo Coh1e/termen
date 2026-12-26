@@ -318,7 +318,25 @@ int main(int argc, char **argv)
                 SEND(void)(GET(CLASS("NSCursor"),names[shape]),SEL_OF("set"));
                 pointer_shape=shape;
             }
-            if (kind == 22 && !options.tui.path && !posix_modes(v).mouse_tracking) {
+            if ((kind==1 || kind==3) && !options.tui.path && !links.snapshot &&
+                ((flags>>17)&15)==3) {
+                CGPoint pt=SEND(CGPoint)(event,SEL_OF("locationInWindow"));
+                bool copy=kind==3;
+                termole_links *snapshot=posix_links(v,&options.config.style.url_letters,copy);
+                const char *uri=link_pick(&links,snapshot,(int)pt.x-font.font.style.pad_x,
+                    (int)(rect.size.height-1-pt.y)-font.font.style.pad_y,
+                    font.font.width,font.font.height,copy);
+                if (uri && copy) {
+                    id str=SEND(id,const char *)(CLASS("NSString"),SEL_OF("stringWithUTF8String:"),uri);
+                    if (str) {
+                        id board=GET(CLASS("NSPasteboard"),"generalPasteboard");
+                        SEND(long)(board,SEL_OF("clearContents"));
+                        SEND(BOOL,id,id)(board,SEL_OF("setString:forType:"),str,(id)CFSTR("public.utf8-plain-text"));
+                    }
+                    link_close(&links);
+                } else if (uri) entry_changed=true;
+            }
+            if (kind == 22 && !links.snapshot && !options.tui.path && !posix_modes(v).mouse_tracking) {
                 double dy = SEND(double)(event, SEL_OF("scrollingDeltaY"));
                 if (dy) {
                     int lines = wheel_accumulate(&wheel, posix_modes(v).alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,

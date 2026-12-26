@@ -751,12 +751,29 @@ int main(int argc, char **argv)
                 unsigned raw = motion ? 0 : e.xbutton.button;
                 unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
                                   raw <= 7 ? raw + 60 : raw + 120;
+                if (links.snapshot && !capture.count && !dragging) continue;
                 bool owned = release && mouse_release(&capture,button);
                 bool begin=!motion && !release && (raw==Button1 || raw==Button3) && !capture.count &&
                     ((state & ShiftMask) || !posix_modes(v).mouse_tracking);
                 if (begin || (dragging && (motion || (release && raw==dragging)))) {
                     int x=(motion ? e.xmotion.x : e.xbutton.x)-f.font.style.pad_x;
                     int y=(motion ? e.xmotion.y : e.xbutton.y)-f.font.style.pad_y;
+                    if (begin && !dragging &&
+                        (state & (ControlMask|ShiftMask|Mod1Mask|Mod4Mask))==(ControlMask|ShiftMask)) {
+                        bool copy=raw==Button3;
+                        termole_links *snapshot=posix_links(v,&options.config.style.url_letters,copy);
+                        const char *uri=link_pick(&links,snapshot,x,y,f.font.width,f.font.height,copy);
+                        if (uri) {
+                            clicks.count=0;
+                            if (copy) {
+                                char *bytes=strdup(uri);
+                                if (bytes) own_selection(d,win,&copied,e.xbutton.time,bytes,strlen(uri));
+                                link_close(&links);
+                            }
+                            dirty=true;
+                            continue;
+                        }
+                    }
                     int action=TERMOLE_DRAG_UPDATE;
                     if (begin && raw==Button3)
                         action=(state & ControlMask) ? TERMOLE_DRAG_EXTEND_CELL : TERMOLE_DRAG_EXTEND;

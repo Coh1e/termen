@@ -99,6 +99,9 @@ static void plain_links(void) {
     CHECK(termole_links_count(l)==1);
     CHECK(!strcmp(termole_links_target(l,0,&first,&last),"https://example.org/a(b)"));
     CHECK(first==4 && last==27);
+    CHECK(!termole_links_hit(l,3,0) && !termole_links_hit(l,12,1) && !termole_links_hit(l,0,2));
+    CHECK(!termole_links_hit(l,-1,0) && !termole_links_hit(l,16,0) && !termole_links_hit(l,0,4));
+    for (int i=4;i<=27;++i) CHECK(termole_links_hit(l,i%16,i/16));
     termole_links_free(l);
     feed(vt,"\033chttps://fake.\033]8;;https://real\aorg/path\033]8;;\a https://ok");
     l=termole_links_capture(vt,-1,&a,true);
@@ -142,6 +145,12 @@ int main(void) {
     CHECK(termole_links_count(l)==3);
     CHECK(termole_links_target(l,0,&start,&end) && start==0 && end==1);
     CHECK(termole_links_target(l,1,&start,&end) && start==42 && end==43);
+    CHECK(!termole_links_hit(l,2,0));
+    for (int i=0;i<4;i++) {
+        const char *hit=termole_links_hit(l,i,1);
+        CHECK(hit && !strcmp(hit,"https://one"));
+    }
+    CHECK(!termole_links_hit(l,6,1));
     CHECK(*termole_links_suffix(l,0)==*termole_links_suffix(l,1));
     CHECK(!strcmp(termole_links_target(l,2,&start,&end),"https://two") && start==44 && end==45);
     termole_links_free(l);

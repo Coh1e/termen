@@ -45,6 +45,8 @@ struct Hint {
 struct termole_links {
     Targets targets;
     std::vector<Hint> hints;
+    // Repeated explicit IDs share one keyboard hint but remain clickable everywhere.
+    std::vector<Hint> repeats;
     std::vector<termole_cell> cells, overlay;
     uint16_t columns = 0;
     Label prefix{};
@@ -169,7 +171,7 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     // These views borrow immutable screen strings only while the session lock is held.
     std::set<std::pair<std::string_view, std::string_view>> seen_ids;
     const termole::Hyperlink *previous = nullptr;
-    bool extending = false;
+    Hint *span = nullptr;
     auto flush = [&] {
         scan_plain(*result, token, begin, copy);
         token.clear();
@@ -193,11 +195,17 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             if (cell.continuation) continue;
             if (link && (previous == link || (previous && previous->id == link->id &&
                                               previous->uri == link->uri))) {
-                if (extending) result->hints.back().last = pos + cell.width - 1;
+                if (span) span->last = pos + cell.width - 1;
+            } else if (link && (copy || web(link->uri))) {
+                if (link->id.empty() || seen_ids.emplace(link->uri, link->id).second) {
+                    result->add(pos, pos + cell.width - 1, link->uri);
+                    span = &result->hints.back();
+                } else {
+                    result->repeats.push_back({pos, pos + cell.width - 1, result->targets.find(link->uri)});
+                    span = &result->repeats.back();
+                }
             } else {
-                extending = link && (copy || web(link->uri)) &&
-                    (link->id.empty() || seen_ids.emplace(link->uri, link->id).second);
-                if (extending) result->add(pos, pos + cell.width - 1, link->uri);
+                span = nullptr;
             }
             previous = link;
         }
@@ -278,6 +286,19 @@ bool termole_links_frame(termole_links *l, const termole_style *style,
 void termole_links_free(termole_links *l) { delete l; }
 size_t termole_links_count(const termole_links *l) { return l ? l->hints.size() : 0; }
 const termole_cell *termole_links_cells(const termole_links *l) { return l->cells.data(); }
+
+const char *termole_links_hit(const termole_links *l, int column, int row) {
+    if (!l || column < 0 || column >= l->columns || row < 0 ||
+        size_t(row) >= l->cells.size() / l->columns) return nullptr;
+    const size_t pos = size_t(row) * l->columns + column;
+    for (const auto *ranges : {&l->hints, &l->repeats}) {
+        auto next = std::upper_bound(ranges->begin(), ranges->end(), pos,
+            [](size_t p, const Hint& h) { return p < h.first; });
+        if (next != ranges->begin() && pos <= (--next)->last)
+            return next->target->first.c_str();
+    }
+    return nullptr;
+}
 
 const char *termole_links_target(const termole_links *l, size_t index, size_t *first, size_t *last) {
     if (index >= termole_links_count(l)) return nullptr;

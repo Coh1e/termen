@@ -41,6 +41,19 @@ static int send_chord(Display *d, Window win,KeySym key,unsigned mods)
     return sent;
 }
 
+static int link_click(Display *d,Window win,unsigned button)
+{
+    XEvent e={0};
+    e.xbutton=(XButtonEvent){.type=ButtonPress,.display=d,.window=win,.root=DefaultRootWindow(d),
+        .x=2,.y=2,.state=ControlMask|ShiftMask,.button=button,.same_screen=True};
+    if (!XSendEvent(d,win,False,ButtonPressMask,&e)) return 0;
+    e.xbutton.type=ButtonRelease;
+    e.xbutton.state|=button==Button1 ? Button1Mask : Button3Mask;
+    if (!XSendEvent(d,win,False,ButtonReleaseMask,&e)) return 0;
+    XFlush(d);
+    return 1;
+}
+
 static int reload(Display *d,Window win,KeySym key)
 {
     return send_chord(d,win,key,ControlMask|ShiftMask);
@@ -400,6 +413,16 @@ static int wheel_probe(Display *d, Window win)
     /* Row four contains dir/file:abc. Copy mode includes file: and labels
        bottom-up, while launch mode offers only the web target. */
     if (!expect_reply("file:abc")) return 121;
+    fputs("\033[?1002h\033[?1006h\033[5n",stdout);
+    fflush(stdout);
+    if (!expect_reply("\033[0n")) return 126;
+    if (!link_click(d,win,Button1) || !wait_box(d,win,0xf6c982) ||
+        !send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 124;
+    if (!link_click(d,win,Button3) || !send_chord(d,win,XK_v,ControlMask|ShiftMask) ||
+        !expect_reply("https://termole.invalid")) return 125;
+    fputs("\033[?1002l\033[?1006l\033[5n",stdout);
+    fflush(stdout);
+    if (!expect_reply("\033[0n")) return 127;
     if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60) ||
         !send_chord(d,win,XK_a,ShiftMask) || !expect_reply("https://termole.invalid")) return 123;
     if (XGetSelectionOwner(d,XInternAtom(d,"CLIPBOARD",False))!=win) return 122;
