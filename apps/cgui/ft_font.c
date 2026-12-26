@@ -5,6 +5,61 @@
 #include <stdlib.h>
 #include <string.h>
 
+static unsigned cell_style(const termole_cell *cell)
+{
+    return !!(cell->attributes&TERMOLE_CELL_BOLD) | (!!(cell->attributes&TERMOLE_CELL_ITALIC)<<1);
+}
+
+static FT_Face match_face(typeface *f,const char *name,termole_face request,unsigned pixels)
+{
+    FcPattern *p=FcPatternCreate();
+    if (!p) return NULL;
+    FcPatternAddString(p,FC_FAMILY,(const FcChar8 *)name);
+    FcPatternAddInteger(p,FC_WEIGHT,FcWeightFromOpenType((int)request.weight));
+    FcPatternAddInteger(p,FC_SLANT,request.slant==1 ? FC_SLANT_OBLIQUE :
+                                   request.slant==2 ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
+    FcConfigSubstitute(NULL,p,FcMatchPattern);
+    FcDefaultSubstitute(p);
+    FcResult result;
+    FcPattern *match=FcFontMatch(NULL,p,&result);
+    FcPatternDestroy(p);
+    if (!match) return NULL;
+    /* A missing explicit family must not silently become Fontconfig's default. */
+    bool found=!strcmp(name,"monospace") || !strcmp(name,"sans-serif") || !strcmp(name,"serif");
+    FcChar8 *family=NULL,*file=NULL;
+    for (int j=0;!found && FcPatternGetString(match,FC_FAMILY,j,&family)==FcResultMatch;++j)
+        found=!FcStrCmpIgnoreCase(family,(const FcChar8 *)name);
+    FT_Face face=NULL;
+    int index=0;
+    FcPatternGetInteger(match,FC_INDEX,0,&index);
+    if (found && FcPatternGetString(match,FC_FILE,0,&file)==FcResultMatch &&
+        !FT_New_Face(f->library,(const char *)file,index,&face) && FT_Set_Pixel_Sizes(face,0,pixels)) {
+        FT_Done_Face(face);
+        face=NULL;
+    }
+    FcPatternDestroy(match);
+    return face;
+}
+
+static bool load_list(typeface *f,unsigned style,const char *names,const termole_face_list *spec,
+                      unsigned automatic,const startup_config *cfg,unsigned dpi,double base)
+{
+    char buffer[256],*rest=NULL;
+    strcpy(buffer,names);
+    unsigned used=0,slot=0;
+    for (char *name=strtok_r(buffer,",",&rest);name && slot<8;name=strtok_r(NULL,",",&rest),++slot) {
+        termole_face request=termole_resolve_face(spec,slot,automatic);
+        double em=termole_resolved_em(&request,cfg->face_sizes.dpi_aware,cfg->zoom,dpi,base);
+        FT_Face face=match_face(f,name,request,(unsigned)(em+0.5));
+        if (!face) continue;
+        f->configured[style][used]=face;
+        f->synthetic[style][used]=(request.weight>=700 && !(face->style_flags&FT_STYLE_FLAG_BOLD) ? 1 : 0) |
+            (request.slant && !(face->style_flags&FT_STYLE_FLAG_ITALIC) ? 2 : 0);
+        ++used;
+    }
+    return used!=0;
+}
+
 static FT_Face find_face(typeface *f, uint32_t cp, bool color, const uint32_t *points, size_t count)
 {
     for (int i = 0; i < f->matches->nfont; ++i) {
@@ -43,9 +98,25 @@ static FT_Face find_face(typeface *f, uint32_t cp, bool color, const uint32_t *p
     return NULL;
 }
 
+static FT_Face styled_face(typeface *f,unsigned style,const uint32_t *points,size_t count,unsigned *synthetic)
+{
+    for (unsigned i=0;i<8 && f->configured[style][i];++i) {
+        FT_Face face=f->configured[style][i];
+        size_t j=0;
+        for (;j<count;++j)
+            if (!font_control(points[j]) && !FT_Get_Char_Index(face,points[j])) break;
+        if (j==count) {
+            if (synthetic) *synthetic=f->synthetic[style][i];
+            return face;
+        }
+    }
+    if (synthetic) *synthetic=style;
+    return find_face(f,points[0],false,points,count);
+}
+
 FT_Face face_for(typeface *f, uint32_t cp)
 {
-    return find_face(f, cp, false, NULL, 0);
+    return styled_face(f,0,&cp,1,NULL);
 }
 
 static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
@@ -82,7 +153,7 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
 
 FT_Face cluster_face(typeface *f, const termole_cell *cell)
 {
-    return find_face(f, cell->codepoints[0], false, cell->codepoints, cell->codepoint_count);
+    return styled_face(f,cell_style(cell),cell->codepoints,cell->codepoint_count,NULL);
 }
 
 static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32_t *points,
@@ -92,16 +163,17 @@ static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32
     int width = f->font.width * 2, height = f->font.height;
     memset(f->mask, 0, (size_t)width * height * sizeof(*f->mask));
     *colored=false;
-    FT_Face shared = count > 1 ? find_face(f,points[0],false,points,count) : NULL;
+    unsigned style=cell_style(cell),synthetic=0;
+    FT_Face shared=count>1 ? styled_face(f,style,points,count,&synthetic) : NULL;
     for (size_t i = 0; i < count; ++i) {
         uint32_t cp = points[i];
         if (font_control(cp)) continue;
-        FT_Face face = shared ? shared : face_for(f, cp);
+        FT_Face face = shared ? shared : styled_face(f,style,&cp,1,&synthetic);
         if (!face) face = face_for(f, 'M');
         if (!face || FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP)) continue;
         FT_GlyphSlot slot = face->glyph;
-        if (cell->attributes & TERMOLE_CELL_BOLD) FT_GlyphSlot_Embolden(slot);
-        if (cell->attributes & TERMOLE_CELL_ITALIC) FT_GlyphSlot_Oblique(slot);
+        if (synthetic&1) FT_GlyphSlot_Embolden(slot);
+        if (synthetic&2) FT_GlyphSlot_Oblique(slot);
         if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL)) continue;
         FT_Bitmap *b = &slot->bitmap;
         if (b->pixel_mode != FT_PIXEL_MODE_GRAY) continue;
@@ -151,9 +223,8 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     f->face_pixels=calloc((size_t)f->matches->nfont,sizeof(*f->face_pixels));
     if (!f->face_pixels) return false;
     /* Fontconfig may omit or reorder families. Match sizes by requested name. */
-    bool individual=false;
-    for (unsigned i=1;i<8;++i)
-        if (config->face_sizes.points[i] || config->face_sizes.pixels[i]) individual=true;
+    const termole_face_list *regular=&config->face_sizes.lists[0];
+    bool individual=regular->individual;
     for (int i=0;i<f->matches->nfont;++i) {
         f->face_pixels[i]=f->pixels;
         if (!individual) continue;
@@ -170,6 +241,15 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
             }
         }
     }
+    bool styled=individual;
+    for (unsigned i=0;i<8;++i)
+        if (regular->faces[i].weight || regular->faces[i].slant) styled=true;
+    for (unsigned s=0;s<4;++s) {
+        const termole_face_list *custom=&config->face_sizes.lists[s];
+        if (s && *custom->names && load_list(f,s,custom->names,custom,0,config,dpi,em)) continue;
+        if (styled || (s && *custom->names))
+            load_list(f,s,*config->families ? config->families : "monospace",regular,s,config,dpi,em);
+    }
     FT_Face primary = face_for(f, 'M');
     if (!primary) return false;
     FT_Size_Metrics m = primary->size->metrics;
@@ -183,6 +263,8 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
 
 void release_font(typeface *f)
 {
+    for (unsigned s=0;s<4;++s)
+        for (unsigned i=0;i<8 && f->configured[s][i];++i) FT_Done_Face(f->configured[s][i]);
     if (f->faces) {
         for (int i = 0; i < f->matches->nfont; ++i)
             if (f->faces[i]) FT_Done_Face(f->faces[i]);

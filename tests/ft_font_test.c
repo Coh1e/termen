@@ -1,13 +1,44 @@
 #include "ft_font.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int main(int argc, char **argv)
 {
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    startup_config custom={0};
+    if (!config_read_text("[main]\ndpi-aware=true\nfont='DejaVu Sans Mono:pixelsize=16'\n"
+        "font-bold='DejaVu Sans Mono'\nfont-italic='Missing,DejaVu Sans:size=12:slant=italic'\n"
+        "font-bold-italic='TermoleMissingFont'",&custom)) return 8;
+    typeface variants={0};
+    if (!load_font(&variants,&custom,192)) return 9;
+    termole_cell letter={.codepoints={'A'},.codepoint_count=1,.width=1};
+    FT_Face base=cluster_face(&variants,&letter);
+    letter.attributes=TERMOLE_CELL_BOLD;
+    FT_Face regular=cluster_face(&variants,&letter);
+    letter.attributes=TERMOLE_CELL_ITALIC;
+    FT_Face italic=cluster_face(&variants,&letter);
+    letter.attributes|=TERMOLE_CELL_BOLD;
+    FT_Face both=cluster_face(&variants,&letter);
+    if (!base || !regular || !italic || !both || regular->style_flags&FT_STYLE_FLAG_BOLD ||
+        base->size->metrics.y_ppem!=16 || regular->size->metrics.y_ppem!=16 ||
+        strcmp(italic->family_name,"DejaVu Sans") || italic->size->metrics.y_ppem!=32 ||
+        strcmp(both->family_name,"DejaVu Sans Mono") || both->size->metrics.y_ppem!=16 ||
+        !(both->style_flags&FT_STYLE_FLAG_BOLD || variants.synthetic[3][0]&1)) return 10;
+    size_t mask_size=(size_t)variants.font.width*2*variants.font.height*sizeof(uint32_t);
+    uint32_t *snapshot=malloc(mask_size);
+    if (!snapshot) return 11;
+    letter.attributes=0;
+    memcpy(snapshot,variants.font.glyph(&variants,&letter),mask_size);
+    letter.attributes=TERMOLE_CELL_BOLD;
+    if (memcmp(snapshot,variants.font.glyph(&variants,&letter),mask_size)) return 12;
+    letter.attributes=TERMOLE_CELL_ITALIC;
+    if (!memcmp(snapshot,variants.font.glyph(&variants,&letter),mask_size)) return 13;
+    free(snapshot);
+    release_font(&variants);
     typeface sized={0};
     startup_config multiple={.families="TermoleMissingFont,DejaVu Sans Mono,DejaVu Sans",
-        .pixels=16,.face_sizes={.points={12,0,9},.pixels={0,18}},.zoom={.pixels=2}};
+        .pixels=16,.face_sizes={.lists={{.individual=1,.faces={{.points=12},{.pixels=18},{.points=9}}}}},.zoom={.pixels=2}};
     if (!load_font(&sized,&multiple,96)) return 4;
     FT_Face primary=face_for(&sized,'M'), secondary=face_for(&sized,0x1f600);
     if (!primary || !secondary || primary->size->metrics.y_ppem!=20 || secondary->size->metrics.y_ppem!=14) return 5;

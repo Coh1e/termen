@@ -15,9 +15,15 @@
 typedef struct {
     double em;
     WCHAR name[LF_FACESIZE];
-    IDWriteFont *coverage[4];
-    HFONT handles[4];
+    termole_face request;
+    IDWriteFont *coverage;
+    HFONT handle;
 } font_family;
+
+typedef struct {
+    font_family families[128];
+    unsigned count;
+} font_list;
 
 struct termole_gdi_renderer {
     termole_style style;
@@ -27,8 +33,7 @@ struct termole_gdi_renderer {
     uint32_t *mask;
     uint32_t *pixels;
     int width, height;
-    font_family families[128];
-    unsigned count;
+    font_list styles[4];
     int ascent;
     color_font *color;
     float cell_width;
@@ -44,84 +49,96 @@ static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic)
                        FIXED_PITCH | FF_MODERN, family);
 }
 
-static void add_family(termole_gdi_renderer *r, IDWriteFontCollection *collection,
-                       const WCHAR *name, double em)
+static void add_family(font_list *list,IDWriteFontCollection *collection,const WCHAR *name,
+                       double em,termole_face request)
 {
-    int size=(int)(em+0.5);
-    if (r->count >= 128 || wcslen(name) >= LF_FACESIZE) return;
-    for (unsigned i = 0; i < r->count; ++i)
-        if (!_wcsicmp(r->families[i].name, name)) return;
+    if (list->count>=128 || wcslen(name)>=LF_FACESIZE) return;
+    for (unsigned i=0;i<list->count;++i)
+        if (!_wcsicmp(list->families[i].name,name)) return;
     UINT32 index;
     BOOL exists;
-    if (FAILED(IDWriteFontCollection_FindFamilyName(collection, name, &index, &exists)) || !exists) return;
-    IDWriteFontFamily *family = NULL;
-    if (FAILED(IDWriteFontCollection_GetFontFamily(collection, index, &family))) return;
-    font_family entry = {0};
-    entry.em=em;
-    wcscpy(entry.name, name);
-    for (unsigned s = 0; s < 4; ++s) {
-        if (FAILED(IDWriteFontFamily_GetFirstMatchingFont(family,
-                s & 1 ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STRETCH_NORMAL, s & 2 ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
-                &entry.coverage[s]))) break;
-        entry.handles[s] = make_font(name, size, s & 1 ? FW_BOLD : FW_NORMAL, !!(s & 2));
-        if (!entry.handles[s]) break;
-    }
+    if (FAILED(IDWriteFontCollection_FindFamilyName(collection,name,&index,&exists)) || !exists) return;
+    IDWriteFontFamily *family=NULL;
+    if (FAILED(IDWriteFontCollection_GetFontFamily(collection,index,&family))) return;
+    font_family entry={.em=em,.request=request};
+    wcscpy(entry.name,name);
+    HRESULT result=IDWriteFontFamily_GetFirstMatchingFont(family,(DWRITE_FONT_WEIGHT)request.weight,
+        DWRITE_FONT_STRETCH_NORMAL,(DWRITE_FONT_STYLE)request.slant,&entry.coverage);
     IDWriteFontFamily_Release(family);
-    if (entry.handles[3]) r->families[r->count++] = entry;
-    else for (int i = 0; i < 4; ++i) {
-        if (entry.handles[i]) DeleteObject(entry.handles[i]);
-        if (entry.coverage[i]) IDWriteFont_Release(entry.coverage[i]);
+    if (FAILED(result)) return;
+    entry.handle=make_font(name,(int)(em+0.5),request.weight,request.slant!=0);
+    if (entry.handle) list->families[list->count++]=entry;
+    else IDWriteFont_Release(entry.coverage);
+}
+
+static void load_list(font_list *list,IDWriteFontCollection *collection,const WCHAR *names,
+                      const termole_face_list *spec,unsigned automatic,double base,
+                      int aware,termole_zoom zoom,unsigned dpi)
+{
+    for (unsigned i=0;*names;++i) {
+        const WCHAR *comma=wcschr(names,L',');
+        const WCHAR *end=comma ? comma : names+wcslen(names);
+        while (names<end && *names==' ') ++names;
+        while (end>names && end[-1]==' ') --end;
+        if (end>names && end-names<LF_FACESIZE) {
+            WCHAR name[LF_FACESIZE]={0};
+            wmemcpy(name,names,end-names);
+            termole_face face=termole_resolve_face(spec,i,automatic);
+            double em=termole_resolved_em(&face,aware,zoom,dpi,base);
+            add_family(list,collection,name,em,face);
+        }
+        if (!comma) break;
+        names=comma+1;
     }
 }
 
-static void load_families(termole_gdi_renderer *r, const WCHAR *list, double size,
+static bool load_families(termole_gdi_renderer *r,const WCHAR *names,double size,
                           const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi)
 {
-    unsigned index=0;
-    IDWriteFactory *factory = NULL;
-    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory,
-                                    (IUnknown **)&factory))) return;
-    IDWriteFontCollection *collection = NULL;
-    if (SUCCEEDED(IDWriteFactory_GetSystemFontCollection(factory, &collection, FALSE))) {
-        while (*list) {
-            const WCHAR *comma = wcschr(list, L',');
-            const WCHAR *end = comma ? comma : list + wcslen(list);
-            while (list < end && *list == ' ') ++list;
-            while (end > list && end[-1] == ' ') --end;
-            if (end > list && end - list < LF_FACESIZE) {
-                WCHAR name[LF_FACESIZE] = {0};
-                wmemcpy(name, list, end - list);
-                add_family(r, collection, name, termole_face_em(sizes,index,zoom,dpi,size));
-            }
-            if (!comma) break;
-            ++index;
-            list = comma + 1;
-        }
-        if (!r->count) add_family(r, collection, L"Consolas", size);
-        add_family(r, collection, L"Segoe UI Emoji", size);
-        add_family(r, collection, L"Segoe UI Symbol", size);
-        IDWriteFontCollection_Release(collection);
-    }
+    IDWriteFactory *factory=NULL;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory))) return false;
+    IDWriteFontCollection *collection=NULL;
+    HRESULT result=IDWriteFactory_GetSystemFontCollection(factory,&collection,FALSE);
     IDWriteFactory_Release(factory);
+    if (FAILED(result)) return false;
+    int aware=sizes && sizes->dpi_aware;
+    for (unsigned s=0;s<4;++s) {
+        font_list *list=&r->styles[s];
+        if (s && sizes && sizes->lists[s].names[0]) {
+            const termole_face_list *spec=&sizes->lists[s];
+            WCHAR custom[256];
+            if (MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,spec->names,-1,custom,256))
+                load_list(list,collection,custom,spec,0,size,aware,zoom,dpi);
+        }
+        const termole_face_list *regular=sizes ? &sizes->lists[0] : NULL;
+        if (!list->count) load_list(list,collection,names,regular,s,size,aware,zoom,dpi);
+        if (!list->count) add_family(list,collection,L"Consolas",size,termole_resolve_face(regular,0,s));
+        if (!list->count) { IDWriteFontCollection_Release(collection); return false; }
+        if (!s) size=list->families[0].em;
+        add_family(list,collection,L"Segoe UI Emoji",size,termole_resolve_face(NULL,0,s));
+        add_family(list,collection,L"Segoe UI Symbol",size,termole_resolve_face(NULL,0,s));
+    }
+    IDWriteFontCollection_Release(collection);
+    return true;
 }
 
 static font_family *select_family(termole_gdi_renderer *r, const uint32_t *text, unsigned count, unsigned style)
 {
+    font_list *list=&r->styles[style];
     font_family *fallback = NULL;
-    for (unsigned i = 0; i < r->count; ++i) {
-        font_family *face = &r->families[i];
+    for (unsigned i = 0; i < list->count; ++i) {
+        font_family *face = &list->families[i];
         unsigned j = 0;
         for (; j < count; ++j) {
             if (font_control(text[j])) continue;
             BOOL supported = FALSE;
-            if (FAILED(IDWriteFont_HasCharacter(face->coverage[style], text[j], &supported)) || !supported)
+            if (FAILED(IDWriteFont_HasCharacter(face->coverage, text[j], &supported)) || !supported)
                 break;
             if (!fallback) fallback = face;
         }
         if (j == count) return face;
     }
-    return fallback ? fallback : &r->families[0];
+    return fallback ? fallback : &list->families[0];
 }
 
 const wchar_t *termole_gdi_cluster_family(termole_gdi_renderer *r, const termole_cell *cell, unsigned style)
@@ -150,20 +167,19 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     termole_gdi_renderer* renderer = calloc(1, sizeof(*renderer));
     if (!renderer) return NULL;
 
-    load_families(renderer,family,termole_face_em(sizes,0,zoom,dpi,em),sizes,zoom,dpi);
-    if (!renderer->count) {
+    if (!load_families(renderer,family,termole_face_em(sizes,0,zoom,dpi,em),sizes,zoom,dpi)) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
 
-    em=renderer->families[0].em;
+    em=renderer->styles[0].families[0].em;
     int font_size=(int)(em+0.5);
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
-    HGDIOBJ previous = SelectObject(dc, renderer->families[0].handles[0]);
+    HGDIOBJ previous = SelectObject(dc, renderer->styles[0].families[0].handle);
     TEXTMETRICW metrics;
     GetTextMetricsW(dc, &metrics);
     renderer->ascent = metrics.tmAscent;
@@ -174,7 +190,7 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     /* GDI rounds the requested em and includes Windows-specific leading.
        Use the unrounded em and the primary face's design metrics for layout. */
     DWRITE_FONT_METRICS fm;
-    IDWriteFont_GetMetrics(renderer->families[0].coverage[0], &fm);
+    IDWriteFont_GetMetrics(renderer->styles[0].families[0].coverage, &fm);
     if (fm.designUnitsPerEm && (fm.ascent || fm.descent)) {
         double unit = em / fm.designUnitsPerEm;
         double height = ceil(unit * (fm.ascent + fm.descent + (fm.lineGap > 0 ? fm.lineGap : 0)));
@@ -231,10 +247,11 @@ void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *styl
 void termole_gdi_destroy(termole_gdi_renderer* renderer)
 {
     if (!renderer) return;
-    for (unsigned i = 0; i < renderer->count; ++i) {
-        for (int j = 0; j < 4; ++j) {
-            DeleteObject(renderer->families[i].handles[j]);
-            IDWriteFont_Release(renderer->families[i].coverage[j]);
+    for (unsigned s=0;s<4;++s) {
+        font_list *list=&renderer->styles[s];
+        for (unsigned i=0;i<list->count;++i) {
+            DeleteObject(list->families[i].handle);
+            IDWriteFont_Release(list->families[i].coverage);
         }
     }
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
@@ -257,6 +274,16 @@ unsigned termole_gdi_font_dpi(HWND window,unsigned system,const termole_face_siz
     UINT x=0,y=0;
     if (!monitor || FAILED(GetDpiForMonitor(monitor,MDT_RAW_DPI,&x,&y))) return system;
     return termole_font_dpi(1,system,y);
+}
+
+HFONT termole_gdi_face(const termole_gdi_renderer *renderer,unsigned style,unsigned index,
+                       double *em,termole_face *request)
+{
+    if (!renderer || style>=4 || index>=renderer->styles[style].count) return NULL;
+    const font_family *face=&renderer->styles[style].families[index];
+    if (em) *em=face->em;
+    if (request) *request=face->request;
+    return face->handle;
 }
 
 int termole_gdi_baseline(const termole_gdi_renderer *renderer)
@@ -320,7 +347,7 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
     bool italic = cell->attributes & TERMOLE_CELL_ITALIC;
     unsigned style = bold | (italic << 1);
     font_family *family = select_family(renderer, points, count, style);
-    HFONT font = family->handles[style];
+    HFONT font = family->handle;
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);
     RECT rect = {0, 0, 2 * (int)renderer->cell_width, (int)renderer->cell_height};

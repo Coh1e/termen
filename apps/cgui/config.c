@@ -49,15 +49,62 @@ static bool number(const char **text, unsigned *out)
     return positive_number(text,out,1000);
 }
 
-static bool parse_font(startup_config *c, const char *text)
+static bool parse_face(termole_face *face,const char *suffix,const char *end)
 {
-    char names[sizeof c->families];
+    static const struct { const char *name; unsigned value; } weights[]={
+        {"thin",100},{"extralight",200},{"light",300},{"semilight",350},{"regular",400},
+        {"normal",400},{"medium",500},{"semibold",600},{"demibold",600},{"bold",700},
+        {"extrabold",800},{"black",900},{"heavy",900},{"extrablack",950}
+    };
+    bool slant=false;
+    while (suffix && suffix<end) {
+        const char *start=suffix+1;
+        suffix=memchr(start,':',(size_t)(end-start));
+        size_t n=(size_t)((suffix ? suffix : end)-start);
+        char part[64];
+        if (!n || n>=sizeof part) return false;
+        memcpy(part,start,n);
+        part[n]=0;
+        if (!strncmp(part,"weight=",7) && !face->weight) {
+            for (size_t i=0;i<sizeof weights/sizeof *weights;++i)
+                if (!strcmp(part+7,weights[i].name)) face->weight=weights[i].value;
+            if (!face->weight) return false;
+        } else if (!strncmp(part,"slant=",6) && !slant) {
+            slant=true;
+            if (!strcmp(part+6,"italic")) face->slant=2;
+            else if (!strcmp(part+6,"oblique")) face->slant=1;
+            else if (strcmp(part+6,"roman") && strcmp(part+6,"normal")) return false;
+        } else {
+            if (face->points || face->pixels) return false;
+            bool points=!strncmp(part,"size=",5);
+            if (!points && strncmp(part,"pixelsize=",10)) return false;
+            const char *p=part+(points ? 5 : 10);
+            if (*p<'0' || *p>'9') return false;
+            double value=0;
+            while (*p>='0' && *p<='9') value=value*10+(*p++-'0');
+            if (*p=='.') {
+                ++p;
+                if (*p<'0' || *p>'9') return false;
+                double place=0.1;
+                while (*p>='0' && *p<='9') { value+=(*p++-'0')*place; place*=0.1; }
+            }
+            double px=points ? value*4/3 : value;
+            if (*p || px<6 || px>96) return false;
+            if (points) face->points=value;
+            else face->pixels=value;
+        }
+    }
+    return true;
+}
+
+static bool parse_font(startup_config *c,const char *text,unsigned style)
+{
+    termole_face_list list={0};
     size_t used=0;
     unsigned count=0;
-    termole_face_sizes sizes={0};
     const char *last_comma=strrchr(text,',');
     const char *first_colon=strchr(text,':');
-    bool individual=last_comma && first_colon && first_colon<last_comma;
+    list.individual=last_comma && first_colon && first_colon<last_comma;
     for (;;) {
         const char *comma=strchr(text,',');
         const char *end=comma ? comma : text+strlen(text);
@@ -67,42 +114,30 @@ static bool parse_font(startup_config *c, const char *text)
         const char *last=suffix ? suffix : end;
         while (last>text && (last[-1]==' ' || last[-1]=='\t')) --last;
         size_t len=(size_t)(last-text);
-        if (!len || (individual && count>=8) || used+len+(count!=0)>=sizeof names) return false;
-        if (count) names[used++]=',';
-        memcpy(names+used,text,len);
+        if (!len || (list.individual && count>=8) || used+len+(count!=0)>=sizeof list.names) return false;
+        if (count) list.names[used++]=',';
+        memcpy(list.names+used,text,len);
         used+=len;
-        if (suffix) {
-            bool points=!strncmp(suffix,":size=",6);
-            if (points) suffix+=6;
-            else if (!strncmp(suffix,":pixelsize=",11)) suffix+=11;
-            else return false;
-            unsigned size;
-            if (!number(&suffix,&size) || suffix!=end) return false;
-            unsigned pixels=points ? (size*4+1)/3 : size;
-            if (pixels<6 || pixels>96) return false;
-            unsigned slot=individual ? count : 0;
-            if (points) sizes.points[slot]=size;
-            else sizes.pixels[slot]=size;
-        }
+        if (!parse_face(&list.faces[list.individual ? count : 0],suffix,end)) return false;
         ++count;
         if (!comma) break;
         text=comma+1;
     }
-    names[used]=0;
-    strcpy(c->families,names);
-    size_t first=strcspn(names,",");
-    memcpy(c->family,names,first);
-    c->family[first]=0;
-    if (sizes.points[0] || sizes.pixels[0]) {
-        c->points=sizes.points[0];
-        c->pixels=c->points ? (c->points*4+1)/3 : sizes.pixels[0];
+    if (!style) {
+        strcpy(c->families,list.names);
+        size_t first=strcspn(list.names,",");
+        memcpy(c->family,list.names,first);
+        c->family[first]=0;
+        termole_face *base=&list.faces[0];
+        if (base->points || base->pixels) {
+            c->points=(unsigned)(base->points+0.5);
+            c->pixels=(unsigned)((base->points ? base->points*4/3 : base->pixels)+0.5);
+        } else {
+            base->points=c->face_sizes.lists[0].faces[0].points;
+            base->pixels=c->face_sizes.lists[0].faces[0].pixels;
+        }
     }
-    sizes.dpi_aware=c->face_sizes.dpi_aware;
-    if (!sizes.points[0] && !sizes.pixels[0]) {
-        if (c->points) sizes.points[0]=c->points;
-        else sizes.pixels[0]=c->pixels;
-    }
-    c->face_sizes=sizes;
+    c->face_sizes.lists[style]=list;
     return true;
 }
 
@@ -799,7 +834,10 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         c->has_word_delimiters = true;
         return true;
     }
-    if (!strcmp(key, "font")) return parse_font(c, s);
+    if (!strcmp(key,"font")) return parse_font(c,s,0);
+    if (!strcmp(key,"font-bold")) return parse_font(c,s,1);
+    if (!strcmp(key,"font-italic")) return parse_font(c,s,2);
+    if (!strcmp(key,"font-bold-italic")) return parse_font(c,s,3);
     if (!strcmp(key,"working-directory")) {
 #ifdef _WIN32
         if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,c->directory,ARRAYSIZE(c->directory))) return false;

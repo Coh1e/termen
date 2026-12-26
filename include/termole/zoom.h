@@ -6,8 +6,19 @@ typedef struct termole_zoom {
 } termole_zoom;
 
 /* Positions in the requested list, including unavailable families. */
+typedef struct termole_face {
+    double points, pixels;
+    unsigned weight, slant;
+} termole_face;
+
+typedef struct termole_face_list {
+    char names[256];
+    termole_face faces[8];
+    int individual;
+} termole_face_list;
+
 typedef struct termole_face_sizes {
-    unsigned points[8], pixels[8];
+    termole_face_list lists[4];
     int dpi_aware;
 } termole_face_sizes;
 
@@ -24,14 +35,30 @@ static inline double termole_font_pixels(termole_zoom zoom, double base, unsigne
     return size<6 ? 6 : size>96 ? 96 : size;
 }
 
+static inline termole_face termole_resolve_face(const termole_face_list *list,unsigned index,unsigned automatic)
+{
+    termole_face face={0};
+    if (list) face=list->faces[list->individual && index<8 ? index : 0];
+    if (!face.weight) face.weight=400;
+    if ((automatic&1) && face.weight<700) face.weight=700;
+    if ((automatic&2) && !face.slant) face.slant=2;
+    return face;
+}
+
+static inline double termole_resolved_em(const termole_face *face,int aware,termole_zoom zoom,
+                                         unsigned dpi,double fallback)
+{
+    if (face->points) return termole_font_pixels(zoom,face->points*96.0/72,dpi);
+    if (!face->pixels) return fallback;
+    if (!aware) return termole_font_pixels(zoom,face->pixels,dpi);
+    zoom.points*=dpi/96.0;
+    return termole_font_pixels(zoom,face->pixels,96);
+}
+
 static inline double termole_face_em(const termole_face_sizes *sizes,unsigned index,
                                     termole_zoom zoom,unsigned dpi,double fallback)
 {
-    if (!sizes || index>=8) return fallback;
-    if (sizes->points[index]) return termole_font_pixels(zoom,sizes->points[index]*96.0/72,dpi);
-    if (!sizes->pixels[index]) return fallback;
-    if (!sizes->dpi_aware) return termole_font_pixels(zoom,sizes->pixels[index],dpi);
-    /* Physical pixel sizes are independent of DPI, point zoom steps are not. */
-    zoom.points*=dpi/96.0;
-    return termole_font_pixels(zoom,sizes->pixels[index],96);
+    if (!sizes) return fallback;
+    termole_face face=termole_resolve_face(&sizes->lists[0],index,0);
+    return termole_resolved_em(&face,sizes->dpi_aware,zoom,dpi,fallback);
 }

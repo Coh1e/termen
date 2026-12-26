@@ -7,6 +7,8 @@
 
 typedef struct {
     FT_Library library;
+    FT_Face configured[4][8];
+    unsigned synthetic[4][8];
     FcFontSet *matches;
     FT_Face *faces;
     unsigned pixels;

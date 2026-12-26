@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充物理 DPI 重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 201 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-physical.xml 和 build/physical-linux.xml。
+补充独立字体变体测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 197 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-variant.xml 和 build/variant-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -86,7 +86,7 @@ Windows 和 Linux 单独复跑 software 通过。使用真实 VT 帧验证主题
 
 Windows Release 65/65（build/history/fresh-metrics.xml）。同机 120 DPI，实际 TOML SHA256 838AC017FC5BF6C2A66D34689C4BB69920888152787885EF55F415462A7FE74D。build/history/desktop/ 下 zig.png 与 current-fixed.png 使用 80×24 和隔离的 Clink 状态，客户区均 1300×764，背景 #282c34，左侧 120px 内标签主色 #e5c07b，前四个非背景像素带 y=16–34、46–65、76–102、109–127，右下角为背景色。旧版截图 current.png 记录修复前 1300×860。原尺寸 zig-full.png 为 1924×950，current-full.png 为 1940×950，超屏右下角均白。复测系统屏宽 1920、默认最大跟踪宽度 1942。Zig 外框 1942、PTY 119×30，当前版 WM_GETMINMAXINFO 放宽上限，外框 1958、PTY 120×30。保留明确指定的网格。使用相同 TOML 和独立 PTY 探针，窗口移到 (-150,-60) 后 current-corner.png 右下两方向距边 0–9px 均 #282c34、10px 起为末格 #01dd21。zig-corner.png 右下仍有白色区域，未据此判断实际显示。新增 windows_grid_edges 用 PrintWindow 直接检查视图首末格、四边边距和相邻背景，独立配置见 tests/windows_edges.toml。旧 C 只接受旧配置格式，old-fixed.png 采用 --gui、80×24、Cascadia Mono 21 DIP、CMD 直接运行同一 fastfetch 配置，1230×732 浅色窗口，不作同主题或 Clink 结论。未逐像素对齐抗锯齿。
 
-旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。普通 VT 帧和链接快照通过扩展表保留超出 8 个内联码点的文本，未改公开单元格布局。双端 sized_text 逐字节输入基字符和 16 个组合符号，验证普通帧和重置后的冻结帧均传递完整 17 个码点到绘制回调。全套后追加 session_contract 的选区原文断言，双端单独复跑通过，覆盖重排、重置和释放终端。尚未验证独立粗斜体配置与真实桌面长簇合成，Linux FreeType 仍逐码点叠画。
+旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。普通 VT 帧和链接快照通过扩展表保留超出 8 个内联码点的文本，未改公开单元格布局。双端 sized_text 逐字节输入基字符和 16 个组合符号，验证普通帧和重置后的冻结帧均传递完整 17 个码点到绘制回调。全套后追加 session_contract 的选区原文断言，双端单独复跑通过，覆盖重排、重置和释放终端。尚未验证真实桌面长簇合成，Linux FreeType 仍逐码点叠画。
 
 初始像素尺寸支持 TOML、脚本和 CLI 覆盖，重载不重设初始尺寸。windows_client_size 用 -w 覆盖字符网格并比较按 DPI 缩放的客户区和 ConPTY 启动列行数。x11_client_size 在 Xvfb 用脚本覆盖字符网格，核对 720×400、四边边距、字体步长与子进程初始 TIOCGWINSZ。config 验证十个错误输入和同文件冲突，config_cli_pixels、config_cli_chars、config_cli_size_conflict 核对 CLI。initial-window-mode 接入普通、最大化和全屏启动及命令行覆盖。windows_fullscreen、windows_maximized 验证真实窗口状态变化与还原后的 PTY 93×27，全屏通过重绑 F9 退出。x11_fullscreen、x11_maximized 在 Xvfb 检查映射时的 EWMH 属性和 F9 发给根窗口的切换请求。另以 Ubuntu Fluxbox 1.3.7 和独立 Xvfb 执行 x11_window_manager。首次探针超时，未确定原因。将子进程诊断改写到独立文件并限制各窗口等待时间后，含首格像素检查连续 10 轮通过（build/history/wm-repeat.log）。全屏 1280×1024、127×53、首格 (5,8)，最大化 1280×1003、127×52、首格 (2,4)，两者均还原到 934×521、93×27、首格 (2,4)。后续将 window-mode.toml 调为旧 Zig 用例的 1x3x6x8 四边边距。同一窗口全屏或最大化往返两轮，每次核对实际 PTY、首末格和邻接背景。Fluxbox 连续十轮通过（build/history/wm-asymmetric.log），全屏原点 (2,6)，最大化及还原原点 (1,3)，还原客户区 937×524、93×27。Windows 三项各连续三轮通过（build/history/asymmetric-win.log）。windows_grid_edges 压测复现两类失败。grid-capture.log 记录首末格通过后窗口进入 (-32000,-32000) 最小化位置，旧测试误用该矩形判定布局失败。grid-position.log 另有左边距和首格为黑色、右边距正常的记录，当时未记录最小化状态，不能确认同因。改为收到子进程就绪标题后采样，排除最小化矩形，主动最小化并还原，前后都须通过首末格与边距验证。子进程每 20ms 检查 PTY 120×30 共 100 次。两批分别 5/5、20/20 通过，见 build/history/grid-restore.log 和 grid-restore-long.log。未覆盖其他窗口管理器。macOS 保留启动 PTY 后按实际字体调整网格的路径，未实测。
 
@@ -111,11 +111,13 @@ Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-c
 
 ## 视觉与字体
 
+旧 Zig 的四个窗口字体用例和一个配置用例逐名通过，另一个是 main.test_0，见 build/history/zig-variants-names.log。Windows GDI 与 Linux FreeType 验证独立样式字体、缺失回退及粗体单元绘制常规字形的像素。首轮 Windows windows_reload 的选区上沿滚动未达到预期行，见 build/history/variant-first.log。增加鼠标捕获诊断后全套及单独五轮通过，见 build/history/variant-repeat.log。首次失败原因未确认。
+
 `main.dpi-aware` 默认关闭。开启后磅值按显示设备报告的物理 DPI 换算，像素字号固定。Windows 在 PerMonitorV2 下单独重复两组重载测试各三轮，窗口 DPI 为 120，物理 DPI 为 152，12pt 对应 25.33px。重载关闭该选项后 14px 对应 17.5px，见 build/history/physical-repeat.log。Xvfb 192 DPI 验证磅值网格增大、切换像素后复原，边距不变。X11 使用整块 X 屏幕报告的尺寸，未验证混合 DPI 多显示器。
 
 Windows 启动前用实际字体计算客户区，超出 1 至 32767 像素时拒绝创建会话。windows_oversize_grid 用 80×1000 和 36px 字体核对退出码、诊断及子进程未运行。gdi_render 逐组验证 96、120、144、168、192、288 DPI 和 0.5、1、1.1、2、3 倍缩放的网格往返，详见 build/history/grid-dpi-matrix.log。使用注入的 DPI 和系统字体，未验证多台物理显示器切换。
 
-Windows 固定窗口开启 dpi-aware 且首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。PerMonitorV2 下子进程三轮均回报 60×40、54×37、66×47、75×52，临时标识跨重载保留，见 build/history/physical-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合未完成。
+Windows 固定窗口开启 dpi-aware 且首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。PerMonitorV2 下子进程三轮均回报 60×40、54×37、66×47、75×52，临时标识跨重载保留，见 build/history/physical-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合已由 gdi_render 验证。
 
 Windows 的 cview_test 复现 WM_PRINTCLIENT 提前绘制待处理的选区并增加绘制计数。改为复用可见窗口同尺寸的已绘像素后通过。visual_preview_redraw 用子进程分段发送备用屏内容，检查隐藏光标期间的标题、选区、提交和恢复。仅在备用屏光标由可见变为隐藏且仍有旧文字时短暂等待，每 320 ms 检查旧字是否继续减少，最长 1600 ms。按用户确认恢复 ABI 3 的 termole_view_get_cell_metrics 像素语义，新增 termole_view_get_cell_metrics_dip。cview_test 验证 96 至 192 DPI 下两种单位和字体网格更新。首次全量 windows_ime 的第 7 个 UTF-16 单元为普通 a，预期 Ctrl+A。逐键设置模拟修饰键后全量通过，另连续通过 10 次，见 build/history/ime-repeat.log。未修改 v0.1.1 的 visual_test、termole.hpp 和采样逻辑，链接当前库后 alt-screen 通过，preview-redraw 从 13 条失败恢复为 34/34，日志见 build/history/current-{alt-screen,preview-redraw}.log。模拟 WM_DPICHANGED 不代表真实跨显示器验证。当前 GDI 路径没有运行旧版的 Direct2D 故障注入，旧程序仍在 09 阶段出现桌面采样与 WM_PRINTCLIENT 不符，见 fresh-visual.log。
 

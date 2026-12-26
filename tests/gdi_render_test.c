@@ -1,4 +1,5 @@
 #include "gui/gdi_render.h"
+#include "config.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +23,59 @@ static int CALLBACK installed(const LOGFONTW *font, const TEXTMETRICW *metric, D
     (void)type;
     *(int *)data = 1;
     return 0;
+}
+
+static int matches_face(termole_gdi_renderer *font,unsigned style,unsigned index,
+                        const wchar_t *name,unsigned weight,unsigned slant,double size)
+{
+    LOGFONTW actual;
+    termole_face request;
+    double em;
+    HFONT handle=termole_gdi_face(font,style,index,&em,&request);
+    return handle && GetObjectW(handle,sizeof actual,&actual)==sizeof actual &&
+        !_wcsicmp(name,actual.lfFaceName) && actual.lfWeight==(LONG)weight &&
+        !!actual.lfItalic==!!slant && actual.lfHeight==-(int)(size+0.5) &&
+        request.weight==weight && request.slant==slant && em==size;
+}
+
+static void variants(void)
+{
+    startup_config cfg={0};
+    if (!config_read_text("[main]\nfont='Consolas:weight=semibold, Courier New:weight=black:slant=oblique'\n"
+                          "font-bold-italic='Consolas, Courier New:weight=light:slant=roman'",&cfg)) {
+        check(0,"font list parser"); return;
+    }
+    termole_gdi_renderer *font=termole_gdi_create_sized(L"Consolas,Courier New",16,0,&cfg.face_sizes,(termole_zoom){0},96);
+    const unsigned weights[]={600,700,600,300},slants[]={0,0,2,0};
+    for (unsigned i=0;i<4;++i) {
+        check(matches_face(font,i,0,L"Consolas",weights[i],slants[i],16),"primary weight and slant");
+        check(matches_face(font,i,1,L"Courier New",i==3 ? 300 : 900,i==3 ? 0 : 1,16),"fallback weight and slant");
+    }
+    termole_gdi_destroy(font);
+    check(config_read_text("[main]\ndpi-aware=true\nfont='Missing:size=12, Consolas:pixelsize=18, Courier New:size=9'\n"
+                           "font-bold='Consolas:size=10:weight=bold, Courier New:pixelsize=15'",&cfg),"per-face sizes");
+    font=termole_gdi_create_sized(L"Missing,Consolas,Courier New",32,0,&cfg.face_sizes,(termole_zoom){0},192);
+    for (unsigned i=0;i<4;++i)
+        check(matches_face(font,i,1,L"Courier New",i==3 ? 700 : 400,i>=2 ? 2 : 0,i==1 ? 15 : 24),"ordered face sizes");
+    check(matches_face(font,0,0,L"Consolas",400,0,18),"first available family determines grid");
+    termole_gdi_destroy(font);
+    check(config_read_text("[main]\nfont-bold='Consolas'\nfont-italic='Missing, Courier New:size=12:slant=italic'\n"
+                           "font-bold-italic='TermoleMissingFont'",&cfg),"explicit styles");
+    font=termole_gdi_create_sized(L"Consolas",20,0,&cfg.face_sizes,(termole_zoom){0},96);
+    termole_gdi_renderer *normal=termole_gdi_create(L"Consolas",20,0);
+    check(font && normal && termole_gdi_cell_height(font)==termole_gdi_cell_height(normal) &&
+          termole_gdi_cell_width(font)==termole_gdi_cell_width(normal),"styles keep grid");
+    check(matches_face(font,1,0,L"Consolas",400,0,20) && matches_face(font,2,0,L"Courier New",400,2,16) &&
+          matches_face(font,3,0,L"Consolas",700,2,20),"explicit regular, italic and unavailable style");
+    termole_gdi_destroy(font);
+    termole_gdi_destroy(normal);
+    check(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:pixelsize=16'\n"
+                           "font-bold='Consolas:size=12'\nfont-italic='Consolas:pixelsize=18'",&cfg),"mixed units");
+    font=termole_gdi_create_sized(L"Consolas",16,0,&cfg.face_sizes,(termole_zoom){0},192);
+    const double sizes[]={16,32,18,16};
+    for (unsigned i=0;i<4;++i)
+        check(matches_face(font,i,0,L"Consolas",i==3 ? 700 : 400,i==3 ? 2 : 0,sizes[i]),"physical variant sizes");
+    termole_gdi_destroy(font);
 }
 
 static void fractional_grid(void)
@@ -59,6 +113,7 @@ static void fractional_grid(void)
 
 int main(void)
 {
+    variants();
     fractional_grid();
     termole_vt* vt = NULL;
     if (termole_vt_create(20, 4, &vt) != TERMOLE_CORE_OK || !vt) {
@@ -70,13 +125,13 @@ int main(void)
     const termole_frame* frame = NULL;
     check(termole_vt_frame(vt, &frame) == TERMOLE_CORE_OK && frame != NULL, "frame");
 
-    termole_face_sizes sizes={.points={12,0,9},.pixels={0,18},.dpi_aware=1};
+    termole_face_sizes sizes={.lists={{.individual=1,.faces={{.points=12},{.pixels=18},{.points=9}}}},.dpi_aware=1};
     for (int pass=0;pass<4;++pass) {
-        sizes.pixels[1]=pass<2 ? 18 : 14;
+        sizes.lists[0].faces[1].pixels=pass<2 ? 18 : 14;
         termole_zoom zoom={.pixels=pass==1 || pass==2 ? 2 : 0};
         termole_gdi_renderer *actual=termole_gdi_create_sized(L"TermoleMissingFont,Consolas,Courier New",
             32,0,&sizes,zoom,192);
-        termole_gdi_renderer *expected=termole_gdi_create(L"Consolas",sizes.pixels[1]+zoom.pixels,0);
+        termole_gdi_renderer *expected=termole_gdi_create(L"Consolas",sizes.lists[0].faces[1].pixels+zoom.pixels,0);
         check(actual && expected && termole_gdi_cell_width(actual)==termole_gdi_cell_width(expected) &&
               termole_gdi_cell_height(actual)==termole_gdi_cell_height(expected) &&
               termole_face_em(&sizes,2,zoom,192,32)==24+zoom.pixels,"missing primary preserves face size and zoom");
@@ -180,6 +235,20 @@ int main(void)
     printf("H coverage %d %d, emoji yellow pixels %d %d\n", coverage[0], coverage[1], yellow[0], yellow[1]);
     check(coverage[0] > 0 && coverage[1] > coverage[0], "bold H increases coverage");
     check(yellow[0] >= 4 && yellow[1] >= 4, "color emoji in regular and bold cells");
+    startup_config custom={0};
+    check(config_read_text("[main]\nfont-bold='Consolas'",&custom),"regular face for bold cells");
+    termole_gdi_renderer *plain=termole_gdi_create_sized(L"Consolas",32,0,&custom.face_sizes,(termole_zoom){0},96);
+    if (!plain) return 1;
+    termole_gdi_colors(plain,0xffffff,0);
+    termole_gdi_paint(plain,memory,&sample,0);
+    int different=0,ink_plain=0;
+    for (int y=0;y<ch;++y) for (int x=0;x<cw;++x) {
+        COLORREF a=GetPixel(memory,x,y), b=GetPixel(memory,2*cw+x,y);
+        if (a!=b) ++different;
+        ink_plain+=GetGValue(a);
+    }
+    check(ink_plain>0 && !different,"configured regular face paints identical H in a bold cell");
+    termole_gdi_destroy(plain);
     termole_gdi_destroy(large);
     SelectObject(memory, previous);
     DeleteObject(bitmap);

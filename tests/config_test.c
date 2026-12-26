@@ -6,6 +6,21 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:pixelsize=16'\n"
+        "font-bold='Consolas:pixelsize=18.5:weight=bold'\nfont-italic='Courier New:size=12:slant=italic'",&cfg));
+    CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==700);
+    termole_face_sizes saved_faces=cfg.face_sizes;
+    const char *invalid_faces[]={"A:weight=regular:weight=bold","A:slant=roman:slant=italic","A:weight=other",
+        "A:slant=","A:pixelsize=0","A:pixelsize=nan","A:pixelsize=129","A:size=12:size=9",
+        "A:pixelsize=12:pixelsize=9","A:size=12,Courier New:size=nan","A:weight=medium:"};
+    for (size_t i=0;i<sizeof invalid_faces/sizeof *invalid_faces;++i) {
+        CHECK(!config_assign(&cfg,"main","font-italic",invalid_faces[i]));
+        CHECK(!memcmp(&cfg.face_sizes,&saved_faces,sizeof saved_faces));
+    }
+    CHECK(config_assign(&cfg,"main","font","Courier New"));
+    CHECK(cfg.face_sizes.lists[0].faces[0].pixels==16 && cfg.face_sizes.lists[1].faces[0].pixels==18.5);
+    CHECK(config_assign(&cfg,"main","font","Courier New:size=12"));
+    CHECK(cfg.face_sizes.lists[0].faces[0].points==12 && !cfg.face_sizes.lists[0].faces[0].pixels);
     CHECK(config_read_text("[main]",&cfg) && !cfg.app_id[0]);
     char id[258]={0};
     for (int i=0;i<64;++i) memcpy(id+i*4,"\xf0\x9f\xa6\x80",4);
@@ -529,12 +544,12 @@ int main(void)
     CHECK(!config_read_text("[main]\ndpi-aware=1",&cfg));
     CHECK(!config_read_text("[main]\ndpi-aware='true'",&cfg));
     CHECK(config_read_text("[main]\nfont='Consolas:pixelsize=16'\ndpi-aware=true",&cfg));
-    CHECK(cfg.face_sizes.dpi_aware && cfg.face_sizes.pixels[0]==16);
+    CHECK(cfg.face_sizes.dpi_aware && cfg.face_sizes.lists[0].faces[0].pixels==16);
     CHECK(config_read_text("[main]\nfont='TermoleMissingFont:size=12, Consolas:pixelsize=18, Courier New:size=9'",&cfg));
     CHECK(!strcmp(cfg.families,"TermoleMissingFont,Consolas,Courier New"));
-    CHECK(cfg.points==12 && cfg.face_sizes.pixels[1]==18 && cfg.face_sizes.points[2]==9);
+    CHECK(cfg.points==12 && cfg.face_sizes.lists[0].faces[1].pixels==18 && cfg.face_sizes.lists[0].faces[2].points==9);
     CHECK(!config_assign(&cfg,"main","font","Consolas:size=10,Courier New:pixelsize=0"));
-    CHECK(!strcmp(cfg.family,"TermoleMissingFont") && cfg.face_sizes.points[2]==9);
+    CHECK(!strcmp(cfg.family,"TermoleMissingFont") && cfg.face_sizes.lists[0].faces[2].points==9);
     CHECK(config_assign(&cfg,"main","font","Missing:pixelsize=96,Consolas:pixelsize=18"));
     CHECK(config_assign(&cfg,"main","font-size-adjustment","2px"));
     CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
@@ -542,7 +557,7 @@ int main(void)
     CHECK(config_assign_bool(&cfg,"main.dpi-aware",true));
     CHECK(termole_face_em(&cfg.face_sizes,1,cfg.zoom,144,0)==20);
     CHECK(config_read_text("[main]\nfont='monospace:pixelsize=18'", &cfg));
-    CHECK(!cfg.face_sizes.points[2] && !cfg.face_sizes.pixels[1]);
+    CHECK(!cfg.face_sizes.lists[0].faces[2].points && !cfg.face_sizes.lists[0].faces[1].pixels);
     CHECK(cfg.pixels == 18);
 #ifdef _WIN32
 #define FILE_NAME(s) L##s
@@ -551,6 +566,7 @@ int main(void)
 #endif
     CHECK(config_script(FILE_NAME("window.js"), &cfg));
     CHECK(cfg.hide_when_typing && cfg.face_sizes.dpi_aware);
+    CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==600);
     CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
     CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termole configuration test"));

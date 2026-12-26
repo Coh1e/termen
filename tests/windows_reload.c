@@ -234,6 +234,10 @@ static int wait_edge(HWND view,HDC copy,COLORREF expected)
     ULONGLONG start=GetTickCount64();
     do {
         MSG msg;
+        if (GetCapture()!=view) {
+            fprintf(stderr,"edge scroll lost capture after %llu ms\n",GetTickCount64()-start);
+            return 0;
+        }
         while (PeekMessageW(&msg,view,WM_TIMER,WM_TIMER,PM_REMOVE)) DispatchMessageW(&msg);
         SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
         if (GetPixel(copy,1,1)==expected) return 1;

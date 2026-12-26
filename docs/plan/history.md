@@ -150,7 +150,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求，x11_window_manager 验证 Fluxbox 实际切换、还原和 PTY 尺寸 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | 待映射 | 未测 |
-| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，dpi-aware 严格布尔，TOML 与 JS 通过，变体和小数待测 |
+| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，dpi-aware 严格布尔，TOML 与 JS 验证粗体变体 18.5px、无效设置回滚。 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | 待映射 | 未测 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | 待映射 | 未测 |
@@ -496,10 +496,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | gdi_render、windows_oversize_grid | 6 档 DPI × 5 档缩放，核对基线、109×31 和 80×24 往返、640×480 换算、零空间下限与超限拒绝。当前字号上限 96px。 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | 待映射 | 未测 |
-| src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | 待映射 | 未测 |
-| src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | 待映射 | config、gdi_render 和 ft_font 验证常规字体按位置取字号，独立 font-bold 列表尚未覆盖。 |
-| src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | 待映射 | config、ft_font、windows_physical_reload、x11_physical_reload 已验证磅值与像素、混合步长、边距和热重载。独立粗体斜体字号仍待测。 |
-| src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | 待映射 | gdi_render、ft_font 已检查组合字符覆盖，独立样式字体配置仍缺失 |
+| src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | config、gdi_render | 验证四种样式的主字体、回退字体请求及 HFONT 字重与倾斜标记。GDI 对 oblique 与 italic 都使用倾斜标记。 |
+| src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | config、gdi_render、ft_font | 缺失首选字体时按原位置取字号，Windows 192 DPI 下四组回退字号为 24、15、24、24px。 |
+| src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | config、gdi_render、ft_font、windows_physical_reload、x11_physical_reload | 磅值与像素、混合步长、边距和热重载。Windows 192 DPI 下四种样式验证 16、32、18、16px。 |
+| src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | gdi_render、ft_font | 四组样式共用网格。显式常规字重在粗体单元逐像素相同，缺失粗斜体时自动回退。 |
 | src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | software | 双端通过 |
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 未测 | 待映射 | 未测 |
