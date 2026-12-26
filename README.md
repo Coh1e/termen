@@ -50,6 +50,12 @@ printf 'hello\n' | ./build/native/termole --pipe -e cat
 
 `--pipe` 要求提供命令。子进程的标准输入和输出连接调用方，标准错误默认在窗口中显示。添加 `--stderr` 可将标准错误也交给调用方。Linux 需要可用的 X11 显示器。
 
+## 在 C 宿主中执行脚本
+
+CMake 宿主可链接 `termole_script` 并包含 `<termole/script.h>`。使用 `TERMOLE_SCRIPT_OPTIONS_INIT` 初始化 ABI 1 选项，调用 `termole_script_create`、`termole_script_eval` 和 `termole_script_destroy`。每个上下文在同一线程串行使用，错误字符串用 `termole_free` 释放。每次求值的源码上限为 1 MiB，运行时内存上限为 16 MiB，执行约一秒后触发中断检查。该接口不提供宿主文件或进程 API。
+
+[Markdown 引用示例](examples/markdown-quote.js) 由内部插件测试加载。菜单集成和桌面剪贴板写入尚未在此路径验收。
+
 ## 用内置 QuickJS 运行 TUI
 
 `--js FILE` 在当前进程中运行单个可信 UTF-8 脚本，脚本参数放在 `--` 后。它与外部命令互斥。可用 `--borderless` 隐藏窗口边框，`-T` 指定标题，`-W` 指定初始网格尺寸。

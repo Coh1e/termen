@@ -71,8 +71,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:644 | cgui_product_program | 通过 | cgui_product_program | 原 cmd.exe 参数与退出码通过 |
 | tests/CMakeLists.txt:652 | cgui_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows 打包程序通过原 CLI 外框、绘制与关闭检查 |
 | tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows [window] 原配置、外框、像素及关闭通过，另测客户区深色文字和白底 |
-| tests/CMakeLists.txt:665 | script_abi_stub | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:665 | script_abi_stub | 通过 | script_abi_stub、script_abi | Windows 使用原头文件、用例和 Markdown 示例通过，含超时恢复、异常诊断、选区和失败回滚。插件结果只暂存文本，未验证 GUI 菜单 |
+| tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | conventions_quickjs_size | 原 CheckSize.cmake 验证 Windows Release legacy_script.exe 为 1478956 字节，限额 8388608 字节 |
 | tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |
 | tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | 通过，待逐条复核 |
 | tests/CMakeLists.txt:697 | session_contract_windows | 通过 | session_contract | 通过，待逐条复核 |

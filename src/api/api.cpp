@@ -118,11 +118,6 @@ const char* TERMOLE_CALL termole_last_error(void)
     return last_error.c_str();
 }
 
-void TERMOLE_CALL termole_free(void* memory)
-{
-    std::free(memory);
-}
-
 static termole_status create_session(const termole_session_options*,termole_session**,bool,bool);
 
 termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell)

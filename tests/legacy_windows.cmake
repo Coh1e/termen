@@ -12,6 +12,17 @@ set_tests_properties(t13_cli_applet t14_cli_config PROPERTIES TIMEOUT 100 LABELS
 
 # Compile the old callers against their own headers and link today's implementation.
 set(old "${TERMOLE_LEGACY_TEST_ROOT}")
+add_executable(legacy_script "${old}/tests/script_stub_test.c")
+target_include_directories(legacy_script BEFORE PRIVATE "${old}/include" "${old}/src")
+target_compile_definitions(legacy_script PRIVATE TERMOLE_WITH_QUICKJS)
+target_link_libraries(legacy_script PRIVATE termole_script)
+add_test(NAME script_abi_stub COMMAND legacy_script "${old}/examples/markdown-quote.js")
+set_tests_properties(script_abi_stub PROPERTIES TIMEOUT 10)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  add_test(NAME conventions_quickjs_size COMMAND "${CMAKE_COMMAND}"
+    "-DEXE=$<TARGET_FILE:legacy_script>" -DMAX_BYTES=8388608 -P "${old}/cmake/CheckSize.cmake")
+endif()
+
 add_executable(legacy_cgui WIN32 "${old}/apps/cgui/main.c")
 add_executable(legacy_host WIN32 "${old}/apps/host/main.cpp" "${old}/apps/common/smoke.cpp")
 target_compile_definitions(legacy_host PRIVATE TERMOLE_ENABLE_SMOKE)
