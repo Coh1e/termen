@@ -249,6 +249,23 @@ int main(void)
     }
     check(ink_plain>0 && !different,"configured regular face paints identical H in a bold cell");
     termole_gdi_destroy(plain);
+    startup_config aa={0};
+    check(config_read_text("[main]\nfont='Consolas:antialias=false'\nfont-bold='Consolas:antialias=true'",&aa),"mixed smoothing");
+    plain=termole_gdi_create_sized(L"Consolas",32,0,&aa.face_sizes,(termole_zoom){0},96);
+    if (!plain) return 1;
+    samples[0].codepoints[0]=samples[2].codepoints[0]='S';
+    termole_gdi_colors(plain,0xffffff,0);
+    termole_gdi_paint(plain,memory,&sample,0);
+    for (int bold=0;bold<2;++bold) {
+        int ink=0,partial=0;
+        for (int y=0;y<ch;++y) for (int x=0;x<cw;++x) {
+            int level=GetGValue(GetPixel(memory,2*bold*cw+x,y));
+            ink+=level!=0;
+            partial+=level>0 && level<255;
+        }
+        check(ink && !!partial==bold,"only smoothed face has partial coverage");
+    }
+    termole_gdi_destroy(plain);
     termole_gdi_destroy(large);
     SelectObject(memory, previous);
     DeleteObject(bitmap);

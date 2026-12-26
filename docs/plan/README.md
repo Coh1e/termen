@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充独立字体变体测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 197 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-variant.xml 和 build/variant-linux.xml。
+补充逐字体抗锯齿像素测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 196 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-antialias.xml 和 build/antialias-linux.xml。
 
 ### 第一轮先复现用户现场
 

@@ -541,7 +541,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 未测 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 未测 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 未测 | 待映射 | 未测 |
-| src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 未测 | 待映射 | 未测 |
+| src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 未测 | 待映射 | 未测 |
 | src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 未测 | 待映射 | 未测 |
 | src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 未测 | 待映射 | 未测 |

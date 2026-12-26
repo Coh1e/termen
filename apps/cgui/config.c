@@ -56,7 +56,7 @@ static bool parse_face(termole_face *face,const char *suffix,const char *end)
         {"normal",400},{"medium",500},{"semibold",600},{"demibold",600},{"bold",700},
         {"extrabold",800},{"black",900},{"heavy",900},{"extrablack",950}
     };
-    bool slant=false;
+    bool slant=false, antialias=false;
     while (suffix && suffix<end) {
         const char *start=suffix+1;
         suffix=memchr(start,':',(size_t)(end-start));
@@ -74,6 +74,10 @@ static bool parse_face(termole_face *face,const char *suffix,const char *end)
             if (!strcmp(part+6,"italic")) face->slant=2;
             else if (!strcmp(part+6,"oblique")) face->slant=1;
             else if (strcmp(part+6,"roman") && strcmp(part+6,"normal")) return false;
+        } else if (!strncmp(part,"antialias=",10) && !antialias) {
+            antialias=true;
+            if (!strcmp(part+10,"false")) face->no_antialias=1;
+            else if (strcmp(part+10,"true")) return false;
         } else {
             if (face->points || face->pixels) return false;
             bool points=!strncmp(part,"size=",5);

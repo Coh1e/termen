@@ -54,7 +54,8 @@ static bool load_list(typeface *f,unsigned style,const char *names,const termole
         if (!face) continue;
         f->configured[style][used]=face;
         f->synthetic[style][used]=(request.weight>=700 && !(face->style_flags&FT_STYLE_FLAG_BOLD) ? 1 : 0) |
-            (request.slant && !(face->style_flags&FT_STYLE_FLAG_ITALIC) ? 2 : 0);
+            (request.slant && !(face->style_flags&FT_STYLE_FLAG_ITALIC) ? 2 : 0) |
+            (request.no_antialias ? 4 : 0);
         ++used;
     }
     return used!=0;
@@ -170,20 +171,23 @@ static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32
         if (font_control(cp)) continue;
         FT_Face face = shared ? shared : styled_face(f,style,&cp,1,&synthetic);
         if (!face) face = face_for(f, 'M');
-        if (!face || FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP)) continue;
+        bool mono=(synthetic&4)!=0;
+        if (!face || FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP | (mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL))) continue;
         FT_GlyphSlot slot = face->glyph;
         if (synthetic&1) FT_GlyphSlot_Embolden(slot);
         if (synthetic&2) FT_GlyphSlot_Oblique(slot);
-        if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL)) continue;
+        if (FT_Render_Glyph(slot, mono ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL)) continue;
         FT_Bitmap *b = &slot->bitmap;
-        if (b->pixel_mode != FT_PIXEL_MODE_GRAY) continue;
+        if (b->pixel_mode != FT_PIXEL_MODE_GRAY && b->pixel_mode != FT_PIXEL_MODE_MONO) continue;
         for (int y = 0; y < (int)b->rows; ++y) {
             int dy = f->ascent - slot->bitmap_top + y;
             if (dy < 0 || dy >= height) continue;
             for (int x = 0; x < (int)b->width; ++x) {
                 int dx = slot->bitmap_left + x;
                 if (dx < 0 || dx >= width) continue;
-                unsigned a = b->buffer[y * b->pitch + x];
+                const unsigned char *row=b->buffer+y*b->pitch;
+                unsigned a=b->pixel_mode==FT_PIXEL_MODE_MONO ?
+                    ((row[x>>3] & (0x80u>>(x&7))) ? 255u : 0u) : row[x];
                 uint32_t *dest = f->mask + dy * width + dx;
                 if (*dest < a) *dest = a;
             }
@@ -243,7 +247,7 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     }
     bool styled=individual;
     for (unsigned i=0;i<8;++i)
-        if (regular->faces[i].weight || regular->faces[i].slant) styled=true;
+        if (regular->faces[i].weight || regular->faces[i].slant || regular->faces[i].no_antialias) styled=true;
     for (unsigned s=0;s<4;++s) {
         const termole_face_list *custom=&config->face_sizes.lists[s];
         if (s && *custom->names && load_list(f,s,custom->names,custom,0,config,dpi,em)) continue;

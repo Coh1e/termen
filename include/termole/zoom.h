@@ -8,7 +8,7 @@ typedef struct termole_zoom {
 /* Positions in the requested list, including unavailable families. */
 typedef struct termole_face {
     double points, pixels;
-    unsigned weight, slant;
+    unsigned weight, slant, no_antialias;
 } termole_face;
 
 typedef struct termole_face_list {

@@ -42,10 +42,10 @@ struct termole_gdi_renderer {
     uint32_t default_background;
 };
 
-static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic)
+static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic, BOOL mono)
 {
     return CreateFontW(-size, 0, 0, 0, weight, italic, FALSE, FALSE, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, mono ? NONANTIALIASED_QUALITY : ANTIALIASED_QUALITY,
                        FIXED_PITCH | FF_MODERN, family);
 }
 
@@ -66,7 +66,7 @@ static void add_family(font_list *list,IDWriteFontCollection *collection,const W
         DWRITE_FONT_STRETCH_NORMAL,(DWRITE_FONT_STYLE)request.slant,&entry.coverage);
     IDWriteFontFamily_Release(family);
     if (FAILED(result)) return;
-    entry.handle=make_font(name,(int)(em+0.5),request.weight,request.slant!=0);
+    entry.handle=make_font(name,(int)(em+0.5),request.weight,request.slant!=0,request.no_antialias);
     if (entry.handle) list->families[list->count++]=entry;
     else IDWriteFont_Release(entry.coverage);
 }

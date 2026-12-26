@@ -36,6 +36,21 @@ int main(int argc, char **argv)
     if (!memcmp(snapshot,variants.font.glyph(&variants,&letter),mask_size)) return 13;
     free(snapshot);
     release_font(&variants);
+    startup_config aa={0};
+    typeface mixed={0};
+    if (!config_read_text("[main]\nfont='DejaVu Sans Mono:antialias=false'\nfont-bold='DejaVu Sans Mono:antialias=true'",&aa)
+        || !load_font(&mixed,&aa,96)) return 14;
+    for (int bold=0;bold<2;++bold) {
+        letter.attributes=bold ? TERMOLE_CELL_BOLD : 0;
+        const uint32_t *mask=mixed.font.glyph(&mixed,&letter);
+        int ink=0,partial=0;
+        for (int i=0;i<mixed.font.width*mixed.font.height;++i) {
+            ink+=mask[i]!=0;
+            partial+=mask[i]>0 && mask[i]<255;
+        }
+        if (!ink || !!partial!=bold) return 15;
+    }
+    release_font(&mixed);
     typeface sized={0};
     startup_config multiple={.families="TermoleMissingFont,DejaVu Sans Mono,DejaVu Sans",
         .pixels=16,.face_sizes={.lists={{.individual=1,.faces={{.points=12},{.pixels=18},{.points=9}}}}},.zoom={.pixels=2}};

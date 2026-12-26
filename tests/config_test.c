@@ -11,7 +11,7 @@ int main(void)
     CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==700);
     termole_face_sizes saved_faces=cfg.face_sizes;
     const char *invalid_faces[]={"A:weight=regular:weight=bold","A:slant=roman:slant=italic","A:weight=other",
-        "A:slant=","A:pixelsize=0","A:pixelsize=nan","A:pixelsize=129","A:size=12:size=9",
+        "A:antialias=yes","A:antialias=true:antialias=false","A:slant=","A:pixelsize=0","A:pixelsize=nan","A:pixelsize=129","A:size=12:size=9",
         "A:pixelsize=12:pixelsize=9","A:size=12,Courier New:size=nan","A:weight=medium:"};
     for (size_t i=0;i<sizeof invalid_faces/sizeof *invalid_faces;++i) {
         CHECK(!config_assign(&cfg,"main","font-italic",invalid_faces[i]));
