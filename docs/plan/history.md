@@ -520,7 +520,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
-| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | 待映射 | 未测 |
+| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |

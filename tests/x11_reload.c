@@ -259,13 +259,22 @@ static int wheel_probe(Display *d, Window win)
     fputs("\033]777;notify;job;done\a\033]9;suppressed\a",stdout);
     fflush(stdout);
     if (!expect_reply("Y")) return 87;
+    if (!send_chord(d,win,XK_F3,0) || !send_chord(d,win,XK_F4,0) ||
+        !send_chord(d,win,XK_k,0) || !expect_reply("k")) return 127;
+    char pipe_dir[512];
+    if (!getcwd(pipe_dir,sizeof pipe_dir)) return 125;
+    printf("\033]7;file://%s/pipe%%20目录\a\033[?1049hprivate\033[5n",pipe_dir);
+    fflush(stdout);
+    if (!expect_reply("\033[0n") || !send_chord(d,win,XK_F3,0) ||
+        !send_chord(d,win,XK_F4,0) || !send_chord(d,win,XK_F2,0) ||
+        !expect_reply("\033OQ")) return 126;
+    fputs("\033[?1049l",stdout);
+    fflush(stdout);
     nanosleep(&(struct timespec){1,50000000},NULL);
     fputs("\033]4;12;#1683ac\a",stdout);
     for (int i=1;i<=28;++i)
         printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
                i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
-    char pipe_dir[512];
-    if (!getcwd(pipe_dir,sizeof pipe_dir)) return 125;
     printf("\033]7;file://%s/pipe%%20目录\a",pipe_dir);
     fputs(PIPE_MARK "\033]11;?\a",stdout);
     fflush(stdout);
@@ -715,8 +724,11 @@ int main(int argc, char **argv)
     const char *overlay=getenv("TERMOLE_TEST_OSC_OVERLAYS") ? "" :
         "jump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\n"
         "search-box-no-match='ffffff ab2345'\nscrollback-indicator='ffffff ff00ff'\n";
+    char counter[128];
+    snprintf(counter,sizeof counter,"%s/runs",folder);
+    if (wheel && setenv("TERMOLE_PIPE_COUNTER",counter,1)) return 125;
     char settings[2048];
-    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2'\npipe-selected='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
+    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2'\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
     if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
     if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
@@ -754,6 +766,14 @@ int main(int argc, char **argv)
         unlink("工作 目录/spawned.cwd");
         rmdir("工作 目录");
         unlink("spawned.cwd");
+        FILE *runs=fopen(counter,"rb");
+        char marks[5];
+        if (!runs || fread(marks,1,sizeof marks,runs)!=4) {
+            fputs("expected exactly four pipe receivers\n",stderr);
+            ok=0;
+        }
+        if (runs) fclose(runs);
+        unlink(counter);
         if (rmdir("pipe 目录")) ok=0;
         unlink("wheel.toml");
     }

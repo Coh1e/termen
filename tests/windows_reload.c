@@ -172,6 +172,15 @@ static int child(void)
     if (!WriteFile(out,probe,sizeof probe-1,&n,NULL)) return 37;
     for (const wchar_t *p=L"\033]99;i=probe:p=alive;0\033\\";*p;++p)
         if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 38;
+    const char missing[]="\033]2;PipeMissing\a";
+    if (!WriteFile(out,missing,sizeof missing-1,&n,NULL) ||
+        !ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!='k') return 46;
+    const char unavailable[]="\033[?1049hprivate\033]2;PipeUnavailable\a";
+    if (!WriteFile(out,unavailable,sizeof unavailable-1,&n,NULL)) return 43;
+    for (const wchar_t *p=L"\033OQ";*p;++p)
+        if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 44;
+    const char restore[]="\033[?1049l";
+    if (!WriteFile(out,restore,sizeof restore-1,&n,NULL)) return 45;
     Sleep(1050);
     char history[2048];
     int len=snprintf(history,sizeof history,"\033]4;3;#17ac59;12;#1683ac\a");
@@ -577,6 +586,30 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     HWND view = GetWindow(window,GW_CHILD);
     wchar_t title[256];
     GetWindowTextW(window,title,256);
+    static int missing_sent;
+    if (view && !wcscmp(title,L"PipeMissing")) {
+        if (!missing_sent) {
+            missing_sent=1;
+            termole_cview *cv=(termole_cview*)GetWindowLongPtrW(view,GWLP_USERDATA);
+            if (!overlay_key(cv,view,VK_F3,0) || !overlay_key(cv,view,VK_F4,0)) goto fail;
+            PostMessageW(view,WM_CHAR,'k',1);
+        }
+        return;
+    }
+    static int unavailable_sent;
+    if (view && !wcscmp(title,L"PipeUnavailable")) {
+        if (!unavailable_sent) {
+            unavailable_sent=1;
+            BYTE keys[256]={0};
+            SetKeyboardState(keys);
+            const int sequence[]={VK_F3,VK_F4,VK_F2};
+            for (unsigned i=0;i<ARRAYSIZE(sequence);++i) {
+                PostMessageW(view,WM_KEYDOWN,sequence[i],1);
+                PostMessageW(view,WM_KEYUP,sequence[i],1);
+            }
+        }
+        return;
+    }
     static int next_pipe=-1;
     if (view && !wcscmp(title,L"PipeReady")) {
         termole_cview *cv=(termole_cview*)GetWindowLongPtrW(view,GWLP_USERDATA);
@@ -842,6 +875,11 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"pipe-sink")) {
         wchar_t name[MAX_PATH+8];
         if (!GetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path,MAX_PATH)) return 8;
+        char counter[96];
+        if (!GetEnvironmentVariableA("TERMOLE_PIPE_COUNTER",counter,sizeof counter)) return 11;
+        HANDLE runs=OpenSemaphoreA(SEMAPHORE_MODIFY_STATE,FALSE,counter);
+        if (!runs || !ReleaseSemaphore(runs,1,NULL)) return 12;
+        CloseHandle(runs);
         wchar_t cwd[MAX_PATH],value[64];
         if (!GetCurrentDirectoryW(MAX_PATH,cwd) || wcscmp(cwd,L"C:\\") ||
             !GetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",value,64) || wcscmp(value,L"中文=ok")) return 10;
@@ -951,6 +989,10 @@ int main(int argc, char **argv)
     snprintf(bell_name,sizeof bell_name,"TermoleBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
     if (!signal || GetLastError()==ERROR_ALREADY_EXISTS) return 7;
+    char counter[96];
+    snprintf(counter,sizeof counter,"TermolePipeCount-%lu",(unsigned long)GetCurrentProcessId());
+    HANDLE runs=CreateSemaphoreA(NULL,0,32,counter);
+    if (!runs || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_PIPE_COUNTER",counter)) return 98;
     char spawn_name[96];
     snprintf(spawn_name,sizeof spawn_name,"TermoleSpawn-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE spawned=CreateSemaphoreA(NULL,0,8,spawn_name);
@@ -973,6 +1015,10 @@ int main(int argc, char **argv)
         failed=1;
     }
     CloseHandle(spawned);
+    int run_count=0;
+    while (WaitForSingleObject(runs,0)==WAIT_OBJECT_0) ++run_count;
+    CloseHandle(runs);
+    if (run_count!=4) { fprintf(stderr,"expected four pipe receivers, got %d\n",run_count); failed=1; }
     if (adds!=2 || deletes!=2) {
         fprintf(stderr,"tray add=%u delete=%u\n",adds,deletes);
         failed=1;
