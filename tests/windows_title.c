@@ -471,18 +471,21 @@ static int custom_bar(HWND window,int phase)
     DeleteDC(copy);
     ReleaseDC(window,dc);
     if (!ok || ink<15 || SendMessageW(window,WM_NCHITTEST,0,
-        MAKELPARAM(origin.x+b+6,origin.y+b+2))!=HTCAPTION) return 0;
+        MAKELPARAM(origin.x+b+6,origin.y+b+2))!=HTCAPTION ||
+        SendMessageW(window,WM_NCHITTEST,0,MAKELPARAM(origin.x+b+6,origin.y+b+h))==HTCAPTION) return 0;
+    GUITHREADINFO info={.cbSize=sizeof info};
+    DWORD thread=GetWindowThreadProcessId(window,NULL);
     if (!phase) {
         for (int i=0;i<3;i++) {
             SendMessageW(window,WM_NCLBUTTONDOWN,hits[i],MAKELPARAM(origin.x+end+i*bw+2,origin.y+b+2));
+            if (!GetGUIThreadInfo(thread,&info) || info.hwndCapture!=window) return 0;
             SendMessageW(window,WM_LBUTTONUP,0,0);
+            if (!GetGUIThreadInfo(thread,&info) || info.hwndCapture==window) return 0;
         }
     }
     int target=phase<2 ? 1 : phase==2 ? 0 : 2;
     int x=end+target*bw+2;
     SendMessageW(window,WM_NCLBUTTONDOWN,hits[target],MAKELPARAM(origin.x+x,origin.y+b+2));
-    GUITHREADINFO info={.cbSize=sizeof info};
-    DWORD thread=GetWindowThreadProcessId(window,NULL);
     if (!GetGUIThreadInfo(thread,&info) || info.hwndCapture!=window) return 0;
     SendMessageW(window,WM_LBUTTONUP,0,MAKELPARAM(x,b+2));
     return 1;

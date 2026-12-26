@@ -71,6 +71,7 @@ struct termole_gdi_renderer {
     uint32_t *mask;
     uint32_t *pixels;
     render_cache cache;
+    search_caret search_anchor;
     int width, height;
     font_list styles[4];
     int ascent;
@@ -864,9 +865,17 @@ void termole_gdi_effect(termole_gdi_renderer *r,const background_effect *effect)
     if (effect) r->effect=*effect;
 }
 
+bool termole_gdi_search_anchor(const termole_gdi_renderer *r,POINT *point)
+{
+    if (!r || !r->search_anchor.visible) return false;
+    *point=(POINT){r->search_anchor.x,r->search_anchor.y};
+    return true;
+}
+
 void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const termole_frame *frame,
                          int focused, int width, int height)
 {
+    if (r && (frame || width!=r->width || height!=r->height)) r->search_anchor=(search_caret){0};
     if (!r || !dc || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     if (!frame) {
@@ -875,6 +884,7 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
     }
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
                          r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb, r->border};
+    font.search_anchor=&r->search_anchor;
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

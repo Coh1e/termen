@@ -237,11 +237,24 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
     int cw=font->width,ch=font->height,margin=cw/2;
     if (margin>width/4) margin=width/4;
     if (margin>height/4) margin=height/4;
-    int wanted=find ? 40 : 24;
-    int span=width<wanted*cw ? width : wanted*cw;
+    int span=width<24*cw ? width : 24*cw;
+    char counter[64];
+    int count=0;
+    if (find) {
+        count=snprintf(counter,sizeof counter,"%llu/%llu ",
+            (unsigned long long)find->hit.position,(unsigned long long)find->hit.total);
+        const char *query=find->query;
+        size_t remaining=find->length;
+        termole_cell cluster;
+        int64_t wanted=(int64_t)(count+1)*cw+2*margin;
+        while (wanted<width && find_cluster(&query,&remaining,&cluster)) wanted+=cluster.width*cw;
+        if (wanted>span) span=wanted<width ? (int)wanted : width;
+    }
     int h=height<ch+2*margin ? height : ch+2*margin;
     int left=width-span,top=height-h;
-    for (int r=frame->rows-1;r>=0 && r*ch+ch>top;--r) {
+    int inset=find && !font->border.open_top ? font->border.width : 0;
+    int grid_y=find ? s->pad_y-inset : 0;
+    for (int r=frame->rows-1;r>=0 && grid_y+(int64_t)(r+1)*ch>top;--r) {
         for (int c=0;c<frame->columns;++c)
             if (frame->cells[(size_t)r*frame->columns+c].selected) { top=0; break; }
         if (!top) break;
@@ -249,9 +262,6 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
     for (int y=top;y<top+h;++y)
         for (int x=left;x<width;++x) pixels[(size_t)y*stride+x]=bg;
     if (find) {
-        char counter[64];
-        int count=snprintf(counter,sizeof counter,"%llu/%llu ",
-            (unsigned long long)find->hit.position,(unsigned long long)find->hit.total);
         int cols=(span-2*margin-1)/cw;
         if (cols<1) return;
         if (count+3>cols) count=0;
@@ -295,12 +305,14 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
             x+=advance;
         }
         int caret=left+margin+(count+before-skip)*cw;
+        if (font->search_anchor)
+            *font->search_anchor=(search_caret){font->border.width+caret,inset+top+margin,true};
         for (int y=0;y<ch && y+margin<h;++y)
             pixels[(size_t)(top+margin+y)*stride+caret]=fg;
         return;
     }
     char label[9]="U+";
-    int count=2+entry.digits;
+    count=2+entry.digits;
     for (int i=count-1;i>=2;--i) {
         label[i]="0123456789ABCDEF"[entry.value&15];
         entry.value>>=4;
@@ -439,6 +451,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         width <= 0 || height <= 0 || font->width <= 0 || font->height <= 0 ||
         font->width > INT_MAX / 65536 || font->height > INT_MAX / 65536 ||
         (size_t)width > SIZE_MAX / sizeof(*pixels) / height) return false;
+    if (font->search_anchor) *font->search_anchor=(search_caret){0};
     unsigned timer=font->placement.render_timer;
     uint64_t start=timer ? render_ticks() : 0;
     termole_font adjusted;
@@ -661,8 +674,16 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         }
     }
     indicator(pixels, stride, width, height, font, frame);
-    input_box(pixels,stride,width,height,font,frame);
+    if (frame->unicode_input.active) input_box(pixels,stride,width,height,font,frame);
 overlay:
+    if (frame->find && !frame->unicode_input.active) {
+        // The Windows caption occupies a separate strip above this canvas.
+        // The search box may cover padding, but never the client border.
+        int b=font->border.width, first=font->border.open_top ? 0 : b;
+        int usable=stride-2*b, rows=(int)(count/stride)-first-b;
+        if (usable>0 && rows>0)
+            input_box(surface+(size_t)first*stride+b,stride,usable,rows,font,frame);
+    }
     if (timer) {
         uint64_t end=render_ticks();
         if (end>=start) {

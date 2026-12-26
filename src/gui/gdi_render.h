@@ -37,6 +37,7 @@ bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout pa
 void termole_gdi_effect(termole_gdi_renderer *,const background_effect *);
 void termole_gdi_present(termole_gdi_renderer *renderer, HWND window, HDC dc, const termole_frame *frame,
                          int focused, int width, int height);
+bool termole_gdi_search_anchor(const termole_gdi_renderer *renderer,POINT *point);
 int termole_gdi_replay(const termole_gdi_renderer *renderer, HDC dc, int width, int height);
 void termole_gdi_paint_client(termole_gdi_renderer *renderer, HDC dc, const termole_frame *frame,
                               int focused, int width, int height);

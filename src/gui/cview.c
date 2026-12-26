@@ -534,6 +534,11 @@ static void sync_ime(termole_cview* view)
 
 static void position_ime(termole_cview* view)
 {
+    POINT anchor;
+    if (view->find.active) {
+        UpdateWindow(view->window);
+        if (!termole_gdi_search_anchor(view->renderer,&anchor)) return;
+    }
     HIMC context = ImmGetContext(view->window);
     if (!context) return;
     COMPOSITIONFORM form;
@@ -544,8 +549,8 @@ static void position_ime(termole_cview* view)
     (void)termole_session_get_cursor(view->session, &col, &row, &visible);
     LONG w = (LONG)termole_gdi_cell_width(view->renderer);
     LONG h = (LONG)termole_gdi_cell_height(view->renderer);
-    LONG x = view->style.pad_x + col * w;
-    LONG y = view->style.pad_y + row * h;
+    LONG x = view->find.active ? anchor.x : view->style.pad_x + col * w;
+    LONG y = view->find.active ? anchor.y : view->style.pad_y + row * h;
     form.ptCurrentPos = (POINT){x, y};
     ImmSetCompositionWindow(context, &form);
     CANDIDATEFORM candidate = {0};

@@ -7,6 +7,7 @@
 #include "core/links.h"
 #include "config.h"
 #include "win_caption.h"
+#include "gui/find.h"
 #include "font_geometry_probe.h"
 
 #include <stdio.h>
@@ -441,6 +442,35 @@ done:
     ReleaseDC(NULL,screen);
 }
 
+static void caption_search_anchor(void)
+{
+    termole_gdi_renderer *r=termole_gdi_create(L"Consolas",16,0);
+    check(r!=NULL,"search renderer");
+    if (!r) return;
+    HDC dc=CreateCompatibleDC(NULL);
+    HBITMAP bitmap=CreateBitmap(180,51,1,32,NULL);
+    HGDIOBJ old=SelectObject(dc,bitmap);
+    termole_find find={.active=true,.query="Find ",.cursor=5,.length=5};
+    termole_cell cells[2]={{0}};
+    termole_frame frame={.cells=cells,.columns=1,.rows=2,.find=&find};
+    termole_style style={.pad_x=8,.pad_y=8};
+    termole_gdi_style(r,&style);
+    termole_gdi_border(r,(grid_border){.width=3,.open_top=true});
+    POINT top={0},bottom={0};
+    cells[1].selected=1;
+    termole_gdi_paint_client(r,dc,&frame,1,180,51);
+    check(termole_gdi_search_anchor(r,&top) && top.y>=0,"search anchor below caption");
+    cells[1].selected=0;
+    termole_gdi_paint_client(r,dc,&frame,1,180,51);
+    check(termole_gdi_search_anchor(r,&bottom) && bottom.y>top.y,"search anchor moves below match");
+    termole_gdi_paint_client(r,dc,&frame,1,180,3);
+    check(!termole_gdi_search_anchor(r,&bottom),"no stale search anchor under caption");
+    SelectObject(dc,old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    termole_gdi_destroy(r);
+}
+
 static void caption_families(void)
 {
     startup_config cfg;
@@ -466,12 +496,18 @@ static void caption_families(void)
     check(grid_scale(cfg.layout,144,&scaled) && caption_font(dc,&bar,scaled.caption,L"Test") &&
           bar.count==1 && GetObjectW(bar.fonts[0],sizeof face,&face) && face.lfHeight==-15 &&
           face.lfWeight==700 && !_wcsicmp(face.lfFaceName,L"Segoe UI"),"caption weight and DPI");
+    scaled.hide_maximized=true;
+    check(grid_active(scaled,false,true).caption==0 && grid_active(scaled,true,false).caption==0,
+          "caption hidden when maximized or fullscreen");
+    check(config_read_text("[csd]\nsize=0\nborder-width=2",&cfg) && grid_scale(cfg.layout,144,&scaled) &&
+          !scaled.caption && scaled.border.width==3,"zero caption leaves scaled border");
     caption_release(&bar);
     DeleteDC(dc);
 }
 
 int main(int argc, char **argv)
 {
+    caption_search_anchor();
     caption_families();
     variants();
     fractional_grid();

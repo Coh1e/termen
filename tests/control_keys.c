@@ -596,17 +596,13 @@ int main(int argc, char **argv)
     }
     x += 4*w;
     y += 2*h;
-    int valid = !test_ime || (context && ImmGetCompositionWindow(context, &form) &&
+    int valid = !test_ime || (owned && context==owned && ImmGetCompositionWindow(context, &form) &&
         ImmGetCandidateWindow(context, 0, &candidate) && !visible && col == 4 && row == 2 &&
         form.ptCurrentPos.x == x && form.ptCurrentPos.y == y &&
         candidate.ptCurrentPos.x == x && candidate.ptCurrentPos.y == y &&
         candidate.rcArea.right == x+w && candidate.rcArea.bottom == y+h);
     if (context) ImmReleaseContext(hwnd, context);
     SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
-    if (owned) {
-        ImmAssociateContext(hwnd, previous);
-        ImmDestroyContext(owned);
-    }
     if (!valid) fprintf(stderr, "IME context=%p cursor=%d,%d visible=%d expected=%d,%d got=%ld,%ld candidate=%ld,%ld\n",
         (void *)context, col, row, visible, x, y, form.ptCurrentPos.x, form.ptCurrentPos.y,
         candidate.ptCurrentPos.x, candidate.ptCurrentPos.y);
@@ -626,8 +622,24 @@ int main(int argc, char **argv)
         key.message=WM_KEYUP;
         if (!termole_cview_filter_key(view,&key)) valid=0;
         SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
-        COLORREF pixel=GetPixel(memory,area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1,
-                                area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1);
+        COLORREF pixel=GetPixel(memory,area.right-1,area.bottom-1);
+        if (owned && (i==5 || i==6 || i==9)) {
+            SendMessageW(hwnd,WM_IME_STARTCOMPOSITION,0,0);
+            POINT anchor={x,y};
+            if (i!=9) {
+                anchor.x=area.right-24*w+w/2+(4+(int)i)*w;
+                anchor.y=area.bottom-h-w/2;
+            }
+            if (!ImmGetCompositionWindow(owned,&form) || !ImmGetCandidateWindow(owned,0,&candidate) ||
+                form.ptCurrentPos.x!=anchor.x || form.ptCurrentPos.y!=anchor.y ||
+                candidate.ptCurrentPos.x!=anchor.x || candidate.ptCurrentPos.y!=anchor.y ||
+                (i!=9 && GetPixel(memory,anchor.x,anchor.y)!=RGB(0,0,0))) {
+                fprintf(stderr,"search IME stage %u expected %ld,%ld got %ld,%ld\n",
+                        i,anchor.x,anchor.y,form.ptCurrentPos.x,form.ptCurrentPos.y);
+                valid=0;
+            }
+            SendMessageW(hwnd,WM_IME_ENDCOMPOSITION,0,0);
+        }
         if (pixel!=(i==9 ? bg : i==6 ? RGB(171,35,69) : RGB(64,80,96))) {
             fprintf(stderr,"find stage %u pixel %lx\n",i,(unsigned long)pixel);
             valid=0;
@@ -639,6 +651,10 @@ int main(int argc, char **argv)
                 length!=5 || memcmp(selected,"hello",5)) valid=0;
             termole_free(selected);
         }
+    }
+    if (owned) {
+        ImmAssociateContext(hwnd,previous);
+        ImmDestroyContext(owned);
     }
     const unsigned link_keys[]={'O','S',VK_ESCAPE};
     for (unsigned i=0;i<ARRAYSIZE(link_keys);++i) {

@@ -5,6 +5,8 @@
 #include "font_geometry.h"
 #include "opacity.h"
 
+typedef struct { int x,y; bool visible; } search_caret;
+
 /* Top-down XRGB8888 pixels. By default glyph coverage uses the low byte.
    Each non-null buffer contains height rows of 2 * width pixels, even
    for single-column glyphs. Clear unused pixels to transparent or paper. */
@@ -29,6 +31,7 @@ typedef struct {
     bool argb;
     grid_border border;
     bool row_slice;
+    search_caret *search_anchor;
 } termole_font;
 
 typedef struct {

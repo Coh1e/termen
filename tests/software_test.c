@@ -839,6 +839,54 @@ static int opacity(void)
     return 0;
 }
 
+static int caption_search(void)
+{
+    // A 144 DPI window with a 20 DIP caption and 2 DIP frame.
+    enum { width=180, height=84, start=33 };
+    uint32_t image[height*width];
+    for (int i=0;i<height*width;i++) image[i]=0x2a0000;
+    termole_find find={.active=true,.query="Find ",.length=5,.cursor=5};
+    find.hit.total=1;
+    termole_cell cells[2]={0};
+    termole_frame frame={.cells=cells,.columns=1,.rows=2,.find=&find};
+    search_caret anchor={0};
+    termole_font font={.width=8,.height=16,.glyph=record,.foreground=0xffffff,
+        .style={.pad_x=11,.pad_y=8,.has_search_colors={1},.search_bg={0x00ff00}},
+        .border={.width=3,.color=0xff112233,.open_top=true},.search_anchor=&anchor};
+    uint32_t *canvas=image+start*width;
+    cells[1].selected=1;
+    CHECK(termole_render(canvas,width,height-start,&font,&frame,true));
+    CHECK(anchor.visible && anchor.y==4 && anchor.x==3+4+9*8);
+    CHECK(image[start*width+175]==0x00ff00 && image[(start-1)*width+175]==0x2a0000);
+    CHECK(image[start*width+177]==0x112233);
+    cells[1].selected=0;
+    CHECK(termole_render(canvas,width,height-start,&font,&frame,true));
+    CHECK(anchor.visible && anchor.y==28 && image[80*width+175]==0x00ff00);
+    CHECK(image[81*width+175]==0x112233 && image[start*width+175]==0);
+    CHECK(termole_render(canvas,width,36-start,&font,&frame,true));
+    CHECK(!anchor.visible && canvas[175]==0x112233);
+    font.border.open_top=false;
+    cells[1].selected=1;
+    CHECK(termole_render(canvas,width,height-start,&font,&frame,true));
+    CHECK(anchor.visible && anchor.y==7 && canvas[175]==0x112233 && canvas[3*width+175]==0x00ff00);
+    CHECK(termole_render(canvas,6,height-start,&font,&frame,true) && !anchor.visible);
+    find.length=find.cursor=0;
+    for (int i=0;i<40;i++) {
+        memcpy(find.query+find.length,"中文🦀",10);
+        find.length+=10;
+    }
+    find.cursor=find.length;
+    memcpy(find.query+find.length,"tail",4);
+    find.length+=4;
+    cells[1].selected=0;
+    CHECK(termole_render(canvas,width,height-start,&font,&frame,true));
+    CHECK(anchor.visible && anchor.x>=3 && anchor.x<width-3 && anchor.y>3);
+    CHECK(canvas[anchor.y*width+anchor.x]==0);
+    frame.find=NULL;
+    CHECK(termole_render(canvas,width,height-start,&font,&frame,true) && !anchor.visible);
+    return 0;
+}
+
 static int client_border(void)
 {
     startup_config cfg;
@@ -878,6 +926,7 @@ static int client_border(void)
 
 int main(void)
 {
+    CHECK(!caption_search());
     CHECK(!client_border());
     CHECK(!opacity());
     CHECK(!overhang());
