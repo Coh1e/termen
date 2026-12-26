@@ -348,7 +348,8 @@ int main(int argc,char **argv)
     if (!selected(d,win,10*cw,0xaabbcc) || !clipboard_text(d,win,XA_PRIMARY,"foo:bar")) return 30;
     pointer(d,win,21*cw,ButtonPress,0);
     pointer(d,win,21*cw,ButtonRelease,0);
-    printf("\033[H\033[2J\033[48;2;41;61;81m" GESTURE_FIRST "\r\n" GESTURE_SECOND);
+    printf("\033[H\033[2J\033[48;2;41;61;81m" GESTURE_FIRST "\r\n" GESTURE_SECOND
+           "\r\n" GESTURE_SIZED "\r\n" GESTURE_EMBEDDED);
     fflush(stdout);
     if (!selected(d,win,1,0x293d51)) return 36;
     int gesture_error=gesture_probe(d,win,cw,a.height/27);

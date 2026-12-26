@@ -354,6 +354,9 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
         return p+(dir>0 ? at(p).width-1 : 0);
     };
     if (unit==TERMOLE_DRAG_ROW || unit==TERMOLE_DRAG_QUOTE || unit==TERMOLE_RANGE_INNER) {
+        // A click anywhere on a multi-column glyph addresses its head.
+        while (anchor%cols && at(anchor).continuation) --anchor;
+        while (tip%cols && at(tip).continuation) --tip;
         auto row_start=[&](int64_t p) {
             int r=int(p/cols);
             while (r && s.document_wrap(r-1)) --r;
@@ -370,13 +373,16 @@ termole_core_status termole_vt_unit_range(termole_vt* vt, int64_t anchor, int64_
             int64_t opening[2]={-1,-1},left=-1,right=-1;
             for (int64_t i=*first;i<=*last;++i) {
                 if (i>anchor && opening[0]<0 && opening[1]<0) break;
-                const auto c=at(i).character;
+                const auto& glyph=at(i);
+                if (glyph.sized && !glyph.combining.empty()) continue;
+                const auto c=glyph.character;
                 if (c!=U'\'' && c!=U'"') continue;
                 auto& start=opening[c==U'"'];
                 if (start<0) {
                     if (i<anchor) start=i;
                 } else {
-                    if (i>anchor && start>left) { left=start; right=i; }
+                    const int64_t tail=start+at(start).width-1;
+                    if (tail<anchor && i>anchor && tail>left) { left=tail; right=i; }
                     start=-1;
                 }
             }

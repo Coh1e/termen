@@ -138,7 +138,9 @@ static int child(void)
         len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
                       i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : i==4 ? "\033]133;A\a" : "",i+20,i);
     len+=snprintf(history+len,sizeof history-len,"\033[6;1H\033[2K" GESTURE_FIRST
-                  "\033[7;1H\033[2K" GESTURE_SECOND "\033]2;HistoryReady\a");
+                  "\033[7;1H\033[2K" GESTURE_SECOND
+                  "\033[8;1H\033[2K" GESTURE_SIZED
+                  "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]2;HistoryReady\a");
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;

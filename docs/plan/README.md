@@ -131,6 +131,8 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
+OSC 66 三击回归在修复前三击三列左引号第二格会误选左引号和正文。现将点击坐标归到字形首格，从完整左引号之后开始选择，多字符载荷里的引号不作为分隔符。sized_text 按 vt.zig:8707、8749、8772、9416 核对逐格选词、反向拖选、软换行引号范围、矩形选区中间行和复制文本。windows_reload 读回选区，x11_selection 读回 PRIMARY，验证三击左右引号、正文和内嵌引号。Windows 46/46、WSL Ubuntu 51/51 全套通过（build/theme-win.log、build/theme-linux.log）。
+
 普通网址识别按 v0.2.9 vt.zig:5784、5817、5829 补测。最初 Windows links 在协议数量检查失败。修复后逐字节验证 15 种前缀、成对符号、软换行、混合字符和显式目标的列范围。相同 OSC 8 ID 和 URI 只分配一个跳转位置，ID 复用且 URI 不同时分别保留。Linux 窗口首轮复制断言失败，原有第四行 dir/file:abc 现在参与复制标签排序。x11_wheel_reload 已分别验证 Shift+S 得到 file:abc、Shift+A 得到 HTTPS、打开模式 S 只选择 HTTPS，且窗口取得剪贴板所有权。定向连续四轮通过（build/prompt-linux.log），全套 Windows 45/45、WSL Ubuntu 50/50（build/theme-win.log、build/theme-linux.log）。OSC 66 链接位置见 VT 核心，窗口和自定义正则仍待验。
 
 鼠标按 v0.2.9 window.zig:11114 在 Ctrl+Shift 按下左键时进入确认，右键复制。links 核对软换行范围、越界、中文宽尾、重复 ID 分段。Windows control_keys、windows_ime 测真实窗口确认条和隔离的 UTF-16 剪贴板内存块，首次失败 1073 是测试点击后焦点留在终端影响后续 DEC 1004 检查，恢复测试前焦点后原字节断言通过。Xvfb x11_wheel_reload 开启 DEC 1002/1006，左击 OSC 8 并取消，右击复制后 Ctrl+Shift+V 经 PTY 得到目标而非显示文本，未混入鼠标报告。Windows 45/45、WSL Ubuntu 50/50，见 build/theme-win.log 和 build/theme-linux.log。macOS 保留路径未实测。

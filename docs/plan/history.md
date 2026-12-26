@@ -369,7 +369,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索及去重存储待验 |
-| src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖与文本，标题待验 |
+| src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖、文本和后续 OSC 2 标题 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
 | src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | terminal_modes | 通过 |
@@ -446,10 +446,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8613 | OSC 52 cannot span a focus or permission change | 通过 | 待映射 | 未测 |
 | src/vt.zig:8640 | OSC 52 split writes and queries obey per-terminal permissions | 通过 | 待映射 | 未测 |
 | src/vt.zig:8674 | paste honors DECSET 2004, normalizes Windows lines and strips escape injection | 通过 | paste、control_keys、x11_keys | 双平台原断言通过，Windows 快照和 Xvfb 选择区已检查 PTY 字节 |
-| src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:8707 | double click and drag use displayed OSC 66 word boundaries | 通过 | sized_text | 双端逐格验证词与空白分隔模式、正反拖选和标点边界 |
 | src/vt.zig:8733 | word selection respects punctuation and whitespace modes | 通过 | reflow、x11_selection | 普通和 Ctrl 双击路径、跨行及宽字通过 |
-| src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | 待映射 | 未测 |
-| src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | 待映射 | 未测 |
+| src/vt.zig:8749 | triple click excludes every column of sized quotes across soft wraps | 通过 | sized_text、windows_reload、x11_selection | 双端检查软换行两侧每格、选区起止和三击引号回退整行，窗口读回选区 |
+| src/vt.zig:8772 | a quote within indivisible OSC 66 text cannot split the selection | 通过 | sized_text、windows_reload、x11_selection | 双端验证组合载荷开头的引号不拆分正文，真实窗口三击读回 |
 | src/vt.zig:8783 | triple click uses nested quotes across wraps and falls back to a logical row | 通过 | reflow、x11_selection、windows_reload | 六项文本预期通过，X11 读回，Windows 检查行高亮 |
 | src/vt.zig:8806 | drag anchor survives leaving the viewport and reversing | 通过 | reflow、windows_reload、x11_selection | 双端普通和矩形分别反向通过，原用例中途切换形状未测 |
 | src/vt.zig:8827 | extension keeps the farther endpoint across direction changes and scrolling | 通过 | reflow | 双端选词起点、按词扩展、强制字符、跨行反向、结束通过 |
@@ -484,7 +484,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
 | src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | 待映射 | 未测 |
-| src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | 待映射 | 未测 |
+| src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | sized_text | 双端检查 25 字节组合所在中间行的五列高亮及三行复制 |
 | src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | mouse | 双端通过 |
 | src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |

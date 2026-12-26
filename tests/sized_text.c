@@ -90,6 +90,56 @@ static const uint32_t *blank_mask(void *ctx,const termole_cell *cell)
     return NULL;
 }
 
+static void check_unit(int cols,int anchor,int tip,int unit,const char *expected)
+{
+    char copy[128];
+    CHECK(termole_vt_drag(vt,anchor/cols,anchor%cols,unit)==TERMOLE_CORE_OK);
+    if (anchor!=tip)
+        CHECK(termole_vt_drag(vt,tip/cols,tip%cols,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+    if (strcmp(copy,expected)) fprintf(stderr,"unit %d at %d..%d got [%s], expected [%s]\n",
+                                      unit,anchor,tip,copy,expected);
+    CHECK(!strcmp(copy,expected));
+    CHECK(termole_vt_drag(vt,0,0,TERMOLE_DRAG_END)==TERMOLE_CORE_OK);
+}
+
+static void sized_selection(void)
+{
+    CHECK(termole_vt_create(24,3,&vt)==TERMOLE_CORE_OK);
+    feed("a\033]66;w=4;中文\ab\033]66;w=2;:\ac d");
+    for (int x=0;x<9;x++) {
+        check_unit(24,x,x,TERMOLE_DRAG_WORD,x<6 ? "a中文b" : x<8 ? ":" : "c");
+        check_unit(24,x,x,TERMOLE_DRAG_TOKEN,"a中文b:c");
+    }
+    check_unit(24,3,8,TERMOLE_DRAG_WORD,"a中文b:c");
+    check_unit(24,8,3,TERMOLE_DRAG_WORD,"a中文b:c");
+    termole_vt_free(vt);
+    CHECK(termole_vt_create(10,5,&vt)==TERMOLE_CORE_OK);
+    feed("pre \033]66;w=3;\"\aa中\033]66;w=3;文\ab\033]66;w=2;\"\a end");
+    for (int pos=4;pos<=15;pos++) {
+        int64_t first,last;
+        int inside=pos>=7 && pos<=13;
+        check_unit(10,pos,pos,TERMOLE_DRAG_QUOTE,inside ? "a中文b" : "pre \"a中文b\" end");
+        CHECK(termole_vt_unit_range(vt,pos,pos,TERMOLE_RANGE_INNER,&first,&last)==
+              (inside ? TERMOLE_CORE_OK : TERMOLE_CORE_INVALID_STATE));
+        if (inside) CHECK(first==7 && last==13);
+    }
+    termole_vt_free(vt);
+    CHECK(termole_vt_create(20,2,&vt)==TERMOLE_CORE_OK);
+    feed("p '\033]66;w=3;'abc\axyz' q");
+    check_unit(20,7,7,TERMOLE_DRAG_QUOTE,"'abcxyz");
+    termole_vt_free(vt);
+    CHECK(termole_vt_create(12,3,&vt)==TERMOLE_CORE_OK);
+    feed("abc\r\n\033]66;w=5;zzzzzzzzzzzzzzzzzzzzzzzzz\a!\r\nabc");
+    CHECK(termole_vt_select_range(vt,0,2,2,2,1)==TERMOLE_CORE_OK);
+    const termole_frame *frame=feed("");
+    for (int x=0;x<12;x++) CHECK(frame->cells[12+x].selected==(x<5));
+    char copy[128];
+    CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+    CHECK(!strcmp(copy,"c\nzzzzzzzzzzzzzzzzzzzzzzzzz\nc"));
+    termole_vt_free(vt);
+}
+
 static void rectangular_selection(void)
 {
     CHECK(termole_vt_create(12,3,&vt)==TERMOLE_CORE_OK);
@@ -176,6 +226,7 @@ static void pixels(void)
 
 int main(void)
 {
+    sized_selection();
     rectangular_selection();
     document_cells();
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
@@ -192,6 +243,8 @@ int main(void)
     termole_vt_set_width(vt,(termole_width_policy){.method=1});
     CHECK(feed("\033]66;w=0;❤️\a\033]2;after\a")->cursor_column==12);
     text("👩‍💻X👩‍💻👩‍💻!❤️");
+    char title[32];
+    CHECK(termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK && !strcmp(title,"after"));
     termole_vt_free(vt);
     CHECK(termole_vt_create(12,4,&vt)==TERMOLE_CORE_OK);
     termole_alphabet a;
