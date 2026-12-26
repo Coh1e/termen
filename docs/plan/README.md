@@ -210,7 +210,7 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
-粘贴确认预览按显示宽度换行，显示控制符，支持窄窗口、上下翻页和同按钮按下松开。Windows 7/7、Linux 5/5 定向通过（`build/history/prompt-win.xml`、`build/prompt-linux.xml`）。OSC 52 授权栏在空间足够时显示于底行，窗口大小变化会取消按钮按下状态。主题配色、像素和历史回归 Windows 8/8、Linux 6/6 通过（`build/history/bar-win.xml`、`build/bar-linux.xml`）。独立 TUI 确认仍待核对。
+粘贴确认预览按显示宽度换行，显示控制符，支持窄窗口、上下翻页和同按钮按下松开。Windows 7/7、Linux 5/5 定向通过（`build/history/prompt-win.xml`、`build/prompt-linux.xml`）。OSC 52 授权栏在空间足够时显示于底行，窗口大小变化会取消按钮按下状态。主题配色、像素和历史回归 Windows 8/8、Linux 6/6 通过（`build/history/bar-win.xml`、`build/bar-linux.xml`）。Windows 脚本粘贴验证见下方 QuickJS 和 TUI。
 
 Windows 首次绘制前双击曾读到空选区，创建视图时改用会话行列数初始化。Windows 和 X11 搜索曾吞掉中键，现按鼠标绑定读取主选区。两端先复现再通过。补测切屏拖选、滚轮缩放和边框配置见 `build/history/drag-win.xml`、`build/drag-linux.xml`。
 
@@ -284,7 +284,7 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## QuickJS 和 TUI
 
-`confirmation_open` 每次创建独立 QuickJS 上下文，向 stdin 交付 type、title、preview、lines、bytes。剪贴板及主选区请求预览为空。Windows 和 Linux 定向各 4/4 通过（`build/history/decision-win.xml`、`build/decision-linux.xml`），含 `examples/tui/paste.js` 交互、抛错、未处理拒绝和 exit(0) 后超时。`[tui]` 六个键已按声明文件解析，含多层覆盖、中文路径、非法值回滚。`confirmation` 通过真实 TOML 路径打开独立程序，Windows 和 Linux 各 6/6 定向通过（`build/history/cfg-dialog-win.xml`、`build/cfg-dialog-linux.xml`）。宿主窗口尚未调用，历史用例保留待映射。
+`confirmation_open` 每次创建独立 QuickJS 上下文，向 stdin 交付 type、title、preview、lines、bytes。剪贴板及主选区请求预览为空。Windows 和 Linux 定向各 4/4 通过（`build/history/decision-win.xml`、`build/decision-linux.xml`），含 `examples/tui/paste.js` 交互、抛错、未处理拒绝和 exit(0) 后超时。`[tui]` 六个键已按声明文件解析，含多层覆盖、中文路径、非法值回滚。`confirmation` 通过真实 TOML 路径打开独立程序，Windows 和 Linux 各 6/6 定向通过（`build/history/cfg-dialog-win.xml`、`build/cfg-dialog-linux.xml`）。Windows 独立宿主已接入 `[tui].paste`，私有桌面验证加载失败回退、显式同意、默认拒绝、Esc、异常、关闭弹窗和父窗口、焦点及原始字节。17/17 定向通过（`build/history/dialog-extra-win.xml`）。其余授权类型和 Linux 窗口仍未接入，历史用例保留待映射。
 
 v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，早期停在 --server 启动（build/history/tui-new-recheck.log）。加入监听后通过 ready.pid 等待，因 --client 未实现停在 tests/tui.ps1 第 154 行 hosted result mismatch（build/history/tui-server-ready.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），接入托管后原脚本不做删改，十项全部通过，Windows 打包产物复测十项通过（build/history/tui-detach-release.log）。build/history/detach-preview 两个平台产物均核验 SHA256。Windows 从仓库低完整性目录直接启动时，-N 子进程未写出普通临时目录的完成文件，诊断命令确认托管子进程带 S-1-16-4096。将原包复制到普通临时目录后哈希不变，子进程无此低完整性标签，hosted_io 连续三轮通过，Linux 解包后通过 hosted_io、流式传输、原始按键与 Bash Readline。
 
@@ -338,6 +338,8 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
 ## 性能、稳定性和发布
+
+`dialog-check-preview` Windows 包复制到干净临时安装目录后哈希一致，弹窗、鼠标、fastfetch 彩色与单色、通知、透明度与托管通过。工作区副本 `-C` 和默认桌面窗口测试通过，但直接从工作区在私有桌面启动时 `windows_dialog_app` 与鼠标探针均返回 `0xc0000142`，未进入测试交互。相同 SHA-256 的构建、分发及临时安装目录副本均能启动，原因待查。
 
 78e7835 干净构建证据在 build/history/clean-78e7835。用 git archive --format=tar 导出，Windows 用 System.Formats.Tar.TarFile 解包以保留中文路径，Linux 用 tar 解包。两端在新临时目录以 Release 构建并运行 release_artifact，仅复用外部应用测试的路径。win.xml 81/81，linux.xml 78/78，无跳过。Windows 单文件 SHA256 7187779a4f3e5479eb82f1a33df1d5cc3639751e254e540a13b11e4d880b4a77，Linux 压缩包 SHA256 585b1e94f6e9354c23933934299794ffd0a3c3b2ec6cd4b338d266e7259ee8e9。两端制品复制到独立目录验证哈希、版本、许可、配置、窗口和管道。Windows 仅保留系统 PATH 复跑 t02_cli_no_console、t26_cli_parallel 通过，旧版三项构建检查见 checks.log。Linux 清除 LD_LIBRARY_PATH，在私有 Xvfb 下用解包程序验证按键和 Bash 历史搜索。该包依赖 Xrandr，最高版本符号为 GLIBC_2.38 与 GLIBCXX_3.4.31，见 linux-libs.txt 和 linux-symbols.txt。此轮为本地预览，未发布或回下载。
 

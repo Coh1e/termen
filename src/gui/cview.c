@@ -14,6 +14,7 @@
 #include "gui/link_mode.h"
 #include <shellapi.h>
 #include "gui/win_clipboard.h"
+#include "gui/win_confirmation.h"
 #include <limits.h>
 #include <wchar.h>
 #include <windowsx.h>
@@ -77,6 +78,8 @@ struct termole_cview {
     HIMC detached_ime;
     int composing;
     paste_prompt paste;
+    const wchar_t *paste_program;
+    win_confirmation *dialog;
     termole_unicode_input unicode_input;
     termole_find find;
     link_mode links;
@@ -333,6 +336,7 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
         if (up || (msg->lParam & (1L << 30))) return 1;
     }
     if (view->paste.text) {
+        if (view->dialog) return 1;
         if (msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F4) return 0;
         if (!up && !(msg->lParam & (1L << 30))) {
             if (msg->wParam < 256) view->local_keys[identity] = 1;
@@ -705,6 +709,11 @@ void cview_osc52_pump(termole_cview *v)
     osc52_release(&batch);
 }
 
+void cview_paste_program(termole_cview *view,const wchar_t *path)
+{
+    view->paste_program=path;
+}
+
 static void finish_paste(termole_cview *view, bool confirmed)
 {
     if (view->paste.osc52_target) {
@@ -720,6 +729,8 @@ static void finish_paste(termole_cview *view, bool confirmed)
                                                 confirmed, out, p->size + 12, &written);
         if (result == PASTE_CONFIRM) {
             free(out);
+            view->dialog=win_confirmation_open(view->window,view->paste_program,p->text,p->size,
+                &view->logical,&view->face_sizes,view->zoom,view->font_dpi);
             InvalidateRect(view->window, NULL, FALSE);
             return;
         }
@@ -1121,7 +1132,7 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
         link_close(&view->links);
         sync_ime(view);
     }
-    paste_draw(&view->paste, &frame, &view->style);
+    if (!view->dialog) paste_draw(&view->paste, &frame, &view->style);
     termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
 }
 
@@ -1278,6 +1289,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
     }
     if (view && view->paste.text) {
+        if (view->dialog && ((message>=WM_KEYFIRST && message<=WM_KEYLAST) ||
+            (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST) || message==WM_IME_COMPOSITION)) return 0;
         if (message == WM_KEYDOWN) { if (!(lparam & (1L<<30))) paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;
         if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
@@ -1379,6 +1392,20 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) InvalidateRect(window, NULL, FALSE);
         return 0;
     case WM_TIMER:
+        if (view && view->dialog && wparam==TERMOLE_CVIEW_TIMER) {
+            bool grant=false;
+            if (!win_confirmation_poll(view->dialog,&grant)) {
+                win_confirmation *dialog=view->dialog;
+                win_confirmation_close(dialog);
+                view->dialog=NULL;
+                int running=0;
+                if (grant && view->window &&
+                    termole_session_is_running(view->session,&running)==TERMOLE_STATUS_OK && running)
+                    finish_paste(view,true);
+                else paste_clear(&view->paste);
+                if (view->window) InvalidateRect(view->window,NULL,FALSE);
+            }
+        }
         if (view && view->session && wparam==TERMOLE_EDGE_TIMER) {
             sync_document(view);
             int lines=edge_lines(view,view->edge_point);
@@ -1844,6 +1871,7 @@ void termole_cview_destroy(termole_cview* view)
         if (view->detached_ime) ImmAssociateContext(view->window, view->detached_ime);
         DestroyWindow(view->window);
     }
+    win_confirmation_close(view->dialog);
     termole_gdi_destroy(view->renderer);
     paste_clear(&view->paste);
     termole_free(view->primary_text);
