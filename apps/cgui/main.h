@@ -15,6 +15,7 @@ typedef struct termole_cgui_options {
     BOOL (WINAPI *notify_icon)(DWORD,PNOTIFYICONDATAW);
     bool borderless, keep_failed;
     legacy_window legacy;
+    bool profile_active;
     int width;
     int height;
     const wchar_t* title;

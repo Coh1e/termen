@@ -1,3 +1,15 @@
+add_executable(legacy_report "${TERMOLE_LEGACY_TEST_ROOT}/tests/cli_report_helper.cpp")
+if(MINGW)
+  target_link_options(legacy_report PRIVATE -municode)
+endif()
+add_test(NAME t13_cli_applet COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+  "-DHELPER=$<TARGET_FILE:legacy_report>" "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/legacy-cli-applet"
+  -P "${TERMOLE_LEGACY_TEST_ROOT}/tests/run_cli_applet.cmake")
+add_test(NAME t14_cli_config COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+  "-DHELPER=$<TARGET_FILE:legacy_report>" "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/legacy-cli-config"
+  -P "${TERMOLE_LEGACY_TEST_ROOT}/tests/run_cli_config.cmake")
+set_tests_properties(t13_cli_applet t14_cli_config PROPERTIES TIMEOUT 100 LABELS desktop)
+
 # Compile the old callers against their own headers and link today's implementation.
 set(old "${TERMOLE_LEGACY_TEST_ROOT}")
 add_executable(legacy_cgui WIN32 "${old}/apps/cgui/main.c")

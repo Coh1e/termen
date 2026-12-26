@@ -485,7 +485,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
-            if (options->legacy.enabled && action==ACTION_RELOAD) continue;
+            if ((options->legacy.enabled || options->profile_active) && action==ACTION_RELOAD) continue;
             if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (termole_pipe_action(action)) {
@@ -609,6 +609,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
     options.host=&cli->host;
     options.legacy=cli->legacy;
+    options.profile_active=cli->profile.active;
     if (cli->legacy.enabled) {
         options.width=(int)cli->legacy.width;
         options.height=(int)cli->legacy.height;
@@ -653,7 +654,11 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     }
     wchar_t shell[4096];
     wchar_t **shell_args = NULL;
-    if (!cli->tui.path && cli->first == argc && cli->config.shell[0]) {
+    if (cli->first==argc && cli->profile.program[0]) {
+        options.session.program=cli->profile.program;
+        options.session.arguments=cli->profile.args;
+        options.session.argument_count=cli->profile.count;
+    } else if (!cli->tui.path && cli->first == argc && cli->config.shell[0]) {
         int count = 0;
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.shell, -1, shell, 4096)) return 2;
         if (cli->config.login_shell) {

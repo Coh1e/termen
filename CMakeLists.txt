@@ -732,6 +732,19 @@ if(BUILD_TESTING AND WIN32)
   file(WRITE "${legacy_dir}/window.toml"
     "[window]\nwidth=1200\nheight=800\ncolumns=100\nrows=30\ntitle='Window Probe'\ncenter=true\ndecorations=false\nopacity=70\n")
   file(WRITE "${legacy_dir}/invalid.toml" "[window]\nwidth=10\n")
+  file(WRITE "${legacy_dir}/profiles.toml" [=[
+columns=90
+[pipe.visible]
+command="echo probe"
+key="ctrl+shift+j"
+[profiles.work]
+program="a b.exe"
+args=["", "two words", "中文"]
+env=["TEST=1"]
+[profiles.bad]
+program="must-not-run.exe"
+args=[4]
+]=])
   file(WRITE "${legacy_dir}/visual.toml"
     "[window]\nwidth=700\nheight=420\ntitle='C-GUI-Visual'\nfont='Consolas'\nfont_size=20\ntheme='light'\n")
   add_executable(legacy_window_test tests/legacy_window_test.c)

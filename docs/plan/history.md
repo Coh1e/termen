@@ -47,8 +47,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:393 | t02_cli_cmd | 通过 | run_cli_cmd.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:403 | t02_cli_powershell | 通过 | run_cli_ps.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
-| tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:432 | t14_cli_config | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效图标和坐标未覆盖 |
+| tests/CMakeLists.txt:432 | t14_cli_config | 通过 | t14_cli_config、legacy_window | Windows 原脚本通过，档案 44×9、CLI 50×10、坏配置回退、跳过配置与管道诊断。另测中文与空参数、命令绑定和错误回滚 |
 | tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |

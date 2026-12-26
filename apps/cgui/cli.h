@@ -25,6 +25,7 @@ typedef struct {
     startup_config config;
 #ifdef _WIN32
     legacy_window legacy;
+    legacy_profile profile;
 #endif
     script_host *host;
     const cli_char *path, *script, *directory, *grid;
@@ -124,6 +125,11 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false, login_shell = false;
+#ifdef _WIN32
+    const wchar_t *profile=NULL;
+    unsigned cols=0,rows=0;
+    bool no_config=false, long_config=false;
+#endif
     size_t override_count=0;
     int i = 1;
     for (; i < argc; ++i) {
@@ -135,6 +141,24 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             options->mode_override=START_FULLSCREEN;
             continue;
         }
+#ifdef _WIN32
+        if (CLI_EQ(argv[i],"--no-config")) { no_config=true; continue; }
+        if (CLI_EQ(argv[i],"--profile")) {
+            if (profile || ++i==argc || !*argv[i]) goto invalid;
+            profile=argv[i];
+            continue;
+        }
+        if (CLI_EQ(argv[i],"--center")) { options->legacy.center=true; continue; }
+        if (CLI_EQ(argv[i],"--columns") || CLI_EQ(argv[i],"--rows") || CLI_EQ(argv[i],"--opacity")) {
+            bool opacity=CLI_EQ(argv[i],"--opacity");
+            unsigned *dest=opacity ? &options->legacy.opacity : CLI_EQ(argv[i],"--columns") ? &cols : &rows;
+            if (*dest || ++i==argc || !*argv[i] || argv[i][wcsspn(argv[i],L"0123456789")]) goto invalid;
+            unsigned long n=wcstoul(argv[i],NULL,10);
+            if (opacity ? (n<10 || n>100) : (!n || n>1000)) goto invalid;
+            *dest=(unsigned)n;
+            continue;
+        }
+#endif
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
         if (CLI_EQ(argv[i], "-L") || CLI_EQ(argv[i], "--login-shell")) { login_shell=true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
@@ -210,11 +234,15 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             if (++i >= argc || !argv[i][0]) goto invalid;
             path = argv[i];
 #ifdef _WIN32
+            long_config=CLI_EQ(argv[i-1],"--config");
         } else if (!wcsncmp(argv[i], L"--config=", 9)) {
 #else
         } else if (!strncmp(argv[i], "--config=", 9)) {
 #endif
             path = argv[i] + 9;
+#ifdef _WIN32
+            long_config=true;
+#endif
             if (!*path) goto invalid;
         } else if (CLI_EQ(argv[i], "-D") || CLI_EQ(argv[i], "--working-directory") || CLI_EQ(argv[i], "--cwd")) {
             legacy_cwd = CLI_EQ(argv[i], "--cwd");
@@ -289,9 +317,30 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->directory = directory;
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
+#ifdef _WIN32
+    if ((profile || cols || rows || no_config || options->legacy.center || options->legacy.opacity) && (!gui || check_config || options->tui.path)) goto invalid;
+    if (profile && (!path || no_config)) goto invalid;
+    if (no_config) {
+        if (!config_read_text("",&options->config)) return 2;
+        options->profile.active=true;
+        options->path=NULL;
+    } else if (gui && path && (long_config || profile) && !check_config && !options->tui.path &&
+               !load_legacy_profile(path,profile,&options->profile,&options->config)) return 2;
+    if (options->profile.active) {
+        if (script || override_count || directory) goto invalid;
+    } else
+#endif
     if (!config_prepare_options(path,script,directory,NULL,&options->config,NULL,
                                 check_config ? NULL : &options->host,
                                 (const cli_char *const *)(argv+1+options->environment_count),override_count)) return check_config ? 230 : legacy_cwd ? 1 : 2;
+#ifdef _WIN32
+    if (cols || rows) {
+        if (grid) goto invalid;
+        if (cols) options->config.columns=(uint16_t)cols;
+        if (rows) options->config.rows=(uint16_t)rows;
+        options->config.has_size=true;
+    }
+#endif
     if (login_shell) options->config.login_shell=true;
     if (options->mode_override) options->config.initial_mode=options->mode_override;
     if (grid) {

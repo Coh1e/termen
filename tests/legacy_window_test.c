@@ -46,6 +46,16 @@ int wmain(int argc,wchar_t **argv)
     CHECK(argc==2);
     CHECK(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
     static startup_config cfg;
+    static legacy_profile profile;
+    CHECK(load_legacy_profile(L"profiles.toml",L"work",&profile,&cfg));
+    CHECK(profile.active && !wcscmp(profile.program,L"a b.exe") && profile.count==3);
+    CHECK(!*profile.args[0] && !wcscmp(profile.args[1],L"two words") && !wcscmp(profile.args[2],L"\u4e2d\u6587"));
+    CHECK(cfg.columns==90 && cfg.child_env_count==1 && !strcmp(cfg.child_env,"TEST=1"));
+    unsigned action=termole_shortcut(&cfg.shortcuts,'J',5);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"echo probe"));
+    CHECK(load_legacy_profile(L"profiles.toml",L"bad",&profile,&cfg));
+    CHECK(profile.active && !profile.program[0] && !profile.count && !cfg.child_env_count && cfg.columns==80);
+    CHECK(!termole_shortcut(&cfg.shortcuts,'J',5));
     legacy_window w;
     int first=0;
     wchar_t *args[]={argv[1],L"--c-gui",L"--config=window.toml"};
