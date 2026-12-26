@@ -729,6 +729,46 @@ elseif(UNIX)
   target_link_libraries(termole_quickjs PUBLIC m Threads::Threads)
 endif()
 target_link_libraries(termole_core PRIVATE termole_unicode_tables)
+
+# Terminal EREs have their own limits and capture rules. Leave JS RegExp untouched.
+file(READ "${quickjs_dir}/libregexp.c" matcher)
+foreach(anchor IN ITEMS "if (cptr1_start && cptr1_end) {" "assert(val2 < s->capture_count);")
+  string(FIND "${matcher}" "${anchor}" first)
+  string(FIND "${matcher}" "${anchor}" last REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL last)
+    message(FATAL_ERROR "Unexpected QuickJS matcher source at ${anchor}")
+  endif()
+endforeach()
+string(REPLACE "if (cptr1_start && cptr1_end) {"
+  "if ((!cptr1_start || !cptr1_end) && termole_re_ere_refs(s->opaque)) goto no_match;
+                    if (cptr1_start && cptr1_end) {" matcher "${matcher}")
+string(REPLACE "assert(val2 < s->capture_count);"
+  "assert(val2 < s->capture_count);
+                if (termole_re_ere_refs(s->opaque)) break;" matcher "${matcher}")
+file(CONFIGURE OUTPUT "${quickjs_dir}/termole-regexp.c"
+  CONTENT "extern int termole_re_ere_refs(void *);\n@matcher@" @ONLY)
+add_library(termole_regex STATIC "${quickjs_dir}/termole-regexp.c"
+  src/core/regex.cpp src/core/regex_pattern.cpp)
+set_target_properties(termole_regex PROPERTIES C_EXTENSIONS ON)
+target_include_directories(termole_regex PRIVATE src)
+target_link_libraries(termole_regex PRIVATE termole_unicode_tables termole_unicode)
+target_compile_definitions(termole_regex PRIVATE _GNU_SOURCE)
+if(WIN32)
+  target_compile_definitions(termole_regex PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX)
+else()
+  target_link_libraries(termole_regex PRIVATE Threads::Threads)
+endif()
+foreach(symbol IN ITEMS compile exec get_capture_count get_alloc_count get_groupnames get_flags
+                        parse_escape realloc check_timeout check_stack_overflow)
+  target_compile_definitions(termole_regex PRIVATE lre_${symbol}=termole_re_${symbol})
+endforeach()
+target_link_libraries(termole_core PRIVATE termole_regex)
+if(BUILD_TESTING)
+  add_executable(regex_test tests/regex_test.cpp)
+  target_include_directories(regex_test PRIVATE src)
+  target_link_libraries(regex_test PRIVATE termole_regex)
+  add_test(NAME regex COMMAND regex_test)
+endif()
 target_link_libraries(termole_config PRIVATE termole_quickjs termole_core Threads::Threads)
 if(WIN32)
   target_sources(termole_config PRIVATE apps/cgui/legacy_window.c apps/cgui/plugins.c apps/cgui/plugin_menu.c)

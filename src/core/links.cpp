@@ -1,4 +1,5 @@
 #include "core/links.h"
+#include "core/regex.h"
 #include "core/frame_text.h"
 #include "core/palette.h"
 #include "core/terminal.h"
@@ -90,7 +91,7 @@ static bool starts(std::string_view uri, std::string_view scheme) {
 
 static bool web(std::string_view uri) {
     size_t n = starts(uri, "https://") ? 8 : starts(uri, "http://") ? 7 : 0;
-    if (!n || strchr("/?#:", uri[n])) return false;
+    if (!n || n>=uri.size() || strchr("/?#:", uri[n])) return false;
     for (unsigned char c : uri)
         if (c <= 32 || c == 127 || c == '\\' || c == '"') return false;
     return true;
@@ -161,10 +162,65 @@ static void scan_plain(termole_links& result, std::string_view token,
     }
 }
 
+// Map each UTF-16 unit to the glyph's occupied columns and the scalar's UTF-8
+// bytes. A capture can cover part of a combining sequence or span soft wraps.
+struct MatchLine {
+    struct Unit { size_t first,last,byte; bool linked; };
+    std::vector<Unit> units;
+    std::vector<uint16_t> text;
+    std::string bytes;
+    int column=0;
+
+    void append(char32_t cp,Unit unit) {
+        unit.byte=bytes.size();
+        termole::append_utf8(bytes,cp);
+        if (cp>0xffff) {
+            cp-=0x10000;
+            text.push_back(uint16_t(0xd800+(cp>>10)));
+            units.push_back(unit);
+            cp=0xdc00+(cp&1023);
+        }
+        text.push_back(uint16_t(cp));
+        units.push_back(unit);
+    }
+    void glyph(const termole::Cell &cell,size_t pos,int x) {
+        if (!cell.character) return;
+        Unit unit{pos,pos+cell.width-1,0,bool(cell.link)};
+        while (column<x) { append(' ',unit); ++column; }
+        append(cell.character,unit);
+        for (auto cp:cell.combining) append(cp,unit);
+        column=x+cell.width;
+    }
+    bool collect(termole_regex *re,termole_links &result,bool urls,bool copy) {
+        size_t cursor=0;
+        regex_capture hit;
+        for (;;) {
+            auto rc=regex_next(re,text.data(),text.size(),&cursor,&hit);
+            if (rc==REGEX_END) break;
+            if (rc!=REGEX_OK) return false;
+            if (urls && std::any_of(units.begin()+hit.start,units.begin()+hit.end,
+                                     [](const Unit &u){return u.linked;})) continue;
+            size_t start=units[hit.start].byte,end=hit.end==units.size()?bytes.size():units[hit.end].byte;
+            auto value=std::string_view(bytes).substr(start,end-start);
+            if (!value.empty() && (!urls || copy || web(value)))
+                result.add(units[hit.start].first,units[hit.end-1].last,value);
+        }
+        units.clear();
+        text.clear();
+        bytes.clear();
+        return true;
+    }
+};
+
 termole_links *capture_links(const termole::Terminal& screen, int offset,
                              const termole_alphabet& alphabet, bool copy,
-                             termole_cell (*convert)(const termole::Cell&, const termole::Terminal&)) {
+                             termole_cell (*convert)(const termole::Cell&, const termole::Terminal&),
+                             const char *pattern,bool urls) {
     if (alphabet.count < 2 || alphabet.count > 36) return nullptr;
+    termole_regex *engine=nullptr;
+    if (pattern && regex_open(pattern,&engine)!=REGEX_OK) return nullptr;
+    std::unique_ptr<termole_regex,decltype(&regex_close)> matcher(engine,regex_close);
+    MatchLine line;
     auto result = std::make_unique<termole_links>();
     const int cols = screen.columns(), history = static_cast<int>(screen.scrollback_line_count());
     const int top = history - std::clamp(offset, 0, history);
@@ -182,6 +238,7 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
         token.clear();
     };
     for (int row = top; row < top + screen.rows(); ++row) {
+        line.column=0;
         int wrap = screen.document_wrap(row);
         for (int x = 0; x < cols; ++x) {
             const auto& cell = screen.document_cell(row, x);
@@ -192,6 +249,10 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             if (wrap && x >= wrap) continue;
             auto link = cell.link.get();
             if (cell.continuation) continue;
+            if (matcher) {
+                line.glyph(cell,pos,x);
+                if (!urls) continue;
+            }
             auto append = [&](char32_t ch) {
                 if (ch >= 127) ch = 127;
                 if (ch <= 32 || strchr("<>`{}", int(ch))) flush();
@@ -200,8 +261,8 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
                     token.push_back(static_cast<char>(ch));
                 }
             };
-            if (link || (!cell.sized && !cell.combining.empty())) append(127);
-            else {
+            if (!matcher && (link || (!cell.sized && !cell.combining.empty()))) append(127);
+            else if (!matcher) {
                 append(cell.character);
                 if (cell.sized) for (auto ch : cell.combining) append(ch);
             }
@@ -221,6 +282,8 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             }
             previous = link;
         }
+        if (matcher && (!wrap || row+1==top+screen.rows()) &&
+            !line.collect(matcher.get(),*result,urls,copy)) return nullptr;
         if (!wrap) {
             flush();
             previous = nullptr;

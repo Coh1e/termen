@@ -112,7 +112,38 @@ static void plain_links(void) {
     termole_vt_free(vt);
 }
 
+static void regex_links(void) {
+    termole_alphabet a;
+    CHECK(termole_parse_alphabet("AS",&a));
+    termole_vt *vt;
+    CHECK(termole_vt_create(10,6,&vt)==TERMOLE_CORE_OK);
+    feed(vt,"😍id:中e\u0301XYZ\r\nid:abc\r\nxyz");
+    termole_links *l=termole_links_match(vt,-1,&a,true,"id:(中e\u0301XYZ|abcxyz)",false);
+    size_t first,last;
+    CHECK(termole_links_count(l)==1);
+    CHECK(!strcmp(termole_links_target(l,0,&first,&last),"中e\u0301XYZ"));
+    CHECK(first==5 && last==10 && termole_links_hit(l,6,0) && termole_links_hit(l,0,1));
+    feed(vt,"\033[2J\033[H\033]8;;https://original.test\aabc\033]8;;\a\r\nfile:x\r\nhttps://x");
+    CHECK(!strcmp(termole_links_input(l,'a'),"中e\u0301XYZ"));
+    termole_links_free(l);
+    const char *pattern="(abc|file:x|https://x)";
+    l=termole_links_match(vt,-1,&a,false,pattern,true);
+    CHECK(termole_links_count(l)==2);
+    CHECK(!strcmp(termole_links_hit(l,1,0),"https://original.test"));
+    CHECK(!termole_links_hit(l,0,1) && !strcmp(termole_links_hit(l,1,2),"https://x"));
+    termole_links_free(l);
+    l=termole_links_match(vt,-1,&a,true,pattern,true);
+    CHECK(termole_links_count(l)==3 && !strcmp(termole_links_hit(l,0,1),"file:x"));
+    termole_links_free(l);
+    l=termole_links_match(vt,-1,&a,true,"(abc)",false);
+    CHECK(termole_links_count(l)==1 && !strcmp(termole_links_hit(l,0,0),"abc"));
+    termole_links_free(l);
+    CHECK(!termole_links_match(vt,-1,&a,true,"abc",false));
+    termole_vt_free(vt);
+}
+
 int main(void) {
+    regex_links();
     plain_links();
     const char *letters[] = {"ZX", "ABC", "ASDFJKL", "09A", "äé!", "中Ä"};
     for (unsigned i = 0; i < sizeof(letters)/sizeof(*letters); ++i) boundary(letters[i]);

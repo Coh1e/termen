@@ -235,9 +235,14 @@ static termole_cell convert(const termole::Cell& c, const termole::Terminal& scr
 
 termole_links *termole_links_capture(const termole_vt *vt, int offset,
                                      const termole_alphabet *alphabet, bool copy) {
+    return termole_links_match(vt,offset,alphabet,copy,nullptr,false);
+}
+
+termole_links *termole_links_match(const termole_vt *vt,int offset,const termole_alphabet *alphabet,
+                                   bool copy,const char *pattern,bool urls) {
     if (!vt || !alphabet) return nullptr;
     try {
-        return capture_links(vt->screen, offset < 0 ? vt->offset : offset, *alphabet, copy, convert);
+        return capture_links(vt->screen, offset < 0 ? vt->offset : offset, *alphabet, copy, convert,pattern,urls);
     } catch (...) {
         return nullptr;
     }

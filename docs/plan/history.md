@@ -172,20 +172,20 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | config | 默认绑定、连击回退、保留修饰键、别名与冲突拒绝通过 |
 | src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | notice_command、notice_helper | 双端分块、溢出、超长行、无换行结尾和动作回传通过 |
 | src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | notice_command、notice_helper | 双端拒绝程序名插值、元数据原样传参和关闭命令通过，助手读取 PNG 并验证关闭后文件已删除 |
-| src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |
-| src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | 待映射 | 未测 |
-| src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | 待映射 | 未测 |
-| src/regex.zig:553 | POSIX single character collating elements and equivalence classes are literals | 通过 | 待映射 | 未测 |
-| src/regex.zig:582 | foot restarts anchored POSIX matches after the whole match, keeping UTF-16 capture offsets | 通过 | 待映射 | 未测 |
-| src/regex.zig:598 | POSIX dot includes line separators but QuickJS extensions keep their own flags | 通过 | 待映射 | 未测 |
-| src/regex.zig:612 | POSIX literal closing brackets and escaped punctuation coexist with Unicode escapes and intervals | 通过 | 待映射 | 未测 |
-| src/regex.zig:635 | glibc ERE capture one on tied whole matches | 通过 | 待映射 | 未测 |
-| src/regex.zig:722 | POSIX repetitions maximize the whole match before returning capture one | 通过 | 待映射 | 未测 |
-| src/regex.zig:750 | ERE intervals with an omitted lower bound and escaped literal braces | 通过 | 待映射 | 未测 |
-| src/regex.zig:765 | POSIX independent greedy runs avoid suffix probes | 通过 | 待映射 | 未测 |
-| src/regex.zig:774 | POSIX named classes and leftmost longest alternation | 通过 | 待映射 | 未测 |
-| src/regex.zig:784 | named classes in negated and mixed sets, escaped literals and Unicode | 通过 | 待映射 | 未测 |
-| src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | 待映射 | 未测 |
+| src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | regex | Windows、Linux 已验最长分支、行末锚点、转义美元、代理对、边界与前瞻 |
+| src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | regex | Windows、Linux 已验嵌套字符运行的拒绝后缀及三种禁止改写的模式 |
+| src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | regex | Windows、Linux 已验已闭合且参与的反向引用、分支可见性、数字转义及非法引用 |
+| src/regex.zig:553 | POSIX single character collating elements and equivalence classes are literals | 通过 | regex | Windows、Linux 已验单码点排序元素、等价类、范围与非法组合 |
+| src/regex.zig:582 | foot restarts anchored POSIX matches after the whole match, keeping UTF-16 capture offsets | 通过 | regex | Windows、Linux 已验连续锚定匹配重启、UTF-16 绝对位置和扩展断言 |
+| src/regex.zig:598 | POSIX dot includes line separators but QuickJS extensions keep their own flags | 通过 | regex | Windows、Linux 已验换行和 Unicode 分隔符的点号语义、扩展模式对照 |
+| src/regex.zig:612 | POSIX literal closing brackets and escaped punctuation coexist with Unicode escapes and intervals | 通过 | regex | Windows、Linux 已验字面闭括号、转义标点、Unicode 属性和非法区间 |
+| src/regex.zig:635 | glibc ERE capture one on tied whole matches | 通过 | regex | Windows、Linux 已验同长匹配的首捕获位置、空捕获及整段游标 |
+| src/regex.zig:722 | POSIX repetitions maximize the whole match before returning capture one | 通过 | regex | Windows、Linux 已验重复和可空分组的最长整段、首捕获及游标 |
+| src/regex.zig:750 | ERE intervals with an omitted lower bound and escaped literal braces | 通过 | regex | Windows、Linux 已验缺省下界、连续命中、字面花括号和非法上界 |
+| src/regex.zig:765 | POSIX independent greedy runs avoid suffix probes | 通过 | regex | Windows、Linux 已验独立贪婪段不探测后缀，连续三次匹配位置 |
+| src/regex.zig:774 | POSIX named classes and leftmost longest alternation | 通过 | regex | Windows、Linux 已验Unicode 命名类、左端最长、未知类拒绝 |
+| src/regex.zig:784 | named classes in negated and mixed sets, escaped literals and Unicode | 通过 | regex | Windows、Linux 已验混合与否定集合、字面右括号和转义命名类 |
+| src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | regex | Windows、Linux 已验缺失捕获、空匹配跳过代理对及两次捕获绝对位置 |
 | src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | config、control_keys | 通用参数展开、Windows 命令行反解和双端子进程单参数通过，命名规则另验 |
 | src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | script_diagnostics、timer_script | 控制符替换、UTF-8 边界、拒绝 getter、连续回调清空旧消息和单条诊断通过 |
 | src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | script_files | Windows 259/260 单元、代理对、UNC 和扩展名称、超长路径拒绝均通过，UNC 只测转换 |

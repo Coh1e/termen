@@ -26,7 +26,7 @@ endif()
 # Test-only static package. No public SDK or historical VT library is shipped.
 if(MINGW AND CMAKE_OBJDUMP)
   set(sdk_libs termole_session termole_pty termole_gdi termole_tui termole_config
-      termole_core termole_unicode termole_script termole_quickjs termole_unicode_tables)
+      termole_core termole_regex termole_unicode termole_script termole_quickjs termole_unicode_tables)
   set(sdk_files "")
   foreach(lib IN LISTS sdk_libs)
     list(APPEND sdk_files "$<TARGET_FILE:${lib}>")
