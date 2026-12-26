@@ -1,4 +1,4 @@
-#include <termole/cview.h>
+#include "gui/cview_layout.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -135,6 +135,61 @@ static void preview(HWND parent)
     termole_session_destroy(session);
 }
 
+static void resize_probe(HWND parent, termole_session *session)
+{
+    termole_cview_options opts = TERMOLE_CVIEW_OPTIONS_INIT;
+    opts.columns = 80;
+    opts.rows = 24;
+    grid_layout layout = {.left=1, .top=3, .right=6, .bottom=8, .snap=true, .delay_ms=60000};
+    termole_cview *view = NULL;
+    check(!cview_create_layout(parent, session, &opts, &layout, &view), "resize host");
+    if (!view) return;
+    HWND child = termole_cview_hwnd(view);
+    pump();
+    RECT r;
+    grid_layout p;
+    GetClientRect(child, &r);
+    check(grid_scale(layout,GetDpiForWindow(child),&p), "scaled padding");
+    int cw = (r.right - grid_horizontal(p))/80;
+    int ch = (r.bottom - grid_vertical(p))/24;
+    int w = 53*cw + grid_horizontal(p), h = 16*ch + grid_vertical(p);
+    uint16_t cols=0, rows=0;
+    cview_sizing(view,true);
+    MoveWindow(child,0,0,w,h,TRUE);
+    SendMessageW(child,WM_TIMER,7,0);
+    RedrawWindow(child,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW);
+    check(!termole_session_get_size(session,&cols,&rows) && cols==80 && rows==24,
+          "stale timer and paint do not reflow during a drag");
+    MoveWindow(child,0,0,w+cw,h,TRUE);
+    cview_sizing(view,false);
+    check(!termole_session_get_size(session,&cols,&rows) && cols==54 && rows==16,
+          "release commits the latest pending grid");
+    layout.delay_ms=0;
+    layout.snap=false;
+    check(!cview_scale_layout(view,&opts,&layout,(termole_zoom){0},0), "disable resize delay");
+    RECT proposed = {0,0,123,456};
+    check(!cview_snap_rect(view,parent,WMSZ_BOTTOMRIGHT,&proposed) &&
+          proposed.right==123 && proposed.bottom==456, "disabled snapping leaves both edges untouched");
+    cview_sizing(view,true);
+    MoveWindow(child,0,0,w,h,TRUE);
+    check(!termole_session_get_size(session,&cols,&rows) && cols==53 && rows==16,
+          "zero delay resizes immediately");
+    cview_sizing(view,false);
+    layout.delay_ms=100;
+    check(!cview_scale_layout(view,&opts,&layout,(termole_zoom){0},0), "restore resize delay");
+    cview_sizing(view,true);
+    MoveWindow(child,0,0,w+cw,h,TRUE);
+    ULONGLONG start=GetTickCount64();
+    do {
+        pump();
+        termole_session_get_size(session,&cols,&rows);
+        Sleep(5);
+    } while (cols!=54 && GetTickCount64()-start<1500);
+    check(cols==54 && rows==16 && GetTickCount64()-start>=95,"timer commits a paused drag");
+    cview_sizing(view,false);
+    termole_cview_destroy(view);
+}
+
 static void idle_paint(termole_session *session, termole_cview *view)
 {
     SetFocus(NULL);
@@ -198,6 +253,12 @@ int main(int argc,char **argv)
     termole_session* session = NULL;
     check(termole_session_create(&options, &session) == TERMOLE_STATUS_OK, "session");
 
+    if (argc==2 && !strcmp(argv[1],"resize")) {
+        if (session) resize_probe(parent, session);
+        termole_session_destroy(session);
+        DestroyWindow(parent);
+        return failures != 0;
+    }
     termole_cview_options view_options = TERMOLE_CVIEW_OPTIONS_INIT;
     termole_cview* view = NULL;
     check(termole_cview_create(parent, session, &view_options, &view) == TERMOLE_STATUS_OK,

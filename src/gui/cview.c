@@ -1,4 +1,4 @@
-#include <termole/cview.h>
+#include "gui/cview_layout.h"
 #include "core/utf8_encode.h"
 
 #include "gui/gdi_render.h"
@@ -72,12 +72,15 @@ struct termole_cview {
     link_mode links;
     unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
+    grid_layout layout, logical_layout;
     termole_cview_options logical;
     termole_zoom zoom;
     wchar_t family[256];
     cursor_timer timer;
     text_timer text;
     DWORD last_resize_tick;
+    ULONGLONG resize_due;
+    bool sizing;
     bool resize_pending, painted_cursor_visible;
     uint16_t grid_cell_width, grid_cell_height;
     uint16_t painted_columns, painted_rows;
@@ -794,8 +797,27 @@ static void copy_selection(termole_cview* view)
 static void resize_grid(termole_cview* view, int width, int height)
 {
     if (!view->renderer || width <= 0 || height <= 0) return;
-    width -= 2 * view->style.pad_x;
-    height -= 2 * view->style.pad_y;
+    if (view->resize_due) {
+        if (GetTickCount64() < view->resize_due) return;
+        view->resize_due = 0;
+        view->last_resize_tick = 0;
+    }
+    HWND parent = GetParent(view->window);
+    bool fullscreen = false;
+    if (view->layout.align >= GRID_FULLSCREEN) {
+        MONITORINFO info = {0};
+        RECT bounds;
+        info.cbSize = sizeof info;
+        fullscreen = GetWindowRect(parent, &bounds) &&
+            GetMonitorInfoW(MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST), &info) &&
+            EqualRect(&bounds, &info.rcMonitor);
+    }
+    grid_align(view->layout, &view->style, width, height,
+               (int)termole_gdi_cell_width(view->renderer), (int)termole_gdi_cell_height(view->renderer),
+               fullscreen, IsZoomed(parent));
+    termole_gdi_style(view->renderer, &view->style);
+    width -= grid_horizontal(view->layout);
+    height -= grid_vertical(view->layout);
     int columns = (int)(width / termole_gdi_cell_width(view->renderer));
     int rows = (int)(height / termole_gdi_cell_height(view->renderer));
     if (columns < TERMOLE_CVIEW_MIN_COLUMNS) columns = TERMOLE_CVIEW_MIN_COLUMNS;
@@ -808,7 +830,7 @@ static void resize_grid(termole_cview* view, int width, int height)
     if (columns == view->columns && rows == view->rows &&
         cw == view->grid_cell_width && ch == view->grid_cell_height) return;
     const DWORD now = GetTickCount();
-    if (view->last_resize_tick != 0 && now - view->last_resize_tick < 80) {
+    if (!view->sizing && view->last_resize_tick != 0 && now - view->last_resize_tick < 80) {
         view->resize_pending = true;
         return;
     }
@@ -825,6 +847,7 @@ static void resize_grid(termole_cview* view, int width, int height)
    before WM_PAINT, and a timer tick must not consume an unpainted phase. */
 static bool repaint_due(const termole_cview *view)
 {
+    if (view->resize_due && GetTickCount64() >= view->resize_due) return true;
     if (!view->paint_count || view->resize_pending) return true;
     termole_document_state next;
     if (termole_session_document_state(view->session,&next)!=TERMOLE_STATUS_OK) return false;
@@ -908,8 +931,13 @@ static void paint(termole_cview* view, HDC hdc)
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
 }
 
-static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi)
+static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi,
+                        const grid_layout *layout)
 {
+    grid_layout logical = layout ? *layout : (grid_layout){
+        options->style.pad_x, options->style.pad_y, options->style.pad_x, options->style.pad_y};
+    grid_layout scaled;
+    if (!grid_scale(logical, dpi, &scaled)) return false;
     const wchar_t *family = options->font_family ? options->font_family : L"Consolas";
     if (wcslen(family) >= sizeof(view->family) / sizeof(*view->family)) return false;
     int size = options->font_size > 0 ? options->font_size : 20;
@@ -922,8 +950,11 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     view->logical.font_family = view->family;
     view->style = options->style;
     view->style.cursor_dpi = dpi;
-    view->style.pad_x = (uint16_t)MulDiv(options->style.pad_x, dpi, 96);
-    view->style.pad_y = (uint16_t)MulDiv(options->style.pad_y, dpi, 96);
+    view->resize_due = 0;
+    view->logical_layout = logical;
+    view->layout = scaled;
+    view->style.pad_x = scaled.left;
+    view->style.pad_y = scaled.top;
     termole_gdi_style(next, &view->style);
     termole_gdi_colors(next, options->foreground, options->background);
     termole_gdi_destroy(view->renderer);
@@ -1072,7 +1103,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_DPICHANGED:
     case WM_DPICHANGED_AFTERPARENT: {
         UINT dpi = message == WM_DPICHANGED ? LOWORD(wparam) : GetDpiForWindow(window);
-        if (view && dpi && dpi != view->style.cursor_dpi && apply_style(view, &view->logical, dpi)) {
+        if (view && dpi && dpi != view->style.cursor_dpi && apply_style(view, &view->logical, dpi, &view->logical_layout)) {
             RECT area;
             if (GetClientRect(window, &area)) resize_grid(view, area.right, area.bottom);
             InvalidateRect(window, NULL, FALSE);
@@ -1082,6 +1113,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
+        if (view && view->sizing) {
+            view->resize_due = view->layout.delay_ms && !IsZoomed(GetParent(window)) ?
+                GetTickCount64() + view->layout.delay_ms : 0;
+            view->resize_pending = false;
+            if (!view->resize_due) resize_grid(view, LOWORD(lparam), HIWORD(lparam));
+        }
         if (view && view->links.snapshot) { link_close(&view->links); sync_ime(view); }
         if (view) InvalidateRect(window, NULL, FALSE);
         return 0;
@@ -1401,6 +1438,13 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view)
 {
+    return cview_create_layout(parent, session, options, NULL, out_view);
+}
+
+termole_status cview_create_layout(HWND parent, termole_session *session,
+                                    const termole_cview_options *options,
+                                    const grid_layout *layout, termole_cview **out_view)
+{
     if (!parent || !session || !out_view) return TERMOLE_STATUS_INVALID_ARGUMENT;
     *out_view = NULL;
     if (options && (options->size < sizeof(termole_cview_options) || options->abi_version != 1u))
@@ -1431,7 +1475,7 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
     UINT dpi = GetDpiForWindow(parent);
-    if (!apply_style(view, options ? options : &defaults, dpi)) {
+    if (!apply_style(view, options ? options : &defaults, dpi, layout)) {
         termole_release_view_session(view->session);
         free(view);
         return TERMOLE_STATUS_OUT_OF_MEMORY;
@@ -1441,8 +1485,8 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
         if (options->columns && options->rows) {
             RECT rect = {0, 0, options->columns * (int)termole_gdi_cell_width(view->renderer),
                          options->rows * (int)termole_gdi_cell_height(view->renderer)};
-            rect.right += 2 * view->style.pad_x;
-            rect.bottom += 2 * view->style.pad_y;
+            rect.right += grid_horizontal(view->layout);
+            rect.bottom += grid_vertical(view->layout);
             if (AdjustWindowRectExForDpi(&rect, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
                                    (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE), dpi))
                 SetWindowPos(parent, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
@@ -1605,17 +1649,68 @@ termole_status termole_cview_scale(termole_cview *view, const termole_cview_opti
                                    termole_zoom zoom, int keep_grid)
 {
     if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
+    return cview_scale_layout(view, options, NULL, zoom, keep_grid);
+}
+
+void cview_sizing(termole_cview *view, bool active)
+{
+    if (!view) return;
+    view->sizing = active;
+    if (!active && view->resize_due) {
+        RECT client;
+        view->resize_due = 0;
+        view->last_resize_tick = 0;
+        if (GetClientRect(view->window, &client))
+            resize_grid(view, client.right, client.bottom);
+        InvalidateRect(view->window, NULL, FALSE);
+    }
+}
+
+bool cview_snap_rect(termole_cview *view, HWND parent, WPARAM edge, RECT *rect)
+{
+    if (!view || !rect || !view->layout.snap || IsZoomed(parent) || edge < WMSZ_LEFT || edge > WMSZ_BOTTOMRIGHT)
+        return false;
+    RECT frame = {0, 0, grid_horizontal(view->layout), grid_vertical(view->layout)};
+    if (!AdjustWindowRectExForDpi(&frame, (DWORD)GetWindowLongPtrW(parent, GWL_STYLE), FALSE,
+                                  (DWORD)GetWindowLongPtrW(parent, GWL_EXSTYLE), GetDpiForWindow(parent)))
+        return false;
+    int w = grid_snap_extent(rect->right - rect->left, frame.right - frame.left,
+                             (int)termole_gdi_cell_width(view->renderer));
+    int h = grid_snap_extent(rect->bottom - rect->top, frame.bottom - frame.top,
+                             (int)termole_gdi_cell_height(view->renderer));
+    if (edge == WMSZ_LEFT || edge == WMSZ_TOPLEFT || edge == WMSZ_BOTTOMLEFT)
+        rect->left = rect->right - w;
+    if (edge == WMSZ_RIGHT || edge == WMSZ_TOPRIGHT || edge == WMSZ_BOTTOMRIGHT)
+        rect->right = rect->left + w;
+    if (edge == WMSZ_TOP || edge == WMSZ_TOPLEFT || edge == WMSZ_TOPRIGHT)
+        rect->top = rect->bottom - h;
+    if (edge == WMSZ_BOTTOM || edge == WMSZ_BOTTOMLEFT || edge == WMSZ_BOTTOMRIGHT)
+        rect->bottom = rect->top + h;
+    return true;
+}
+
+termole_status cview_scale_layout(termole_cview *view, const termole_cview_options *options,
+                                   const grid_layout *layout, termole_zoom zoom, int keep_grid)
+{
+    if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
+    int old_w=termole_gdi_cell_width(view->renderer);
+    int old_h=termole_gdi_cell_height(view->renderer);
+    grid_layout old_layout=view->layout;
     termole_zoom previous=view->zoom;
     view->zoom=zoom;
     UINT dpi=GetDpiForWindow(view->window);
-    if (!apply_style(view,options,dpi)) {
+    if (!apply_style(view,options,dpi,layout)) {
         view->zoom=previous;
         return TERMOLE_STATUS_OUT_OF_MEMORY;
     }
     HWND parent=GetParent(view->window);
-    if (keep_grid && parent && !IsZoomed(parent) && !IsIconic(parent) && view->columns && view->rows) {
-        RECT rect={0,0,view->columns*(int)termole_gdi_cell_width(view->renderer)+2*view->style.pad_x,
-                       view->rows*(int)termole_gdi_cell_height(view->renderer)+2*view->style.pad_y};
+    int changed=old_w!=(int)termole_gdi_cell_width(view->renderer) ||
+                old_h!=(int)termole_gdi_cell_height(view->renderer) ||
+                grid_horizontal(old_layout)!=grid_horizontal(view->layout) ||
+                grid_vertical(old_layout)!=grid_vertical(view->layout);
+    if (changed && keep_grid && parent && !IsZoomed(parent) && !IsIconic(parent) && view->columns && view->rows) {
+        RECT rect={0,0,view->columns*(int)termole_gdi_cell_width(view->renderer)+grid_horizontal(view->layout),
+                       view->rows*(int)termole_gdi_cell_height(view->renderer)+grid_vertical(view->layout)};
         if (AdjustWindowRectExForDpi(&rect,(DWORD)GetWindowLongPtrW(parent,GWL_STYLE),FALSE,
                                      (DWORD)GetWindowLongPtrW(parent,GWL_EXSTYLE),dpi))
             SetWindowPos(parent,NULL,0,0,rect.right-rect.left,rect.bottom-rect.top,

@@ -41,7 +41,7 @@ static const struct {
      L"After", RGB(18,52,86)},
     {"[main]\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
      "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\ntitle='Zero'\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\ntitle='Zero'\nresize-keep-grid=false\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
      L"Zero", RGB(52,86,120)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
      L"Final", RGB(101,67,33)}
@@ -174,7 +174,7 @@ static int child(void)
         if (!GetConsoleScreenBufferInfo(out,&info)) return 30;
         width[i]=info.dwSize.X;
     }
-    return width[0] > width[1] && width[1] == width[2] && width[3] == width[0] && width[4] < width[3] ? 0 : 31;
+    return width[0] == width[1] && width[1] == width[2] && width[3] > width[0] && width[4] < width[3] ? 0 : 31;
 }
 
 static BOOL CALLBACK locate(HWND h, LPARAM unused)
@@ -513,6 +513,19 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     static int history_checked;
     if (view && !history_checked && !wcscmp(title,L"HistoryReady")) {
         history_checked=1;
+        RECT before;
+        if (!GetWindowRect(window, &before)) goto fail;
+        RECT drag = before;
+        drag.left -= 1;
+        drag.top += 1;
+        if (!SendMessageW(window, WM_SIZING, WMSZ_TOPLEFT, (LPARAM)&drag) ||
+            !EqualRect(&drag, &before)) goto fail;
+        drag.right += 1;
+        drag.bottom += 1;
+        if (!SendMessageW(window, WM_SIZING, WMSZ_RIGHT, (LPARAM)&drag) ||
+            drag.right != before.right || drag.bottom != before.bottom+1) goto fail;
+        if (!SendMessageW(window, WM_SIZING, WMSZ_BOTTOMRIGHT, (LPARAM)&drag) ||
+            !EqualRect(&drag, &before)) goto fail;
         if (!history_probe(view)) failed=1;
         SetFocus(view);
         SendMessageW(view,WM_CHAR,'!',1);
@@ -597,6 +610,15 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         PostMessageW(view,WM_KEYDOWN,'T',(1L << 30)|1);
         PostMessageW(view,WM_KEYUP,'T',1L << 30);
         return;
+    }
+    if (stage>=1 && stage<=3) {
+        static RECT enlarged;
+        RECT current;
+        GetClientRect(view,&current);
+        if (stage==1) {
+            if (current.right<=original.right || current.bottom<=original.bottom) goto fail;
+            enlarged=current;
+        } else if (!EqualRect(&current,&enlarged)) goto fail;
     }
     if (stage==4 && !fixed_zoom) {
         GetClientRect(view,&original);

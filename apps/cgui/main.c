@@ -2,7 +2,7 @@
 #include "terminal_spawn.h"
 #include "tray.h"
 #include "cli.h"
-#include <termole/cview.h>
+#include "gui/cview_layout.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -126,6 +126,13 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         update_pixels(window);
         if (g_session) termole_session_visibility(g_session,IsWindowVisible(window) && !IsIconic(window));
         return DefWindowProcW(window,message,wparam,lparam);
+    case WM_ENTERSIZEMOVE:
+    case WM_EXITSIZEMOVE:
+        cview_sizing(g_view, message == WM_ENTERSIZEMOVE);
+        return 0;
+    case WM_SIZING:
+        return cview_snap_rect(g_view, window, wparam, (RECT *)lparam) ? TRUE :
+               DefWindowProcW(window, message, wparam, lparam);
     case WM_SIZE:
         if (g_view) {
             RECT client;
@@ -226,7 +233,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
-    if (termole_cview_create(window, g_session, &view_options, &g_view) != TERMOLE_STATUS_OK) {
+    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &g_view) != TERMOLE_STATUS_OK) {
         fputs("termole: cannot create window\n", stderr);
         termole_session_destroy(g_session);
         g_session=NULL;
@@ -383,7 +390,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
-            if (termole_cview_scale(g_view,&style,next.zoom,zooming && next.resize_keep_grid) != TERMOLE_STATUS_OK) {
+            if (cview_scale_layout(g_view,&style,&next.layout,next.zoom,next.resize_keep_grid) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
                 fputs("termole: could not reload font\n", stderr);
                 continue;

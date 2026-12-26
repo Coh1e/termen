@@ -450,10 +450,44 @@ static Cursor blank_cursor(Display *d, Window win)
     return cursor;
 }
 
-static int cells(int pixels, int advance)
+static void grid_hints(Display *d, Window win, grid_layout p, const termole_font *font)
 {
-    int n = pixels / advance;
-    return n < 1 ? 1 : n > 1000 ? 1000 : n;
+    XSizeHints hints = {0};
+    if (p.snap) {
+        hints.flags = PBaseSize | PResizeInc | PMinSize;
+        hints.base_width = grid_horizontal(p);
+        hints.base_height = grid_vertical(p);
+        hints.width_inc = font->width;
+        hints.height_inc = font->height;
+        hints.min_width = hints.base_width + font->width;
+        hints.min_height = hints.base_height + font->height;
+    }
+    XSetWMNormalHints(d, win, &hints);
+}
+
+static void grid_state(Display *d, Window win, Atom state, bool *fullscreen, bool *maximized)
+{
+    Atom type;
+    int format;
+    unsigned long count, remaining;
+    unsigned char *data = NULL;
+    *fullscreen = *maximized = false;
+    if (XGetWindowProperty(d, win, state, 0, 128, False, XA_ATOM, &type, &format,
+                           &count, &remaining, &data) != Success) return;
+    if (type == XA_ATOM && format == 32) {
+        Atom full = XInternAtom(d, "_NET_WM_STATE_FULLSCREEN", False);
+        Atom horz = XInternAtom(d, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+        Atom vert = XInternAtom(d, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+        bool x = false, y = false;
+        for (unsigned long i = 0; i < count; ++i) {
+            Atom a = ((Atom *)data)[i];
+            if (a == full) *fullscreen = true;
+            if (a == horz) x = true;
+            if (a == vert) y = true;
+        }
+        *maximized = x && y;
+    }
+    if (data) XFree(data);
 }
 
 static void set_title(Display *d, Window win, const char *title)
@@ -512,7 +546,11 @@ int main(int argc, char **argv)
         goto cleanup;
     }
     int cols = options.config.columns, rows = options.config.rows;
-    int w = cols * f.font.width + 2 * f.font.style.pad_x, h = rows * f.font.height + 2 * f.font.style.pad_y;
+    int w = cols * f.font.width + grid_horizontal(options.config.layout), h = rows * f.font.height + grid_vertical(options.config.layout);
+    if (w > 65535 || h > 65535) {
+        fputs("termole: initial grid exceeds X11 window dimensions\n", stderr);
+        goto cleanup;
+    }
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
     unsigned pointer_shape=TERMOLE_POINTER_TEXT;
     Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
@@ -528,7 +566,10 @@ int main(int argc, char **argv)
     }
     unsigned char held[256] = {0};
     XkbSetDetectableAutoRepeat(d, True, NULL);
-    XSelectInput(d, win, ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
+    Atom state = XInternAtom(d, "_NET_WM_STATE", False);
+    bool fullscreen = false, maximized = false;
+    grid_hints(d, win, options.config.layout, &f.font);
+    XSelectInput(d, win, PropertyChangeMask | ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, win, &close, 1);
@@ -559,7 +600,7 @@ int main(int argc, char **argv)
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
     unsigned dragging=0;
     int edge_x=0,edge_y=0;
-    int64_t edge_due=0;
+    int64_t edge_due=0, resize_due=0;
     mouse_clicks clicks={0};
     selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
@@ -619,7 +660,7 @@ int main(int argc, char **argv)
         enum script_update update=script_take(options.host,&next);
         while (update!=SCRIPT_NONE || XPending(d)) {
             bool reload_requested=update!=SCRIPT_NONE;
-            bool settings=update==SCRIPT_SETTINGS,zooming=false;
+            bool settings=update==SCRIPT_SETTINGS;
             update=SCRIPT_NONE;
             XEvent e={0};
             if (!reload_requested) {
@@ -631,6 +672,12 @@ int main(int argc, char **argv)
                 }
                 if (!links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
+                if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
+                    grid_state(d, win, state, &fullscreen, &maximized);
+                    grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
+                    dirty = true;
+                    continue;
+                }
                 if (continue_transfer(d,transfers,&e)) continue;
                 if (e.type==SelectionRequest) {
                     serve_selection(d,win,e.xselectionrequest.selection==clipboard ? &copied : &primary,
@@ -788,6 +835,7 @@ int main(int argc, char **argv)
                             selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
                         else if (config_theme_action(&options.config,action)) {
                             f.font.style=options.config.style;
+                            grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                             posix_set_colors(v,config_colors(&options.config));
                             posix_set_light_theme(v,options.config.light);
                             f.font.foreground=options.config.foreground;
@@ -798,7 +846,7 @@ int main(int argc, char **argv)
                         if (action!=ACTION_RELOAD) {
                             next=options.config;
                             if (!config_zoom_action(&next,action,96,18)) continue;
-                            settings=zooming=true;
+                            settings=true;
                         }
                         reload_requested=true;
                     }
@@ -910,10 +958,13 @@ int main(int argc, char **argv)
                     fputs("termole: could not reload font\n", stderr);
                     continue;
                 }
-                int c = cells(w - 2 * candidate.font.style.pad_x, candidate.font.width), r = cells(h - 2 * candidate.font.style.pad_y, candidate.font.height);
-                if (zooming && next.resize_keep_grid) {
-                    int width=cols*candidate.font.width+2*candidate.font.style.pad_x;
-                    int height=rows*candidate.font.height+2*candidate.font.style.pad_y;
+                int c = grid_cells(w - grid_horizontal(next.layout), candidate.font.width), r = grid_cells(h - grid_vertical(next.layout), candidate.font.height);
+                if (next.resize_keep_grid && !fullscreen && !maximized &&
+                    (candidate.font.width != f.font.width || candidate.font.height != f.font.height ||
+                     grid_horizontal(next.layout)!=grid_horizontal(options.config.layout) ||
+                     grid_vertical(next.layout)!=grid_vertical(options.config.layout))) {
+                    int width=cols*candidate.font.width+grid_horizontal(next.layout);
+                    int height=rows*candidate.font.height+grid_vertical(next.layout);
                     if (width<=65535 && height<=65535) {
                         XResizeWindow(d,win,width,height);
                         c=cols;
@@ -929,8 +980,11 @@ int main(int argc, char **argv)
                 cols = c;
                 rows = r;
                 release_font(&f);
+                resize_due = 0;
                 f = candidate;
                 f.font.context = &f;
+                grid_hints(d, win, next.layout, &f.font);
+                grid_align(next.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                     posix_set_width(v, next.width_policy);
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
@@ -1020,16 +1074,26 @@ int main(int argc, char **argv)
             }
             if (e.type == Expose) dirty = true;
             if (e.type == ConfigureNotify) {
+                if (w != e.xconfigure.width || h != e.xconfigure.height) {
+                    uint32_t delay = fullscreen || maximized ? 0 : options.config.layout.delay_ms;
+                    resize_due = monotonic_ms() + delay;
+                }
                 w = e.xconfigure.width;
                 h = e.xconfigure.height;
+                grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                 posix_window_pixels(v,window_pixels(d,win,w,h));
-                int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
-                if ((c != cols || r != rows) && posix_resize(v, c, r, f.font.width, f.font.height)) {
-                    link_close(&links);
-                    cols=c;
-                    rows=r;
-                    posix_emit(options.host,v,"resize",cols,rows);
-                }
+                dirty = true;
+            }
+        }
+        if (resize_due && monotonic_ms() >= resize_due) {
+            resize_due = 0;
+            int c = grid_cells(w - grid_horizontal(options.config.layout), f.font.width);
+            int r = grid_cells(h - grid_vertical(options.config.layout), f.font.height);
+            if ((c != cols || r != rows) && posix_resize(v, c, r, f.font.width, f.font.height)) {
+                link_close(&links);
+                cols=c;
+                rows=r;
+                posix_emit(options.host,v,"resize",cols,rows);
                 dirty = true;
             }
         }
@@ -1092,6 +1156,10 @@ int main(int argc, char **argv)
         }
         if (XPending(d)) continue;
         int timeout=script_wait(options.host,16);
+        if (resize_due) {
+            int64_t remaining = resize_due - monotonic_ms();
+            if (remaining < timeout) timeout = remaining <= 0 ? 0 : (int)remaining;
+        }
         if (edge_due) {
             int64_t remaining=edge_due-monotonic_ms();
             if (remaining<timeout) timeout=remaining<=0 ? 0 : (int)remaining;

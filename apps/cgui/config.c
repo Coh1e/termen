@@ -21,7 +21,7 @@ static const startup_config defaults = {
     .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {.insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
-    .font_step = 0.5, .resize_keep_grid = true,
+    .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100},
     .scrollback_lines = 1000,
     .scroll_multiplier = 3,
     .selection_target = TERMOLE_SELECTION_PRIMARY,
@@ -496,6 +496,7 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
 bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    else if (!strcmp(key,"main.resize-by-cells")) cfg->layout.snap=value;
     else if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;
     else if (!strcmp(key,"mouse.alternate-scroll-mode")) cfg->disable_alternate_scroll=!value;
     else if (!strcmp(key,"bell.system")) cfg->disable_bell_system=!value;
@@ -506,6 +507,43 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
     else if (!strcmp(key,"desktop-notifications.enabled")) cfg->disable_notifications=!value;
     else if (!strcmp(key,"desktop-notifications.inhibit-when-focused")) cfg->allow_focused_notifications=!value;
     else return false;
+    return true;
+}
+
+static bool parse_padding(const char *s, grid_layout *layout)
+{
+    grid_layout p = {.snap = layout->snap, .delay_ms = layout->delay_ms};
+    s += strspn(s, " \t");
+    uint16_t *side[] = {&p.left, &p.top, &p.right, &p.bottom};
+    int count = 0;
+    for (;;) {
+        if (count == 4 || *s < '0' || *s > '9') return false;
+        unsigned n = 0;
+        do {
+            n = n * 10 + (*s++ - '0');
+            if (n > INT16_MAX) return false;
+        } while (*s >= '0' && *s <= '9');
+        *side[count++] = (uint16_t)n;
+        if (*s != 'x') break;
+        ++s;
+    }
+    if (count == 2) { p.right = p.left; p.bottom = p.top; }
+    else if (count != 4) return false;
+    if (*s && *s != ' ' && *s != '\t') return false;
+    s += strspn(s, " \t");
+    if (*s) {
+        char mode[48];
+        size_t len = strcspn(s, " \t");
+        if (len >= sizeof mode || s[len + strspn(s + len, " \t")]) return false;
+        for (size_t i = 0; i < len; ++i)
+            mode[i] = s[i] >= 'A' && s[i] <= 'Z' ? s[i] + ('a' - 'A') : s[i];
+        mode[len] = 0;
+        if (!strcmp(mode, "center")) p.align = GRID_CENTER;
+        else if (!strcmp(mode, "center-when-fullscreen")) p.align = GRID_FULLSCREEN;
+        else if (!strcmp(mode, "center-when-maximized-and-fullscreen")) p.align = GRID_MAXIMIZED;
+        else return false;
+    }
+    *layout = p;
     return true;
 }
 
@@ -706,10 +744,9 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (strcmp(section, "main")) return false;
     if (!strcmp(key, "include")) return import_path(c, s);
     if (!strcmp(key, "pad")) {
-        uint16_t x, y;
-        if (!dimension(&s, &x) || *s++ != 'x' || !dimension(&s, &y) || *s) return false;
-        style->pad_x = x;
-        style->pad_y = y;
+        if (!parse_padding(s, &c->layout)) return false;
+        style->pad_x = c->layout.left;
+        style->pad_y = c->layout.top;
         return true;
     }
     if (!strcmp(key, "selection-target")) {
@@ -916,6 +953,11 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
                         config_assign_bool(&next,name,val.u.boolean)) continue;
+                }
+                if (!strcmp(section,"main") && !strcmp(key,"resize-delay-ms") &&
+                    val.type == TOML_INT64 && val.u.int64 >= 0 && val.u.int64 <= INT32_MAX) {
+                    next.layout.delay_ms = (uint32_t)val.u.int64;
+                    continue;
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && val.type==TOML_BOOLEAN) {
                     next.resize_keep_grid=val.u.boolean;

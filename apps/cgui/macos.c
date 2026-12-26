@@ -269,12 +269,14 @@ int main(int argc, char **argv)
     bool retained = false;
     bell_state bell={0};
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
-    CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + 2 * font.font.style.pad_x,
-                             options.config.rows * font.font.height + 2 * font.font.style.pad_y);
+    CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + grid_horizontal(options.config.layout),
+                             options.config.rows * font.font.height + grid_vertical(options.config.layout));
     id window = SEND(id, CGRect, unsigned long, unsigned long, BOOL)(GET(CLASS("NSWindow"), "alloc"),
         SEL_OF("initWithContentRect:styleMask:backing:defer:"), rect, options.borderless ? 0 : 15, 2, NO);
     if (!window) goto cleanup;
     SEND(void, BOOL)(window, SEL_OF("setReleasedWhenClosed:"), NO);
+    if (options.config.layout.snap)
+        SEND(void, CGSize)(window, SEL_OF("setContentResizeIncrements:"), CGSizeMake(font.font.width, font.font.height));
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
     set_title(window, shown_title);
@@ -287,6 +289,7 @@ int main(int argc, char **argv)
     SEND(void, BOOL)(app, SEL_OF("activateIgnoringOtherApps:"), YES);
     termole_frame frame = {0};
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
+    uint64_t resize_due = 0;
     posix_resize(v,grid_cols,grid_rows,font.font.width,font.font.height);
     CGSize previous_screen=CGSizeZero;
     script_bind(options.host,&options.config);
@@ -493,13 +496,18 @@ int main(int argc, char **argv)
             script_host *replacement=NULL;
             if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) &&
                 load_font(&candidate, rgb, &next)) {
+                bool changed=candidate.font.width!=font.font.width || candidate.font.height!=font.font.height ||
+                    grid_horizontal(next.layout)!=grid_horizontal(options.config.layout) ||
+                    grid_vertical(next.layout)!=grid_vertical(options.config.layout);
                 release_font(&font);
                 font = candidate;
                 font.font.context = &font;
-                if (zoom_action && next.resize_keep_grid && !SEND(BOOL)(window,SEL_OF("isZoomed")))
+                SEND(void, CGSize)(window, SEL_OF("setContentResizeIncrements:"),
+                    next.layout.snap ? CGSizeMake(font.font.width, font.font.height) : CGSizeMake(1, 1));
+                if (changed && next.resize_keep_grid && !SEND(BOOL)(window,SEL_OF("isZoomed")))
                     SEND(void, CGSize)(window,SEL_OF("setContentSize:"),
-                        CGSizeMake(grid_cols*font.font.width+2*font.font.style.pad_x,
-                                   grid_rows*font.font.height+2*font.font.style.pad_y));
+                        CGSizeMake(grid_cols*font.font.width+grid_horizontal(next.layout),
+                                   grid_rows*font.font.height+grid_vertical(next.layout)));
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                     posix_set_width(v, next.width_policy);
                 if (options.config.disable_alternate_scroll != next.disable_alternate_scroll)
@@ -527,6 +535,9 @@ int main(int argc, char **argv)
             } else { script_close(replacement); release_font(&candidate); }
         }
         CGRect bounds = object_rect(view,SEL_OF("bounds"));
+        bool fullscreen = (SEND(unsigned long)(window, SEL_OF("styleMask")) & (1UL << 14)) != 0;
+        grid_align(options.config.layout, &font.font.style, (int)bounds.size.width, (int)bounds.size.height,
+                   font.font.width, font.font.height, fullscreen, SEND(BOOL)(window, SEL_OF("isZoomed")));
         id screen=GET(window,"screen");
         CGSize monitor=screen ? object_rect(screen,SEL_OF("frame")).size : CGSizeZero;
         if (!CGSizeEqualToSize(previous_screen,monitor) || !CGSizeEqualToSize(rect.size,bounds.size)) {
@@ -541,10 +552,18 @@ int main(int argc, char **argv)
             posix_emit(options.host,v,active ? "focus" : "blur",grid_cols,grid_rows);
         }
         focused = active;
-        if (reloaded || !CGSizeEqualToSize(rect.size, bounds.size)) {
+        bool changed_size = !CGSizeEqualToSize(rect.size, bounds.size);
+        bool dragging = SEND(BOOL)(view, SEL_OF("inLiveResize"));
+        uint64_t ms = (uint64_t)now.tv_sec*1000 + now.tv_nsec/1000000;
+        if (changed_size) {
             rect = bounds;
-            int cols = (int)fmin(1000, fmax(1, (bounds.size.width - 2 * font.font.style.pad_x) / font.font.width));
-            int rows = (int)fmin(1000, fmax(1, (bounds.size.height - 2 * font.font.style.pad_y) / font.font.height));
+            resize_due = ms + (dragging ? options.config.layout.delay_ms : 0);
+        }
+        if (reloaded || (resize_due && (!dragging || ms >= resize_due))) {
+            resize_due = 0;
+            dirty = true;
+            int cols = (int)fmin(1000, fmax(1, (bounds.size.width - grid_horizontal(options.config.layout)) / font.font.width));
+            int rows = (int)fmin(1000, fmax(1, (bounds.size.height - grid_vertical(options.config.layout)) / font.font.height));
             if (posix_resize(v,cols,rows,font.font.width,font.font.height) && (cols!=grid_cols || rows!=grid_rows)) {
                 grid_cols=cols;
                 grid_rows=rows;

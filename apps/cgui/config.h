@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "host.h"
 #include <termole/core.h>
+#include <termole/grid.h>
 #include <termole/zoom.h>
 #include <termole/shortcuts.h>
 #include <stdbool.h>
@@ -43,6 +44,7 @@ typedef struct {
     double font_step;
     enum { STEP_POINTS, STEP_PIXELS, STEP_PERCENT } step_unit;
     bool resize_keep_grid;
+    grid_layout layout;
     uint32_t foreground, background;
     termole_style style;
     theme_colors inactive;

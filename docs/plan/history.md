@@ -122,7 +122,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
 | src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
-| src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边与居中模式未覆盖 |
+| src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | 待映射 | 未测 |
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | 待映射 | 未测 |
@@ -137,7 +137,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | 未测 |
-| src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | 待映射 | 未测 |
+| src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | config、windows_grid_resize、x11_padding | 严格类型、零延迟和延迟提交 |
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | 待映射 | 未测 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 通过 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
@@ -490,9 +490,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |
 | src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
 | src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 未测 | 待映射 | 未测 |
-| src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 未测 | 待映射 | 未测 |
-| src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 未测 | 待映射 | 未测 |
-| src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 未测 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
+| src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
+| src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，未测桌面全屏往返 |
+| src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
@@ -528,7 +528,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 未测 | 待映射 | 未测 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 未测 | 待映射 | 未测 |
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 未测 | 待映射 | 未测 |
-| src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 未测 | 待映射 | 未测 |
+| src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 通过 | windows_grid_resize、windows_reload | 拖动延迟、缩放与字体重载，使用 GDI，未逐帧比对 Direct2D |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 未测 |

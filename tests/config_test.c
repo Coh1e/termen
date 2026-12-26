@@ -7,11 +7,45 @@ int main(void)
 {
     startup_config cfg = {0};
     CHECK(config_read_text("[main]\npad='8x6'", &cfg));
+    CHECK(cfg.layout.snap && grid_horizontal(cfg.layout) == 16 && grid_vertical(cfg.layout) == 12);
     const char *bad_pad[] = {"", "-1x2", "1x", "1x2x3", "1x2x3x4x5", "65536x0", "0x0 none", "1x2 center extra"};
     for (size_t i = 0; i < sizeof bad_pad / sizeof *bad_pad; ++i) {
         CHECK(!config_assign(&cfg, "main", "pad", bad_pad[i]));
         CHECK(cfg.style.pad_x == 8 && cfg.style.pad_y == 6);
     }
+    CHECK(config_read_text("[main]\npad='1x3x6x8 center-when-fullscreen'", &cfg));
+    grid_layout pad;
+    CHECK(grid_scale(cfg.layout,144,&pad));
+    CHECK(80*10+grid_horizontal(pad)==811 && 24*20+grid_vertical(pad)==497);
+    for (int i=0; i<2; ++i) {
+        grid_align(pad,&cfg.style,820,512,10,20,true,false);
+        CHECK(cfg.style.pad_x==6 && cfg.style.pad_y==12);
+        CHECK(grid_cells(820-grid_horizontal(pad),10)==80 && grid_cells(512-grid_vertical(pad),20)==24);
+    }
+    grid_align(pad,&cfg.style,820,512,10,20,false,true);
+    CHECK(cfg.style.pad_x==2 && cfg.style.pad_y==5);
+    CHECK(config_assign(&cfg,"main","pad","1x3x6x8 CENTER-when-maximized-and-fullscreen"));
+    CHECK(grid_scale(cfg.layout,144,&pad));
+    grid_align(pad,&cfg.style,820,512,10,20,false,true);
+    CHECK(cfg.style.pad_x==6 && cfg.style.pad_y==12);
+    grid_align(pad,&cfg.style,1,1,10,20,true,false);
+    CHECK(cfg.style.pad_x==2 && cfg.style.pad_y==5 && grid_cells(1-grid_horizontal(pad),10)==1);
+    CHECK(!grid_scale((grid_layout){.left=65535},144,&pad));
+    CHECK(config_read_text("[main]\npad='1x2x4x5 center'\nresize-by-cells=false",&cfg));
+    CHECK(!cfg.layout.snap && grid_scale(cfg.layout,144,&pad));
+    CHECK(grid_snap_extent(880+grid_horizontal(pad)+4,grid_horizontal(pad),11)==880+grid_horizontal(pad));
+    CHECK(grid_snap_extent(880+grid_horizontal(pad)+6,grid_horizontal(pad),11)==891+grid_horizontal(pad));
+    CHECK(grid_snap_extent(480+grid_vertical(pad)-9,grid_vertical(pad),20)==480+grid_vertical(pad));
+    CHECK(grid_snap_extent(480+grid_vertical(pad)+12,grid_vertical(pad),20)==500+grid_vertical(pad));
+    CHECK(!config_read_text("[main]\nresize-by-cells=1",&cfg));
+    CHECK(!config_read_text("[main]\nresize-keep-grid=1",&cfg));
+    CHECK(config_read_text("", &cfg) && cfg.layout.delay_ms == 100 && cfg.layout.snap && cfg.resize_keep_grid);
+    CHECK(config_read_text("[main]\nresize-delay-ms=0\nresize-keep-grid=false\nresize-by-cells=false\npad='2x3'",&cfg));
+    CHECK(!cfg.layout.delay_ms && !cfg.layout.snap && !cfg.resize_keep_grid);
+    CHECK(config_read_text("[main]\nresize-keep-grid=true",&cfg) && cfg.resize_keep_grid);
+    CHECK(!config_read_text("[main]\nresize-delay-ms=-1",&cfg));
+    CHECK(!config_read_text("[main]\nresize-delay-ms=2.5",&cfg));
+    CHECK(!config_read_text("[main]\nresize-delay-ms=2147483648",&cfg));
     CHECK(config_read_text("[main]\nterm='xterm-256color'\n[environment]\nVAR='中文=1'\nEMPTY=''", &cfg));
     CHECK(cfg.child_env_count == 3 && !strcmp(cfg.child_env, "TERM=xterm-256color"));
     const char *entry = cfg.child_env + strlen(cfg.child_env) + 1;

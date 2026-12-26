@@ -42,6 +42,41 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (argc == 2 && !strcmp(argv[1], "padding")) {
+        XSizeHints hints;
+        XWindowAttributes attrs;
+        long supplied;
+        if (!XGetWMNormalHints(display, window, &hints, &supplied) ||
+            !(hints.flags & PResizeInc) || hints.base_width!=7 || hints.base_height!=11 ||
+            !XGetWindowAttributes(display, window, &attrs) ||
+            attrs.width!=93*hints.width_inc+7 || attrs.height!=27*hints.height_inc+11) return 13;
+        XResizeWindow(display, window, attrs.width+4, attrs.height+6);
+        XFlush(display);
+        printf("\033[?25l\033[H\033[48;2;255;0;0m  \033[0m");
+        fflush(stdout);
+        for (int i=0;i<100;++i) {
+            nanosleep(&(struct timespec){0,20000000},NULL);
+            XImage *image=XGetImage(display,window,0,0,12,12,AllPlanes,ZPixmap);
+            if (!image) return 14;
+            int aligned = XGetPixel(image,3,6)==0xff0000 &&
+                          XGetPixel(image,2,6)==0x123456 && XGetPixel(image,3,5)==0x123456;
+            XDestroyImage(image);
+            if (aligned) {
+                XResizeWindow(display,window,attrs.width+hints.width_inc,attrs.height+hints.height_inc);
+                XSync(display,False);
+                if (ioctl(STDIN_FILENO,TIOCGWINSZ,&size) || size.ws_col!=93 || size.ws_row!=27) return 16;
+                for (int j=0;j<100;++j) {
+                    nanosleep(&(struct timespec){0,20000000},NULL);
+                    if (!ioctl(STDIN_FILENO,TIOCGWINSZ,&size) && size.ws_col==94 && size.ws_row==28) {
+                        XCloseDisplay(display);
+                        return 0;
+                    }
+                }
+                return 17;
+            }
+        }
+        return 15;
+    }
     if (timer) {
         int ok=expect_title(display,window,"Timer active",0) &&
                expect_title(display,window,"Timer reloaded",0);

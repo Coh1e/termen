@@ -107,7 +107,11 @@ primary-paste = "F9"
 
 Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘的加、减和 0 也可配合 Ctrl 使用。可在 `[key-bindings]` 中重设 `font-increase`、`font-decrease` 和 `font-reset`。
 
-在 `[main]` 中，`font-size-adjustment = 0.5` 表示每次调整半磅，这是默认值。也可填 `"3px"` 或 `"7.5%"`。百分比缩小时除以放大倍率。Windows 和 Linux 当前将字号限制在 6 到 96 像素之间，连续调整会累积小数。默认调整窗口大小以保留行列数。设置 `resize-keep-grid = false` 可保持窗口大小，让终端重新计算行列数。
+在 `[main]` 中，`pad = "8x6"` 表示左右各 8、上下各 6。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
+
+默认 `resize-by-cells = true`。Windows 拖动边框时按整格调整，Linux X11 向窗口管理器提供尺寸步长，实际吸附取决于窗口管理器。`resize-delay-ms` 默认 100，设为 0 可立即重排。Windows 松开边框时立即提交最后的尺寸，X11 按最后一次尺寸变化计时。
+
+在 `[main]` 中，`font-size-adjustment = 0.5` 表示每次调整半磅，这是默认值。也可填 `"3px"` 或 `"7.5%"`。百分比缩小时除以放大倍率。Windows 和 Linux 当前将字号限制在 6 到 96 像素之间，连续调整会累积小数。浮动窗口缩放或重载字体、边距导致网格尺寸变化时，默认调整窗口大小以保留行列数。设置 `resize-keep-grid = false` 可保持窗口大小，让终端重新计算行列数。
 
 Shift+PageUp 和 Shift+PageDown 默认上下翻一页。可在 `[key-bindings]` 里用 `scrollback-up-page` 和 `scrollback-down-page` 改键。半页用 `scrollback-up-half-page` 和 `scrollback-down-half-page`，单行用 `scrollback-up-line` 和 `scrollback-down-line`，历史顶部和底部用 `scrollback-home` 和 `scrollback-end`。这六项默认没有快捷键。
 
