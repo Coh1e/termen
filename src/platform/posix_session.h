@@ -2,6 +2,7 @@
 
 #include <termole/core.h>
 #include "core/links.h"
+#include "core/clipboard.h"
 #include "common/render_batch.h"
 #include "gui/find.h"
 
@@ -64,6 +65,8 @@ public:
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
+    void set_osc52(osc52_policy policy);
+    void take_osc52(osc52_batch *batch);
     void active_notification(const termole_notification *notice);
     void reset_shell_events(bool enable);
     bool find(termole_find*,int,const char*,size_t,int);

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "host.h"
 #include <termole/core.h>
+#include "core/clipboard.h"
 #include <termole/grid.h>
 #include <termole/zoom.h>
 #include <termole/shortcuts.h>
@@ -36,6 +37,7 @@ typedef struct {
     size_t override_count;
     initial_window_mode initial_mode;
     uint32_t render_lower_ns,render_upper_ns;
+    osc52_policy osc52;
     termole_selection_target selection_target;
     bool has_word_delimiters;
     char word_delimiters[4096];

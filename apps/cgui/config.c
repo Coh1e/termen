@@ -941,6 +941,15 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         style->bold_bright = 2;
         return true;
     }
+    if (!strcmp(section,"security")) {
+        if (strcmp(key,"osc52")) return false;
+        if (!strcmp(s,"disabled")) c->osc52=OSC52_DISABLED;
+        else if (!strcmp(s,"copy-enabled")) c->osc52=OSC52_COPY;
+        else if (!strcmp(s,"paste-enabled")) c->osc52=OSC52_PASTE;
+        else if (!strcmp(s,"enabled")) c->osc52=OSC52_ENABLED;
+        else return false;
+        return true;
+    }
     if (!strcmp(section,"tweak") && !strcmp(key,"surface-bit-depth")) {
         if (!strcmp(s,"auto")) c->face_sizes.surface_depth=0;
         else if (!strcmp(s,"8-bit")) c->face_sizes.surface_depth=8;
@@ -1318,7 +1327,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "security") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {

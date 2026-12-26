@@ -139,7 +139,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | config、software | 默认自动、0/4/UINT32_MAX、越界、负数、小数和布尔值，另验 damage-whole-window |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | config、windows_grid_resize、x11_padding | 严格类型、零延迟和延迟提交 |
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
-| src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | 待映射 | 未测 |
+| src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | config | 双端配置解析通过 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 通过 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 通过 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
 | src/config.zig:1572 | history indicator validates position, single line text and color pair | 通过 | config | 双端通过 |
@@ -237,8 +237,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:565 | diagnostic shutdown preserves a stream while its reader keeps making progress | 通过 | 待映射 | 未测 |
 | src/session.zig:599 | diagnostic writer drains complete records in order and bounds a stalled pipe | 通过 | 待映射 | 未测 |
 | src/session.zig:625 | input writer owns bytes, preserves order and cancels a stalled pipe | 通过 | 待映射 | 未测 |
-| src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | 待映射 | 未测 |
-| src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | 待映射 | 未测 |
+| src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | session_contract | Windows ConPTY 和 Linux PTY 通过 |
+| src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | session_contract | Windows ConPTY 和 Linux PTY 通过 |
 | src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 四种焦点、响铃及查询顺序通过，首条 DA 的能力声明仍未对齐 |
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | terminal_environment、pipe_job | 两端检查外层标识清理、TERM 保留、PWD、真彩色和重定向继承 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | terminal_environment | 两端独立 PTY 子进程核对中文、等号、空值、当前目录和宿主环境，Windows 另测大小写覆盖和 SystemRoot |

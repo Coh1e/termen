@@ -4,6 +4,8 @@
 #include "platform/posix_session.h"
 #endif
 
+#include "core/clipboard.h"
+#include "platform/pty.h"
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -85,8 +87,94 @@ static bool retained_frame()
     return selection.text(retained)==payload+payload+"!"+accents;
 }
 
+static bool clipboard_reader()
+{
+    using namespace std::chrono_literals;
+#ifdef _WIN32
+    termole::SessionOptions options;
+    options.program=L"cmd.exe";
+    options.arguments={L"/d",L"/q",L"/c",L"set /p x= & echo \033]52;p;5Lit5paH\a\033]52;c;?\a & set /p y="};
+    auto result=termole::NativeSession::create(options);
+    if (!result) return false;
+    auto &session=*result;
+    auto notify=[&]{return session->write("ok\r").has_value();};
+#else
+    termole::platform::PosixSessionOptions options;
+    options.arguments={"/bin/sh","-c","read x; printf '\\033]52;p;5Lit5paH\\007\\033]52;c;?\\007'; read y"};
+    std::string error;
+    auto session=termole::platform::PosixSession::create(options,error);
+    if (!session) return false;
+    auto notify=[&]{return session->write("ok\r",error);};
+#endif
+    session->set_osc52(OSC52_COPY);
+    if (!notify()) return false;
+    osc52_batch batch{};
+    const auto deadline=std::chrono::steady_clock::now()+5s;
+    do {
+        std::this_thread::sleep_for(10ms);
+        session->take_osc52(&batch);
+    } while (!batch.count && std::chrono::steady_clock::now()<deadline);
+    session->set_osc52(OSC52_DISABLED);
+    const auto &r=batch.items[0];
+    bool ok=batch.count==1 && r.target=='p' && r.text && std::string_view(r.text,r.size)=="中文";
+    osc52_release(&batch);
+    return notify() && ok;
+}
+
+static bool clipboard_wire(bool multi)
+{
+    using namespace termole::platform;
+    const std::string stream = multi ? "\033]52;cp;5Lit5paH\a\033]52;pc;?\033\\\033]52;sc;?\a"
+                                     : "\033]52;p;5Lit5paH\a";
+    PtyOptions options;
+#ifdef _WIN32
+    options.arguments = {"cmd.exe","/d","/q","/c","echo " + stream + "END52"};
+#else
+    options.arguments = {"/bin/sh","-c","printf '%s' '" + stream + "END52'"};
+#endif
+    std::string error;
+    auto pty = Pty::spawn(options,error);
+    if (!pty) { std::fprintf(stderr,"%s\n",error.c_str()); return false; }
+    std::string wire;
+    char buf[512];
+    while (wire.size()<4096 && wire.find("END52")==wire.npos) {
+        auto n = pty->read(buf,sizeof buf);
+        if (n<=0) break;
+        wire.append(buf,n);
+    }
+    if (pty->wait()!=0 || wire.size()>4096 || wire.find("END52")==wire.npos) return false;
+    pty->close();
+    termole_vt *raw=nullptr;
+    if (termole_vt_create(80,24,&raw)!=TERMOLE_CORE_OK) return false;
+    std::unique_ptr<termole_vt,decltype(&termole_vt_free)> vt(raw,termole_vt_free);
+    vt_osc52_policy(raw,multi ? OSC52_ENABLED : OSC52_COPY);
+    for (char c : wire) if (termole_vt_feed(raw,&c,1)) return false;
+    osc52_batch batch{};
+    vt_osc52_take(raw,&batch);
+    vt.reset();
+    bool ok = batch.count==(multi ? 3u : 1u);
+    for (size_t i=0;ok && i<batch.count;++i) {
+        const auto &r=batch.items[i];
+        ok = r.target==(multi ? "cps"[i] : 'p') && r.alternate==(multi ? "pcc"[i] : 0) &&
+            r.bell==(i!=1) && r.query==(i!=0) &&
+            (i ? !r.text : r.text && std::string_view(r.text,r.size)=="中文");
+    }
+    if (!ok) {
+        std::fprintf(stderr,"OSC52 multi=%d count=%zu wire:",multi,batch.count);
+        for (unsigned char c : wire) std::fprintf(stderr," %02x",unsigned(c));
+        std::fputc('\n',stderr);
+    }
+    osc52_release(&batch);
+    return ok;
+}
+
 int main()
 {
+    if (!clipboard_reader()) {
+        std::fputs("Missing OSC 52 copy in the session reader\n",stderr);
+        return 1;
+    }
+    if (!clipboard_wire(false) || !clipboard_wire(true)) return 1;
     if (!synchronized_output()) {
         std::fputs("Synchronized output release or mode query failed\n",stderr);
         return 1;

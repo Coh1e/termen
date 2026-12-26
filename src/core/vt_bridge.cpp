@@ -1,6 +1,7 @@
 #include <termole/core.h>
 #include "common/limits.h"
 #include "core/terminal.h"
+#include "core/clipboard.h"
 #include "core/app_id.h"
 #include "core/links.h"
 #include "core/search.h"
@@ -697,6 +698,37 @@ termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t
 
 void termole_vt_use_tray(termole_vt* vt, termole::TrayQueue* queue) {
     vt->screen.use_tray(queue);
+}
+
+void vt_osc52_policy(termole_vt *vt, osc52_policy policy)
+{
+    if (!vt) return;
+    using Policy = termole::Terminal::ClipboardPolicy;
+    vt->screen.clipboard_policy(policy == OSC52_COPY ? Policy::Copy :
+        policy == OSC52_PASTE ? Policy::Paste :
+        policy == OSC52_ENABLED ? Policy::Enabled : Policy::Disabled);
+}
+
+using ClipboardStorage = std::vector<termole::Terminal::ClipboardRequest>;
+
+void vt_osc52_take(termole_vt *vt, osc52_batch *batch)
+{
+    *batch = {};
+    if (!vt) return;
+    auto requests = vt->screen.take_clipboard();
+    if (requests.empty() || requests.size() > std::size(batch->items)) return;
+    auto storage = new (std::nothrow) ClipboardStorage(std::move(requests));
+    if (!storage) return;
+    batch->storage = storage;
+    for (const auto &r : *storage)
+        batch->items[batch->count++] = {r.target, r.alternate, r.bell, r.query,
+            r.query ? nullptr : r.text.c_str(), r.text.size()};
+}
+
+void osc52_release(osc52_batch *batch)
+{
+    delete static_cast<ClipboardStorage *>(batch->storage);
+    *batch = {};
 }
 
 void termole_vt_active_notification(termole_vt* vt, const termole_notification* message) {

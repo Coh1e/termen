@@ -487,6 +487,14 @@ int main(void)
     CHECK(!config_read_text("[key-bindings]\nprimary-paste='Shift+Shift+Insert'",&cfg));
     CHECK(!config_read_text("[key-bindings]\nprimary-paste='F8'\nquit='F8'",&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
+    CHECK(config_read_text("[main]",&cfg) && cfg.osc52==OSC52_DISABLED);
+    CHECK(config_read_text("[security]\nosc52='copy-enabled'",&cfg) && cfg.osc52==OSC52_COPY);
+    CHECK(config_read_text("[security]\nosc52='paste-enabled'",&cfg) && cfg.osc52==OSC52_PASTE);
+    CHECK(config_read_text("[security]\nosc52='enabled'",&cfg) && cfg.osc52==OSC52_ENABLED);
+    CHECK(config_read_text("[security]\nosc52='disabled'",&cfg) && cfg.osc52==OSC52_DISABLED);
+    CHECK(!config_read_text("[security]\nosc52='yes'",&cfg));
+    CHECK(!config_read_text("[security]\nosc52=true",&cfg));
+    CHECK(!config_read_text("[security]\nosc25='enabled'",&cfg));
     CHECK(config_read_text("[main]",&cfg) && cfg.selection_target==TERMOLE_SELECTION_PRIMARY);
     CHECK(config_read_text("[main]\nselection-target='both'",&cfg) && cfg.selection_target==TERMOLE_SELECTION_BOTH);
     CHECK(!config_read_text("[main]\nselection-target='invalid'",&cfg));

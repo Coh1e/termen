@@ -11,6 +11,7 @@
 
 #include <termole/core.h>
 #include "core/links.h"
+#include "core/clipboard.h"
 #include "gui/find.h"
 #include <termole/termole.h>
 
@@ -53,6 +54,8 @@ public:
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision, int offset=0, bool force=false, bool *alternate=nullptr) const;
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
+    void set_osc52(osc52_policy policy);
+    void take_osc52(osc52_batch *batch);
     void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);
     bool find(termole_find*,int,const char*,size_t,int);

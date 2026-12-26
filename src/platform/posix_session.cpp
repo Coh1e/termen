@@ -217,6 +217,18 @@ void PosixSession::set_colors(termole_color_defaults colors)
     ++revision_;
 }
 
+void PosixSession::set_osc52(osc52_policy policy)
+{
+    std::lock_guard lock(mutex_);
+    vt_osc52_policy(vt_,policy);
+}
+
+void PosixSession::take_osc52(osc52_batch *batch)
+{
+    std::lock_guard lock(mutex_);
+    vt_osc52_take(vt_,batch);
+}
+
 void PosixSession::active_notification(const termole_notification *notice)
 {
     std::lock_guard lock(mutex_);
