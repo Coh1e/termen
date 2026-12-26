@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <utility>
 
 namespace fs=std::filesystem;
 using namespace std::chrono_literals;
@@ -34,14 +35,24 @@ int main(int argc,char **argv)
     if (argc!=4) return 2;
     const fs::path exe=fs::absolute(argv[1]);
     bool nvim=fs::path(argv[2])=="nvim",shell=fs::path(argv[3])=="shell";
-    const auto dir=fs::temp_directory_path()/("termole-edit-"+std::to_string(
+    const auto prefix="termole-edit-"+std::to_string(
 #ifdef _WIN32
         GetCurrentProcessId()
 #else
         getpid()
 #endif
-    ));
-    CHECK(fs::create_directory(dir));
+    );
+    // A previous editor may have held a file open during cleanup. Never reuse
+    // its directory when the OS recycles a process ID.
+    fs::path dir;
+    for (unsigned attempt=0;attempt<100;++attempt) {
+        auto candidate=fs::temp_directory_path()/(prefix+"-"+std::to_string(attempt));
+        if (fs::create_directory(candidate)) {
+            dir=std::move(candidate);
+            break;
+        }
+    }
+    CHECK(!dir.empty());
     struct Cleanup {
         fs::path path;
         ~Cleanup() { std::error_code ec; fs::remove_all(path,ec); }

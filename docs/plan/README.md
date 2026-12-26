@@ -244,6 +244,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## 应用验收
 
+Windows editor_helix_shell 曾在启动前因临时目录重名失败（build/history/appid-first.log）。编辑器测试改为独占新建目录，遇到残留的同名目录时尝试新后缀，避免复用其他测试的数据。双端复跑通过。
+
 Windows 和 Linux 各六项 `editor_*` 测试连续三轮通过。Windows 使用 Neovim 0.13.0、Helix 25.07.1、lazygit 0.69.0，Ubuntu 使用 Neovim 0.11.6、Helix 25.07.1、lazygit 0.57.0。直接和 shell 启动均验证编辑器插入中文、100×30 缩至 80×20 后重绘、保存的 UTF-8 与原 CRLF 完整一致。临时 Git 仓库的差异标记在 120×35 和 100×30 均可见。shell 路径等待新的行尾提示符，核对后续命令、退出码、光标和鼠标模式。证据为 PTY 和会话帧，未覆盖桌面输入法。
 
 Windows 配置 CMake 时找到 `fzf.exe` 后启用 `t06_fzf`、`visual_fzf_interaction` 和 `visual_fzf_standalone`。0.75.0 实测真实 ConPTY，按上下键切换高亮，Esc 返回 130，第二次输入 `ban` 只剩 `banana`，Enter 返回 0，随后 CMD 收到 `hello` 并正常退出。`build/audit-win/fz-*.bmp` 记录嵌入和独立窗口的主屏、移动、筛选和恢复。取消和确认后下半区非背景像素均为零，光标在预期单元格。独立窗口按实际 DPI 捕获 81×25 网格，逐字节验证回传行。候选文件使用 CRLF，避免 CMD 分组 echo 管道添加尾空格。三项各连续通过五次。
