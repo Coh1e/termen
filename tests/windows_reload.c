@@ -82,6 +82,26 @@ static int tray_lifetime(void)
     ok=ok && tray.shown && !tray.deadline;
     tray_event(&tray,NULL,tray.id,NIN_BALLOONHIDE);
     ok=ok && !tray.shown;
+    static startup_config cfg,next;
+    const char *same="[desktop-notifications]\ncommand='helper show'\n[environment]\nCHANNEL='first'";
+    if (!config_read_text(same,&cfg) || !config_read_text(same,&next)) return 0;
+    tray.config=&cfg;
+    tray.shown=tray.helper.active=true;
+    tray.helper.reply=(notice_reply){.id=42,.has_id=true};
+    tray_reconfigure(&tray,&next);
+    ok=ok && tray.shown && tray.helper.reply.has_id && tray.helper.reply.id==42;
+    if (!config_assign(&next,"desktop-notifications","close","new-helper close")) return 0;
+    tray_reconfigure(&tray,&next);
+    ok=ok && !tray.shown && !tray.helper.reply.has_id;
+    tray.shown=tray.helper.active=true;
+    tray.helper.reply=(notice_reply){.id=43,.has_id=true};
+    if (!config_read_text("[desktop-notifications]\ncommand='helper show'\n[environment]\nCHANNEL='second'",&next)) return 0;
+    tray_reconfigure(&tray,&next);
+    ok=ok && !tray.shown && !tray.helper.reply.has_id;
+    tray.shown=tray.helper.active=true;
+    tray.helper.reply=(notice_reply){.id=44,.has_id=true};
+    tray_clear(&tray,false);
+    ok=ok && !tray.shown && !tray.helper.reply.has_id;
     DestroyWindow(target);
     return ok;
 }

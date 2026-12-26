@@ -7,6 +7,7 @@
 #include <float.h>
 #include "config.h"
 #include "launch.h"
+#include "notice_command.h"
 #include "core/links.h"
 #include "core/app_id.h"
 #include "modules.h"
@@ -939,6 +940,17 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"bell") && !strcmp(key,"command")) {
         if (strlen(s)>=sizeof c->bell_command) return false;
         strcpy(c->bell_command,s);
+        return true;
+    }
+    if (!strcmp(section,"desktop-notifications")) {
+        char *dest;
+        enum notice_template kind;
+        if (!strcmp(key,"command")) { dest=c->notice_command; kind=NOTICE_SHOW_CMD; }
+        else if (!strcmp(key,"command-action-argument")) { dest=c->notice_action; kind=NOTICE_ACTION_ARG; }
+        else if (!strcmp(key,"close")) { dest=c->notice_close; kind=NOTICE_CLOSE_CMD; }
+        else return false;
+        if (strlen(s)>=sizeof c->notice_command || !notice_validate(s,kind)) return false;
+        strcpy(dest,s);
         return true;
     }
     if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);

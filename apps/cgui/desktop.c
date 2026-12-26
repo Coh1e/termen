@@ -75,8 +75,9 @@ static void finish(desktop_state *s,bool close_remote,bool report,bool clicked)
 {
     s->queued=false;
     if (s->pending) s->cancelled=true;
-    if (!s->id) return;
-    if (close_remote) close_id(s,s->owner,s->id);
+    if (s->helper.active) notice_stop(&s->helper,s->children,s->config,close_remote);
+    else if (!s->id) return;
+    else if (close_remote) close_id(s,s->owner,s->id);
     s->id=0;
     s->deadline=0;
     posix_active_notification(s->view,NULL);
@@ -91,6 +92,8 @@ void desktop_clear(desktop_state *s,bool report)
 {
     finish(s,true,report,false);
 }
+
+static void activate(desktop_state *s);
 
 static int event(message *m,void *userdata,bus_error *error)
 {
@@ -111,6 +114,12 @@ static int event(message *m,void *userdata,bus_error *error)
         if (strlen(action)!=1 || action[0]<'1' || action[0]>'0'+s->notice.button_count) return 0;
         s->notice.button=(uint8_t)(action[0]-'0');
     }
+    activate(s);
+    return 0;
+}
+
+static void activate(desktop_state *s)
+{
     finish(s,true,true,true);
     if (s->scripted && s->host) script_notification_click(s->host,&s->notice,s->cols,s->rows);
     if (s->notice.focus) {
@@ -124,7 +133,6 @@ static int event(message *m,void *userdata,bus_error *error)
                    SubstructureRedirectMask|SubstructureNotifyMask,&request);
         XFlush(s->display);
     }
-    return 0;
 }
 
 static int owner_changed(message *m,void *userdata,bus_error *error)
@@ -185,6 +193,13 @@ static const char *sound_name(const char *name)
 static void submit(desktop_state *s)
 {
     s->queued=false;
+    if (*s->config->notice_command) {
+        if (!notice_start(&s->helper,s->config,&s->notice,s->title,s->replace)) return;
+        int timeout=s->notice.timeout_ms;
+        s->deadline=timeout ? s->now+(timeout<0 ? 30000 : timeout) : 0;
+        posix_active_notification(s->view,&s->notice);
+        return;
+    }
     if (!connect_bus(s)) return;
     const termole_notification *n=&s->notice;
     message *m=NULL;
@@ -221,7 +236,9 @@ done:
 
 static void queue_notice(desktop_state *s,const termole_shell_batch *batch,int index)
 {
-    desktop_clear(s,true);
+    bool same=s->helper.active && *s->notice.id && !strcmp(s->notice.id,batch->notifications[index].id);
+    s->replace=same ? s->helper.reply.id : 0;
+    finish(s,!same,true,false);
     s->notice=batch->notifications[index];
     s->scripted=index>=batch->script_start;
     s->queued=true;
@@ -245,11 +262,19 @@ void desktop_update(void *data,const termole_shell_batch *batch,int selected)
 
 void desktop_poll(desktop_state *s,const startup_config *cfg,bool focused,bool visible)
 {
-    if ((s->queued || s->pending || s->id) && (cfg->disable_notifications ||
+    if ((s->queued || s->pending || s->id || s->helper.active) && (cfg->disable_notifications ||
         (s->deadline && s->now>=s->deadline) ||
         !termole_notification_allowed(&s->notice,!cfg->allow_focused_notifications,focused,visible)))
         desktop_clear(s,true);
     if (s->queued && !s->pending) submit(s);
+    if (s->helper.active) {
+        int action=notice_poll(&s->helper,s->notice.button_count);
+        if (action==-2) desktop_clear(s,true);
+        if (action>=0) {
+            s->notice.button=(uint8_t)action;
+            activate(s);
+        }
+    }
     for (unsigned i=0;s->bus && i<32;++i) {
         int rc=api.process(s->bus,NULL);
         if (!rc) break;

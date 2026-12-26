@@ -286,7 +286,18 @@ flash-alpha = 0.25
 
 默认开启系统响铃，关闭闪屏和失焦提醒。闪屏持续约 150 毫秒，颜色和透明度可以分别在深浅主题中设置。`flash-alpha` 取 0 到 1，默认 0.5。可在 `[bell]` 中设置 `command`。默认仅在窗口失焦时执行，设置 `command-focused = true` 后聚焦时也会执行。每个窗口每秒最多启动一次，标准输入为空，输出丢弃。Windows 直接启动配置的命令行，Linux 和 macOS 通过 `/bin/sh -c` 执行。任何能向终端输出 BEL 的程序都能触发这条命令，请只使用可信配置。
 
-设置 `bell.notify = true` 后，若同批没有显式通知，响铃会产生正文为 `Terminal bell` 的通知。脚本通知默认开启，聚焦时抑制。可在 `[desktop-notifications]` 中设置 `enabled = false` 关闭，或设置 `inhibit-when-focused = false` 允许聚焦时送达。每个窗口每秒最多送达一条通知，独立于响铃命令的计时。Windows 使用系统托盘。Linux 按需加载 `libsystemd.so.0`，通过会话 D-Bus 调用 `org.freedesktop.Notifications`。没有该库或通知服务时仍可收到脚本事件。macOS 目前只向脚本派发通知。
+设置 `bell.notify = true` 后，若同批没有显式通知，响铃会产生正文为 `Terminal bell` 的通知。脚本通知默认开启，聚焦时抑制。可在 `[desktop-notifications]` 中设置 `enabled = false` 关闭，或设置 `inhibit-when-focused = false` 允许聚焦时送达。每个窗口每秒最多送达一条通知，独立于响铃命令的计时。默认情况下 Windows 使用系统托盘。Linux 按需加载 `libsystemd.so.0`，通过会话 D-Bus 调用 `org.freedesktop.Notifications`。没有该库或通知服务时仍可收到脚本事件。macOS 目前只向脚本派发通知。
+
+Windows 和 Linux X11 可以在 `[desktop-notifications]` 中指定外部通知程序。以下示例需要自行提供对应的程序，三个模板各限 4095 个 UTF-8 字节。
+
+```toml
+[desktop-notifications]
+command = 'my-notify --title "${title}" --body "${body}" --replace ${replace-id} ${action-argument}'
+command-action-argument = '--button "${action-name}:${action-label}"'
+close = 'my-notify --close ${id}'
+```
+
+程序名必须固定，`${action-argument}` 必须独占一个参数。Termole 按默认动作和各按钮依次展开参数，原样传入标题、正文和标签。程序可在标准输出逐行写入 `id=31`、`action=default` 或 `action=2`。按钮编号从 1 开始。超过 128 字节的行会被丢弃。更换命令、工作目录或环境时会撤销旧通知。当前外部通知的 `${icon}` 为空。
 
 脚本还可监听 `bell` 和 `notification`。同批事件先派发 Shell 标记，再派发响铃和通知。每个脚本上下文在 200 毫秒内最多收到一次响铃。DEC 1042 静音不影响通知。
 

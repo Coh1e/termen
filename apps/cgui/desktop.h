@@ -1,9 +1,15 @@
 #pragma once
 #include "config.h"
+#include "notice_command.h"
 #include "platform/posix_view.h"
 #include <X11/Xlib.h>
 
 typedef struct {
+    const startup_config *config;
+    const char *title;
+    bell_state *children;
+    notice_helper helper;
+    uint32_t replace;
     posix_view *view;
     Display *display;
     Window window;

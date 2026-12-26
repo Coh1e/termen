@@ -170,8 +170,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | config | 默认绑定、连击回退、保留修饰键、别名与冲突拒绝通过 |
-| src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | 待映射 | 未测 |
-| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | 待映射 | 未测 |
+| src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | notice_command、notice_helper | 双端分块、溢出、超长行、无换行结尾和动作回传通过 |
+| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | notice_command、notice_helper | 双端拒绝程序名插值、元数据原样传参和关闭命令通过，icon 仍为空 |
 | src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |
 | src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | 待映射 | 未测 |
 | src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | 待映射 | 未测 |
@@ -193,7 +193,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | script_files | 两端脚本环境、二进制子视图、大小限制、非法输入、回调读取及 7 字节含 NUL 文本通过。Windows 包复用旧 JS 启动段 |
 | src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | shared_script | 双端独立全局对象、语法错误、无效配置回滚通过 |
 | src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过 |
-| src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | 待映射 | 未测 |
+| src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | session_script | 双端三轮回调配置独立副本通过 |
 | src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | config_include | 两端脚本顺序、四类无效数组回滚、环境变量和滚动倍率保持、命令行反序覆盖通过 |
 | src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
 | src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | 待映射 | 未测 |
@@ -560,7 +560,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 通过 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 通过 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 通过 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
-| src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 通过 | 待映射 | 未测 |
+| src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 通过 | windows_reload、notice_command | 同配置保留 ID，关闭命令、环境变更和清除丢弃旧 ID 通过 |
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | 待映射 | 未测 |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | 待映射 | 未测 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |

@@ -411,7 +411,7 @@ if(APPLE)
 endif()
 
 
-add_library(termole_config STATIC apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
+add_library(termole_config STATIC apps/cgui/notice_command.c apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
 target_include_directories(termole_config PUBLIC apps/cgui include src PRIVATE third_party/tomlc17/src)
 target_link_libraries(termole PRIVATE termole_config)
 if(BUILD_TESTING)
@@ -488,6 +488,27 @@ if(BUILD_TESTING)
   add_test(NAME pipe_job COMMAND pipe_job_test)
   set_tests_properties(pipe_job PROPERTIES TIMEOUT 15 FAIL_REGULAR_EXPRESSION "RECEIVER-NOISE"
     ENVIRONMENT "TERM_PROGRAM=pipe-parent")
+  add_executable(notice_command_test tests/notice_command_test.c)
+  target_link_libraries(notice_command_test PRIVATE termole_config termole_core)
+  add_test(NAME notice_command COMMAND notice_command_test)
+  if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XVFB_RUN))
+    set(notice_runner "")
+    if(NOT WIN32)
+      set(notice_runner ${XVFB_RUN} -a)
+    endif()
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/notice-helper.toml" CONTENT [=[
+[environment]
+TERMOLE_HELPER_ENV='test'
+[desktop-notifications]
+inhibit-when-focused=false
+command='"$<TARGET_FILE:notice_command_test>" --show ${title} ${body} ${replace-id} ${action-argument}'
+command-action-argument='${action-name}:${action-label}'
+close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
+]=])
+    add_test(NAME notice_helper COMMAND ${notice_runner} $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_BINARY_DIR}/notice-helper.toml" -e $<TARGET_FILE:notice_command_test> --client)
+    set_tests_properties(notice_helper PROPERTIES TIMEOUT 12 LABELS desktop)
+  endif()
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config termole_core)
   add_test(NAME config COMMAND config_test)

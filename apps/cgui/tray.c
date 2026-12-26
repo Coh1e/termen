@@ -9,14 +9,17 @@ static void wide(wchar_t *dest,int count,const char *text)
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,dest,count)) dest[0]=0;
 }
 
-static void dismiss(tray_state *tray,bool report,bool clicked)
+static void activate(tray_state *tray,script_host *host);
+
+static void dismiss(tray_state *tray,bool report,bool clicked,bool close_remote)
 {
     if (!tray->shown) return;
     tray->shown=false;
     tray->deadline=0;
     termole_session_active_notification(tray->session,NULL);
     NOTIFYICONDATAW icon={.cbSize=sizeof icon,.hWnd=tray->window,.uID=tray->id};
-    tray->notify(NIM_DELETE,&icon);
+    if (tray->helper.active) notice_stop(&tray->helper,NULL,tray->config,close_remote);
+    else tray->notify(NIM_DELETE,&icon);
     if (report) {
         char response[320];
         size_t length=termole_notification_response(&tray->message,clicked,tray->message.button,response);
@@ -26,12 +29,20 @@ static void dismiss(tray_state *tray,bool report,bool clicked)
 
 void tray_clear(tray_state *tray,bool report)
 {
-    dismiss(tray,report,false);
+    dismiss(tray,report,false,true);
+}
+
+void tray_reconfigure(tray_state *tray,const startup_config *next)
+{
+    /* Retire with the original command, environment and working directory. */
+    if (tray->helper.active && !notice_same_backend(tray->config,next)) tray_clear(tray,true);
 }
 
 static void show(tray_state *tray,const termole_notification *message,bool scripted)
 {
-    tray_clear(tray,true);
+    bool replacing=tray->helper.active && *message->id && !strcmp(message->id,tray->message.id);
+    uint32_t previous=replacing ? tray->helper.reply.id : 0;
+    dismiss(tray,true,false,!replacing);
     if (!++tray->id) ++tray->id;
     NOTIFYICONDATAW icon={.cbSize=sizeof icon,.hWnd=tray->window,.uID=tray->id,
         .uFlags=NIF_ICON|NIF_MESSAGE|NIF_INFO|NIF_TIP,.uCallbackMessage=TERMOLE_TRAY_EVENT};
@@ -41,7 +52,13 @@ static void show(tray_state *tray,const termole_notification *message,bool scrip
     wide(icon.szInfo,ARRAYSIZE(icon.szInfo),*message->body ? message->body : message->title);
     icon.dwInfoFlags=message->urgency==2 ? NIIF_ERROR : NIIF_INFO;
     if (!*message->sound_name || !strcmp(message->sound_name,"silent")) icon.dwInfoFlags|=NIIF_NOSOUND;
-    if (!tray->notify(NIM_ADD,&icon)) return;
+    if (tray->config && *tray->config->notice_command) {
+        wchar_t title[2049]={0};
+        char window[8193]={0};
+        GetWindowTextW(tray->window,title,2049);
+        WideCharToMultiByte(CP_UTF8,0,title,-1,window,sizeof window,NULL,NULL);
+        if (!notice_start(&tray->helper,tray->config,message,window,previous)) return;
+    } else if (!tray->notify(NIM_ADD,&icon)) return;
     tray->message=*message;
     tray->shown=true;
     uint64_t delay=message->timeout_ms<0 ? 30000 : (uint64_t)message->timeout_ms;
@@ -95,6 +112,14 @@ void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected)
     // A local bell notification has no corresponding VT event.
     if (events.selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start);
     if (tray->deadline && GetTickCount64()>=tray->deadline) tray_clear(tray,true);
+    if (tray->helper.active) {
+        int action=notice_poll(&tray->helper,tray->message.button_count);
+        if (action==-2) tray_clear(tray,true);
+        if (action>=0) {
+            tray->message.button=(uint8_t)action;
+            activate(tray,tray->host);
+        }
+    }
 }
 
 HMENU tray_menu(const termole_notification *message)
@@ -120,7 +145,7 @@ HMENU tray_menu(const termole_notification *message)
 
 void tray_event(tray_state *tray,script_host *host,WPARAM id,LPARAM event)
 {
-    if (!tray->shown || id!=tray->id || !IsWindow(tray->window)) return;
+    if (tray->helper.active || !tray->shown || id!=tray->id || !IsWindow(tray->window)) return;
     switch (event) {
     case NIN_BALLOONHIDE: case NIN_BALLOONTIMEOUT:
         tray_clear(tray,true);
@@ -143,7 +168,12 @@ void tray_event(tray_state *tray,script_host *host,WPARAM id,LPARAM event)
         break;
     default: return;
     }
-    dismiss(tray,true,true);
+    activate(tray,host);
+}
+
+static void activate(tray_state *tray,script_host *host)
+{
+    dismiss(tray,true,true,true);
     if (tray->message.focus) {
         if (IsIconic(tray->window)) ShowWindow(tray->window,SW_RESTORE);
         SetForegroundWindow(tray->window);

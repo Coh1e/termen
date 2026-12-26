@@ -748,7 +748,8 @@ static int window_entry(int argc, char **argv)
     uint32_t *xrgb=NULL;
     render_cache cache={0};
     bell_state bell={0};
-    desktop_state desktop={.view=v,.display=d,.window=win};
+    desktop_state desktop={.view=v,.display=d,.window=win,.children=&bell,
+                           .config=&options.config,.title=shown_title};
     bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
@@ -1181,11 +1182,14 @@ static int window_entry(int argc, char **argv)
                     pointer_hidden=false;
                 }
                 if (!app_override && strcmp(options.config.app_id,next.app_id)) set_app_id(d,win,next.app_id);
+                if (desktop.helper.active && !notice_same_backend(&options.config,&next))
+                    desktop_clear(&desktop,true);
                 options.config = next;
                 osc_policy(d,v,focused && mapped ? next.osc52 : OSC52_DISABLED,&paste,&request);
                 posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (!settings) {
-                    desktop_clear(&desktop,true);
+                    if (!desktop.helper.active) desktop_clear(&desktop,true);
+                    else desktop.scripted=false;
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);

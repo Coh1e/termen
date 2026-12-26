@@ -408,7 +408,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
     MSG message;
-    tray_state tray={.window=window,.session=g_session,
+    tray_state tray={.config=&current,.window=window,.session=g_session,
                      .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
     bell_state bell={0};
     ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
@@ -442,6 +442,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 !termole_notification_allowed(&tray.message,!current.allow_focused_notifications,active,visible)))
                 tray_clear(&tray,true);
             int selected=bell_filter(&bell,&current,&batch,effects,active,visible,now);
+            tray.host=host;
             tray_update(&tray,&batch,selected);
             bell_dispatch(&bell,&current,effects);
             if (effects&BELL_SOUND) MessageBeep(MB_OK);
@@ -602,10 +603,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             cview_osc52_policy(g_view,next.osc52);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
+            tray_reconfigure(&tray,&next);
             current = next;
             if (update==SCRIPT_SETTINGS) continue;
             termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
-            tray_clear(&tray,true);
+            if (!tray.helper.active) tray_clear(&tray,true);
+            else tray.scripted=false;
             script_close(host);
             host=replacement;
             termole_session_reset_shell_events(g_session,host!=NULL);

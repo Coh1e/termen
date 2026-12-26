@@ -56,31 +56,58 @@ static char *quote_arg(char *out,const char *arg)
     return out;
 }
 
-bool launch_expand(launch_command *cmd,const char *pattern,const char *token,const char *value)
+bool launch_split(launch_command *cmd,const char *pattern)
 {
     *cmd=(launch_command){0};
-    size_t len=strlen(pattern),argc=0,capacity=1;
-    if (!len || len>32767*3 || strlen(value)>32767*3 || strpbrk(pattern,"\r\n")) return false;
+    size_t len=strlen(pattern),argc=0;
+    if (!len || len>32767*3 || strpbrk(pattern,"\r\n")) return false;
     cmd->storage=malloc(len+1);
     cmd->argv=calloc(len+2,sizeof *cmd->argv);
     if (!cmd->storage || !cmd->argv) goto fail;
     char *next=cmd->storage;
-    bool used=false;
     for (const char *p=pattern;*p;) {
         while (space(*p)) ++p;
         if (!*p) break;
         char *arg=next;
         p=argument(p,&next);
-        if (!p || (!argc && (!*arg || strchr(arg,'"')))) goto fail;
-        if (argc && !strcmp(arg,token)) {
-            arg=(char *)value;
-            used=true;
-        } else if (strstr(arg,token)) goto fail;
+        if (!p) goto fail;
         cmd->argv[argc++]=arg;
-        capacity+=3+2*strlen(arg);
+    }
+    if (argc) return true;
+fail:
+    launch_free(cmd);
+    return false;
+}
+
+bool launch_expand(launch_command *cmd,const char *pattern,const char *token,const char *value)
+{
+    if (!launch_split(cmd,pattern)) return false;
+    bool used=false;
+    for (size_t i=0;cmd->argv[i];++i) {
+        char *arg=cmd->argv[i];
+        if (i && !strcmp(arg,token)) {
+            cmd->argv[i]=(char *)value;
+            used=true;
+        } else if (strstr(arg,token)) {
+            launch_free(cmd);
+            return false;
+        }
+    }
+    if (used) return launch_finish(cmd);
+    launch_free(cmd);
+    return false;
+}
+
+bool launch_finish(launch_command *cmd)
+{
+    size_t argc=0,capacity=1;
+    if (!cmd->argv[0] || !*cmd->argv[0] || strchr(cmd->argv[0],'"')) goto fail;
+    while (cmd->argv[argc]) {
+        size_t len=strlen(cmd->argv[argc++]);
+        if (len>32767*3) goto fail;
+        capacity+=3+2*len;
         if (capacity>2*32767*3+1) goto fail;
     }
-    if (!used) goto fail;
     cmd->line=malloc(capacity);
     if (!cmd->line) goto fail;
     char *end=cmd->line;
