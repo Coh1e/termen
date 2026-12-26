@@ -518,6 +518,12 @@ void NativeSession::reset_shell_events(bool enable)
     termole_vt_reset_shell_events(vt_, enable);
 }
 
+termole_links *NativeSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
+{
+    std::lock_guard lock(mutex_);
+    return termole_links_capture(vt_,offset,alphabet,copy);
+}
+
 bool NativeSession::directory_uri(char *buffer,size_t capacity) const
 {
     std::lock_guard lock(mutex_);

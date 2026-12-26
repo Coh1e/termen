@@ -204,7 +204,7 @@ static int child(void)
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written;
-    const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[3;4HX\033[?25l";
+    const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[2;1Hhttps://termole.invalid\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\xd83d\xde0d丈\0a" L"\x12\x01\x05\x08\x09\r"
@@ -324,6 +324,9 @@ int main(int argc, char **argv)
     options.style.has_search_colors[0]=options.style.has_search_colors[1]=1;
     options.style.search_bg[0]=0x405060;
     options.style.search_bg[1]=0xab2345;
+    options.style.url_letters=(termole_alphabet){{'S','A'},2};
+    options.style.has_jump_colors=1;
+    options.style.jump_bg=0xf6c982;
     options.style.pad_x = 7;
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
@@ -377,6 +380,23 @@ int main(int argc, char **argv)
         candidate.ptCurrentPos.x, candidate.ptCurrentPos.y);
     BYTE original[256], keys[256] = {0};
     GetKeyboardState(original);
+    const unsigned link_keys[]={'O','S',VK_ESCAPE};
+    for (unsigned i=0;i<ARRAYSIZE(link_keys);++i) {
+        keys[VK_CONTROL]=keys[VK_SHIFT]=i ? 0 : 0x80;
+        SetKeyboardState(keys);
+        MSG key={hwnd,WM_KEYDOWN,link_keys[i],1};
+        if (!termole_cview_filter_key(view,&key)) valid=0;
+        key.message=WM_KEYUP;
+        if (!termole_cview_filter_key(view,&key)) valid=0;
+        SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
+        int px=i ? area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1 : x-4*w;
+        int py=i ? area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1 : y-h;
+        COLORREF actual=GetPixel(memory,px,py);
+        if (actual!=(i==2 ? bg : RGB(246,201,130))) {
+            fprintf(stderr,"link stage %u at %d,%d got %lx\n",i,px,py,(unsigned long)actual);
+            valid=0;
+        }
+    }
     const char *entries[]={"01F60D0\r","4E0F\b8\r","D800\r","110000\r","12Q","0000\r","\x66" "1 "};
     for (unsigned i=0;i<ARRAYSIZE(entries);i++) {
         const char *p=entries[i];

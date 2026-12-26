@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "platform/posix_view.h"
 #include "cli.h"
+#include "terminal_spawn.h"
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
@@ -10,6 +11,7 @@
 #include "gui/mouse.h"
 #include "gui/paste.h"
 #include "gui/unicode_input.h"
+#include "gui/link_mode.h"
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
 #include <X11/Xlib.h>
@@ -515,6 +517,7 @@ int main(int argc, char **argv)
     text_timer text_blink = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
+    link_mode links={0};
     termole_unicode_input unicode_input={0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
@@ -540,7 +543,7 @@ int main(int argc, char **argv)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
-        bool disabled = unicode_input.active || posix_modes(v).ime_disabled != 0;
+        bool disabled = links.snapshot || unicode_input.active || posix_modes(v).ime_disabled != 0;
         if (ic && disabled != ime_disabled) {
             if (disabled) {
                 char *uncommitted = Xutf8ResetIC(ic);
@@ -591,7 +594,7 @@ int main(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
-                if (!unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
+                if (!links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (continue_transfer(d,transfers,&e)) continue;
                 if (e.type==SelectionRequest) {
@@ -635,7 +638,7 @@ int main(int argc, char **argv)
                     continue;
                 }
                 unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
-                if (e.type==KeyPress && (unicode_input.active || !(e.xkey.state & Mod5Mask))) {
+                if (e.type==KeyPress && (links.snapshot || unicode_input.active || !(e.xkey.state & Mod5Mask))) {
                     KeySym binding=sym;
                     if (sym>=XK_KP_Space && sym<=XK_KP_Equal) {
                         unsigned used;
@@ -644,6 +647,30 @@ int main(int argc, char **argv)
                     unsigned mods=(mask & ControlMask ? KM_CTRL : 0) | (mask & ShiftMask ? KM_SHIFT : 0) |
                         (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
                     unsigned key=config_key(XKeysymToString(binding),&mods);
+                    if (links.snapshot) {
+                        KeySym active=binding;
+                        unsigned used;
+                        XkbLookupKeySym(d,e.xkey.keycode,e.xkey.state,&used,&active);
+                        if (key==TERMOLE_KEYPAD_BASE+13) key=13;
+                        enum link_result result=link_press(&links,key,mods,key_scalar(active),
+                            (e.xkey.state&Mod5Mask)!=0,options.config.style.insert_uppercase);
+                        if (result==LINK_COPY || result==LINK_INSERT) {
+                            char *copy=strdup(links.target);
+                            size_t n=strlen(links.target);
+                            if (copy && own_selection(d,win,&copied,e.xkey.time,copy,n) &&
+                                result==LINK_INSERT && (paste.text=strdup(links.target))) {
+                                paste.size=n;
+                                deliver_paste(v,&paste,false);
+                            }
+                        } else if (result==LINK_OPEN) {
+                            char *args[]={"/usr/bin/xdg-open",(char *)links.target,NULL};
+                            gui_spawn_process(&bell,args[0],args);
+                        }
+                        link_finish(&links,result);
+                        dirty=true;
+                        consumed[k]=1;
+                        continue;
+                    }
                     if (unicode_input.active) {
                         char bytes[4];
                         if (key==TERMOLE_KEYPAD_BASE+13) key=13;
@@ -661,6 +688,12 @@ int main(int argc, char **argv)
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
+                        if (link_action(action)) {
+                            links.action=action;
+                            links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
+                            dirty=true;
+                            continue;
+                        }
                         if (action==ACTION_UNICODE_INPUT) {
                             unicode_input=(termole_unicode_input){.active=1};
                             dirty=true;
@@ -900,6 +933,7 @@ int main(int argc, char **argv)
                 h = e.xconfigure.height;
                 int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
                 if ((c != cols || r != rows) && posix_resize(v, c, r)) {
+                    link_close(&links);
                     cols=c;
                     rows=r;
                     posix_emit(options.host,v,"resize",cols,rows);
@@ -937,6 +971,8 @@ int main(int argc, char **argv)
             }
             termole_frame shown = frame;
             if (!paste.text) shown.unicode_input=unicode_input;
+            if (links.snapshot && (paste.text || !link_draw(&links,&f.font.style,&shown)))
+                link_close(&links);
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;
@@ -949,7 +985,7 @@ int main(int argc, char **argv)
                 paste_draw(&paste, &shown);
             }
             bool rendered = termole_render((uint32_t *)image->data, w, h, &f.font, &shown, focused);
-            if (shown.cells != frame.cells) free(shown.cells);
+            if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;
             XPutImage(d, win, DefaultGC(d, screen), image, 0, 0, 0, 0, w, h);
             XFlush(d);
@@ -969,6 +1005,7 @@ int main(int argc, char **argv)
         }
     }
 done:
+    link_close(&links);
     desktop_close(&desktop);
     bell_close(&bell);
     for (int i=0;i<transfer_count;++i) free(transfers[i].data);

@@ -290,6 +290,13 @@ void TERMOLE_CALL termole_session_take_shell_events(termole_session* session, te
     if (session && session->implementation && batch) session->implementation->take_shell_events(*batch);
 }
 
+termole_links *TERMOLE_CALL termole_session_links(termole_session *session,int offset,
+                                                 const termole_alphabet *alphabet,int copy)
+{
+    return session && session->implementation ?
+        session->implementation->links(offset,alphabet,copy!=0) : nullptr;
+}
+
 int TERMOLE_CALL termole_session_directory_uri(termole_session *session,char *buffer,size_t capacity)
 {
     return session && session->implementation && session->implementation->directory_uri(buffer,capacity);

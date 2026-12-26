@@ -58,7 +58,7 @@ TUI 与启动配置使用独立的 JavaScript 环境。TUI 不提供宿主 `term
 
 ## 启动配置
 
-用 `-c FILE`、`--config FILE` 或 `--config=FILE` 指定 TOML 文件。省略时优先查找 `$XDG_CONFIG_HOME/termole/termole.toml`，没有绝对路径的 XDG 配置根时使用 `~/.config/termole/termole.toml`。Windows 在该文件不存在时还会查找 `%APPDATA%\Termole\termole.toml`。缺少默认文件时使用内置设置。显式文件缺失、语法错误和未知键会阻止启动。部分已识别的旧版外观和输入选项尚未生效，启动时会在标准错误中提示。
+用 `-c FILE`、`--config FILE` 或 `--config=FILE` 指定 TOML 文件。省略时优先查找 `$XDG_CONFIG_HOME/termole/termole.toml`，没有绝对路径的 XDG 配置根时使用 `~/.config/termole/termole.toml`。Windows 在该文件不存在时还会查找 `%APPDATA%\Termole\termole.toml`。缺少默认文件时使用内置设置。显式文件缺失、语法错误和未知键会阻止启动。可先用 `termole --check-config -c FILE` 检查配置。
 
 ~~~toml
 [main]
@@ -77,7 +77,9 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 用 `-D DIR`、`--working-directory DIR` 或 `--working-directory=DIR` 设置 PTY 子进程的启动目录。也可以在 `[main]` 中设置 `working-directory`。命令行优先于启动脚本的 `termole.set("main.working-directory", path)`，脚本优先于 TOML。相对路径从启动 Termole 时的工作目录解析。最终目录必须存在，不能是普通文件。重载不会切换已运行 Shell 的目录。
 
-运行 `termole --check-config -c FILE` 时，`inactive option` 后面会列出已识别但尚未生效的配置项。目前深浅主题中的 `jump-labels` 仍未接入跳转界面。仅出现这些提示时退出码为 0。
+Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址，Enter 打开，Esc 取消。T 切换地址详情，退格撤销前一个字符。普通文本的网址识别仍有标点和嵌套边界限制。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
+
+`[url]` 支持 `label-letters`、`style` 和 `osc8-underline`。默认仅在标签模式下画点线，设置 `osc8-underline = "always"` 可常显 OSC 8 链接下划线。主题颜色中的 `urls` 设置线条颜色，`jump-labels = "282c34 f6c982"` 依次设置标签前景和背景。
 
 终端程序可用 OSC 22 更改指针形状，例如 `ESC ] 22 ; pointer BEL` 请求手形，空名称恢复文本指针。OSC 555 请求 50 毫秒视觉闪烁，使用当前主题的闪烁颜色和透明度，不会触发响铃声音、命令或通知。
 

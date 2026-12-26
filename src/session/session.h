@@ -9,6 +9,7 @@
 #include "platform/windows_pty.h"
 
 #include <termole/core.h>
+#include "core/links.h"
 #include <termole/termole.h>
 
 #include <atomic>
@@ -52,6 +53,7 @@ public:
     void set_colors(termole_color_defaults colors);
     void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);
+    termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
     bool directory_uri(char *buffer,size_t capacity) const;
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);

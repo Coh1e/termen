@@ -3,6 +3,8 @@
 #include "gui/software.h"
 #include "gui/keyboard.h"
 #include "gui/unicode_input.h"
+#include "gui/link_mode.h"
+#include "gui/paste.h"
 #include "gui/wheel.h"
 #include "gui/cursor.h"
 #include <time.h>
@@ -285,6 +287,7 @@ int main(int argc, char **argv)
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
+    link_mode links={0};
     termole_unicode_input unicode_input={0};
     bool focused = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
@@ -341,6 +344,7 @@ int main(int argc, char **argv)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==31) identity='O';
                 if (code==32) identity='U';
                 if (code==45) identity='N';
                 if (code==24) identity=187;
@@ -351,7 +355,35 @@ int main(int argc, char **argv)
                 if (code==82) identity=96;
                 if (code==116 || code==121)
                     identity=code==116 ? 33 : 34;
-                if (unicode_input.active) {
+                if (links.snapshot) {
+                    id chars=GET(event,"charactersIgnoringModifiers");
+                    uint32_t scalar=SEND(unsigned long)(chars,SEL_OF("length"))==1 ?
+                        SEND(unsigned short,unsigned long)(chars,SEL_OF("characterAtIndex:"),0) : 0;
+                    unsigned key=code==53 ? 27 : code==51 ? 8 : code==36 || code==76 ? 13 :
+                        scalar>='a' && scalar<='z' ? scalar-32 : scalar;
+                    enum link_result result=link_press(&links,key,mods,scalar,false,options.config.style.insert_uppercase);
+                    if (result==LINK_OPEN || result==LINK_COPY || result==LINK_INSERT) {
+                        id str=SEND(id,const char *)(CLASS("NSString"),SEL_OF("stringWithUTF8String:"),links.target);
+                        if (str && result==LINK_OPEN) {
+                            id url=SEND(id,id)(CLASS("NSURL"),SEL_OF("URLWithString:"),str);
+                            if (url) SEND(BOOL,id)(GET(CLASS("NSWorkspace"),"sharedWorkspace"),SEL_OF("openURL:"),url);
+                        } else if (str) {
+                            id board=GET(CLASS("NSPasteboard"),"generalPasteboard");
+                            SEND(long)(board,SEL_OF("clearContents"));
+                            if (SEND(BOOL,id,id)(board,SEL_OF("setString:forType:"),str,(id)CFSTR("public.utf8-plain-text"))
+                                && result==LINK_INSERT) {
+                                size_t n=strlen(links.target),written;
+                                char *out=malloc(n+12);
+                                if (out && paste_encode(links.target,n,posix_modes(v).bracketed_paste,false,
+                                                        out,n+12,&written)==PASTE_READY)
+                                    posix_send(v,out,written);
+                                free(out);
+                            }
+                        }
+                    }
+                    link_finish(&links,result);
+                    entry_changed=true;
+                } else if (unicode_input.active) {
                     static const unsigned char hex_keys[128]={
                         [0]='A',[11]='B',[8]='C',[2]='D',[14]='E',[3]='F',[5]='G',[12]='Q',
                         [18]='1',[19]='2',[20]='3',[21]='4',[23]='5',[22]='6',[26]='7',[28]='8',[25]='9',[29]='0',
@@ -366,7 +398,11 @@ int main(int argc, char **argv)
                         termole_shortcut(&options.config.shortcuts,identity,mods);
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
-                    if (action==ACTION_UNICODE_INPUT) {
+                    if (link_action(action)) {
+                        links.action=action;
+                        links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
+                        entry_changed=true;
+                    } else if (action==ACTION_UNICODE_INPUT) {
                         unicode_input=(termole_unicode_input){.active=1};
                         entry_changed=true;
                     } else if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
@@ -479,6 +515,7 @@ int main(int argc, char **argv)
         if (dirty && frame.cells) {
             termole_frame shown = frame;
             shown.unicode_input=unicode_input;
+            if (links.snapshot && !link_draw(&links,&font.font.style,&shown)) link_close(&links);
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;
@@ -488,6 +525,7 @@ int main(int argc, char **argv)
         CALL(iteration, "drain");
         if (!posix_running(v)) { code = posix_wait(v); break; }
     }
+    link_close(&links);
     CALL(view, "release");
     CALL(window, "release");
 cleanup:

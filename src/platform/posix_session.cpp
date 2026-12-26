@@ -209,6 +209,12 @@ void PosixSession::reset_shell_events(bool enable)
     termole_vt_reset_shell_events(vt_, enable);
 }
 
+termole_links *PosixSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
+{
+    std::lock_guard lock(mutex_);
+    return termole_links_capture(vt_,offset,alphabet,copy);
+}
+
 bool PosixSession::directory_uri(char *buffer,size_t capacity) const
 {
     std::lock_guard lock(mutex_);
@@ -467,6 +473,12 @@ void posix_reset_shell_events(posix_view *v, bool enable)
 {
     if (v->app) termole_vt_reset_shell_events(v->vt, enable);
     else v->session->reset_shell_events(enable);
+}
+
+termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy)
+{
+    return v->app ? termole_links_capture(v->vt,-1,alphabet,copy) :
+                    v->session->links(-1,alphabet,copy);
 }
 
 bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity)

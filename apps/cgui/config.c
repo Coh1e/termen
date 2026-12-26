@@ -19,7 +19,7 @@
 
 static const startup_config defaults = {
     .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
-    .style = {.url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
+    .style = {.insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .font_step = 0.5, .resize_keep_grid = true,
     .scrollback_lines = 1000,
@@ -115,6 +115,7 @@ void config_set_theme(startup_config *c, bool light)
     c->style.indicator_position = previous.style.indicator_position;
     c->style.url_letters = previous.style.url_letters;
     c->style.url_style = previous.style.url_style;
+    c->style.insert_uppercase = previous.style.insert_uppercase;
     c->style.osc8_always = previous.style.osc8_always;
     memcpy(c->style.indicator_format, previous.style.indicator_format, sizeof c->style.indicator_format);
     c->style.pad_x = previous.style.pad_x;
@@ -383,6 +384,8 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
         {"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
+        {"show-urls-launch",ACTION_URL_LAUNCH},{"show-urls-copy",ACTION_URL_COPY},
+        {"show-urls-persistent",ACTION_URL_PERSISTENT},
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
         {"scrollback-up-page",ACTION_SCROLL_UP_PAGE},
         {"scrollback-down-page",ACTION_SCROLL_DOWN_PAGE},
@@ -417,7 +420,8 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
 
 bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
-    if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;
+    if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    else if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;
     else if (!strcmp(key,"mouse.alternate-scroll-mode")) cfg->disable_alternate_scroll=!value;
     else if (!strcmp(key,"bell.system")) cfg->disable_bell_system=!value;
     else if (!strcmp(key,"bell.visual")) cfg->bell_visual=value;
@@ -657,18 +661,6 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 
 /* Recognize settings from older themes separately from misspelled keys.
    They must not prevent launching a program during the migration. */
-static bool legacy_key(const char *section, const char *key)
-{
-    static const char *keys[] = {
-        "colors.jump-labels"
-    };
-    char name[96];
-    if (snprintf(name, sizeof(name), "%s.%s", section, key) >= (int)sizeof(name)) return false;
-    for (size_t i = 0; i < sizeof(keys)/sizeof(keys[0]); ++i)
-        if (!strcmp(keys[i], name)) return true;
-    return false;
-}
-
 #ifdef _WIN32
 #define PATH_TEXT(s) L##s
 #define path_env _wgetenv
@@ -819,7 +811,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
-                if ((!strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
+                if ((!strcmp(section,"main") || !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
                         config_assign_bool(&next,name,val.u.boolean)) continue;
@@ -899,9 +891,6 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                         next.style.blink_ms = (uint32_t)ms;
                         continue;
                     }
-                }
-                if (legacy_key(section,key)) {
-                    fprintf(stderr,"termole: inactive option %s.%s\n",root.u.tab.key[i],key);
                 }
             }
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||

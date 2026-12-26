@@ -230,6 +230,8 @@ const uint16_t *termole_links_suffix(const termole_links *l, size_t index) {
         ? label.data() + l->used : nullptr;
 }
 
+void termole_links_reset(termole_links *l) { if (l) l->used = 0; }
+
 const char *termole_links_input(termole_links *l, uint32_t c) {
     if (!l || !c) return nullptr;
     if (c == 8) {

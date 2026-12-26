@@ -85,6 +85,7 @@ typedef struct termole_style {
     termole_alphabet url_letters;
     uint32_t url_color, jump_fg, jump_bg;
     uint8_t has_url_color, has_jump_colors, osc8_always;
+    uint8_t insert_uppercase;
     uint8_t url_style; /* 0 none, 1 single, 2 double, 3 curly, 4 dotted, 5 dashed */
 } termole_style;
 
@@ -147,6 +148,7 @@ typedef struct termole_frame {
 } termole_frame;
 
 typedef struct termole_vt termole_vt;
+typedef struct termole_links termole_links;
 
 typedef struct termole_width_policy {
     uint8_t method; /* 0 double-width, 1 max, 2 wcswidth */

@@ -9,6 +9,8 @@
 #include "gui/mouse.h"
 #include "gui/paste.h"
 #include "gui/unicode_input.h"
+#include "gui/link_mode.h"
+#include <shellapi.h>
 #include "gui/win_clipboard.h"
 #include <limits.h>
 #include <wchar.h>
@@ -66,6 +68,7 @@ struct termole_cview {
     int composing;
     paste_prompt paste;
     termole_unicode_input unicode_input;
+    link_mode links;
     unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
     termole_cview_options logical;
@@ -197,7 +200,15 @@ static void sync_ime(termole_cview *view);
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (action==ACTION_UNICODE_INPUT) {
+    if (link_action(action)) {
+        sync_document(view);
+        link_close(&view->links);
+        view->links.action=action;
+        view->links.snapshot=termole_session_links(view->session,view->scroll_offset,
+            &view->style.url_letters,action==ACTION_URL_COPY);
+        sync_ime(view);
+        InvalidateRect(view->window,NULL,FALSE);
+    } else if (action==ACTION_UNICODE_INPUT) {
         view->unicode_input=(termole_unicode_input){.active=1};
         sync_ime(view);
         InvalidateRect(view->window,NULL,FALSE);
@@ -244,6 +255,32 @@ static unsigned shortcut_key(WPARAM key,LPARAM flags)
 
 /* Consume printable keypad and protocol keys before TranslateMessage can
    enqueue another WM_CHAR. Ordinary text (including AltGr) stays with Windows. */
+static bool write_clipboard(termole_cview *view,const char *text,size_t size);
+
+static void link_key(termole_cview *view,const MSG *msg,unsigned mods)
+{
+    BYTE state[256]={0};
+    GetKeyboardState(state);
+    bool altgr=(mods&KM_CTRL) && (state[VK_RMENU]&0x80);
+    link_mode *mode=&view->links;
+    enum link_result result=link_press(mode,(unsigned)msg->wParam,mods,layout_char(msg,state),
+                                       altgr,view->style.insert_uppercase);
+    if (result==LINK_COPY || result==LINK_INSERT) {
+        size_t length=strlen(mode->target);
+        if (write_clipboard(view,mode->target,length) && result==LINK_INSERT)
+            termole_cview_paste_text(view,mode->target,length);
+    } else if (result==LINK_OPEN) {
+        int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,NULL,0);
+        WCHAR *uri=n ? malloc((size_t)n*sizeof *uri) : NULL;
+        if (uri && MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,uri,n))
+            ShellExecuteW(view->window,L"open",uri,NULL,NULL,SW_SHOWNORMAL);
+        free(uri);
+    }
+    link_finish(mode,result);
+    sync_ime(view);
+    InvalidateRect(view->window,NULL,FALSE);
+}
+
 int termole_cview_filter_key(termole_cview *view, const MSG *msg)
 {
     int up = msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP;
@@ -266,6 +303,14 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    if (view->links.snapshot) {
+        if (!up && msg->message==WM_SYSKEYDOWN && key==VK_F4) return 0;
+        if (!up) {
+            if (identity) view->local_keys[identity]=1;
+            link_key(view,msg,mods);
+        }
+        return 1;
+    }
     if (!up && view->unicode_input.active) {
         if (msg->message==WM_SYSKEYDOWN && key==VK_F4) return 0;
         if (identity) view->local_keys[identity]=1;
@@ -412,7 +457,7 @@ static void sync_ime(termole_cview* view)
 {
     termole_modes modes = {0};
     if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return;
-    bool disabled=modes.ime_disabled || view->unicode_input.active;
+    bool disabled=modes.ime_disabled || view->unicode_input.active || view->links.snapshot;
     if (disabled && !view->detached_ime) {
         view->composing = 0;
         view->detached_ime = ImmAssociateContext(view->window, NULL);
@@ -827,6 +872,10 @@ static void paint(termole_cview* view, HDC hdc)
     frame.text_dim = view->text.dim;
     frame.flash_argb = view->flash_argb;
     if (!view->paste.text) frame.unicode_input=view->unicode_input;
+    if (view->links.snapshot && (view->paste.text || !link_draw(&view->links,&view->style,&frame))) {
+        link_close(&view->links);
+        sync_ime(view);
+    }
     paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
     ++view->paint_count;
@@ -897,7 +946,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return TRUE;
         }
     }
-    if (view && view->unicode_input.active &&
+    if (view && (view->unicode_input.active || view->links.snapshot) &&
         (message==WM_CHAR || message==WM_SYSCHAR || message==WM_IME_COMPOSITION)) return 0;
     if (view && view->paste.text) {
         if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
@@ -957,6 +1006,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
+        if (view && view->links.snapshot) { link_close(&view->links); sync_ime(view); }
         if (view) InvalidateRect(window, NULL, FALSE);
         return 0;
     case WM_TIMER:
@@ -1332,6 +1382,7 @@ void termole_cview_destroy(termole_cview* view)
     termole_gdi_destroy(view->renderer);
     paste_clear(&view->paste);
     termole_free(view->primary_text);
+    link_close(&view->links);
     free(view->cells);
     free(view);
 }

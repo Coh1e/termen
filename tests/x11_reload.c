@@ -314,7 +314,7 @@ static int wheel_probe(Display *d, Window win)
     printf("\033[2;1H\033[42m \033[0m\033[H\033]4;2;#11ff33\a\033]12;#cc33dd\a");
     fflush(stdout);
     if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 78;
-    if (!zoom_probe(d,win)) return 79;
+    if (!zoom_probe(d,win)) return 119;
     XEvent page={0};
     page.xkey.window=win;
     page.xkey.state=ShiftMask;
@@ -389,6 +389,16 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("J")) return 83;
+    fputs("\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
+    fflush(stdout);
+    if (!expect_reply("\033[0n")) return 114;
+    if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,0xf6c982,60)) return 115;
+    if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,0xf6c982)) return 116;
+    if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;
+    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60) ||
+        !send_chord(d,win,XK_s,ShiftMask) || !expect_reply("https://termole.invalid")) return 118;
+    fputs("\033[H\033[2K",stdout);
+    fflush(stdout);
     if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||
         !send_chord(d,win,XK_d,0) || !send_chord(d,win,XK_8,0) ||
         !send_chord(d,win,XK_0,0) || !send_chord(d,win,XK_0,0) ||
@@ -532,7 +542,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nsearch-box-match='102030 405060'\nsearch-box-no-match='ffffff ab2345'\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\njump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\nsearch-box-no-match='ffffff ab2345'\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

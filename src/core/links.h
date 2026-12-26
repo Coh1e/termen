@@ -6,8 +6,6 @@
 extern "C" {
 #endif
 
-typedef struct termole_links termole_links;
-
 bool termole_parse_alphabet(const char *utf8, termole_alphabet *out);
 /* Negative offset selects the current viewport. The snapshot owns all returned pointers. */
 termole_links *termole_links_capture(const termole_vt *vt, int offset,
@@ -22,6 +20,7 @@ const uint16_t *termole_links_suffix(const termole_links *links, size_t index);
 const char *termole_links_target(const termole_links *links, size_t index,
                                  size_t *first, size_t *last);
 /* Return the selected URI, or NULL while filtering. Backspace is 8. */
+void termole_links_reset(termole_links *links);
 const char *termole_links_input(termole_links *links, uint32_t codepoint);
 
 #ifdef __cplusplus

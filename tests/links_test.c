@@ -1,4 +1,4 @@
-#include "core/links.h"
+#include "gui/link_mode.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,6 +84,32 @@ int main(void) {
     const char *chosen = termole_links_input(l, 0xe9);
     CHECK(chosen && !strcmp(chosen, "https://a.org"));
     termole_links_free(l);
+    feed(vt,"\033chttps://a.org\r\nhttps://b.org\r\nhttps://c.org");
+    termole_frame frame={.columns=40,.rows=20};
+    termole_style style={0};
+    for (int enabled=0;enabled<2;enabled++) for (int shift=0;shift<4;shift++) {
+        link_mode mode={.snapshot=termole_links_capture(vt,-1,&a,true),.action=ACTION_URL_COPY};
+        CHECK(mode.snapshot);
+        CHECK(link_press(&mode,96,shift&1,0,false,enabled)==LINK_WAIT);
+        CHECK(link_draw(&mode,&style,&frame) && frame.cells[0].codepoints[0]=='9');
+        enum link_result action=link_press(&mode,105,shift>>1,0,false,enabled);
+        CHECK(action==((enabled && (shift&2)) ? LINK_INSERT : LINK_COPY));
+        CHECK(!strcmp(mode.target,"https://a.org"));
+        link_finish(&mode,action);
+        CHECK(!mode.snapshot);
+    }
+    link_mode mode={.snapshot=termole_links_capture(vt,-1,&a,false),.action=ACTION_URL_PERSISTENT};
+    CHECK(mode.snapshot);
+    CHECK(link_press(&mode,'T',0,'t',false,true)==LINK_WAIT && mode.detail);
+    CHECK(link_press(&mode,'0',0,'0',false,true)==LINK_WAIT);
+    CHECK(link_press(&mode,'9',0,'9',false,true)==LINK_WAIT && mode.target);
+    CHECK(link_press(&mode,13,0,0,false,true)==LINK_WAIT);
+    CHECK(link_draw(&mode,&style,&frame) && mode.ready);
+    CHECK(link_press(&mode,13,0,0,false,true)==LINK_OPEN);
+    link_finish(&mode,LINK_OPEN);
+    CHECK(!mode.target && termole_links_suffix(mode.snapshot,2));
+    CHECK(link_press(&mode,'G',KM_CTRL,0,false,true)==LINK_CANCEL);
+    link_close(&mode);
     termole_vt_free(vt);
     return 0;
 }
