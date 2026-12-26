@@ -916,11 +916,12 @@ static int window_entry(int argc, char **argv)
                     consumed[k] = 1;
                     if (sym == XK_Escape) paste_clear(&paste);
                     else if (sym == XK_Return || sym == XK_KP_Enter) {
-                        if (paste.accept && paste.button >= 10) confirm_selection(d,win,v,clipboard,&request,&paste,grant);
+                        if (paste.accept && paste.button) confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                         else paste_clear(&paste);
                     } else if (sym == XK_Tab || sym == XK_Left || sym == XK_Right ||
                                sym == XK_Up || sym == XK_Down) paste.accept = !paste.accept;
-                    else if (sym == XK_Next || sym == XK_Home) paste_page(&paste, sym == XK_Next);
+                    else if (sym==XK_Home) { paste.page=0; paste.pressed=0; }
+                    else if (sym==XK_Next || sym==XK_Prior) paste_page(&paste,sym==XK_Next);
                     dirty = true;
                     continue;
                 }
@@ -1008,9 +1009,9 @@ static int window_entry(int argc, char **argv)
                 }
             }
             if (paste.text && (e.type == ButtonPress || e.type == ButtonRelease || e.type == MotionNotify)) {
-                if (e.type == ButtonPress && e.xbutton.button == Button1) {
-                    int hit = paste_click(&paste, (e.xbutton.x - f.font.style.pad_x) / f.font.width,
-                                          (e.xbutton.y - f.font.style.pad_y) / f.font.height);
+                if (e.type!=MotionNotify && e.xbutton.button==Button1) {
+                    int hit = paste_pointer(&paste, (e.xbutton.x - f.font.style.pad_x) / f.font.width,
+                                          (e.xbutton.y - f.font.style.pad_y) / f.font.height,e.type==ButtonPress);
                     if (hit > 0) confirm_selection(d,win,v,clipboard,&request,&paste,grant);
                     if (hit < 0) paste_clear(&paste);
                     dirty = true;
@@ -1307,6 +1308,7 @@ static int window_entry(int argc, char **argv)
                 }
                 focused = e.type == FocusIn;
                 if (!focused) {
+                    paste.pressed=0;
                     dragging=0;
                     clicks.count=0;
                     edge_due=0;

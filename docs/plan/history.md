@@ -587,8 +587,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 通过 | 待映射 | 未测 |
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | 待映射 | 未测 |
-| src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | 待映射 | 未测 |
+| src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | paste、control_keys、x11_osc52 | 验证默认拒绝、方向键后 Esc、Tab 回车、上下翻页和按下松开同一按钮。OSC 52 键盘授权已验，单行授权栏待核对 |
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | 待映射 | 未测 |
-| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | 待映射 | 未测 |
-| src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | 待映射 | 未测 |
+| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
+| src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
 | tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |

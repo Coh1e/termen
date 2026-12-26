@@ -859,6 +859,26 @@ int main(int argc, char **argv)
     if (!termole_cview_paste_pending(view)) valid = 0;
     SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);
     if (termole_cview_paste_pending(view)) valid = 0;
+    termole_cview_paste_text(view,"cancel\n",7);
+    SendMessageW(hwnd,WM_KEYDOWN,VK_RIGHT,1);
+    SendMessageW(hwnd,WM_KEYDOWN,VK_ESCAPE,1);
+    if (termole_cview_paste_pending(view)) valid=0;
+    termole_cview_paste_text(view,"cancel\n",7);
+    HDC prompt_dc=GetDC(hwnd);
+    SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)prompt_dc,PRF_CLIENT);
+    ReleaseDC(hwnd,prompt_dc);
+    /* One line in the centered 80x24 grid. A drag across choices must do nothing. */
+    int grid_x=x-4*w,grid_y=y-2*h;
+    LPARAM cancel_at=MAKELPARAM(grid_x+34*w+1,grid_y+13*h+1);
+    LPARAM paste_at=MAKELPARAM(grid_x+42*w+1,grid_y+13*h+1);
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,paste_at);
+    if (!termole_cview_paste_pending(view)) valid=0;
+    SendMessageW(hwnd,WM_LBUTTONUP,0,cancel_at);
+    if (!termole_cview_paste_pending(view)) valid=0;
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,cancel_at);
+    if (!termole_cview_paste_pending(view)) valid=0;
+    SendMessageW(hwnd,WM_LBUTTONUP,0,cancel_at);
+    if (termole_cview_paste_pending(view)) { fprintf(stderr,"cancel did not dismiss prompt\n"); valid=0; }
     char paste[] = "x\r\ny\033[201~";
     termole_cview_paste_text(view, paste, sizeof paste - 1);
     paste[0] = 'z';

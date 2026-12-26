@@ -776,9 +776,10 @@ static void paste_key(termole_cview *view, WPARAM key)
     case VK_TAB: case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
         p->accept = !p->accept;
         break;
-    case VK_NEXT: case VK_HOME: paste_page(p, key == VK_NEXT); break;
+    case VK_HOME: p->page=0; p->pressed=0; break;
+    case VK_NEXT: case VK_PRIOR: paste_page(p, key == VK_NEXT); break;
     case VK_RETURN:
-        if (p->accept && p->button >= 10 && view->rows >= 3) { finish_paste(view, true); return; }
+        if (p->accept && p->button && view->rows >= 3) { finish_paste(view, true); return; }
         paste_clear(p);
         break;
     case VK_ESCAPE: paste_clear(p); break;
@@ -1280,10 +1281,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (message == WM_KEYDOWN) { if (!(lparam & (1L<<30))) paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;
         if (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) {
-            if (message == WM_LBUTTONDOWN) {
-                int hit = paste_click(&view->paste,
+            if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) {
+                int hit = paste_pointer(&view->paste,
                     (GET_X_LPARAM(lparam) - view->style.pad_x) / termole_gdi_cell_width(view->renderer),
-                    (GET_Y_LPARAM(lparam) - view->style.pad_y) / termole_gdi_cell_height(view->renderer));
+                    (GET_Y_LPARAM(lparam) - view->style.pad_y) / termole_gdi_cell_height(view->renderer),message==WM_LBUTTONDOWN);
                 if (hit > 0 && view->rows >= 3) finish_paste(view, true);
                 else if (hit < 0) paste_key(view, VK_ESCAPE);
             }
@@ -1431,6 +1432,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_CAPTURECHANGED:
         if (view) {
+            view->paste.pressed=0;
             view->menu_pending=false;
             view->held.count = 0;
             stop_edge_scroll(view);
@@ -1600,6 +1602,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_KILLFOCUS:
         if (view) {
+            view->paste.pressed=0;
             view->clicks.count=0;
             if (view->osc52) {
                 session_osc52_set(view->session,OSC52_DISABLED);

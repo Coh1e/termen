@@ -44,12 +44,68 @@ int main(void)
     paste_prompt p = {.text="中文\r\nb\nc",.size=sizeof("中文\r\nb\nc")-1};
     paste_draw(&p,&f);
     CHECK(!f.cursor_visible && !p.accept && p.next == p.size-1);
-    CHECK(cells[22].width == 2 && cells[23].continuation);
-    CHECK(paste_click(&p,0,3) == -1 && paste_click(&p,11,3) == 1 && !paste_click(&p,11,1));
+    CHECK(cells[24].width == 2 && cells[25].continuation);
+    CHECK(paste_click(&p,3,3) == -1 && paste_click(&p,11,3) == 1 && !paste_click(&p,11,1));
     paste_page(&p,true);
     paste_draw(&p,&f);
-    CHECK(cells[22].codepoints[0] == 'c' && p.next == p.size);
+    CHECK(cells[24].codepoints[0] == 'c' && p.next == p.size);
     paste_page(&p,false);
     CHECK(!p.page);
+    static termole_cell grid[120*30];
+    f=(termole_frame){.cells=grid,.columns=120,.rows=30};
+    char wide[]="short\n中文中文中文中文中文";
+    p=(paste_prompt){.text=wide,.size=strlen(wide)};
+    paste_draw(&p,&f);
+    CHECK(p.width==24 && p.lines==2);
+    f.columns=16; f.rows=5;
+    paste_draw(&p,&f);
+    CHECK(p.width==16 && p.lines==3 && p.row==4);
+    f.columns=120; f.rows=30;
+    paste_draw(&p,&f);
+    CHECK(p.width==24 && p.lines==2);
+    char raw[]="第1行\r\n第2行\rabc\033\u202e🙂";
+    p=(paste_prompt){.text=raw,.size=strlen(raw)};
+    f.columns=10; f.rows=2;
+    paste_draw(&p,&f);
+    CHECK(!p.button && !paste_click(&p,0,0));
+    f.rows=12;
+    for (int cols=7;cols<90;cols++) {
+        f.columns=cols;
+        memset(grid,0,sizeof grid);
+        paste_draw(&p,&f);
+        CHECK(p.lines>=3 && p.next==p.size && p.width<=cols && p.row<12);
+        int no=p.left,yes=no+p.button+1;
+        CHECK(no>=0 && yes+p.button<=cols);
+        CHECK(!paste_pointer(&p,yes,p.row,true));
+        CHECK(!paste_pointer(&p,no,p.row,false));
+        for (int i=0;i<2;i++) {
+            int pos=i ? yes : no;
+            CHECK(!paste_pointer(&p,pos,p.row,true));
+            CHECK(paste_pointer(&p,pos,p.row,false)==(i ? 1 : -1));
+        }
+        int esc=0,bidi=0,emoji=0;
+        for (int j=0;j<cols*12;j++) {
+            uint32_t cp=grid[j].codepoints[0];
+            CHECK(cp!=27 && cp!=0x202e);
+            esc+=cp==0x241b;
+            bidi+=cp==0xfffd;
+            if (cp==0x1f642) {
+                CHECK(j%cols<cols-1 && grid[j].width==2 && grid[j+1].continuation);
+                emoji++;
+            }
+        }
+        CHECK(esc==1 && bidi==1 && emoji==1);
+    }
+    p=(paste_prompt){.text="a\nb\nc\nd\ne",.size=9};
+    f.columns=22; f.rows=4;
+    paste_draw(&p,&f);
+    paste_page(&p,true);
+    paste_draw(&p,&f);
+    CHECK(p.page==4);
+    paste_page(&p,true);
+    paste_draw(&p,&f);
+    CHECK(p.page==8);
+    paste_page(&p,false);
+    CHECK(p.page==4);
     return 0;
 }

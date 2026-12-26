@@ -244,7 +244,9 @@ static int osc_prompt(Display *d,Window win,int shown)
     if (!XGetWindowAttributes(d,win,&a)) return 0;
     for (int i=0;i<120;++i) {
         delay();
-        XImage *image=XGetImage(d,win,8*(a.width/93)+1,5*(a.height/27)+1,1,1,AllPlanes,ZPixmap);
+        /* The single-line question occupies seven rows including padding.
+           Sample the empty end of the inverse title, beyond either label. */
+        XImage *image=XGetImage(d,win,55*(a.width/93)+1,11*(a.height/27)+1,1,1,AllPlanes,ZPixmap);
         if (!image) return 0;
         unsigned long pixel=XGetPixel(image,0,0);
         XDestroyImage(image);

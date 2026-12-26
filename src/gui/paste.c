@@ -60,69 +60,146 @@ static void label(termole_cell *row, int width, const char *s, bool selected)
     for (int i = 0; i < width && s[i]; ++i) cell(row + i, s[i], 1, selected);
 }
 
-void paste_draw(paste_prompt *p, termole_frame *f)
+static uint32_t preview_character(uint32_t cp)
 {
-    if (!p->text || !f->columns || !f->rows) return;
-    f->cursor_visible = 0;
-    int w = f->columns < 76 ? f->columns : 76;
-    int h = f->rows < 16 ? f->rows : 16;
-    int x = (f->columns - w) / 2, y = (f->rows - h) / 2;
-    p->button = h > 2 ? w / 2 : 0;
-    p->left = x;
-    p->row = y + h - 1;
-    termole_cell *top = f->cells + y * f->columns + x;
-    for (int r = 0; r < h; ++r) {
-        termole_cell *line = top + r * f->columns;
-        if (x && line->continuation) cell(line - 1, ' ', 1, false);
-        if (x + w < f->columns && line[w].continuation) cell(line + w, ' ', 1, false);
-        for (int i = 0; i < w; ++i) cell(line + i, ' ', 1, r == 0);
-    }
-    const char *s = p->text + p->page;
-    size_t left = p->size - p->page;
-    int r = 1, col = 0;
-    termole_utf8_decoder decoder = {0};
-    while (r < h - 1 && left) {
-        size_t before = left;
+    if (cp<32) return 0x2400+cp;
+    if (cp==127) return 0x2421;
+    if ((cp>=128 && cp<=159) || cp==0x61c || cp==0x200e || cp==0x200f ||
+        (cp>=0x2028 && cp<=0x202e) || (cp>=0x2066 && cp<=0x2069)) return 0xfffd;
+    return cp;
+}
+
+/* Measure and draw with the same byte boundaries. Never change the payload. */
+static size_t preview_line(const paste_prompt *p,size_t start,int span,termole_cell *line,int *used)
+{
+    const char *s=p->text+start;
+    size_t left=p->size-start;
+    termole_utf8_decoder decoder={0};
+    int col=0;
+    termole_cell *base=NULL;
+    while (left) {
+        size_t before=left;
         uint32_t cp;
-        if (!termole_utf8_next(&decoder, &s, &left, &cp)) break;
-        if (cp == '\r' || cp == '\n') {
-            if (cp == '\r' && left && *s == '\n') { ++s; --left; }
-            ++r;
-            col = 0;
+        if (!termole_utf8_next(&decoder,&s,&left,&cp)) { left=0; break; }
+        if (cp=='\r' || cp=='\n') {
+            if (cp=='\r' && left && *s=='\n') --left;
+            break;
+        }
+        cp=preview_character(cp);
+        int width=termole_codepoint_width(cp);
+        if (width<=0) {
+            if (base && base->codepoint_count<TERMOLE_CELL_MAX_CODEPOINTS)
+                base->codepoints[base->codepoint_count++]=cp;
             continue;
         }
-        if (cp == '\t') cp = 0x2192;
-        int width = termole_codepoint_width(cp);
-        if (width <= 0 || width > w) continue;
-        if (col + width > w) { col = 0; ++r; }
-        if (r >= h - 1) { left = before; break; }
-        termole_cell *c = top + r * f->columns + col;
-        cell(c, cp, width, false);
-        if (width == 2) cell(c + 1, 0, 0, false);
-        col += width;
+        if (col+width>span) { left=before; break; }
+        if (line) {
+            base=line+col;
+            cell(base,cp,width,false);
+            if (width==2) cell(base+1,0,0,false);
+        }
+        col+=width;
     }
-    p->next = p->size - left;
-    char title[96];
-    snprintf(title, sizeof title, " Paste?  %zu/%zu bytes   PgDn: next   Home: first   Esc: cancel", p->next, p->size);
-    if (p->osc52_target)
-        snprintf(title,sizeof title," Share %s?  Esc: cancel",p->osc52_target=='c' ? "clipboard" : "primary");
-    label(top, w, title, true);
-    termole_cell *bottom = top + (h - 1) * f->columns;
-    label(bottom, p->button, "[ Cancel ]", !p->accept);
-    if (h > 2 && w >= 20) label(bottom + p->button, p->button, p->osc52_target ? "[ Allow ]" : "[ Paste ]", p->accept);
-    else p->accept = false;
+    *used=col;
+    return p->size-left;
 }
 
-int paste_click(paste_prompt *p, int x, int y)
+void paste_draw(paste_prompt *p, termole_frame *f)
 {
-    if (y != p->row || x < p->left) return 0;
-    x -= p->left;
-    if (x < p->button && x < 10) return -1;
-    return p->button >= 10 && x >= p->button && x < p->button + 9;
+    if (!p->text) return;
+    f->cursor_visible=0;
+    int cols=f->columns,rows=f->rows;
+    const char *title=!p->osc52_target ? "Paste text?" :
+        p->osc52_target=='c' ? "Share clipboard?" : "Share primary?";
+    int limit=cols>=40 ? cols-4 : cols;
+    if (limit>76) limit=76;
+    int inset=limit<24 ? 1 : 2;
+    int span=limit-2*inset;
+    int length=(int)strlen(title);
+    int headers=span>0 ? (length+span-1)/span : 0;
+    if (cols<7 || rows<headers+2) {
+        p->pressed=p->button=p->lines=p->width=0;
+        p->accept=false;
+        if (cols && rows) label(f->cells,cols,"Esc: cancel",true);
+        return;
+    }
+    int visible=rows-headers-1;
+    if (visible>12) visible=12;
+    size_t at=p->page;
+    int count=0,widest=17;
+    while (count<visible && at<p->size) {
+        int width;
+        at=preview_line(p,at,span,NULL,&width);
+        if (width>widest) widest=width;
+        ++count;
+    }
+    p->next=at;
+    int w=widest+2*inset;
+    if (w>limit) w=limit;
+    int h=headers+count+1;
+    int padding=rows>=h+4;
+    h+=4*padding;
+    int x=(cols-w)/2,y=(rows-h)/2;
+    int button=w>=15 ? 7 : (w-1)/2;
+    int left=x+(w-2*button-1)/2,row=y+h-1-padding;
+    if (p->left!=left || p->row!=row || p->button!=button) p->pressed=0;
+    p->left=left;
+    p->row=row;
+    p->button=button;
+    p->span=span;
+    p->visible=visible;
+    p->width=w;
+    p->lines=count;
+    termole_cell *top=f->cells+y*cols+x;
+    for (int r=0;r<h;r++) {
+        termole_cell *line=top+r*cols;
+        if (x && line->continuation) cell(line-1,' ',1,false);
+        if (x+w<cols && line[w].continuation) cell(line+w,' ',1,false);
+        for (int i=0;i<w;i++) cell(line+i,' ',1,r>=padding && r<padding+headers);
+    }
+    for (int i=0;i<headers;i++)
+        label(top+(padding+i)*cols+inset,w-2*inset,title+i*span,true);
+    at=p->page;
+    for (int r=0;r<count;r++) {
+        int width;
+        at=preview_line(p,at,span,top+(2*padding+headers+r)*cols+inset,&width);
+    }
+    termole_cell *buttons=f->cells+row*cols+left;
+    label(buttons,button,button>=6 ? "Cancel" : "No",!p->accept);
+    label(buttons+button+1,button,button<5 ? "Yes" : p->osc52_target ? "Allow" : "Paste",p->accept);
+    if (p->next<p->size) cell(top+(2*padding+headers+count-1)*cols+w-1,0x2193,1,false);
 }
 
-void paste_page(paste_prompt *p, bool forward)
+int paste_click(paste_prompt *p,int x,int y)
 {
-    if (!forward) p->page = 0;
-    else if (p->next < p->size) p->page = p->next;
+    if (!p->button || y!=p->row || x<p->left) return 0;
+    x-=p->left;
+    if (x<p->button) return -1;
+    return x>p->button && x<=2*p->button;
+}
+
+int paste_pointer(paste_prompt *p,int x,int y,bool down)
+{
+    int hit=paste_click(p,x,y);
+    int previous=p->pressed;
+    p->pressed=down ? hit : 0;
+    return !down && hit==previous ? hit : 0;
+}
+
+void paste_page(paste_prompt *p,bool forward)
+{
+    p->pressed=0;
+    if (forward) {
+        if (p->next<p->size) p->page=p->next;
+    } else if (p->page && p->span>=2) {
+        size_t at=0,previous=0;
+        while (at<p->page) {
+            previous=at;
+            for (int i=0;i<p->visible && at<p->page;i++) {
+                int width;
+                at=preview_line(p,at,p->span,NULL,&width);
+            }
+        }
+        p->page=previous;
+    }
 }

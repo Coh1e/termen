@@ -5,7 +5,7 @@
 typedef struct {
     char *text;
     size_t size, page, next;
-    int left, row, button;
+    int left, row, button, pressed, span, visible, width, lines;
     bool accept;
     char osc52_target;
     bool osc52_bell;
@@ -18,4 +18,5 @@ enum paste_result paste_encode(const char *text, size_t size, bool bracketed, bo
 void paste_clear(paste_prompt *prompt);
 void paste_draw(paste_prompt *prompt, termole_frame *frame);
 int paste_click(paste_prompt *prompt, int column, int row);
+int paste_pointer(paste_prompt *prompt, int column, int row, bool down);
 void paste_page(paste_prompt *prompt, bool forward);
