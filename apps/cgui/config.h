@@ -61,6 +61,8 @@ typedef struct {
     double font_step;
     enum { STEP_POINTS, STEP_PIXELS, STEP_PERCENT } step_unit;
     bool resize_keep_grid;
+    bool double_click_maximize;
+    uint32_t frame_colors[3]; /* caption, text, border in COLORREF order */
     grid_layout layout;
     uint32_t foreground, background;
     termole_style style;

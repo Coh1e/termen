@@ -92,6 +92,8 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 ## TOML 与重载
 
+原生 `[csd]` 子集定向回归两端各 5 项通过（build/history/frame-color.xml、build/frame-color-linux.xml）。Windows 对同一标题栏双击消息分别验证禁用时维持最大化、显式启用时还原。已验证 RGB 转换，DWM 颜色回读返回 E_INVALIDARG，未验实际画面。自绘标题栏、字体和尺寸仍待实现。
+
 独立深浅主题支持 alpha、alpha-mode、blur，与 flash-alpha 分离。修复 colors-light 数值和布尔覆盖误写深色主题，验证 JS colors 设置和无效值回滚。software 检查三种背景模式、半透明字形、边距、选区、光标与缓存更新。x11_opacity 在 Xvfb + 解包 xcompmgr 上检查窗口像素。Windows 使用 DWM 和 8 位预乘表面，windows_opacity 读回 0x80091a2b 与不透明对照 0x123456。系统透明效果关闭时 blur 请求回退为无 Acrylic。windows_composition 的桌面条纹对照被 LockScreenBackstopFrame 遮挡，尚须解锁后验证。未验高精度透明混色、KDE 模糊和 macOS，未把半透明 scRGB 字形列为通过。
 
 main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 使用独立的内部通道，保持公开事件结构布局。vt_adapter 验证会话隔离与复位，X11 在覆盖期间重载，清除后恢复新配置。Windows 在双窗口测试加入后单独复跑 windows_reload 三轮通过，见 build/history/osc176-repeat.log。旧 Zig 逐项日志 build/history/zig-id-names.log 确认 window.zig:56、4823 通过，第三项是 main.test_0。vt.zig:7593 从 VT 模块单独运行通过，见 build/history/zig-osc-names.log。

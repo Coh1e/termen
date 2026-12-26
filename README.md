@@ -90,6 +90,8 @@ Windows 和 Linux 默认解码终端程序发送的 Sixel 图像。可在 `[twea
 
 ## 启动配置
 
+Windows 原生窗口支持在 `[csd]` 中设置 `double-click-to-maximize = false`，禁用双击标题栏最大化或还原。Windows 11 上可用 `color`、`button-color`、`border-color` 分别请求标题栏背景、文字和边框颜色，值为六位 RGB 字符串（如 `"123456"`）。Linux 由窗口管理器控制原生装饰。
+
 在 `[main]` 中可以单独调整字符网格和字形位置。裸数字按点计算，带 `px` 的字符串使用设备像素。下例将每行设为 32 像素，字距增加 3 像素，文字左移 1.5 点并下移 3 像素。
 
 ```toml

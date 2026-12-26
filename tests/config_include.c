@@ -20,6 +20,14 @@ static bool save(const char *name, const char *text)
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[csd]",&cfg) && cfg.double_click_maximize);
+    for (unsigned i=0;i<3;i++) CHECK(cfg.frame_colors[i]==UINT32_MAX);
+    CHECK(config_read_text("[csd]\ncolor='123456'\nbutton-color='abcdef'\nborder-color='112233'\ndouble-click-to-maximize=false",&cfg));
+    CHECK(!cfg.double_click_maximize && cfg.frame_colors[0]==0x563412 &&
+          cfg.frame_colors[1]==0xefcdab && cfg.frame_colors[2]==0x332211);
+    CHECK(!config_read_text("[csd]\ncolor='ffffff00'",&cfg));
+    CHECK(!config_read_text("[csd]\ndouble-click-to-maximize=0",&cfg));
+    CHECK(!config_read_text("[csd]\ndouble-click-to-maximize='false'",&cfg));
 #ifdef _WIN32
 #define PATH_ARG(s) L##s
 #define LAST_COMPONENT(s) (wcsrchr(s,L'\\')+1)

@@ -30,6 +30,7 @@
         0x666666, 0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea }
 
 static const startup_config defaults = {
+    .double_click_maximize=true, .frame_colors={UINT32_MAX,UINT32_MAX,UINT32_MAX},
     .render_lower_ns=500000, .render_upper_ns=8333333,
     .mouse=MOUSE_DEFAULTS,
     .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
@@ -835,6 +836,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"colors.blur")) cfg->effect.blur=value;
     else if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    else if (!strcmp(key,"csd.double-click-to-maximize")) cfg->double_click_maximize=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
     else if (!strcmp(key,"tweak.overflowing-glyphs")) cfg->face_sizes.clip_glyphs=!value;
@@ -1052,6 +1054,17 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             strcpy(style->indicator_format,s);
             return true;
         }
+    }
+    if (!strcmp(section,"csd")) {
+        static const char *const keys[]={"color","button-color","border-color"};
+        uint32_t rgb;
+        if (strlen(s)!=6 || !rgb_value(s,&rgb)) return false;
+        for (unsigned i=0;i<3;i++) {
+            if (strcmp(key,keys[i])) continue;
+            c->frame_colors[i]=((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16);
+            return true;
+        }
+        return false;
     }
     if (!strcmp(section, "cursor")) {
         if (!strcmp(key, "style")) {
@@ -1395,7 +1408,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "security") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
+             strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
@@ -1415,7 +1428,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
-                    !strcmp(section,"colors") ||
+                    !strcmp(section,"colors") || !strcmp(section,"csd") ||
                     !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&

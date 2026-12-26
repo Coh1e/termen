@@ -2,6 +2,7 @@
 #include "common/render_batch.h"
 #include "session/view_notify.h"
 #include "main.h"
+#include <dwmapi.h>
 #include "terminal_spawn.h"
 #include "launch.h"
 #include "tray.h"
@@ -22,6 +23,19 @@
 
 static _Thread_local termole_session* g_session;
 static _Thread_local termole_cview* g_view;
+static _Thread_local bool double_click_maximize;
+
+static void apply_native_frame(HWND window,const startup_config *cfg)
+{
+    // Windows 11 DWMWA_CAPTION_COLOR, TEXT_COLOR and BORDER_COLOR.
+    static const DWORD attributes[]={35,36,34};
+    double_click_maximize=cfg->double_click_maximize;
+    for (unsigned i=0;i<3;i++) {
+        HRESULT hr=DwmSetWindowAttribute(window,attributes[i],&cfg->frame_colors[i],sizeof(COLORREF));
+        if (FAILED(hr) && cfg->frame_colors[i]!=UINT32_MAX)
+            app_log(APP_WARNING,"termole: cannot set frame attribute %lu (0x%08lx)\n",attributes[i],(unsigned long)hr);
+    }
+}
 static _Thread_local bool closed_by_user;
 
 static bool open_url(const char *pattern,const char *url)
@@ -140,6 +154,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case TERMOLE_TRAY_EVENT:
         PostMessageW(window,TERMOLE_TRAY_DISPATCH,wparam,lparam);
         return 0;
+    case WM_NCLBUTTONDBLCLK:
+        if (wparam==HTCAPTION && !double_click_maximize) return 0;
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_GETMINMAXINFO: {
         MINMAXINFO *limits = (MINMAXINFO *)lparam;
         /* A requested character grid can exceed the current monitor. */
@@ -245,6 +262,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
+    apply_native_frame(window,&options->config);
     if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
         app_log(APP_ERROR,"termole: cannot set window app-id\n");
         DestroyWindow(window);
@@ -624,6 +642,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             cview_osc52_policy(g_view,next.osc52);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
+            apply_native_frame(window,&next);
             tray_reconfigure(&tray,&next);
             current = next;
             if (update==SCRIPT_SETTINGS) continue;

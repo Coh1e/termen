@@ -565,7 +565,8 @@ int main(int argc, char **argv)
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
-    int full=!strcmp(argv[3],"fullscreen"), maximized=!strcmp(argv[3],"maximized");
+    int caption=!strcmp(argv[3],"caption");
+    int full=!strcmp(argv[3],"fullscreen"), maximized=caption || !strcmp(argv[3],"maximized");
     if (fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
@@ -577,7 +578,7 @@ int main(int argc, char **argv)
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
     if (full || maximized) swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,maximized ? L"-m" : L"",child);
+        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
@@ -640,7 +641,15 @@ int main(int argc, char **argv)
                 if (full) {
                     PostMessageW(view,WM_KEYDOWN,VK_F9,1);
                     PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
-                } else PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+                } else {
+                    DWORD_PTR result;
+                    if (!SendMessageTimeoutW(p.window,WM_NCLBUTTONDBLCLK,HTCAPTION,0,
+                                             SMTO_ABORTIFHUNG,1000,&result) || !!IsZoomed(p.window)==caption) {
+                        samples=-1;
+                        break;
+                    }
+                    if (!caption) PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+                }
             } else if (samples>changed && !is_full && !IsZoomed(p.window) &&
                        !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0)) {
                 if (++changed==1) {

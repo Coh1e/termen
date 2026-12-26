@@ -933,11 +933,11 @@ args=[4]
   endif()
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
-  foreach(mode fullscreen maximized)
+  foreach(mode fullscreen maximized caption)
     add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" ${mode})
   endforeach()
-  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized PROPERTIES TIMEOUT 10 LABELS desktop)
+  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized windows_caption PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
