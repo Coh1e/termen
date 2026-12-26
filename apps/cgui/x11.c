@@ -641,6 +641,7 @@ static int window_entry(int argc, char **argv)
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
     XImage *image = NULL;
+    render_cache cache={0};
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win};
     bool urgent=false,mapped=false;
@@ -1048,6 +1049,7 @@ static int window_entry(int argc, char **argv)
                 }
                 cols = c;
                 rows = r;
+                render_cache_reset(&cache);
                 release_font(&f);
                 resize_due = 0;
                 f = candidate;
@@ -1191,6 +1193,7 @@ static int window_entry(int argc, char **argv)
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             if (!image || image->width != w || image->height != h) {
+                render_cache_reset(&cache);
                 if (image) XDestroyImage(image);
                 image = XCreateImage(d, visual, DefaultDepth(d, screen), ZPixmap, 0, NULL, w, h, 32, 0);
                 if (!image || image->bits_per_pixel != 32 || image->bytes_per_line != 4*w ||
@@ -1213,7 +1216,7 @@ static int window_entry(int argc, char **argv)
                 shown.scroll_offset = 0;
                 paste_draw(&paste, &shown);
             }
-            bool rendered = termole_render((uint32_t *)image->data, w, h, &f.font, &shown, focused);
+            bool rendered = render_cached(&cache,(uint32_t *)image->data, w, h, &f.font, &shown, focused);
             if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;
             XPutImage(d, win, DefaultGC(d, screen), image, 0, 0, 0, 0, w, h);
@@ -1255,6 +1258,7 @@ done:
     paste_clear(&paste);
     if (!hosted_mode) share_stop();
     posix_close(v);
+    render_cache_reset(&cache);
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
     if (im) XCloseIM(im);

@@ -32,6 +32,7 @@ struct termole_gdi_renderer {
     HGDIOBJ previous;
     uint32_t *mask;
     uint32_t *pixels;
+    render_cache cache;
     int width, height;
     font_list styles[4];
     int ascent;
@@ -288,6 +289,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
     for (unsigned i=0;i<4;++i) color_font_destroy(renderer->color[i]);
+    render_cache_reset(&renderer->cache);
     free(renderer->pixels);
     free(renderer);
 }
@@ -482,9 +484,10 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;
+        render_cache_reset(&r->cache);
         r->pixels = pixels;
     }
-    if (!termole_render(r->pixels, width, height, &font, frame, focused)) {
+    if (!render_cached(&r->cache,r->pixels, width, height, &font, frame, focused)) {
         r->width = r->height = 0;
         return;
     }

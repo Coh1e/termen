@@ -543,7 +543,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | 待映射 | 未测 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 通过 | software、gdi_render、ft_font | 40px 行高独立验证默认、3px、20px 下划线光标和 3px 竖线。两端实际字体在 96、144、192 DPI 逐像素检查 3px 光标和正文装饰线 |
-| src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | 待映射 | 未测 |
+| src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | software | Windows 和 Linux 共享软件渲染。1、2、3px 行高分别检查双线、波浪线、URL、下划线与空心光标，擦除与还原仅重绘目标行，逐像素对照整帧，另测跨行移动、背景切换 |
 | src/window.zig:5511 | offscreen Direct2D scRGB color glyph edges preserve linear premultiplication | 通过 | 待映射 | 未测 |
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | 待映射 | 未测 |
 | src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | 待映射 | 未测 |

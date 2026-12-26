@@ -472,3 +472,87 @@ overlay:
     }
     return true;
 }
+
+void render_cache_reset(render_cache *cache)
+{
+    free(cache->cells);
+    *cache=(render_cache){0};
+}
+
+/* The owner keeps the same surface and face until reset. Never retain borrowed
+   frame pointers. Overlays and extended text can change outside the cell array. */
+bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
+                   const termole_font *font,const termole_frame *frame,bool focused)
+{
+    int pad=font->style.pad_y, ch=font->height;
+    size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
+    if (!pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
+        ch>(height-2*pad)/frame->rows || row_bytes>16777216u/frame->rows ||
+        frame->extended || frame->scroll_offset || frame->unicode_input.active ||
+        frame->find || frame->flash_argb || frame->colors.mask) {
+        render_cache_reset(cache);
+        cache->bottom=height;
+        return termole_render(pixels,width,height,font,frame,focused);
+    }
+    bool reuse=cache->cells && cache->width==width && cache->height==height &&
+        cache->rows==frame->rows && cache->columns==frame->columns &&
+        cache->fg==font->foreground && cache->bg==font->background &&
+        cache->dim==frame->text_dim && !memcmp(&cache->style,&font->style,sizeof(font->style));
+    int first=0,end=frame->rows;
+    bool ok;
+    if (reuse) {
+        bool moved=cache->focused!=focused || cache->visible!=frame->cursor_visible ||
+            cache->code!=frame->cursor_code || cache->x!=frame->cursor_column || cache->y!=frame->cursor_row;
+        first=frame->rows;
+        end=0;
+        for (int row=0;row<frame->rows;++row) {
+            size_t index=(size_t)row*frame->columns;
+            if ((moved && ((cache->visible && row==cache->y) ||
+                           (frame->cursor_visible && row==frame->cursor_row))) ||
+                memcmp(cache->cells+index,frame->cells+index,row_bytes)) {
+                if (row<first) first=row;
+                end=row+1;
+            }
+        }
+        if (!end) {
+            cache->top=cache->bottom=0;
+            return true;
+        }
+        cache->top=pad+first*ch;
+        cache->bottom=pad+end*ch;
+        termole_frame slice=*frame;
+        slice.cells+=(size_t)first*frame->columns;
+        slice.rows=end-first;
+        if (slice.cursor_row<first || slice.cursor_row>=end) slice.cursor_visible=0;
+        else slice.cursor_row-=first;
+        termole_font local=*font;
+        local.style.pad_y=0;
+        ok=termole_render(pixels+(size_t)cache->top*width,width,(end-first)*ch,&local,&slice,focused);
+    } else {
+        render_cache_reset(cache);
+        cache->bottom=height;
+        ok=termole_render(pixels,width,height,font,frame,focused);
+        if (ok) cache->cells=malloc(row_bytes*frame->rows);
+        if (!cache->cells) return ok;
+        cache->style=font->style;
+        cache->fg=font->foreground;
+        cache->bg=font->background;
+        cache->width=width;
+        cache->height=height;
+        cache->columns=frame->columns;
+        cache->rows=frame->rows;
+        cache->dim=frame->text_dim;
+    }
+    if (!ok) {
+        render_cache_reset(cache);
+        return false;
+    }
+    size_t offset=(size_t)first*frame->columns;
+    memcpy(cache->cells+offset,frame->cells+offset,row_bytes*(end-first));
+    cache->focused=focused;
+    cache->visible=frame->cursor_visible;
+    cache->code=frame->cursor_code;
+    cache->x=frame->cursor_column;
+    cache->y=frame->cursor_row;
+    return true;
+}

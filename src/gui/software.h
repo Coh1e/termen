@@ -21,5 +21,20 @@ typedef struct {
     glyph_placement placement;
 } termole_font;
 
+typedef struct {
+    termole_cell *cells;
+    termole_style style;
+    int width,height,top,bottom;
+    uint32_t fg,bg;
+    uint16_t columns,rows,x,y;
+    uint8_t dim,code,visible;
+    bool focused;
+} render_cache;
+
+/* Zero-initialize. Reset before replacing the font or pixel buffer and at teardown. */
+void render_cache_reset(render_cache *cache);
+bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
+                   const termole_font *font,const termole_frame *frame,bool focused);
+
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
                     const termole_frame *frame, bool focused);

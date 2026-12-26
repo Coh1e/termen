@@ -342,6 +342,53 @@ static const uint32_t *solid_block(void *ctx, const termole_cell *cell)
     return cell->codepoints[0]==0x2588 ? coverage : NULL;
 }
 
+static int short_rows(void)
+{
+    uint32_t pixels[48*40],reference[48*40];
+    for (int h=1;h<=3;++h) for (int code=4;code<=8;code+=4) {
+        render_cache cache={0};
+        termole_font font={.width=10,.height=32,.glyph=record,.foreground=0xffffff,
+            .style={.pad_x=4,.pad_y=8,.url_style=1,.has_cursor=1,.cursor_color=0xffffff}};
+        termole_face_sizes sizes={0};
+        sizes.layout.line_height=(termole_length){.set=true,.pixels=true,.size=h};
+        CHECK(font_measure(&sizes,(termole_zoom){0},96,32,&font.width,&font.height,24,3,2,&font.placement));
+        termole_cell cells[20]={0};
+        termole_frame frame={.cells=cells,.columns=4,.rows=5,.cursor_code=code,.cursor_column=3,.cursor_row=2};
+        int top=8+h*2;
+        for (int pass=0;pass<3;++pass) {
+            frame.cursor_visible=pass!=1;
+            for (int col=0;col<3;++col) {
+                unsigned attrs=col==2 ? TERMOLE_CELL_URL_HINT : TERMOLE_CELL_UNDERLINE|((col+1)<<9);
+                cells[8+col]=(termole_cell){.foreground=0xffffff,.width=1,.attributes=pass==1 ? 0 : attrs};
+            }
+            CHECK(render_cached(&cache,pixels,48,40,&font,&frame,true));
+            if (pass) CHECK(cache.top==top && cache.bottom==top+h);
+            if (!pass) {
+                CHECK(termole_render(reference,48,40,&font,&frame,true));
+                CHECK(!memcmp(pixels,reference,sizeof pixels));
+            } else if (pass==2) CHECK(!memcmp(pixels,reference,sizeof pixels));
+            unsigned marked=0;
+            for (int y=0;y<40;++y) for (int x=0;x<48;++x) if (pixels[y*48+x]) {
+                CHECK(x>=4 && x<44 && y>=top && y<top+h);
+                marked|=1u<<((x-4)/10);
+            }
+            CHECK(marked==(pass==1 ? 0 : 15));
+            if (code==8 && h==3) CHECK(!pixels[(top+1)*48+39]);
+        }
+        CHECK(render_cached(&cache,pixels,48,40,&font,&frame,true) && !cache.bottom);
+        frame.cursor_row=4;
+        CHECK(render_cached(&cache,pixels,48,40,&font,&frame,true));
+        CHECK(cache.top==top && cache.bottom==top+3*h);
+        CHECK(termole_render(reference,48,40,&font,&frame,true));
+        CHECK(!memcmp(pixels,reference,sizeof pixels));
+        font.background=0x123456;
+        CHECK(render_cached(&cache,pixels,48,40,&font,&frame,true) && cache.bottom==40);
+        CHECK(pixels[0]==font.background);
+        render_cache_reset(&cache);
+    }
+    return 0;
+}
+
 static int geometry(void)
 {
     startup_config cfg;
@@ -610,6 +657,7 @@ static int theme_defaults(void)
 int main(void)
 {
     CHECK(!geometry());
+    CHECK(!short_rows());
     CHECK(!grid_splits());
     CHECK(!live_intensity());
     CHECK(!recolor_blocks());
