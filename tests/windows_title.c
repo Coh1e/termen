@@ -25,12 +25,16 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
     RECT r;
     MONITORINFO m = {0};
     m.cbSize = sizeof m;
-    if (IsWindowVisible(hwnd) && GetWindowRect(hwnd, &r) &&
+    if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && GetWindowRect(hwnd, &r) &&
         GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &m)) {
         RECT w = m.rcWork;
         p->placed = r.left >= w.left && r.top >= w.top &&
             (r.right <= w.right || r.left == w.left) &&
             (r.bottom <= w.bottom || r.top == w.top);
+        if (!p->placed)
+            fprintf(stderr,"outside window=%ld,%ld,%ld,%ld work=%ld,%ld,%ld,%ld visible=%d valid=%d tick=%llu\n",
+                r.left,r.top,r.right,r.bottom,w.left,w.top,w.right,w.bottom,
+                IsWindowVisible(hwnd),IsWindow(hwnd),(unsigned long long)GetTickCount64());
     }
     return FALSE;
 }
@@ -63,7 +67,9 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
     HDC dc=GetDC(view), copy=CreateCompatibleDC(dc);
     HBITMAP bitmap=CreateCompatibleBitmap(dc,w,h);
     HGDIOBJ old=SelectObject(copy,bitmap);
-    int ok=PrintWindow(view,copy,PW_CLIENTONLY);
+    PatBlt(copy,0,0,w,h,WHITENESS);
+    int captured=PrintWindow(view,copy,PW_CLIENTONLY);
+    int ok=captured;
     for (int side=0;ok && side<2;side++) {
         int x=side ? w-1 : 0, y=side ? h-1 : 0, step=side ? -1 : 1;
         int dx=side ? right : left, dy=side ? bottom : top;
@@ -74,6 +80,10 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
             if (GetPixel(copy,px,y+i*step)!=(i>=dy && i<dy+ch ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
     }
     if (!ok && !mode) {
+        RECT bounds={0};
+        GetWindowRect(view,&bounds);
+        fprintf(stderr,"capture=%d pos=%ld,%ld iconic=%d valid=%d mid=%06lx ",captured,
+                bounds.left,bounds.top,IsIconic(window),IsWindow(view),GetPixel(copy,w/2,h/2));
         fprintf(stderr,"grid %dx%d client %dx%d corners %06lx %06lx margins %06lx %06lx\n",
             cols,rows,w,h,GetPixel(copy,left,top),GetPixel(copy,w-right-1,h-bottom-1),
             GetPixel(copy,0,top),GetPixel(copy,w-1,h-bottom-1));
@@ -121,7 +131,6 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc==2 && !strcmp(argv[1],"verify-edges")) {
-        Sleep(350);
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD mode;
         CONSOLE_SCREEN_BUFFER_INFO info;
@@ -130,7 +139,12 @@ int main(int argc, char **argv)
             info.srWindow.Bottom-info.srWindow.Top!=29) return 21;
         printf("\033[2J\033[?25l\033[1;1H\033[48;2;1;221;33m \033[30;120H \033[0m");
         fflush(stdout);
-        Sleep(1200);
+        if (!SetConsoleTitleW(L"Grid ready")) return 27;
+        for (int i=0;i<100;i++) {
+            Sleep(20);
+            if (!GetConsoleScreenBufferInfo(out,&info) || info.srWindow.Right-info.srWindow.Left!=119 ||
+                info.srWindow.Bottom-info.srWindow.Top!=29) return 28;
+        }
         return 0;
     }
     if (argc==2 && (!strcmp(argv[1],"verify-grid") || !strcmp(argv[1],"verify-large"))) {
@@ -205,7 +219,7 @@ int main(int argc, char **argv)
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
     probe p = {.pid=pi.dwProcessId};
-    int samples = 0, changed = 0;
+    int samples = 0, changed = 0, minimized = 0;
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
@@ -252,7 +266,16 @@ int main(int argc, char **argv)
             continue;
         }
         if (edges) {
-            if (!samples && p.placed && check_edges(p.window,120,30,0,0)) ++samples;
+            if (!p.window || !IsWindowVisible(p.window)) continue;
+            if (IsIconic(p.window)) {
+                if (samples==1) minimized=1;
+                ShowWindowAsync(p.window,SW_SHOWNOACTIVATE);
+                continue;
+            }
+            if (wcscmp(p.title,L"Grid ready") || !p.placed) continue;
+            if ((!samples || (samples==1 && minimized)) && check_edges(p.window,120,30,0,0)) {
+                if (++samples==1) ShowWindowAsync(p.window,SW_SHOWMINNOACTIVE);
+            }
             continue;
         }
         if (!p.title[0]) continue;
@@ -271,7 +294,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (full || maximized) return code || samples!=2 || changed!=2;
     if (timer) return code || !samples || !changed;
-    if (grid) return code!=0 || !p.placed || ((edges || pixels) && !samples);
+    if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);
     if (directory) return code!=0;
     if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);
