@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 XTGETTCAP 能力查询测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 192 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-caps.xml 和 build/caps-linux.xml。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充主题切换与粗体颜色测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 191 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-blocks.xml 和 build/blocks-linux.xml。旧版 Direct2D 的主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 

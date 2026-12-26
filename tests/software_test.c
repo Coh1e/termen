@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "config.h"
 #include "core/links.h"
 #include "gui/unicode_input.h"
 #include "gui/find.h"
@@ -255,6 +256,57 @@ static int scroll_indicator(void)
     return 0;
 }
 
+static const uint32_t *solid_block(void *ctx, const termole_cell *cell)
+{
+    (void)ctx;
+    static const uint32_t coverage[8]={255,255,0,0,255,255,0,0};
+    return cell->codepoints[0]==0x2588 ? coverage : NULL;
+}
+
+static int recolor_blocks(void)
+{
+    const char input[]="\033[?25l\033[31m█\033[1m█\033[38;2;16;32;48m█\033[38;2;1;3;5m█";
+    const char settings[]=
+        "[colors-dark]\nregular1='102030'\nbright1='506070'\n"
+        "[colors-light]\nregular1='204060'\nbright1='80a0c0'\n"
+        "[key-bindings]\ncolor-theme-switch-dark='F6'\ncolor-theme-switch-light='F7'\ncolor-theme-toggle='F8'\n";
+    const uint32_t expected[][4]={
+        {0x102030,0x102030,0x102030,0x010305},
+        {0x204060,0x80a0c0,0x102030,0x010305},
+        {0x102030,0x506070,0x506070,0x010305},
+        {0x102030,0x878f97,0x878f97,0x808182}
+    };
+    const int steps[]={0,1,2,2,1,1,2,1,2,3};
+    const int keys[]={117,117,118,118,119,119,117};
+    termole_vt *vt;
+    CHECK(termole_vt_create(8,2,&vt)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    const termole_frame *frame;
+    CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+    startup_config cfg={0};
+    termole_font font={2,2,0xffffff,0,NULL,solid_block};
+    uint32_t pixels[16*4];
+    char toml[512];
+    for (int i=0;i<10;++i) {
+        if (i==0 || i==1 || i==9) {
+            const char *main=i==0 ? "[main]\ninitial-color-theme='dark'\n" :
+                i==1 ? "[main]\ninitial-color-theme='light'\nbold-text-in-bright='palette-based'\n" :
+                "[main]\ninitial-color-theme='dark'\nbold-text-in-bright=true\n[tweak]\nbold-text-in-bright-amount=2\n";
+            snprintf(toml,sizeof toml,"%s%s",main,settings);
+            CHECK(config_read_text(toml,&cfg));
+        } else CHECK(config_theme_action(&cfg,termole_shortcut(&cfg.shortcuts,keys[i-2],0)));
+        font.style=cfg.style;
+        CHECK(termole_render(pixels,16,4,&font,frame,false));
+        for (int x=0;x<4;++x) {
+            uint32_t actual=pixels[16+2*x+1],want=expected[steps[i]][x];
+            if (actual!=want) fprintf(stderr,"theme step %d block %d: %06x expected %06x\n",i,x,actual,want);
+            CHECK(actual==want);
+        }
+    }
+    termole_vt_free(vt);
+    return 0;
+}
+
 static int theme_defaults(void)
 {
     termole_vt *vt;
@@ -285,6 +337,7 @@ static int theme_defaults(void)
 
 int main(void)
 {
+    CHECK(!recolor_blocks());
     CHECK(!theme_defaults());
     CHECK(!url_styles());
     {
