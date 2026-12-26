@@ -154,6 +154,11 @@ color_font *color_font_create(float size, int width, int height, int baseline, i
     return font;
 }
 
+IDWriteTextFormat *color_font_format(color_font *font)
+{
+    return font && !font->aliased ? font->format : NULL;
+}
+
 const uint32_t *color_font_draw(color_font *font, const wchar_t *text, unsigned length, int columns)
 {
     if (!font || !length || length > ARRAYSIZE(font->previous)) return NULL;

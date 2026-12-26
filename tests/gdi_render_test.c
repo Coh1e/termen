@@ -345,7 +345,7 @@ static void fractional_ink(void)
         check(0,"DirectWrite reference target");
         goto done;
     }
-    for (int i=0;i<2;++i) {
+    for (int i=0;i<3;++i) {
         FLOAT em=i ? 24.375f : 24;
         termole_gdi_renderer *r=termole_gdi_create(L"Consolas",em,0);
         check(r!=NULL,"fractional renderer");
@@ -359,7 +359,7 @@ static void fractional_ink(void)
         HRESULT result=IDWriteGdiInterop_CreateFontFaceFromHdc(interop,dc,&face);
         SelectObject(dc,old);
         UINT16 index=0;
-        UINT32 cp='S';
+        UINT32 cp=cell.codepoints[0]=i==2 ? 0xf120 : 'S';
         FLOAT advance=(FLOAT)w;
         DWRITE_GLYPH_OFFSET offset={0};
         DWRITE_GLYPH_RUN run={face,em,1,&index,&advance,&offset,FALSE,0};
@@ -387,6 +387,43 @@ static void fractional_ink(void)
             check(same && drawn,"colored edges match independent Direct2D glyph run");
         }
         if (face) IDWriteFontFace_Release(face);
+        if (i==0) {
+            IDWriteTextFormat *format=NULL;
+            HRESULT hr=IDWriteFactory_CreateTextFormat(factory,L"Segoe UI Emoji",NULL,
+                DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,
+                em,L"en-us",&format);
+            if (SUCCEEDED(hr)) hr=IDWriteTextFormat_SetWordWrapping(format,DWRITE_WORD_WRAPPING_NO_WRAP);
+            if (SUCCEEDED(hr)) hr=IDWriteTextFormat_SetLineSpacing(format,DWRITE_LINE_SPACING_METHOD_UNIFORM,
+                (FLOAT)h,termole_gdi_baseline(r));
+            check(SUCCEEDED(hr),"reference emoji format");
+            termole_cell cells[2]={{.width=2,.foreground=0xffffff},{.continuation=1}};
+            termole_frame emoji={.columns=2,.rows=1,.cells=cells};
+            D2D1_RECT_F rect={0,0,2*w,h};
+            const WCHAR *texts[]={L"\U0001f600",L"\u2764\ufe0f",L"\U0001f600",L"\U0001f600"};
+            for (int j=0;SUCCEEDED(hr) && j<4;j++) {
+                cells[0].codepoints[0]=j==1 ? 0x2764 : 0x1f600;
+                cells[0].codepoints[1]=0xfe0f;
+                cells[0].codepoint_count=j==1 ? 2 : 1;
+                uint32_t bg=cells[0].background=j==2 ? 0x325087 : 0x282c34;
+                termole_gdi_paint_client(r,dc,&emoji,0,64,64);
+                D2D1_COLOR_F paper={(bg>>16)/255.f,((bg>>8)&255)/255.f,(bg&255)/255.f,1};
+                D2D1_COLOR_F white={1,1,1,1};
+                ID2D1DCRenderTarget_BeginDraw(surface);
+                ID2D1DCRenderTarget_Clear(surface,&paper);
+                ID2D1SolidColorBrush_SetColor(brush,&white);
+                ID2D1DCRenderTarget_DrawText(surface,texts[j],2,format,&rect,(ID2D1Brush*)brush,
+                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,DWRITE_MEASURING_MODE_NATURAL);
+                bool same=SUCCEEDED(ID2D1DCRenderTarget_EndDraw(surface,NULL,NULL)) && GdiFlush();
+                int colored=0;
+                for (int y=0;y<h;y++) for (int x=0;x<2*w;x++) {
+                    COLORREF pixel=GetPixel(dc,x,y);
+                    if (pixel!=GetPixel(ref,x,y)) same=false;
+                    colored+=GetRValue(pixel)>GetBValue(pixel)+40;
+                }
+                check(same && colored,"native emoji, variation selector and background match Direct2D");
+            }
+            if (format) IDWriteTextFormat_Release(format);
+        }
         termole_gdi_destroy(r);
     }
 done:

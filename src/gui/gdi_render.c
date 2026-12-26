@@ -42,6 +42,9 @@ typedef struct {
     font_family *family;
     uint32_t cp,fg,bg;
     uint32_t *pixels;
+    IDWriteTextFormat *format;
+    unsigned columns,length;
+    WCHAR text[2*TERMOLE_CELL_MAX_CODEPOINTS];
 } ink_entry;
 
 struct termole_gdi_renderer {
@@ -508,18 +511,23 @@ static color_font *emoji_font(termole_gdi_renderer *r,const termole_cell *cell)
     return r->color[style];
 }
 
-static const uint32_t *color_glyph(void *context, const termole_cell *cell)
+static int emoji_text(const termole_cell *cell,WCHAR *text)
 {
-    termole_gdi_renderer *renderer = context;
     bool emoji = cell->codepoints[0] >= 0x1f000 && cell->codepoints[0] <= 0x1faff;
-    WCHAR text[TERMOLE_CELL_MAX_CODEPOINTS * 2];
     int length = 0;
     for (uint8_t i = 0; i < cell->codepoint_count; ++i) {
-        if (cell->codepoints[i] == 0xfe0e) return NULL;
+        if (cell->codepoints[i] == 0xfe0e) return 0;
         if (cell->codepoints[i] == 0xfe0f || cell->codepoints[i] == 0x20e3) emoji = true;
         append_codepoint(text, &length, cell->codepoints[i]);
     }
-    return emoji ? color_font_draw(emoji_font(renderer,cell), text, length, cell->width == 2 ? 2 : 1) : NULL;
+    return emoji ? length : 0;
+}
+
+static const uint32_t *color_glyph(void *context, const termole_cell *cell)
+{
+    WCHAR text[TERMOLE_CELL_MAX_CODEPOINTS * 2];
+    int length=emoji_text(cell,text);
+    return length ? color_font_draw(emoji_font(context,cell), text, length, cell->width == 2 ? 2 : 1) : NULL;
 }
 
 static unsigned be16(const BYTE *p) { return (unsigned)p[0]*256+p[1]; }
@@ -643,8 +651,9 @@ static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family
     if (!r->ink || family->request.no_antialias) return NULL;
     if (!family->face && FAILED(IDWriteFont_CreateFontFace(family->coverage,&family->face))) return NULL;
     UINT16 index=0;
-    if (FAILED(IDWriteFontFace_GetGlyphIndices(family->face,&cp,1,&index)) || !index) return NULL;
-    index=feature_index(r,family,cp,index);
+    if (FAILED(IDWriteFontFace_GetGlyphIndices(family->face,&cp,1,&index)) || (!index && !private_use(cp))) return NULL;
+    /* Preserve the selected face's .notdef for missing private-use icons. */
+    if (index) index=feature_index(r,family,cp,index);
     const uint32_t *mask=strike_mask(r,family,index);
     if (mask) {
         size_t count=2*(size_t)r->cell_width*(size_t)r->cell_height;
@@ -682,29 +691,57 @@ static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family
     return r->mask;
 }
 
+static const uint32_t *native_color(termole_gdi_renderer *r,const ink_entry *key)
+{
+    D2D1_COLOR_F paper=ink_color(key->bg),ink=ink_color(key->fg);
+    FLOAT x=r->placement.dx,y=r->placement.dy;
+    D2D1_RECT_F rect={x,y,x+r->cell_width*key->columns,y+r->cell_height};
+    ID2D1DCRenderTarget *target=r->dc_target;
+    ID2D1DCRenderTarget_BeginDraw(target);
+    ID2D1DCRenderTarget_Clear(target,&paper);
+    ID2D1SolidColorBrush_SetColor(r->brush,&ink);
+    ID2D1DCRenderTarget_DrawText(target,key->text,key->length,key->format,&rect,(ID2D1Brush*)r->brush,
+        D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,DWRITE_MEASURING_MODE_NATURAL);
+    if (SUCCEEDED(ID2D1DCRenderTarget_EndDraw(target,NULL,NULL)) && GdiFlush()) return r->mask;
+    release_dc_target(r);
+    return NULL;
+}
+
 static const uint32_t *opaque_glyph(void *context,const termole_cell *cell,uint32_t fg,uint32_t bg)
 {
-    if (cell->codepoint_count!=1 || cell->codepoints[0]>=0x1f000 || font_control(cell->codepoints[0])) return NULL;
+    termole_gdi_renderer *r=context;
     unsigned style=(cell->attributes&TERMOLE_CELL_BOLD ? 1u : 0u) |
                    (cell->attributes&TERMOLE_CELL_ITALIC ? 2u : 0u);
-    termole_gdi_renderer *r=context;
-    font_family *family=select_family(r,cell->codepoints,1,style);
     uint32_t cp=cell->codepoints[0];
-    if (!r->run_slots) return natural_glyph(r,family,cp,fg,bg);
+    ink_entry key={.cp=cp,.fg=fg,.bg=bg};
+    if (cell->codepoint_count==1 && cp<0x1f000 && !font_control(cp)) {
+        key.family=select_family(r,cell->codepoints,1,style);
+    } else {
+        /* Keep premultiplied layers for linear blending, hidden blink ink
+           and extended clusters whose text lives outside this cell. */
+        if (!r->dc_target || r->placement.gamma_correct || (cell->attributes&TERMOLE_CELL_BLINK) ||
+            cell->codepoint_count>=TERMOLE_CELL_MAX_CODEPOINTS) return NULL;
+        key.length=emoji_text(cell,key.text);
+        if (!key.length) return NULL;
+        key.format=color_font_format(emoji_font(r,cell));
+        if (!key.format) return NULL;
+        key.columns=cell->width==2 ? 2 : 1;
+    }
     /* A DC draw synchronizes with GDI. Cache complete runs, including the
        background because Direct2D adjusts edge pixels to both colors. */
     uint32_t hash=cp*2654435761u+fg*2246822519u+bg*3266489917u+style;
-    ink_entry *entry=&r->runs[(hash^(hash>>16))%r->run_slots];
-    if (entry->family==family && entry->cp==cp && entry->fg==fg && entry->bg==bg)
-        return entry->pixels;
-    const uint32_t *pixels=natural_glyph(r,family,cp,fg,bg);
-    if (!pixels) return NULL;
+    ink_entry *entry=r->run_slots ? &r->runs[(hash^(hash>>16))%r->run_slots] : NULL;
+    if (entry && entry->family==key.family && entry->cp==cp && entry->fg==fg && entry->bg==bg &&
+        entry->format==key.format && entry->columns==key.columns && entry->length==key.length &&
+        !memcmp(entry->text,key.text,key.length*sizeof(WCHAR))) return entry->pixels;
+    const uint32_t *pixels=key.format ? native_color(r,&key) : natural_glyph(r,key.family,cp,fg,bg);
+    if (!pixels || !entry) return pixels;
     size_t bytes=2*(size_t)r->cell_width*(size_t)r->cell_height*sizeof(uint32_t);
-    uint32_t *copy=entry->pixels ? entry->pixels : malloc(bytes);
-    if (!copy) return pixels;
-    memcpy(copy,pixels,bytes);
-    *entry=(ink_entry){family,cp,fg,bg,copy};
-    return copy;
+    key.pixels=entry->pixels ? entry->pixels : malloc(bytes);
+    if (!key.pixels) return pixels;
+    memcpy(key.pixels,pixels,bytes);
+    *entry=key;
+    return key.pixels;
 }
 
 static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_cell *cell,
