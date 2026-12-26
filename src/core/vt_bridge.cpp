@@ -1,6 +1,7 @@
 #include <termole/core.h>
 #include "common/limits.h"
 #include "core/terminal.h"
+#include "core/links.h"
 #include "core/decoration.h"
 #include "core/utf8.h"
 #include "gui/mouse.h"
@@ -192,6 +193,16 @@ static termole_cell convert(const termole::Cell& c, const termole::Terminal& scr
         }
     }
     return cell;
+}
+
+termole_links *termole_links_capture(const termole_vt *vt, int offset,
+                                     const termole_alphabet *alphabet, bool copy) {
+    if (!vt || !alphabet) return nullptr;
+    try {
+        return capture_links(vt->screen, offset < 0 ? vt->offset : offset, *alphabet, copy, convert);
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 termole_core_status termole_vt_frame(termole_vt* vt, const termole_frame** out) {

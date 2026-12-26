@@ -24,6 +24,7 @@ add_library(termole_core STATIC
   src/core/cell.c
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
+  src/core/links.cpp
   src/core/terminal.cpp
   src/core/notification.cpp
   src/core/utf8.cpp)
@@ -60,6 +61,10 @@ if(BUILD_TESTING)
   target_include_directories(software_test PRIVATE src)
   target_link_libraries(software_test PRIVATE termole_core)
   add_test(NAME software COMMAND software_test)
+  add_executable(links_test tests/links_test.c)
+  target_include_directories(links_test PRIVATE src)
+  target_link_libraries(links_test PRIVATE termole_core)
+  add_test(NAME links COMMAND links_test)
   add_executable(vt_adapter_test tests/vt_adapter_test.c)
   target_link_libraries(vt_adapter_test PRIVATE termole_core)
   add_test(NAME vt_adapter COMMAND vt_adapter_test)

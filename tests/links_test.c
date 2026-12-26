@@ -1,0 +1,89 @@
+#include "core/links.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
+
+static void feed(termole_vt *vt, const char *s) {
+    for (; *s; ++s) CHECK(termole_vt_feed(vt, s, 1) == TERMOLE_CORE_OK);
+}
+
+static void boundary(const char *letters) {
+    termole_alphabet a;
+    CHECK(termole_parse_alphabet(letters, &a));
+    unsigned b = a.count;
+    unsigned counts[] = {0, 1, b, b+1, b*b-1, b*b, b*b+1, 129};
+    for (unsigned t = 0; t < sizeof(counts)/sizeof(*counts); ++t) {
+        termole_vt *vt = NULL;
+        unsigned count = counts[t];
+        CHECK(termole_vt_create(32, 130, &vt) == TERMOLE_CORE_OK);
+        for (unsigned i = 0; i < count; ++i) {
+            char line[64];
+            snprintf(line, sizeof(line), "https://example.org/%u\r\n", i);
+            feed(vt, line);
+        }
+        termole_links *l = termole_links_capture(vt, -1, &a, true);
+        termole_vt_free(vt);
+        CHECK(termole_links_count(l) == count);
+        for (unsigned i = 0; i < count; ++i) {
+            const uint16_t *label = termole_links_suffix(l, i);
+            CHECK(label && label[0] && (count > b || !label[1]));
+            for (unsigned j = 0; j < count; ++j) {
+                if (i == j) continue;
+                const uint16_t *other = termole_links_suffix(l, j);
+                unsigned k = 0;
+                while (label[k] && label[k] == other[k]) ++k;
+                CHECK(label[k]);
+            }
+        }
+        termole_links_free(l);
+    }
+}
+
+int main(void) {
+    const char *letters[] = {"ZX", "ABC", "ASDFJKL", "09A", "äé!", "中Ä"};
+    for (unsigned i = 0; i < sizeof(letters)/sizeof(*letters); ++i) boundary(letters[i]);
+    termole_alphabet a;
+    CHECK(termole_parse_alphabet("zX", &a));
+    const char *bad[] = {"", "a", "aA", "22", "ab cd", "ä", "éé", "a😄", "a☀",
+                         "x\u0301", "x\u200b", "x\u3000", "abcdefghijklmnopqrstuvwxyz0123456789!", "ab\xc2"};
+    for (unsigned i = 0; i < sizeof(bad)/sizeof(*bad); ++i)
+        CHECK(!termole_parse_alphabet(bad[i], &a));
+    CHECK(a.count == 2 && a.letters[0] == 'Z');
+    CHECK(termole_parse_alphabet("äéÄ!中文a", &a) && a.letters[6] == 'A');
+    termole_vt *vt;
+    CHECK(termole_vt_create(40, 20, &vt) == TERMOLE_CORE_OK);
+    feed(vt, "https://prefix\033]8;;https://real\a中xy\033]8;;\asuffix");
+    termole_links *l = termole_links_capture(vt, -1, &a, true);
+    CHECK(termole_links_count(l) == 1);
+    CHECK(!strcmp(termole_links_target(l, 0, NULL, NULL), "https://real"));
+    termole_links_free(l);
+    feed(vt, "\033c\033[1;38H\033]8;;https://real\aabcdefgh\r\nij\033]8;;\a");
+    l = termole_links_capture(vt, -1, &a, true);
+    size_t start, end;
+    CHECK(termole_links_count(l) == 2);
+    CHECK(termole_links_target(l, 1, &start, &end) && start == 80 && end == 81);
+    CHECK(*termole_links_suffix(l, 0) == *termole_links_suffix(l, 1));
+    termole_links_free(l);
+    feed(vt, "\033cmailto:user@example.org www.example.org");
+    CHECK(!termole_links_capture(vt, -1, &a, false));
+    l = termole_links_capture(vt, -1, &a, true);
+    CHECK(termole_links_count(l) == 2);
+    termole_links_free(l);
+    feed(vt, "\033chttps://a.org\r\nhttps://b.org\r\nhttps://c.org");
+    CHECK(termole_parse_alphabet("äé", &a));
+    l = termole_links_capture(vt, -1, &a, true);
+    CHECK(termole_links_count(l) == 3);
+    feed(vt, "\033cchanged");
+    CHECK(termole_parse_alphabet("09", &a));
+    CHECK(termole_links_cells(l)[0].codepoints[0] == 'h');
+    CHECK(!termole_links_input(l, 0xe4) && !termole_links_suffix(l, 2));
+    CHECK(!termole_links_input(l, 8) && termole_links_suffix(l, 2));
+    CHECK(!termole_links_input(l, 0xe4) && !termole_links_input(l, 'x'));
+    const char *chosen = termole_links_input(l, 0xe9);
+    CHECK(chosen && !strcmp(chosen, "https://a.org"));
+    termole_links_free(l);
+    termole_vt_free(vt);
+    return 0;
+}

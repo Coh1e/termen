@@ -154,7 +154,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
-| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | 待映射 | 未测 |
+| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | links | 部分，字符集及失败保留原值已测，配置与渲染待验 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
@@ -565,10 +565,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 未测 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 未测 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
-| src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 未测 | 待映射 | 未测 |
+| src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 未测 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 未测 | 待映射 | 未测 |
 | src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 未测 | 待映射 | 未测 |
-| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 未测 | 待映射 | 未测 |
+| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 未测 | links | 部分，冻结、筛选、重复地址与换行已测，尚缺窗口复制、布局键和命名正则 |
 | src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 未测 | 待映射 | 未测 |
 | src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 未测 | 待映射 | 未测 |
 | src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 未测 | 待映射 | 未测 |
