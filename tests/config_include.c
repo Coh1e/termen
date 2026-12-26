@@ -142,5 +142,17 @@ int main(void)
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"two"));
     const config_char *injected[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5']\nother=['[two] F6']")};
     CHECK(!config_prepare_options(PATH_ARG("groups.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,injected,1));
+    CHECK(save("mouse.js","termole.set('mouse-bindings.pipe-selected',['[left] BTN_SIDE','[right] BTN_EXTRA']);"
+          "try { termole.set('mouse-bindings.pipe-selected',['[bad] BTN_SIDE','[bad2] BTN_SIDE']); } catch {}"));
+    CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("mouse.js"),NULL,&cfg));
+    action=mouse_lookup(&cfg.mouse,129,0,1);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"right"));
+    const config_char *mouse[]={PATH_ARG("mouse-bindings.pipe-selected=['[new] Alt+BTN_SIDE']")};
+    CHECK(config_prepare_options(PATH_ARG("groups.toml"),PATH_ARG("mouse.js"),NULL,NULL,&cfg,NULL,NULL,mouse,1));
+    CHECK(!mouse_lookup(&cfg.mouse,129,0,1));
+    action=mouse_lookup(&cfg.mouse,128,2,1);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"new"));
+    action=termole_shortcut(&cfg.shortcuts,112,0);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"file"));
     return 0;
 }

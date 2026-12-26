@@ -280,7 +280,17 @@ static int wheel_probe(Display *d, Window win)
     fflush(stdout);
     if (!expect_reply("\033]11;rgb:2828/2c2c/3434\a") || !send_chord(d,win,XK_F6,0)) return 121;
     for (int i=0;i<4;i++) {
-        if (!send_chord(d,win,XK_F1+i,0)) return 122;
+        if (i==2) {
+            for (int click=0;click<2;++click) {
+                XEvent mouse={0};
+                mouse.xbutton=(XButtonEvent){.type=ButtonPress,.display=d,.window=win,
+                    .button=8,.state=ControlMask,.time=100+click*50,.x=2,.y=2,.same_screen=True};
+                if (!XSendEvent(d,win,False,ButtonPressMask,&mouse)) return 122;
+                mouse.xbutton.type=ButtonRelease;
+                if (!XSendEvent(d,win,False,ButtonReleaseMask,&mouse)) return 122;
+            }
+            XFlush(d);
+        } else if (!send_chord(d,win,XK_F1+i,0)) return 122;
         int tries=0;
         while (!pipe_received(i)) {
             if (++tries>100) { fprintf(stderr,"missing pipe %d\n",i); return 123; }
@@ -728,7 +738,7 @@ int main(int argc, char **argv)
     snprintf(counter,sizeof counter,"%s/runs",folder);
     if (wheel && setenv("TERMOLE_PIPE_COUNTER",counter,1)) return 125;
     char settings[2048];
-    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
+    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-selected=['[false] BTN_EXTRA','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2']\n[colors-light]\nbackground='f7f4ed'",overlay);
     if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
     if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"

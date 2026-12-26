@@ -133,7 +133,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 通过 | config、child_directory | 空值、中文等号、TERM、非法键和值及子进程覆盖顺序双端通过 |
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 通过 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
 | src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 通过 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
-| src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | 待映射 | 未测 |
+| src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | config、config_include、windows_reload、x11_wheel_reload | 键鼠命令隔离、非法键盘动作、脚本和 CLI 覆盖及真实窗口侧键分派通过 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | 未测 |
@@ -169,7 +169,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config、config_include、windows_reload、x11_wheel_reload | 两端通过，含嵌套方括号、空命令、缺失按键、数组目标替换与第二条命令分派 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
-| src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | 待映射 | 未测 |
+| src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | config | 默认绑定、连击回退、保留修饰键、别名与冲突拒绝通过 |
 | src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | 待映射 | 未测 |
 | src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | 待映射 | 未测 |
 | src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |

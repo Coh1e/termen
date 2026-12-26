@@ -526,7 +526,8 @@ static JSValue set_pipe_array(JSContext *ctx,script_host *host,JSValueConst name
     const char *key=JS_ToCStringLen(ctx,&n,name);
     if (!key) return JS_EXCEPTION;
     const char *items[TERMOLE_PIPE_TARGETS]={0};
-    bool valid=strlen(key)==n && !strncmp(key,"key-bindings.",13);
+    bool mouse=!strncmp(key,"mouse-bindings.",15);
+    bool valid=strlen(key)==n && (mouse || !strncmp(key,"key-bindings.",13));
     bool exception=false;
     for (uint32_t i=0;valid && i<count;++i) {
         JSValue line=JS_GetPropertyUint32(ctx,array,i);
@@ -540,7 +541,8 @@ static JSValue set_pipe_array(JSContext *ctx,script_host *host,JSValueConst name
         }
         JS_FreeValue(ctx,line);
     }
-    if (valid) valid=config_pipe_targets(host->config,key+13,items,count);
+    if (valid) valid=mouse ? config_mouse_targets(host->config,key+15,items,count) :
+                             config_pipe_targets(host->config,key+13,items,count);
     for (uint32_t i=0;i<count;++i) if (items[i]) JS_FreeCString(ctx,items[i]);
     JS_FreeCString(ctx,key);
     if (exception) return JS_EXCEPTION;
@@ -619,6 +621,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     const char *section = !strncmp(key, "main.", 5) ? "main" :
                           !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
+                          !strncmp(key, "mouse-bindings.", 15) ? "mouse-bindings" :
                           !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
                           !strncmp(key, "bell.", 5) ? "bell" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;

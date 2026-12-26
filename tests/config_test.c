@@ -7,6 +7,35 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("",&cfg));
+    CHECK(mouse_bypass(&cfg.mouse,5) && !mouse_bypass(&cfg.mouse,4));
+    CHECK(mouse_lookup(&cfg.mouse,0,5,2)==MOUSE_TOKEN && mouse_lookup(&cfg.mouse,0,0,5)==MOUSE_ROW);
+    CHECK(config_assign(&cfg,"mouse-bindings","select-quote","none"));
+    CHECK(mouse_lookup(&cfg.mouse,0,0,3)==MOUSE_WORD);
+    CHECK(config_assign(&cfg,"mouse-bindings","fullscreen","BTN_MIDDLE Alt+BTN_RIGHT-2"));
+    CHECK(!config_valid_shortcuts(&cfg));
+    CHECK(config_assign(&cfg,"mouse-bindings","primary-paste","none") && config_valid_shortcuts(&cfg));
+    CHECK(mouse_lookup(&cfg.mouse,2,2,2)==ACTION_FULLSCREEN);
+    CHECK(config_assign(&cfg,"mouse-bindings","maximize","Shift+BTN_WHEEL_LEFT"));
+    CHECK(!config_valid_shortcuts(&cfg));
+    CHECK(config_assign(&cfg,"mouse-bindings","selection-override-modifiers","none"));
+    CHECK(config_valid_shortcuts(&cfg) && !mouse_bypass(&cfg.mouse,1));
+    CHECK(mouse_lookup(&cfg.mouse,66,1,1)==MOUSE_MAXIMIZE);
+    CHECK(config_assign(&cfg,"mouse-bindings","minimize","Mod4+Mod1+BTN_EXTRA-2"));
+    CHECK(mouse_lookup(&cfg.mouse,129,10,2)==MOUSE_MINIMIZE && !mouse_lookup(&cfg.mouse,129,2,2));
+    const char *bad_mouse[]={"Control+Control+BTN_LEFT","Super+Mod4+BTN_SIDE","BTN_UNKNOWN",
+        "BTN_LEFT-0","BTN_LEFT-256","BTN_LEFT--","BTN_WHEEL_BACK-2"};
+    for (unsigned i=0;i<sizeof bad_mouse/sizeof *bad_mouse;++i)
+        CHECK(!config_assign(&cfg,"mouse-bindings","minimize",bad_mouse[i]));
+    CHECK(config_assign(&cfg,"mouse-bindings","selection-override-modifiers","Super"));
+    CHECK(!config_valid_shortcuts(&cfg));
+    CHECK(config_read_text("[key-bindings]\npipe-selected='[keyboard.exe] F9'\n"
+        "[mouse-bindings]\npipe-selected=['[other] BTN_SIDE','[mouse.exe] Alt+BTN_LEFT']\nscrollback-home='BTN_WHEEL_LEFT'",&cfg));
+    CHECK(mouse_lookup(&cfg.mouse,66,0,1)==ACTION_SCROLL_HOME);
+    unsigned ma=mouse_lookup(&cfg.mouse,0,2,1);
+    CHECK(termole_pipe_action(ma) && !strcmp(config_pipe_command(&cfg,ma),"mouse.exe"));
+    CHECK(!config_read_text("[key-bindings]\nselect-row='F8'",&cfg));
+    CHECK(!strcmp(config_pipe_command(&cfg,termole_shortcut(&cfg.shortcuts,120,0)),"keyboard.exe"));
     CHECK(config_read_text("[key-bindings]\npipe-visible='[tool.exe \"[example]\"] Control+F7'\n"
         "pipe-selected='[save] F8'\npipe-scrollback='[history] F9'\npipe-command-output='[output] F10'",&cfg));
     CHECK(!strcmp(cfg.pipe_command[0],"tool.exe \"[example]\""));

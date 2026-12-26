@@ -27,6 +27,7 @@
         0x666666, 0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea }
 
 static const startup_config defaults = {
+    .mouse=MOUSE_DEFAULTS,
     .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
     .style = {APP_ANSI_COLORS, .insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
@@ -516,6 +517,20 @@ static bool bind_mode(termole_shortcuts *keys,bool url,const char *key,const cha
 
 bool config_valid_shortcuts(const startup_config *cfg)
 {
+    for (unsigned i=0;i<cfg->mouse.count;++i) {
+        const mouse_binding *b=&cfg->mouse.entries[i];
+        if (b->mods&cfg->mouse.reserved) {
+            app_log(APP_ERROR,"termole: reserved mouse modifier\n");
+            return false;
+        }
+        for (unsigned j=0;j<i;++j) {
+            const mouse_binding *other=&cfg->mouse.entries[j];
+            if (b->button==other->button && b->mods==other->mods && b->count==other->count) {
+                app_log(APP_ERROR,"termole: duplicate mouse binding\n");
+                return false;
+            }
+        }
+    }
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
         unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
         if (!a) continue;
@@ -576,7 +591,7 @@ bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *
     return true;
 }
 
-static bool pipe_array(startup_config *cfg,const char *key,toml_datum_t array)
+static bool pipe_array(startup_config *cfg,bool mouse,const char *key,toml_datum_t array)
 {
     if (array.type!=TOML_ARRAY || array.u.arr.size<1 || array.u.arr.size>TERMOLE_PIPE_TARGETS) return false;
     const char *items[TERMOLE_PIPE_TARGETS];
@@ -585,8 +600,11 @@ static bool pipe_array(startup_config *cfg,const char *key,toml_datum_t array)
         if (item.type!=TOML_STRING || strlen(item.u.s)!=(size_t)item.u.str.len) return false;
         items[i]=item.u.s;
     }
-    return config_pipe_targets(cfg,key,items,array.u.arr.size);
+    return mouse ? config_mouse_targets(cfg,key,items,array.u.arr.size) :
+                   config_pipe_targets(cfg,key,items,array.u.arr.size);
 }
+
+static unsigned named_action(const char *key);
 
 static bool bind_function(startup_config *cfg, const char *key, const char *s)
 {
@@ -596,6 +614,12 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         memset(cfg->pipe_command[source],0,sizeof cfg->pipe_command[source]);
         return bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+source,s,NULL);
     }
+    unsigned action=named_action(key);
+    return action && bind_shortcuts(&cfg->shortcuts,action,s,NULL);
+}
+
+static unsigned named_action(const char *key)
+{
     static const struct { const char *key; unsigned action; } bindings[]={
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
@@ -616,8 +640,137 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"prompt-prev",ACTION_PROMPT_PREV},{"prompt-next",ACTION_PROMPT_NEXT}
     };
     for (size_t i=0;i<sizeof bindings/sizeof *bindings;++i)
-        if (!strcmp(key,bindings[i].key)) return bind_shortcuts(&cfg->shortcuts,bindings[i].action,s,NULL);
-    return false;
+        if (!strcmp(key,bindings[i].key)) return bindings[i].action;
+    return 0;
+}
+
+static bool mouse_mods(const char *text,size_t length,unsigned *mods)
+{
+    char chord[80];
+    if (!length || length>sizeof chord-3) return false;
+    memcpy(chord,text,length);
+    memcpy(chord+length,"+A",3);
+    unsigned key;
+    return config_chord(chord,length+2,&key,mods);
+}
+
+static bool add_mouse(mouse_bindings *map,unsigned action,const char *list)
+{
+    static const struct { const char *name; unsigned code; } buttons[]={
+        {"BTN_LEFT",0},{"BTN_MIDDLE",1},{"BTN_RIGHT",2},{"BTN_SIDE",128},{"BTN_EXTRA",129},
+        {"BTN_WHEEL_BACK",64},{"BTN_WHEEL_FORWARD",65},{"BTN_WHEEL_LEFT",66},{"BTN_WHEEL_RIGHT",67}
+    };
+    unsigned start=map->count;
+    while (*list) {
+        list+=strspn(list," \t");
+        if (!*list) break;
+        size_t n=strcspn(list," \t");
+        char combo[96];
+        if (n>=sizeof combo || map->count>=sizeof map->entries/sizeof *map->entries) return false;
+        memcpy(combo,list,n);
+        combo[n]=0;
+        list+=n;
+        char *name=strrchr(combo,'+');
+        unsigned mods=0,clicks=1;
+        if (name) {
+            if (!mouse_mods(combo,(size_t)(name-combo),&mods)) return false;
+            ++name;
+        } else name=combo;
+        char *suffix=strchr(name,'-');
+        if (suffix) {
+            *suffix++=0;
+            const char *p=suffix;
+            if (!number(&p,&clicks) || *p || !clicks || clicks>255) return false;
+        }
+        unsigned i=0;
+        while (i<sizeof buttons/sizeof *buttons && strcmp(name,buttons[i].name)) ++i;
+        if (i==sizeof buttons/sizeof *buttons) return false;
+        unsigned code=buttons[i].code;
+        if (code>=64 && code<128 && clicks>1) return false;
+        map->entries[map->count++]=(mouse_binding){action,code,mods,clicks};
+    }
+    return map->count>start;
+}
+
+static void clear_mouse(mouse_bindings *map,unsigned action)
+{
+    unsigned kept=0;
+    for (unsigned i=0;i<map->count;++i) {
+        mouse_binding b=map->entries[i];
+        if (termole_pipe_action(action) && termole_pipe_action(b.action) &&
+            termole_pipe_source(b.action)==termole_pipe_source(action)) continue;
+        if (b.action!=action) map->entries[kept++]=b;
+    }
+    map->count=kept;
+}
+
+bool config_mouse_targets(startup_config *cfg,const char *key,const char *const *items,size_t count)
+{
+    int source=pipe_source(key);
+    if (source<0 || !count || count>TERMOLE_PIPE_TARGETS) return false;
+    mouse_bindings map=cfg->mouse;
+    clear_mouse(&map,TERMOLE_MOUSE_PIPE+source);
+    unsigned first=map.count;
+    char commands[TERMOLE_PIPE_BYTES]={0};
+    size_t used=0;
+    for (size_t i=0;i<count;++i) {
+        const char *s=items[i],*end=strrchr(s,']');
+        if (*s!='[' || !end || (end[1]!=' ' && end[1]!='\t')) return false;
+        const char *buttons=end+1;
+        ++s;
+        s+=strspn(s," \t");
+        while (end>s && (end[-1]==' ' || end[-1]=='\t')) --end;
+        size_t n=end-s;
+        if (!n || n>=sizeof commands-used ||
+            !add_mouse(&map,TERMOLE_MOUSE_PIPE+source+4*used,buttons)) return false;
+        memcpy(commands+used,s,n);
+        used+=n+1;
+    }
+    for (unsigned i=first;i<map.count;++i) {
+        const mouse_binding *a=&map.entries[i];
+        for (unsigned j=first;j<i;++j) {
+            const mouse_binding *b=&map.entries[j];
+            if (a->button==b->button && a->mods==b->mods && a->count==b->count) return false;
+        }
+    }
+    cfg->mouse=map;
+    memcpy(cfg->mouse_command[source],commands,sizeof commands);
+    return true;
+}
+
+static bool bind_mouse(startup_config *cfg,const char *key,const char *value)
+{
+    static const struct { const char *name; unsigned action; } local[]={
+        {"select-begin",MOUSE_BEGIN},{"select-begin-block",MOUSE_BLOCK},
+        {"select-word",MOUSE_WORD},{"select-word-whitespace",MOUSE_TOKEN},
+        {"select-quote",MOUSE_QUOTE},{"select-row",MOUSE_ROW},
+        {"select-extend",MOUSE_EXTEND},{"select-extend-character-wise",MOUSE_EXTEND_CELL},
+        {"scrollback-up-mouse",MOUSE_UP},{"scrollback-down-mouse",MOUSE_DOWN},
+        {"maximize",MOUSE_MAXIMIZE},{"minimize",MOUSE_MINIMIZE}
+    };
+    bool none=!strcmp(value,"none");
+    if (!strcmp(key,"selection-override-modifiers")) {
+        unsigned mods=0;
+        if (!none && !mouse_mods(value,strlen(value),&mods)) return false;
+        cfg->mouse.reserved=mods;
+        return true;
+    }
+    int source=pipe_source(key);
+    if (source>=0) {
+        if (!none) return config_mouse_targets(cfg,key,&value,1);
+        clear_mouse(&cfg->mouse,TERMOLE_MOUSE_PIPE+source);
+        memset(cfg->mouse_command[source],0,sizeof cfg->mouse_command[source]);
+        return true;
+    }
+    unsigned action=named_action(key);
+    for (unsigned i=0;i<sizeof local/sizeof *local;++i)
+        if (!strcmp(key,local[i].name)) action=local[i].action;
+    if (!action) return false;
+    mouse_bindings map=cfg->mouse;
+    clear_mouse(&map,action);
+    if (!none && !add_mouse(&map,action,value)) return false;
+    cfg->mouse=map;
+    return true;
 }
 
 static bool import_path(startup_config *out, const char *text);
@@ -724,6 +877,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);
     if (!strcmp(section,"search-bindings")) return bind_mode(&c->shortcuts,false,key,s);
     if (!strcmp(section,"url-bindings")) return bind_mode(&c->shortcuts,true,key,s);
+    if (!strcmp(section,"mouse-bindings")) return bind_mouse(c,key,s);
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section,"url")) {
@@ -1102,7 +1256,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
-             strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
+             strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
             app_log(APP_ERROR,"termole: unsupported configuration section '%s'\n", section);
             ok = false;
             break;
@@ -1115,8 +1269,8 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             const char *key = table.u.tab.key[j];
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
-                if (!strcmp(section,"key-bindings") && val.type==TOML_ARRAY &&
-                    pipe_array(&next,key,val)) continue;
+                if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
+                    val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
                 if ((!strcmp(section,"main") || !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
                     char name[96];
@@ -1218,17 +1372,21 @@ static bool apply_table(toml_datum_t root, startup_config *out)
     return ok;
 }
 
-static bool finish_load(config_loader *loader, bool ok, startup_config next, startup_config *out)
+static bool finish_load(config_loader *loader, bool ok, const startup_config *base, startup_config *out)
 {
+    startup_config *next=ok ? malloc(sizeof *next) : NULL;
+    if (next) *next=*base;
+    else ok=false;
     for (size_t i = 0; i < loader->count; ++i) {
-        if (ok) ok = apply_table(loader->layers[i].toptab, &next);
+        if (ok) ok = apply_table(loader->layers[i].toptab, next);
         toml_free(loader->layers[i]);
     }
     if (ok) {
-        next.initial_light = !strcmp(loader->theme, "colors-light");
-        config_set_theme(&next, next.initial_light);
-        *out = next;
+        next->initial_light = !strcmp(loader->theme, "colors-light");
+        config_set_theme(next, next->initial_light);
+        *out = *next;
     }
+    free(next);
     free(loader);
     return ok;
 }
@@ -1239,7 +1397,7 @@ static bool import_path(startup_config *out, const char *text)
     if (!loader) return false;
     loader->theme = out->initial_light ? "colors-light" : "colors-dark";
     bool ok = include_path(loader, text, 0);
-    return finish_load(loader, ok, *out, out);
+    return finish_load(loader, ok, out, out);
 }
 
 static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out)
@@ -1248,7 +1406,7 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
     if (!loader) return false;
     loader->theme = "colors-dark";
     bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
-    return finish_load(loader, ok, defaults, out);
+    return finish_load(loader, ok, &defaults, out);
 }
 
 bool config_read(FILE *file, startup_config *out)
@@ -1380,14 +1538,14 @@ static bool apply_override(startup_config *cfg,char *item)
     while (length && strchr(" \t\r\n",list[length-1])) --length;
     bool array=length>=2 && *list=='[' && list[length-1]==']';
     if (include && !array) return import_path(cfg,value);
-    if (array && (include || !strcmp(section,"key-bindings"))) {
+    if (array && (include || !strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings"))) {
         size_t n=strlen(value)+16;
         char *text=malloc(n);
         if (!text) return false;
         int len=snprintf(text,n,"value=%s",value);
         toml_result_t parsed=toml_parse(text,len);
         bool ok=parsed.ok && parsed.toptab.u.tab.size==1;
-        if (ok && !include) ok=pipe_array(cfg,key,toml_seek(parsed.toptab,"value"));
+        if (ok && !include) ok=pipe_array(cfg,!strcmp(section,"mouse-bindings"),key,toml_seek(parsed.toptab,"value"));
         else if (ok) {
             toml_datum_t paths=toml_seek(parsed.toptab,"value");
             ok=paths.type==TOML_ARRAY;

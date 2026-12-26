@@ -633,6 +633,7 @@ static int window_entry(int argc, char **argv)
     int edge_x=0,edge_y=0;
     int64_t edge_due=0, resize_due=0;
     mouse_clicks clicks={0};
+    unsigned last_button=0,last_mods=0;
     selection_transfer transfers[transfer_count]={0};
     unsigned char consumed[256] = {0};
     termole_frame frame = {0};
@@ -741,6 +742,7 @@ static int window_entry(int argc, char **argv)
                     continue;
                 }
             }
+            unsigned dispatch=0;
             if (e.type == KeyPress || e.type == KeyRelease) {
                 unsigned k = e.xkey.keycode & 255;
                 if (e.type == KeyRelease && consumed[k]) {
@@ -838,67 +840,7 @@ static int window_entry(int argc, char **argv)
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
-                        if (action==ACTION_SEARCH_START) {
-                            selection_cancel(d,&request);
-                            posix_find(v,&find,FIND_BEGIN,NULL,0);
-                            dirty=true;
-                            continue;
-                        }
-                        if (link_action(action)) {
-                            links.action=action;
-                            links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
-                            dirty=true;
-                            continue;
-                        }
-                        if (action==ACTION_UNICODE_INPUT) {
-                            unicode_input=(termole_unicode_input){.active=1};
-                            dirty=true;
-                            continue;
-                        }
-                        if (action==ACTION_FULLSCREEN) {
-                            XEvent request_mode={0};
-                            request_mode.xclient=(XClientMessageEvent){.type=ClientMessage,.display=d,.window=win,
-                                .message_type=state,.format=32,.data.l={2,(long)full,0,1,0}};
-                            XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&request_mode);
-                            continue;
-                        }
-                        if (action==ACTION_QUIT) goto done;
-                        if (termole_pipe_action(action)) {
-                            pipe_snapshot(v,&bell,&options.config,action);
-                            continue;
-                        }
-                        if (action==ACTION_SPAWN_TERMINAL) {
-                            open_terminal(v,&bell,&options);
-                            continue;
-                        }
-                        int delta=termole_scroll_delta(action,rows);
-                        if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
-                            posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);
-                        else if (delta) posix_scroll_history(v,delta);
-                        else if (action>=TERMOLE_TEXT_ACTION) {
-                            unsigned length=0;
-                            const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
-                            if (bytes) posix_send(v,bytes,length);
-                        } else if (action==TERMOLE_SHORTCUT_COPY)
-                            publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,e.xkey.time);
-                        else if (action==TERMOLE_SHORTCUT_PRIMARY || action==TERMOLE_SHORTCUT_PASTE)
-                            selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,e.xkey.time);
-                        else if (config_theme_action(&options.config,action)) {
-                            f.font.style=options.config.style;
-                            grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
-                            posix_set_colors(v,config_colors(&options.config));
-                            posix_set_light_theme(v,options.config.light);
-                            f.font.foreground=options.config.foreground;
-                            f.font.background=options.config.background;
-                            XSetWindowBackground(d,win,f.font.background);
-                            dirty=true;
-                        }
-                        if (action!=ACTION_RELOAD) {
-                            next=options.config;
-                            if (!config_zoom_action(&next,action,font_dpi(d,screen,&next),18)) continue;
-                            settings=true;
-                        }
-                        reload_requested=true;
+                        dispatch=action;
                     }
                 }
             }
@@ -921,12 +863,26 @@ static int window_entry(int argc, char **argv)
                                   raw <= 7 ? raw + 60 : raw + 120;
                 if ((links.snapshot || find.active) && !capture.count && !dragging) continue;
                 bool owned = release && mouse_release(&capture,button);
-                bool begin=!motion && !release && (raw==Button1 || raw==Button3) && !capture.count &&
-                    ((state & ShiftMask) || !posix_modes(v).mouse_tracking);
+                unsigned mods=(state&ControlMask ? KM_CTRL : 0) | (state&ShiftMask ? KM_SHIFT : 0) |
+                    (state&Mod1Mask ? KM_ALT : 0) | (state&Mod4Mask ? KM_SUPER : 0);
+                bool bypass=mouse_bypass(&options.config.mouse,mods);
+                bool local=!motion && !release && !capture.count && !dragging &&
+                    (bypass || !posix_modes(v).mouse_tracking);
+                if (local) {
+                    bool is_wheel=raw>=4 && raw<=7;
+                    if (is_wheel || last_button!=raw || last_mods!=mods) clicks.count=0;
+                    last_button=raw;
+                    last_mods=mods;
+                    unsigned count=is_wheel ? 1 : mouse_press_count(&clicks,(uint32_t)e.xbutton.time,
+                        e.xbutton.x,e.xbutton.y,400,2,2,-1);
+                    dispatch=mouse_lookup(&options.config.mouse,button,mods,count);
+                    if (termole_history_action(dispatch) && posix_modes(v).alternate_screen) dispatch=0;
+                }
+                bool begin=local && dispatch>=MOUSE_BEGIN && dispatch<=MOUSE_EXTEND_CELL;
                 if (begin || (dragging && (motion || (release && raw==dragging)))) {
                     int x=(motion ? e.xmotion.x : e.xbutton.x)-f.font.style.pad_x;
                     int y=(motion ? e.xmotion.y : e.xbutton.y)-f.font.style.pad_y;
-                    if (begin && !dragging &&
+                    if (begin && (raw==Button1 || raw==Button3) && !dragging &&
                         (state & (ControlMask|ShiftMask|Mod1Mask|Mod4Mask))==(ControlMask|ShiftMask)) {
                         bool copy=raw==Button3;
                         termole_links *snapshot=posix_links(v,&options.config.style.url_letters,copy);
@@ -943,12 +899,11 @@ static int window_entry(int argc, char **argv)
                         }
                     }
                     int action=TERMOLE_DRAG_UPDATE;
-                    if (begin && raw==Button3)
-                        action=(state & ControlMask) ? TERMOLE_DRAG_EXTEND_CELL : TERMOLE_DRAG_EXTEND;
-                    else if (begin) {
-                        unsigned count=mouse_press_count(&clicks,(uint32_t)e.xbutton.time,x,y,400,2,2,-1);
-                        if (count>=2) action=mouse_selection_unit(count,state & ControlMask);
-                        else action=(state & ControlMask) ? TERMOLE_DRAG_BLOCK : TERMOLE_DRAG_BEGIN;
+                    if (begin) {
+                        static const int drags[]={TERMOLE_DRAG_BEGIN,TERMOLE_DRAG_BLOCK,
+                            TERMOLE_DRAG_WORD,TERMOLE_DRAG_TOKEN,TERMOLE_DRAG_QUOTE,TERMOLE_DRAG_ROW,
+                            TERMOLE_DRAG_EXTEND,TERMOLE_DRAG_EXTEND_CELL};
+                        action=drags[dispatch-MOUSE_BEGIN];
                     }
                     bool valid=posix_drag(v,y/f.font.height,x/f.font.width,action);
                     if (!valid || release) dragging=0;
@@ -965,7 +920,7 @@ static int window_entry(int argc, char **argv)
                     }
                     continue;
                 }
-                if (raw <= 9 && (owned || (!release && (!(state & ShiftMask) || capture.count)))) {
+                if (!local && raw <= 9 && (owned || (!release && (!bypass || capture.count)))) {
                     termole_mouse_event event = {0};
                     event.x = (motion ? e.xmotion.x : e.xbutton.x) - (int)f.font.style.pad_x;
                     event.y = (motion ? e.xmotion.y : e.xbutton.y) - (int)f.font.style.pad_y;
@@ -982,21 +937,81 @@ static int window_entry(int argc, char **argv)
                     }
                 }
             }
-            if (e.type == ButtonPress && !options.tui.path &&
-                (e.xbutton.button == Button4 || e.xbutton.button == Button5) &&
-                (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
-                clicks.count=0;
-                termole_modes modes = posix_modes(v);
-                int lines = wheel_accumulate(&wheel, modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,
+            if (dispatch==MOUSE_UP || dispatch==MOUSE_DOWN) {
+                termole_modes modes=posix_modes(v);
+                int lines=wheel_accumulate(&wheel,modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY,
                     e.xbutton.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask),
-                    e.xbutton.button == Button4 ? -120 : 120, options.config.scroll_multiplier);
-                if (lines) posix_scroll(v, lines);
+                    dispatch==MOUSE_UP ? -120 : 120, options.config.scroll_multiplier);
+                if (lines) posix_scroll(v,lines);
                 continue;
             }
-            if (e.type == ButtonPress && e.xbutton.button == Button2 && !options.tui.path &&
-                (!posix_modes(v).mouse_tracking || (e.xbutton.state & ShiftMask))) {
-                selection_start(d, &request, XA_PRIMARY, e.xbutton.time);
-                continue;
+            if (dispatch) {
+                unsigned action=dispatch;
+                Time event_time=e.type==KeyPress ? e.xkey.time : e.xbutton.time;
+                if (action==ACTION_SEARCH_START) {
+                    selection_cancel(d,&request);
+                    posix_find(v,&find,FIND_BEGIN,NULL,0);
+                    dirty=true;
+                    continue;
+                }
+                if (link_action(action)) {
+                    links.action=action;
+                    links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
+                    dirty=true;
+                    continue;
+                }
+                if (action==ACTION_UNICODE_INPUT) {
+                    unicode_input=(termole_unicode_input){.active=1};
+                    dirty=true;
+                    continue;
+                }
+                if (action==MOUSE_MINIMIZE) { XIconifyWindow(d,win,screen); continue; }
+                if (action==ACTION_FULLSCREEN || action==MOUSE_MAXIMIZE) {
+                    Atom a=action==ACTION_FULLSCREEN ? full : XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
+                    Atom b=action==ACTION_FULLSCREEN ? None : XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False);
+                    XEvent request_mode={0};
+                    request_mode.xclient=(XClientMessageEvent){.type=ClientMessage,.display=d,.window=win,
+                        .message_type=state,.format=32,.data.l={2,(long)a,(long)b,1,0}};
+                    XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&request_mode);
+                    continue;
+                }
+                if (action==ACTION_QUIT) goto done;
+                if (termole_pipe_action(action)) {
+                    pipe_snapshot(v,&bell,&options.config,action);
+                    continue;
+                }
+                if (action==ACTION_SPAWN_TERMINAL) {
+                    open_terminal(v,&bell,&options);
+                    continue;
+                }
+                int delta=termole_scroll_delta(action,rows);
+                if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
+                    posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);
+                else if (delta) posix_scroll_history(v,delta);
+                else if (action>=TERMOLE_TEXT_ACTION) {
+                    unsigned length=0;
+                    const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
+                    if (bytes) posix_send(v,bytes,length);
+                } else if (action==TERMOLE_SHORTCUT_COPY)
+                    publish_selection(d,win,v,&primary,&copied,TERMOLE_SELECTION_CLIPBOARD,event_time);
+                else if (action==TERMOLE_SHORTCUT_PRIMARY || action==TERMOLE_SHORTCUT_PASTE)
+                    selection_start(d,&request,action==TERMOLE_SHORTCUT_PASTE ? clipboard : XA_PRIMARY,event_time);
+                else if (config_theme_action(&options.config,action)) {
+                    f.font.style=options.config.style;
+                    grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
+                    posix_set_colors(v,config_colors(&options.config));
+                    posix_set_light_theme(v,options.config.light);
+                    f.font.foreground=options.config.foreground;
+                    f.font.background=options.config.background;
+                    XSetWindowBackground(d,win,f.font.background);
+                    dirty=true;
+                }
+                if (action!=ACTION_RELOAD) {
+                    next=options.config;
+                    if (!config_zoom_action(&next,action,font_dpi(d,screen,&next),18)) continue;
+                    settings=true;
+                }
+                reload_requested=true;
             }
             if (reload_requested) {
                 script_host *replacement=NULL;

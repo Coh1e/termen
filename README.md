@@ -131,6 +131,17 @@ pipe-selected = [
 
 TOML、`termole.set("key-bindings.pipe-selected", ["[save-selection] F8", "[review-selection] F9"])` 和 `-o "key-bindings.pipe-selected=['[save-selection] F8','[review-selection] F9']"` 都会替换该动作的全部按键。每组支持 1 到 1024 项。当前每种文本来源的命令共用 16 KiB，按 UTF-8 字节计，每条命令另占一个结束字节。重复按键、空数组和数组中的 `none` 会导致校验失败。
 
+Windows 和 Linux X11 下，鼠标和键盘可以为同一个动作设置不同命令。例如下面的配置让 Ctrl 加侧键双击发送选区，水平滚轮向左回到历史开头。
+
+~~~toml
+[mouse-bindings]
+selection-override-modifiers = "Shift"
+pipe-selected = "[review-selection] Control+BTN_SIDE-2"
+scrollback-home = "BTN_WHEEL_LEFT"
+~~~
+
+应用开启鼠标跟踪时，按住默认的 Shift 可临时使用本地操作。设为 `"none"` 可关闭这个功能。保留的修饰键不能同时用于鼠标绑定。连击按不超过实际次数的最高匹配项触发，滚轮只支持单次。鼠标表最多容纳 1088 项，包含默认绑定。每种文本来源的鼠标命令另有 16 KiB 空间。
+
 同样的写法也适用于 `pipe-scrollback`（仅已滚出的历史）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序优先使用 Shell 通过 OSC 7 报告的有效本机目录，否则使用配置的工作目录或继承 Termole 的工作目录。`[environment]` 中的变量会覆盖接收程序继承的同名变量。
 
 按 Ctrl+Shift+U 输入 Unicode 码点。输入最多六位十六进制数字，按退格修改，按 Enter 或空格发送，按 Esc、Q、Ctrl+C、Ctrl+D 或 Ctrl+G 取消。例如输入 `4E08` 后按 Enter 会发送“丈”。空值、代理项和超出 U+10FFFF 的值不会发送。`0000` 会发送一个零字节。

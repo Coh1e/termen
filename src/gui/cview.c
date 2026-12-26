@@ -8,6 +8,7 @@
 #include "gui/wheel.h"
 #include "gui/cursor.h"
 #include "gui/mouse.h"
+#include "gui/mouse_bindings.h"
 #include "gui/paste.h"
 #include "gui/unicode_input.h"
 #include "gui/link_mode.h"
@@ -56,6 +57,9 @@ struct termole_cview {
     int selection_unit;
     int64_t unit_pivot;
     mouse_clicks clicks;
+    mouse_bindings mouse;
+    int last_button;
+    unsigned last_mods;
     mouse_capture held;
     int tui;
     int shift_down;
@@ -978,6 +982,26 @@ void cview_monitor_changed(termole_cview *view)
         refresh_dpi(view,GetDpiForWindow(GetParent(view->window)));
 }
 
+static unsigned mouse_modifiers(termole_cview *view,WPARAM flags)
+{
+    return (key_modifiers()&(KM_ALT|KM_SUPER|KM_SHIFT)) |
+           ((flags&MK_CONTROL) ? KM_CTRL : 0) |
+           (view->shift_down || (flags&MK_SHIFT) ? KM_SHIFT : 0);
+}
+
+static void local_mouse_action(termole_cview *view,unsigned action)
+{
+    termole_modes modes={0};
+    if (termole_history_action(action) &&
+        termole_session_get_modes(view->session,&modes)==TERMOLE_STATUS_OK && modes.alternate_screen) return;
+    if (action==MOUSE_MAXIMIZE || action==MOUSE_MINIMIZE) {
+        HWND root=GetAncestor(view->window,GA_ROOT);
+        ShowWindow(root,action==MOUSE_MINIMIZE ? SW_MINIMIZE : IsZoomed(root) ? SW_RESTORE : SW_MAXIMIZE);
+    } else if (action==MOUSE_UP || action==MOUSE_DOWN)
+        perform_shortcut(view,action==MOUSE_UP ? ACTION_SCROLL_UP_LINE : ACTION_SCROLL_DOWN_LINE);
+    else perform_shortcut(view,action);
+}
+
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
@@ -997,8 +1021,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         set_pointer(pointer_cursor(view->pointer_shape));
         return TRUE;
     }
-    const bool double_click=message==WM_LBUTTONDBLCLK;
-    if (double_click) message=WM_LBUTTONDOWN;
+    const bool double_click=message==WM_LBUTTONDBLCLK || message==WM_RBUTTONDBLCLK ||
+                            message==WM_MBUTTONDBLCLK || message==WM_XBUTTONDBLCLK;
+    if (message==WM_LBUTTONDBLCLK) message=WM_LBUTTONDOWN;
     if (message==WM_RBUTTONDBLCLK) message=WM_RBUTTONDOWN;
     if (message==WM_MBUTTONDBLCLK) message=WM_MBUTTONDOWN;
     if (message==WM_XBUTTONDBLCLK) message=WM_XBUTTONDOWN;
@@ -1183,79 +1208,79 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             view->selection_drag = 0;
         }
         return 0;
-    case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
-    case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP:
-        if (view) {
-            bool down = message == WM_MBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_XBUTTONDOWN;
-            int b = message == WM_MBUTTONDOWN || message == WM_MBUTTONUP ? 1 :
-                    message == WM_RBUTTONDOWN || message == WM_RBUTTONUP ? 2 :
-                    GET_XBUTTON_WPARAM(wparam) == XBUTTON1 ? 128 : 129;
-            if (down) {
-                if (!(wparam & MK_SHIFT) && send_mouse(view,b,TERMOLE_MOUSE_PRESS,wparam,lparam)) {
-                    mouse_hold(&view->held,b);
-                    /* Recapturing our own window can synchronously clear held buttons. */
-                    if (GetCapture()!=window) SetCapture(window);
-                } else if (b == 1) paste_primary(view);
-                else if (b == 2 && !view->held.count) {
-                    sync_document(view);
-                    if (!view->selection_active || !view->columns ||
-                        (view->selection_block && (wparam & MK_CONTROL))) return 0;
-                    int row,col;
-                    document_cell_at(view,lparam,&row,&col);
-                    const int cols=view->columns;
-                    const int64_t pivot=selection_pivot(
-                        (int64_t)view->selection_anchor_row*cols+view->selection_anchor_column,
-                        (int64_t)view->selection_focus_row*cols+view->selection_focus_column,
-                        (int64_t)row*cols+col,cols,view->selection_block);
-                    if (wparam & MK_CONTROL) view->selection_unit=0;
-                    else if (view->selection_unit==TERMOLE_DRAG_QUOTE) view->selection_unit=TERMOLE_DRAG_WORD;
-                    view->unit_pivot=pivot;
-                    view->selection_anchor_row=(int)(pivot/cols);
-                    view->selection_anchor_column=(int)(pivot%cols);
-                    stop_edge_scroll(view);
-                    view->selection_drag=MK_RBUTTON;
-                    extend_drag(view,lparam);
-                    if (GetCapture()!=window) SetCapture(window);
-                    InvalidateRect(window,NULL,FALSE);
-                }
-            } else if (mouse_release(&view->held,b)) {
-                send_mouse(view,b,TERMOLE_MOUSE_RELEASE,wparam,lparam);
-                if (!view->held.count && !view->selection_drag) ReleaseCapture();
-            } else if (b==2 && view->selection_drag==MK_RBUTTON) {
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP: {
+        if (!view) return 0;
+        bool down=message==WM_LBUTTONDOWN || message==WM_RBUTTONDOWN ||
+                  message==WM_MBUTTONDOWN || message==WM_XBUTTONDOWN;
+        int b=message==WM_LBUTTONDOWN || message==WM_LBUTTONUP ? 0 :
+              message==WM_MBUTTONDOWN || message==WM_MBUTTONUP ? 1 :
+              message==WM_RBUTTONDOWN || message==WM_RBUTTONUP ? 2 :
+              GET_XBUTTON_WPARAM(wparam)==XBUTTON1 ? 128 : 129;
+        unsigned flag=b==0 ? MK_LBUTTON : b==1 ? MK_MBUTTON : b==2 ? MK_RBUTTON :
+                      b==128 ? MK_XBUTTON1 : MK_XBUTTON2;
+        if (!down) {
+            if (mouse_release(&view->held,b)) send_mouse(view,b,TERMOLE_MOUSE_RELEASE,wparam,lparam);
+            else if (view->selection_drag==flag) {
                 sync_document(view);
                 if (view->selection_drag) {
                     extend_drag(view,lparam);
                     view->selection_drag=0;
                     publish_selection(view,view->selection_target);
                 }
-                if (!view->held.count) ReleaseCapture();
                 InvalidateRect(window,NULL,FALSE);
             }
+            if (!view->held.count && !view->selection_drag) ReleaseCapture();
+            return b>=128;
         }
-        return message == WM_XBUTTONDOWN || message == WM_XBUTTONUP;
-    case WM_LBUTTONDOWN: {
-        const bool was_focused=GetFocus()==window;
-        SetFocus(window);
-        if (view) {
-            const bool shift = view->shift_down || (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            if (!shift && !(wparam & MK_SHIFT) && send_mouse(view,0,TERMOLE_MOUSE_PRESS,was_focused ? wparam : 0,lparam)) {
-                mouse_hold(&view->held,0);
-                if (GetCapture()!=window) SetCapture(window);
-                return 0;
-            }
-            sync_document(view);
-            document_cell_at(view, lparam, &view->selection_anchor_row,
-                             &view->selection_anchor_column);
-            view->selection_focus_row = view->selection_anchor_row;
-            view->selection_focus_column = view->selection_anchor_column;
-            /* A click clears the previous range. Only crossing a cell boundary
-               turns the captured anchor into an active selection. */
-            view->selection_active = 0;
-            unsigned clicks=mouse_press_count(&view->clicks,(uint32_t)GetMessageTime(),
-                GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam),GetDoubleClickTime(),
-                GetSystemMetrics(SM_CXDOUBLECLK)/2,GetSystemMetrics(SM_CYDOUBLECLK)/2,double_click);
-            view->selection_unit=mouse_selection_unit(clicks,wparam & MK_CONTROL);
-            view->selection_block = !view->selection_unit && !!(wparam & MK_CONTROL);
+        bool focused=GetFocus()==window;
+        if (!b) SetFocus(window);
+        unsigned mods=mouse_modifiers(view,wparam);
+        if ((view->held.count || !mouse_bypass(&view->mouse,mods)) &&
+            send_mouse(view,b,TERMOLE_MOUSE_PRESS,focused ? wparam : 0,lparam)) {
+            mouse_hold(&view->held,b);
+            if (GetCapture()!=window) SetCapture(window);
+            return b>=128;
+        }
+        if (view->held.count || view->selection_drag) return b>=128;
+        if (view->last_button!=b || view->last_mods!=mods) view->clicks.count=0;
+        view->last_button=b;
+        view->last_mods=mods;
+        unsigned count=mouse_press_count(&view->clicks,(uint32_t)GetMessageTime(),
+            GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam),GetDoubleClickTime(),
+            GetSystemMetrics(SM_CXDOUBLECLK)/2,GetSystemMetrics(SM_CYDOUBLECLK)/2,double_click);
+        unsigned action=mouse_lookup(&view->mouse,b,mods,count);
+        if (!action) return b>=128;
+        if (action<MOUSE_BEGIN || action>MOUSE_EXTEND_CELL) {
+            local_mouse_action(view,action);
+            return b>=128;
+        }
+        sync_document(view);
+        if (action==MOUSE_EXTEND || action==MOUSE_EXTEND_CELL) {
+            if (!view->selection_active || !view->columns ||
+                (view->selection_block && action==MOUSE_EXTEND_CELL)) return 0;
+            int row,col;
+            document_cell_at(view,lparam,&row,&col);
+            const int cols=view->columns;
+            const int64_t pivot=selection_pivot(
+                (int64_t)view->selection_anchor_row*cols+view->selection_anchor_column,
+                (int64_t)view->selection_focus_row*cols+view->selection_focus_column,
+                (int64_t)row*cols+col,cols,view->selection_block);
+            if (action==MOUSE_EXTEND_CELL) view->selection_unit=0;
+            else if (view->selection_unit==TERMOLE_DRAG_QUOTE) view->selection_unit=TERMOLE_DRAG_WORD;
+            view->unit_pivot=pivot;
+            view->selection_anchor_row=(int)(pivot/cols);
+            view->selection_anchor_column=(int)(pivot%cols);
+            extend_drag(view,lparam);
+        } else {
+            document_cell_at(view,lparam,&view->selection_anchor_row,&view->selection_anchor_column);
+            view->selection_focus_row=view->selection_anchor_row;
+            view->selection_focus_column=view->selection_anchor_column;
+            view->selection_active=0;
+            view->selection_unit=action==MOUSE_WORD ? TERMOLE_DRAG_WORD :
+                action==MOUSE_TOKEN ? TERMOLE_DRAG_TOKEN : action==MOUSE_ROW ? TERMOLE_DRAG_ROW :
+                action==MOUSE_QUOTE ? TERMOLE_DRAG_QUOTE : 0;
+            view->selection_block=action==MOUSE_BLOCK;
             if (view->selection_unit) {
                 view->unit_pivot=(int64_t)view->selection_anchor_row*view->columns+view->selection_anchor_column;
                 if (view->selection_unit==TERMOLE_DRAG_QUOTE) {
@@ -1268,17 +1293,17 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                     }
                 } else extend_drag(view,lparam);
             }
-            stop_edge_scroll(view);
-            view->selection_drag = MK_LBUTTON;
-            if (GetCapture()!=window) SetCapture(window);
-            InvalidateRect(window, NULL, FALSE);
         }
-        return 0;
+        stop_edge_scroll(view);
+        view->selection_drag=flag;
+        if (GetCapture()!=window) SetCapture(window);
+        InvalidateRect(window,NULL,FALSE);
+        return b>=128;
     }
     case WM_MOUSEMOVE:
         if (view) {
             if (view->selection_drag) sync_document(view);
-            if (!view->selection_drag && (view->held.count || !(wparam & MK_SHIFT))) {
+            if (!view->selection_drag && (view->held.count || !mouse_bypass(&view->mouse,mouse_modifiers(view,wparam)))) {
                 send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
             } else if (view->selection_drag && (wparam & view->selection_drag) != 0) {
                 view->edge_point=lparam;
@@ -1293,36 +1318,31 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             }
         }
         return 0;
-    case WM_LBUTTONUP:
-        if (view) {
-            if (view->selection_drag) sync_document(view);
-            if (mouse_release(&view->held,0)) {
-                send_mouse(view,0,TERMOLE_MOUSE_RELEASE,wparam,lparam);
-            } else if (view->selection_drag == MK_LBUTTON) {
-                extend_drag(view, lparam);
-                view->selection_drag = 0;
-                publish_selection(view,view->selection_target);
-                InvalidateRect(window, NULL, FALSE);
-            }
-            if (!view->held.count && !view->selection_drag) ReleaseCapture();
-        }
-        return 0;
-    case WM_MOUSEWHEEL:
+    case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
         if (view) {
             view->clicks.count=0;
             sync_document(view);
-            termole_modes modes = {0};
-            if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return 0;
-            unsigned mods = (unsigned)wparam & (MK_SHIFT | MK_CONTROL);
-            if (GetKeyState(VK_MENU) & 0x8000) mods |= 0x100;
-            enum wheel_target target = modes.mouse_tracking && !(mods & MK_SHIFT) ? WHEEL_TRACKING :
-                                       modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY;
-            const int lines = wheel_accumulate(&view->wheel, target, mods, GET_WHEEL_DELTA_WPARAM(wparam),
-                                               target == WHEEL_TRACKING ? 1 : view->scroll_multiplier);
-            if (target == WHEEL_TRACKING) {
-                for (int n = abs(lines); n; --n) send_mouse(view, lines > 0 ? 64 : 65, TERMOLE_MOUSE_PRESS, wparam, lparam);
+            termole_modes modes={0};
+            if (termole_session_get_modes(view->session,&modes)!=TERMOLE_STATUS_OK) return 0;
+            unsigned mods=mouse_modifiers(view,wparam);
+            int delta=GET_WHEEL_DELTA_WPARAM(wparam);
+            bool horizontal=message==WM_MOUSEHWHEEL;
+            unsigned button=horizontal ? (delta>0 ? 67 : 66) : (delta>0 ? 64 : 65);
+            bool tracking=modes.mouse_tracking && !mouse_bypass(&view->mouse,mods);
+            unsigned action=tracking ? 0 : mouse_lookup(&view->mouse,button,mods,1);
+            bool scroll=action==MOUSE_UP || action==MOUSE_DOWN;
+            enum wheel_target target=tracking ? WHEEL_TRACKING : !scroll ? WHEEL_BINDING :
+                                     modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY;
+            int lines=wheel_accumulate(&view->wheel,target,mods|(horizontal ? 16u : 0u),delta,
+                                       scroll ? view->scroll_multiplier : 1);
+            if (!scroll) {
+                for (int n=abs(lines);n;--n) {
+                    if (tracking) send_mouse(view,button,TERMOLE_MOUSE_PRESS,wparam,lparam);
+                    else if (action) local_mouse_action(view,action);
+                }
                 return 0;
             }
+            lines=action==MOUSE_UP ? abs(lines) : -abs(lines);
             if (!lines || termole_session_alternate_scroll(view->session, -lines)) return 0;
             size_t history = view->document.history;
             view->scroll_offset += lines;
@@ -1482,6 +1502,7 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     }
     /* An embedded view has no configuration file until the host installs its bindings. */
     view->shortcuts.replaced=ACTION_RELOAD;
+    view->mouse=(mouse_bindings)MOUSE_DEFAULTS;
     view->selection_target=TERMOLE_SELECTION_PRIMARY;
     view->scroll_multiplier = 3;
     view->tui = options && options->tui;
@@ -1558,6 +1579,14 @@ void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handl
     if (!view) return;
     view->key_handler=handler;
     view->key_data=data;
+}
+
+void cview_mouse_bindings(termole_cview *view,const mouse_bindings *map)
+{
+    if (!view || !map) return;
+    view->mouse=*map;
+    view->clicks.count=0;
+    view->wheel=(wheel_state){0};
 }
 
 void termole_cview_set_shortcuts(termole_cview* view,const termole_shortcuts* shortcuts)

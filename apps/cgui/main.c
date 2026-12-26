@@ -325,6 +325,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     RECT client;
     GetClientRect(window, &client);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
+    cview_mouse_bindings(g_view,&options->config.mouse);
     termole_cview_set_selection_target(g_view, options->config.selection_target);
     termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
     termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
@@ -527,6 +528,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (current.disable_alternate_scroll != next.disable_alternate_scroll)
                 termole_session_set_alternate_scroll(g_session, !next.disable_alternate_scroll);
             termole_cview_set_shortcuts(g_view,&next.shortcuts);
+            cview_mouse_bindings(g_view,&next.mouse);
             termole_cview_set_selection_target(g_view, next.selection_target);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
@@ -571,52 +573,52 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
 }
 
 
-static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
+static int run_cli(int argc,wchar_t **argv,cli_options *cli)
 {
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
-    options.host=host;
-    options.config = cli.config;
-    options.session.environment = cli.environment;
-    options.session.environment_count = (uint32_t)cli.environment_count;
-    if (cli.config.has_directory) options.session.working_directory=cli.config.directory;
-    options.borderless = cli.borderless;
-    options.keep_failed = cli.keep_failed;
-    options.path = cli.path;
-    options.script = cli.script;
-    options.directory = cli.directory;
-    options.grid = cli.grid;
-    options.grid_pixels = cli.grid_pixels;
-    options.mode_override = cli.mode_override;
+    options.host=&cli->host;
+    options.config = cli->config;
+    options.session.environment = cli->environment;
+    options.session.environment_count = (uint32_t)cli->environment_count;
+    if (cli->config.has_directory) options.session.working_directory=cli->config.directory;
+    options.borderless = cli->borderless;
+    options.keep_failed = cli->keep_failed;
+    options.path = cli->path;
+    options.script = cli->script;
+    options.directory = cli->directory;
+    options.grid = cli->grid;
+    options.grid_pixels = cli->grid_pixels;
+    options.mode_override = cli->mode_override;
     wchar_t title[1024], family[256];
-    if (cli.config.has_title) {
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;
+    if (cli->config.has_title) {
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.title, -1, title, 1024)) return 2;
         options.title = title;
     }
-    if (cli.config.families[0]) {
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.families, -1, family, 256)) return 2;
+    if (cli->config.families[0]) {
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.families, -1, family, 256)) return 2;
         options.font = family;
     }
-    options.font_size = cli.config.pixels;
-    if (cli.config.has_size) {
-        options.session.columns = cli.config.columns;
-        options.session.rows = cli.config.rows;
+    options.font_size = cli->config.pixels;
+    if (cli->config.has_size) {
+        options.session.columns = cli->config.columns;
+        options.session.rows = cli->config.rows;
     }
-    if (cli.tui.path) options.session.tui = &cli.tui;
-    if (!cli.tui.path && cli.pipe_io) {
+    if (cli->tui.path) options.session.tui = &cli->tui;
+    if (!cli->tui.path && cli->pipe_io) {
         void *const *streams=hosted_mode ? hosted_mode->streams : NULL;
         options.session.stdin_handle = streams ? streams[0] : GetStdHandle(STD_INPUT_HANDLE);
         options.session.stdout_handle = streams ? streams[1] : GetStdHandle(STD_OUTPUT_HANDLE);
         if (!options.session.stdin_handle || !options.session.stdout_handle) return 1;
-        if (cli.pipe_error) {
+        if (cli->pipe_error) {
             options.session.stderr_handle = streams ? streams[2] : GetStdHandle(STD_ERROR_HANDLE);
             if (!options.session.stderr_handle) return 1;
         }
     }
     wchar_t shell[4096];
     wchar_t **shell_args = NULL;
-    if (!cli.tui.path && cli.first == argc && cli.config.shell[0]) {
+    if (!cli->tui.path && cli->first == argc && cli->config.shell[0]) {
         int count = 0;
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.shell, -1, shell, 4096)) return 2;
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.shell, -1, shell, 4096)) return 2;
         shell_args = CommandLineToArgvW(shell, &count);
         if (!shell_args || !count) return 2;
         options.session.program = shell_args[0];
@@ -624,10 +626,10 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
            that cmd.exe needs for SET, redirection and command chaining. */
         options.session.command_line = shell;
     }
-    if (!cli.tui.path && cli.first < argc) {
-        options.session.program = argv[cli.first++];
-        options.session.arguments = (const wchar_t* const*)(argv + cli.first);
-        options.session.argument_count = (uint32_t)(argc - cli.first);
+    if (!cli->tui.path && cli->first < argc) {
+        options.session.program = argv[cli->first++];
+        options.session.arguments = (const wchar_t* const*)(argv + cli->first);
+        options.session.argument_count = (uint32_t)(argc - cli->first);
     }
     STARTUPINFOW startup = {0};
     GetStartupInfoW(&startup);
@@ -640,12 +642,15 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
 
 static int window_entry(int argc,wchar_t **argv)
 {
-    cli_options cli={0};
-    int status=parse_cli(argc,argv,&cli);
-    if (status>=0) return status;
-    status=run_cli(argc,argv,cli,&cli.host);
-    free(cli.owned_environment);
-    script_close(cli.host);
+    cli_options *cli=calloc(1,sizeof *cli);
+    if (!cli) return 1;
+    int status=parse_cli(argc,argv,cli);
+    if (status<0) {
+        status=run_cli(argc,argv,cli);
+        free(cli->owned_environment);
+        script_close(cli->host);
+    }
+    free(cli);
     return status;
 }
 
