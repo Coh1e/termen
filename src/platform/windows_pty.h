@@ -3,7 +3,7 @@
 #include "platform/pty.h"
 #include <termole/core.h>
 
-#include "common/win.h"
+#include "platform/console_forwarder.h"
 
 #include <cstdint>
 #include <mutex>
@@ -64,6 +64,7 @@ public:
 private:
     WindowsPty() = default;
 
+    ConsoleForwarder console_streams_[3];
     std::mutex input_mutex_;
     std::mutex pseudo_mutex_;
     win::unique_handle input_write_;

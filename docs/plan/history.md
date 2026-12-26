@@ -102,7 +102,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:66 | test-session | 通过 | 待映射 | 未测 |
 | build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
-| build.zig:378 | test-shell | 通过 | 待映射 | 未测 |
+| build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
 | build.zig:398 | test-tui-paste | 未测 | 待映射 | 未测 |
 | build.zig:399 | test-shell-paste | 未测 | 待映射 | 未测 |

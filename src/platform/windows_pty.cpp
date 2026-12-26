@@ -481,19 +481,19 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         // inheritance flags. stderr defaults to the ConPTY output stream.
         const HANDLE current = ::GetCurrentProcess();
         HANDLE input = nullptr;
-        if (!::DuplicateHandle(current, options.stdin_handle, current, &input,
+        if (!::DuplicateHandle(current, pty->console_streams_[0].prepare(options.stdin_handle,true), current, &input,
                                0, TRUE, DUPLICATE_SAME_ACCESS))
             return std::unexpected(win::system_error("DuplicateHandle(stdin)", ::GetLastError()));
         redirected_input.reset(input);
         HANDLE output = nullptr;
-        if (!::DuplicateHandle(current, options.stdout_handle, current, &output,
+        if (!::DuplicateHandle(current, pty->console_streams_[1].prepare(options.stdout_handle,false), current, &output,
                                0, TRUE, DUPLICATE_SAME_ACCESS))
             return std::unexpected(win::system_error("DuplicateHandle(stdout)", ::GetLastError()));
         redirected_output.reset(output);
         child_error = output_write.get();
         if (options.stderr_handle) {
             HANDLE diagnostic = nullptr;
-            if (!::DuplicateHandle(current, options.stderr_handle, current, &diagnostic,
+            if (!::DuplicateHandle(current, pty->console_streams_[2].prepare(options.stderr_handle,false), current, &diagnostic,
                                    0, TRUE, DUPLICATE_SAME_ACCESS))
                 return std::unexpected(win::system_error("DuplicateHandle(stderr)", ::GetLastError()));
             redirected_error.reset(diagnostic);
@@ -555,6 +555,14 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         // prevents assignment, keep the session usable and fall back to
         // terminating the direct child.
         if (!::AssignProcessToJobObject(job.get(), process.get())) job.reset();
+    }
+
+    for (auto& stream : pty->console_streams_) {
+        if (!stream.start()) {
+            const DWORD error = ::GetLastError();
+            ::TerminateProcess(process.get(), 1);
+            return std::unexpected(win::system_error("start console relay", error));
+        }
     }
 
     if (::ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {

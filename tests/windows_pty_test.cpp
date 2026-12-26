@@ -117,7 +117,7 @@ static void probe_sized()
     check(raw.find(sized_packet)!=std::string::npos,"ConPTY preserves OSC 66 bytes");
 }
 
-static int hosted_console(const char *pid)
+static int outer_console(const char *pid)
 {
     using namespace termole::platform;
     wchar_t client[32768], probe[32768];
@@ -125,8 +125,8 @@ static int hosted_console(const char *pid)
         !GetModuleFileNameW(nullptr,probe,32768)) return 61;
     WindowsPtyOptions options;
     options.program=client;
-    options.arguments={L"--client",std::to_wstring(std::stoul(pid)),L"--pipe",L"--stderr",
-                       L"--",probe,L"--hosted-echo"};
+    if (pid) options.arguments={L"--client",std::to_wstring(std::stoul(pid))};
+    options.arguments.insert(options.arguments.end(),{L"--pipe",L"--stderr",L"--",probe,L"--hosted-echo"});
     auto outer=WindowsPty::spawn_native(options);
     if (!outer) return 62;
     auto& pty=**outer;
@@ -139,10 +139,12 @@ static int hosted_console(const char *pid)
             seen.append(buf,*n);
         }
     });
-    pty.write_input("from-outer\r");
+    const bool sent=pty.write_input("from-outer\r").has_value();
+    if (!sent) (void)pty.terminate_process(true);
     int code=pty.wait();
     pty.close_console();
     reader.join();
+    if (!sent) return 67;
     if (code!=37) return code ? code : 63;
     if (seen.find("result-37")==std::string::npos) return 64;
     if (seen.find("diagnostic-38")==std::string::npos) return 65;
@@ -152,7 +154,8 @@ static int hosted_console(const char *pid)
 int main(int argc, char **argv)
 {
     using namespace termole::platform;
-    if (argc==3 && !std::strcmp(argv[1],"--hosted-console")) return hosted_console(argv[2]);
+    if (argc==3 && !std::strcmp(argv[1],"--hosted-console")) return outer_console(argv[2]);
+    if (argc==2 && !std::strcmp(argv[1],"--direct-console")) return outer_console(nullptr);
     if (argc==2 && !std::strcmp(argv[1],"--hosted-echo")) {
         char line[64];
         if (!fgets(line,sizeof line,stdin) || std::strncmp(line,"from-outer",10)) return 66;

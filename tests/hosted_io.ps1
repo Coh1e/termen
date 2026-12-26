@@ -138,6 +138,8 @@ TERMOLE_VALUE='中文=a=b'
     }
     if ($ConsoleProbe) {
         $env:TERMOLE_PROBE_EXE = $Exe
+        & $ConsoleProbe --direct-console
+        if ($LASTEXITCODE) { throw "direct outer console failed $LASTEXITCODE" }
         & $ConsoleProbe --hosted-console $server.Id
         if ($LASTEXITCODE) { throw "outer console failed $LASTEXITCODE" }
     }
