@@ -33,6 +33,8 @@
 
 ## 终端与键盘
 
+Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验证六位限制、退格、小键盘、取消、代理项、上限和零字节，并检查输入框字形、配色、选区避让和窄窗口裁剪。`control_keys` 通过 Windows ConPTY 回读中文、非 BMP、零字节和小键盘输入，`x11_wheel_reload` 在 Xvfb 中回读 UTF-8，验证取消后继续输入。两端采样有效、无效和退出三种背景色。macOS 未验证。
+
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
@@ -57,7 +59,7 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 
 实际配置启用 `mouse.hide-when-typing`，旧兼容路径曾忽略它。TOML 和 QuickJS 现均要求布尔值。`windows_reload` 使用隐藏窗口及模拟的指针位置与显示接口，验证输入、同位置消息、移动和失焦，不移动桌面指针。`x11_wheel_reload` 在启用 Xfixes 的 Xvfb 中读取实际指针图像，检查输入后透明、移动和失焦后可见。Windows 可见窗口下的系统指针仍待实测。
 
-Windows 42/42、Linux 47/47 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。原先只提示存在未生效配置，现逐项打印输入中的节名和键名。实际输出仅余 `colors-dark` 与 `colors-light` 各自的 `jump-labels`、`search-box-match` 和 `search-box-no-match`，共六条。它们用于跳转和搜索界面，不能用来解释 fastfetch 正文颜色。诊断回归见 `config_cli_inactive`，对应界面仍待实现。
+Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
 

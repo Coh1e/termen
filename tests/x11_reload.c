@@ -126,6 +126,21 @@ static int await_beam(Display *d, Window win, int visible, int attempts)
     return 0;
 }
 
+static int wait_box(Display *d,Window win,unsigned long rgb)
+{
+    XWindowAttributes attr;
+    if (!XGetWindowAttributes(d,win,&attr)) return 0;
+    for (int retry=0;retry<60;retry++) {
+        XImage *image=XGetImage(d,win,attr.width-1,attr.height-1,1,1,AllPlanes,ZPixmap);
+        if (!image) return 0;
+        unsigned long actual=XGetPixel(image,0,0);
+        XDestroyImage(image);
+        if (actual==rgb) return 1;
+        nanosleep(&(struct timespec){0,10000000},NULL);
+    }
+    return 0;
+}
+
 static int wait_text(Display *d, Window win, unsigned long rgb, int attempts)
 {
     for (int i=0;i<attempts;++i) {
@@ -374,6 +389,18 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("J")) return 83;
+    if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||
+        !send_chord(d,win,XK_d,0) || !send_chord(d,win,XK_8,0) ||
+        !send_chord(d,win,XK_0,0) || !send_chord(d,win,XK_0,0) ||
+        !wait_box(d,win,0xab2345) || !send_chord(d,win,XK_Return,0) ||
+        !wait_box(d,win,0x282c34)) return 113;
+    const KeySym entry_keys[]={XK_0,XK_1,XK_f,XK_6,XK_0,XK_d,XK_0,XK_Return};
+    if (!send_chord(d,win,XK_u,ControlMask|ShiftMask)) return 109;
+    for (size_t i=0;i<sizeof entry_keys/sizeof *entry_keys;i++)
+        if (!send_chord(d,win,entry_keys[i],0)) return 110;
+    if (!expect_reply("😍")) return 111;
+    if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !send_chord(d,win,XK_a,0) ||
+        !send_chord(d,win,XK_c,ControlMask) || !send_chord(d,win,XK_k,0) || !expect_reply("k")) return 112;
     fputs("\033]99;i=probe:p=alive;\a\033[5n\033]99;p=alive;\033\\",stdout);
     fflush(stdout);
     if (!expect_reply("\033]99;i=probe:p=alive;\033\\\033[0n\033]99;i=0:p=alive;\033\\")) return 84;
@@ -505,7 +532,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nsearch-box-match='102030 405060'\nsearch-box-no-match='ffffff ab2345'\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

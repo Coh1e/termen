@@ -134,7 +134,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | 待映射 | 未测 |
 | src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | 待映射 | 未测 |
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
-| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | 待映射 | 未测 |
+| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | config、control_keys、x11_wheel_reload | 搜索框配色按主题解析并用于码点输入，跳转标签待补 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
@@ -556,7 +556,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | 待映射 | 未测 |
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | 待映射 | 未测 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | 待映射 | 未测 |
-| src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | 待映射 | 未测 |
+| src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |

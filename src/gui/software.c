@@ -1,5 +1,6 @@
 #include "gui/software.h"
 #include "gui/cursor.h"
+#include "gui/unicode_input.h"
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -130,6 +131,52 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
     }
 }
 
+static void unicode_box(uint32_t *pixels,int stride,int width,int height,
+                        const termole_font *font,const termole_frame *frame)
+{
+    termole_unicode_input entry=frame->unicode_input;
+    if (!entry.active || entry.digits>6) return;
+    const termole_style *s=&font->style;
+    unsigned miss=!unicode_scalar(entry.value),slot=miss ? 1 : 3;
+    uint32_t fg=s->has_search_colors[miss] ? s->search_fg[miss] :
+        (s->palette_mask[0]&1) ? s->palette[0] : palette_rgb(0);
+    uint32_t bg=s->has_search_colors[miss] ? s->search_bg[miss] :
+        (s->palette_mask[0]&(1u<<slot)) ? s->palette[slot] : palette_rgb(slot);
+    int cw=font->width,ch=font->height,margin=cw/2;
+    if (margin>width/4) margin=width/4;
+    if (margin>height/4) margin=height/4;
+    int span=width<24*cw ? width : 24*cw;
+    int h=height<ch+2*margin ? height : ch+2*margin;
+    int left=width-span,top=height-h;
+    for (int r=frame->rows-1;r>=0 && r*ch+ch>top;--r) {
+        for (int c=0;c<frame->columns;++c)
+            if (frame->cells[(size_t)r*frame->columns+c].selected) { top=0; break; }
+        if (!top) break;
+    }
+    for (int y=top;y<top+h;++y)
+        for (int x=left;x<width;++x) pixels[(size_t)y*stride+x]=bg;
+    char label[9]="U+";
+    int count=2+entry.digits;
+    for (int i=count-1;i>=2;--i) {
+        label[i]="0123456789ABCDEF"[entry.value&15];
+        entry.value>>=4;
+    }
+    int start=left+margin;
+    if (start+count*cw>=width-margin) start=width-margin-1-count*cw;
+    for (int i=0;i<=count;++i) {
+        int x=start+i*cw;
+        if (x+cw<=left+margin) continue;
+        termole_cell cell={.codepoints={(uint32_t)label[i]},.codepoint_count=1,.width=1};
+        const uint32_t *mask=i<count ? font->glyph(font->context,&cell) : NULL;
+        for (int y=0;y<ch && y+margin<h;++y) {
+            uint32_t *line=pixels+(size_t)(top+margin+y)*stride;
+            if (i==count) line[x]=fg;
+            else if (mask) for (int k=0;k<cw && x+k<width-margin;++k)
+                if (x+k>=left+margin) line[x+k]=blend(bg,fg,mask[(size_t)y*2*cw+k]&255);
+        }
+    }
+}
+
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
                     const termole_frame *frame, bool focused)
 {
@@ -249,6 +296,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         }
     }
     indicator(pixels, stride, width, height, font, frame);
+    unicode_box(pixels,stride,width,height,font,frame);
 overlay:
     if (frame->flash_argb>>24) {
         for (size_t i=0;i<count;++i)

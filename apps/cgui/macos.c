@@ -2,6 +2,7 @@
 #include "posix_script.h"
 #include "gui/software.h"
 #include "gui/keyboard.h"
+#include "gui/unicode_input.h"
 #include "gui/wheel.h"
 #include "gui/cursor.h"
 #include <time.h>
@@ -284,6 +285,7 @@ int main(int argc, char **argv)
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
+    termole_unicode_input unicode_input={0};
     bool focused = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
@@ -301,7 +303,7 @@ int main(int argc, char **argv)
         id event = SEND(id, unsigned long, id, id, BOOL)(app,
             SEL_OF("nextEventMatchingMask:untilDate:inMode:dequeue:"), ~0UL, until,
             (id)kCFRunLoopDefaultMode, YES);
-        bool reloaded = false,manual_reload=false;
+        bool reloaded = false,manual_reload=false,entry_changed=false;
         unsigned zoom_action=0;
         if (event) {
             unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
@@ -339,6 +341,7 @@ int main(int argc, char **argv)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==32) identity='U';
                 if (code==45) identity='N';
                 if (code==24) identity=187;
                 if (code==27) identity=189;
@@ -348,36 +351,51 @@ int main(int argc, char **argv)
                 if (code==82) identity=96;
                 if (code==116 || code==121)
                     identity=code==116 ? 33 : 34;
-                unsigned action=script_shortcut(options.host,identity,mods) ? ACTION_NOOP :
-                    termole_shortcut(&options.config.shortcuts,identity,mods);
-                if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
-                int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
-                if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
-                    posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);
-                else if (delta) posix_scroll_history(v,delta);
-                else if (action>=TERMOLE_TEXT_ACTION) {
-                    unsigned length=0;
-                    const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
-                    if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
-                } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
-                    if (action == ACTION_QUIT) break;
-                    if (action==ACTION_SPAWN_TERMINAL) {
-                        if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
-                    } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
-                    if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
-                        font.font.style = options.config.style;
-                        posix_set_colors(v,config_colors(&options.config));
-                        posix_set_light_theme(v, options.config.light);
-                        font.font.foreground = options.config.foreground;
-                        font.font.background = options.config.background;
-                        reloaded = true;
-                    }
-                } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
-                    manual_reload=true;
+                if (unicode_input.active) {
+                    static const unsigned char hex_keys[128]={
+                        [0]='A',[11]='B',[8]='C',[2]='D',[14]='E',[3]='F',[5]='G',[12]='Q',
+                        [18]='1',[19]='2',[20]='3',[21]='4',[23]='5',[22]='6',[26]='7',[28]='8',[25]='9',[29]='0',
+                        [82]='0',[83]='1',[84]='2',[85]='3',[86]='4',[87]='5',[88]='6',[89]='7',[91]='8',[92]='9',
+                        [36]=13,[76]=13,[49]=32,[51]=8,[53]=27};
+                    char bytes[4];
+                    size_t n=unicode_press(&unicode_input,code<128 ? hex_keys[code] : 0,(mods&4)!=0,bytes);
+                    if (n) posix_send(v,bytes,n);
+                    entry_changed=true;
                 } else {
-                    if (options.config.hide_when_typing && SEND(BOOL)(window,SEL_OF("isKeyWindow")))
-                        SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),YES);
-                    keypress(v,event);
+                    unsigned action=script_shortcut(options.host,identity,mods) ? ACTION_NOOP :
+                        termole_shortcut(&options.config.shortcuts,identity,mods);
+                    if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
+                    int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
+                    if (action==ACTION_UNICODE_INPUT) {
+                        unicode_input=(termole_unicode_input){.active=1};
+                        entry_changed=true;
+                    } else if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
+                        posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);
+                    else if (delta) posix_scroll_history(v,delta);
+                    else if (action>=TERMOLE_TEXT_ACTION) {
+                        unsigned length=0;
+                        const char *bytes=termole_shortcut_bytes(&options.config.shortcuts,action,&length);
+                        if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
+                    } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
+                        if (action == ACTION_QUIT) break;
+                        if (action==ACTION_SPAWN_TERMINAL) {
+                            if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
+                        } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
+                        if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
+                            font.font.style = options.config.style;
+                            posix_set_colors(v,config_colors(&options.config));
+                            posix_set_light_theme(v, options.config.light);
+                            font.font.foreground = options.config.foreground;
+                            font.font.background = options.config.background;
+                            reloaded = true;
+                        }
+                    } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
+                        manual_reload=true;
+                    } else {
+                        if (options.config.hide_when_typing && SEND(BOOL)(window,SEL_OF("isKeyWindow")))
+                            SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),YES);
+                        keypress(v,event);
+                    }
                 }
             } else SEND(void, id)(app, SEL_OF("sendEvent:"), event);
         }
@@ -428,7 +446,7 @@ int main(int argc, char **argv)
         }
         CGRect bounds = view_bounds(view);
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));
-        bool dirty = (effects&BELL_REDRAW) || reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
+        bool dirty = entry_changed || (effects&BELL_REDRAW) || reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
         if (active != focused) {
             posix_focus(v,active);
             posix_emit(options.host,v,active ? "focus" : "blur",grid_cols,grid_rows);
@@ -460,6 +478,7 @@ int main(int argc, char **argv)
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
             termole_frame shown = frame;
+            shown.unicode_input=unicode_input;
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;

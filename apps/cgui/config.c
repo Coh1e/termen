@@ -377,7 +377,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
-        {"spawn-terminal",ACTION_SPAWN_TERMINAL},
+        {"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
         {"scrollback-up-page",ACTION_SCROLL_UP_PAGE},
         {"scrollback-down-page",ACTION_SCROLL_DOWN_PAGE},
@@ -506,7 +506,8 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             style->dim_mask |= 1u << index;
             return true;
         }
-        if (!strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
+        bool match=!strcmp(key,"search-box-match"),miss=!strcmp(key,"search-box-no-match");
+        if (match || miss || !strcmp(key, "cursor") || !strcmp(key, "scrollback-indicator")) {
             const char *sep = strchr(s, ' ');
             char text[8];
             if (!sep || (size_t)(sep - s) >= sizeof text) return false;
@@ -518,6 +519,10 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
                 style->cursor_text = rgb;
                 style->cursor_color = bg;
                 style->has_cursor = true;
+            } else if (match || miss) {
+                style->search_fg[miss]=rgb;
+                style->search_bg[miss]=bg;
+                style->has_search_colors[miss]=1;
             } else {
                 style->indicator_fg = rgb;
                 style->indicator_bg = bg;
@@ -623,7 +628,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
-        "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match"
+        "colors.jump-labels"
     };
     char name[96];
     if (snprintf(name, sizeof(name), "%s.%s", section, key) >= (int)sizeof(name)) return false;

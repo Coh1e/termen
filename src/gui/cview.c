@@ -8,6 +8,7 @@
 #include "gui/cursor.h"
 #include "gui/mouse.h"
 #include "gui/paste.h"
+#include "gui/unicode_input.h"
 #include "gui/win_clipboard.h"
 #include <limits.h>
 #include <wchar.h>
@@ -64,6 +65,7 @@ struct termole_cview {
     HIMC detached_ime;
     int composing;
     paste_prompt paste;
+    termole_unicode_input unicode_input;
     unsigned char local_keys[TERMOLE_COMMAND_BASE];
     termole_style style;
     termole_cview_options logical;
@@ -190,10 +192,16 @@ int termole_cview_paste_pending(const termole_cview *view)
 
 static void sync_document(termole_cview* view);
 
+static void sync_ime(termole_cview *view);
+
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT) {
+    if (action==ACTION_UNICODE_INPUT) {
+        view->unicode_input=(termole_unicode_input){.active=1};
+        sync_ime(view);
+        InvalidateRect(view->window,NULL,FALSE);
+    } else if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT) {
         sync_document(view);
         (void)termole_session_prompt_offset(view->session,view->scroll_offset,
             action==ACTION_PROMPT_PREV ? -1 : 1,&view->scroll_offset);
@@ -258,6 +266,19 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    if (!up && view->unicode_input.active) {
+        if (msg->message==WM_SYSKEYDOWN && key==VK_F4) return 0;
+        if (identity) view->local_keys[identity]=1;
+        char bytes[4];
+        size_t n=unicode_press(&view->unicode_input,(unsigned)key,(mods&KM_CTRL)!=0,bytes);
+        if (!view->unicode_input.active) sync_ime(view);
+        if (n) {
+            hide_pointer(view);
+            (void)termole_session_write(view->session,bytes,n);
+        }
+        InvalidateRect(view->window,NULL,FALSE);
+        return 1;
+    }
     if (!up && view->key_handler && !((mods & KM_CTRL) && (GetKeyState(VK_RMENU)&0x8000)) &&
         view->key_handler(view->key_data,identity,mods)) {
         view->local_keys[identity]=1;
@@ -391,10 +412,11 @@ static void sync_ime(termole_cview* view)
 {
     termole_modes modes = {0};
     if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return;
-    if (modes.ime_disabled && !view->detached_ime) {
+    bool disabled=modes.ime_disabled || view->unicode_input.active;
+    if (disabled && !view->detached_ime) {
         view->composing = 0;
         view->detached_ime = ImmAssociateContext(view->window, NULL);
-    } else if (!modes.ime_disabled && view->detached_ime) {
+    } else if (!disabled && view->detached_ime) {
         HIMC context = view->detached_ime;
         view->detached_ime = NULL;
         ImmAssociateContext(view->window, context);
@@ -804,6 +826,7 @@ static void paint(termole_cview* view, HDC hdc)
     text_update(&view->text,&frame,view->style.dim_amount,true,GetTickCount64());
     frame.text_dim = view->text.dim;
     frame.flash_argb = view->flash_argb;
+    if (!view->paste.text) frame.unicode_input=view->unicode_input;
     paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
     ++view->paint_count;
@@ -874,6 +897,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return TRUE;
         }
     }
+    if (view && view->unicode_input.active &&
+        (message==WM_CHAR || message==WM_SYSCHAR || message==WM_IME_COMPOSITION)) return 0;
     if (view && view->paste.text) {
         if (message == WM_KEYDOWN) { paste_key(view, wparam); return 0; }
         if (message == WM_CHAR || message == WM_SYSCHAR || message == WM_IME_COMPOSITION) return 0;

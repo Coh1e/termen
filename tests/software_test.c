@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/unicode_input.h"
 #include "gui/cursor.h"
 #include <stdio.h>
 #include <string.h>
@@ -28,6 +29,47 @@ static const uint32_t *record(void *ctx, const termole_cell *cell)
     (void)ctx;
     if (glyph_count < 32) glyphs[glyph_count++] = cell->codepoints[0];
     return NULL;
+}
+
+static int unicode_input_test(void)
+{
+    const char *keys[]={"01F60D0","4E0F\b8","D800","110000","","0000","10FFFF"};
+    const char *expected[]={"😍","丈","","","","\0","\xf4\x8f\xbf\xbf"};
+    size_t lengths[]={4,3,0,0,0,1,4};
+    char bytes[4];
+    for (size_t i=0;i<sizeof keys/sizeof *keys;++i) {
+        termole_unicode_input entry={.active=1};
+        for (const char *p=keys[i];*p;++p)
+            CHECK(!unicode_press(&entry,*p,false,bytes) && entry.active);
+        CHECK(unicode_press(&entry,13,false,bytes)==lengths[i] && !entry.active);
+        CHECK(!memcmp(bytes,expected[i],lengths[i]));
+    }
+    for (const char *key="CDGQ\033";*key;++key) {
+        termole_unicode_input entry={.active=1,.value=65,.digits=2};
+        CHECK(!unicode_press(&entry,*key,true,bytes) && !entry.active);
+    }
+    termole_unicode_input entry={.active=1};
+    CHECK(!unicode_press(&entry,102,false,bytes) && !unicode_press(&entry,'1',false,bytes));
+    CHECK(unicode_press(&entry,32,false,bytes)==1 && bytes[0]=='a');
+    termole_cell cells[48]={0};
+    termole_frame frame={.columns=24,.rows=2,.cells=cells,.unicode_input={.active=1,.digits=4,.value=0x41}};
+    termole_font font={2,4,0xffffff,0,NULL,record};
+    font.style.has_search_colors[0]=font.style.has_search_colors[1]=1;
+    font.style.search_fg[0]=0x102030;
+    font.style.search_bg[0]=0x405060;
+    font.style.search_bg[1]=0xab2345;
+    uint32_t pixels[48*8];
+    glyph_count=0;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(pixels[383]==0x405060 && pixels[3*48+13]==0x102030);
+    CHECK(glyph_count==6 && glyphs[0]=='U' && glyphs[1]=='+' && glyphs[2]=='0' && glyphs[5]=='1');
+    frame.unicode_input.value=0xd800;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true) && pixels[383]==0xab2345);
+    cells[47].selected=1;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true) && pixels[0]==0xab2345 && pixels[383]!=0xab2345);
+    uint32_t tiny[3]={123,0,456};
+    CHECK(termole_render(tiny+1,1,1,&font,&frame,true) && tiny[0]==123 && tiny[2]==456);
+    return 0;
 }
 
 static int decorations(void)
@@ -118,6 +160,7 @@ int main(void)
         for (int i=0;i<16;++i) CHECK(surface[i]==0);
     }
     CHECK(decorations()==0);
+    CHECK(unicode_input_test()==0);
     CHECK(scroll_indicator()==0);
     cursor_timer timer={0};
     termole_frame sample={.cursor_visible=1,.cursor_code=5};

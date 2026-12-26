@@ -318,8 +318,8 @@ if(BUILD_TESTING)
   add_test(NAME config_cli COMMAND termole --check-config -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
   add_test(NAME config_cli_inactive COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/inactive.toml")
   set_tests_properties(config_cli_inactive PROPERTIES TIMEOUT 5
-    PASS_REGULAR_EXPRESSION "inactive option colors-dark.jump-labels.*inactive option colors-light.search-box-match.*inactive option colors-light.search-box-no-match"
-    FAIL_REGULAR_EXPRESSION "inactive option main|inactive option mouse|invalid or unsupported")
+    PASS_REGULAR_EXPRESSION "inactive option colors-dark.jump-labels"
+    FAIL_REGULAR_EXPRESSION "inactive option main|inactive option mouse|inactive option colors-light.search-box|invalid or unsupported")
   add_test(NAME config_cli_invalid COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js")
   set_tests_properties(config_cli_invalid PROPERTIES WILL_FAIL TRUE)
   set_tests_properties(config_cli config_cli_invalid PROPERTIES TIMEOUT 5)

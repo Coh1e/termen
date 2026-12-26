@@ -9,6 +9,7 @@
 #include "gui/cursor.h"
 #include "gui/mouse.h"
 #include "gui/paste.h"
+#include "gui/unicode_input.h"
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
 #include <X11/Xlib.h>
@@ -514,6 +515,7 @@ int main(int argc, char **argv)
     text_timer text_blink = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
+    termole_unicode_input unicode_input={0};
     Atom clipboard = XInternAtom(d, "CLIPBOARD", False);
     selection_reader request = {0};
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
@@ -538,7 +540,7 @@ int main(int argc, char **argv)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
-        bool disabled = posix_modes(v).ime_disabled != 0;
+        bool disabled = unicode_input.active || posix_modes(v).ime_disabled != 0;
         if (ic && disabled != ime_disabled) {
             if (disabled) {
                 char *uncommitted = Xutf8ResetIC(ic);
@@ -589,7 +591,7 @@ int main(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
-                if (!ime_disabled && XFilterEvent(&e, None)) continue;
+                if (!unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (continue_transfer(d,transfers,&e)) continue;
                 if (e.type==SelectionRequest) {
@@ -633,7 +635,7 @@ int main(int argc, char **argv)
                     continue;
                 }
                 unsigned mask = e.xkey.state & (ControlMask | ShiftMask | Mod1Mask | Mod4Mask);
-                if (e.type==KeyPress && !(e.xkey.state & Mod5Mask)) {
+                if (e.type==KeyPress && (unicode_input.active || !(e.xkey.state & Mod5Mask))) {
                     KeySym binding=sym;
                     if (sym>=XK_KP_Space && sym<=XK_KP_Equal) {
                         unsigned used;
@@ -642,6 +644,15 @@ int main(int argc, char **argv)
                     unsigned mods=(mask & ControlMask ? KM_CTRL : 0) | (mask & ShiftMask ? KM_SHIFT : 0) |
                         (mask & Mod1Mask ? KM_ALT : 0) | (mask & Mod4Mask ? KM_SUPER : 0);
                     unsigned key=config_key(XKeysymToString(binding),&mods);
+                    if (unicode_input.active) {
+                        char bytes[4];
+                        if (key==TERMOLE_KEYPAD_BASE+13) key=13;
+                        size_t n=unicode_press(&unicode_input,key,(mods&KM_CTRL)!=0,bytes);
+                        if (n) posix_send(v,bytes,n);
+                        dirty=true;
+                        consumed[k]=1;
+                        continue;
+                    }
                     if (script_shortcut(options.host,key,mods)) {
                         consumed[k]=1;
                         continue;
@@ -650,6 +661,11 @@ int main(int argc, char **argv)
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
+                        if (action==ACTION_UNICODE_INPUT) {
+                            unicode_input=(termole_unicode_input){.active=1};
+                            dirty=true;
+                            continue;
+                        }
                         if (action==ACTION_QUIT) goto done;
                         if (action==ACTION_SPAWN_TERMINAL) {
                             open_terminal(v,&bell,&options);
@@ -920,6 +936,7 @@ int main(int argc, char **argv)
                     goto done;
             }
             termole_frame shown = frame;
+            if (!paste.text) shown.unicode_input=unicode_input;
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;

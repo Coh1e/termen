@@ -77,7 +77,7 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 用 `-D DIR`、`--working-directory DIR` 或 `--working-directory=DIR` 设置 PTY 子进程的启动目录。也可以在 `[main]` 中设置 `working-directory`。命令行优先于启动脚本的 `termole.set("main.working-directory", path)`，脚本优先于 TOML。相对路径从启动 Termole 时的工作目录解析。最终目录必须存在，不能是普通文件。重载不会切换已运行 Shell 的目录。
 
-运行 `termole --check-config -c FILE` 时，`inactive option` 后面会列出已识别但尚未生效的配置项。目前深浅主题中的 `jump-labels`、`search-box-match` 和 `search-box-no-match` 仍未接入对应界面。仅出现这些提示时退出码为 0。
+运行 `termole --check-config -c FILE` 时，`inactive option` 后面会列出已识别但尚未生效的配置项。目前深浅主题中的 `jump-labels` 仍未接入跳转界面。仅出现这些提示时退出码为 0。
 
 终端程序可用 OSC 22 更改指针形状，例如 `ESC ] 22 ; pointer BEL` 请求手形，空名称恢复文本指针。OSC 555 请求 50 毫秒视觉闪烁，使用当前主题的闪烁颜色和透明度，不会触发响铃声音、命令或通知。
 
@@ -92,6 +92,10 @@ Windows 和 Linux 的 `[key-bindings]` 支持剪贴板操作 `clipboard-copy`、
 clipboard-paste = "Control+Shift+v Shift+Insert"
 primary-paste = "F9"
 ```
+
+按 Ctrl+Shift+U 输入 Unicode 码点。输入最多六位十六进制数字，按退格修改，按 Enter 或空格发送，按 Esc、Q、Ctrl+C、Ctrl+D 或 Ctrl+G 取消。例如输入 `4E08` 后按 Enter 会发送“丈”。空值、代理项和超出 U+10FFFF 的值不会发送。`0000` 会发送一个零字节。
+
+可在 `[key-bindings]` 中重设 `unicode-input`。输入框使用主题中的 `search-box-match` 和 `search-box-no-match` 表示有效和无效码点，值为用空格分隔的前景色和背景色，如 `"282c34 ff8495"`。历史搜索界面仍待实现。
 
 Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘的加、减和 0 也可配合 Ctrl 使用。可在 `[key-bindings]` 中重设 `font-increase`、`font-decrease` 和 `font-reset`。
 

@@ -71,6 +71,8 @@ typedef struct termole_style {
     uint8_t underline_points, beam_points;
     uint8_t cursor_shape, has_cursor, has_selection_fg, has_selection_bg, blink;
     uint32_t indicator_fg, indicator_bg;
+    uint32_t search_fg[2], search_bg[2]; /* valid, invalid */
+    uint8_t has_search_colors[2];
     uint8_t indicator_position, has_indicator_colors;
     char indicator_format[256];
 } termole_style;
@@ -110,6 +112,11 @@ typedef struct termole_color_defaults {
     uint32_t foreground, background;
 } termole_color_defaults;
 
+typedef struct termole_unicode_input {
+    uint32_t value;
+    uint8_t digits, active;
+} termole_unicode_input;
+
 typedef struct termole_frame {
     uint16_t columns;
     uint16_t rows;
@@ -125,6 +132,7 @@ typedef struct termole_frame {
     uint8_t text_dim; /* renderer phase for SGR 5/6 */
     termole_dynamic_colors colors;
     uint32_t flash_argb; /* Transient display overlay. Zero alpha disables it. */
+    termole_unicode_input unicode_input;
 } termole_frame;
 
 typedef struct termole_vt termole_vt;

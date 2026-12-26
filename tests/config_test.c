@@ -6,6 +6,15 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(termole_shortcut(&cfg.shortcuts,'U',5)==ACTION_UNICODE_INPUT);
+    CHECK(config_read_text("[key-bindings]\nunicode-input='F6'\n[colors-dark]\nsearch-box-match='102030 405060'\n"
+        "search-box-no-match='ffffff ab2345'\n[colors-light]\nsearch-box-match='010203 040506'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,'U',5) && termole_shortcut(&cfg.shortcuts,117,0)==ACTION_UNICODE_INPUT);
+    CHECK(cfg.style.search_fg[0]==0x102030 && cfg.style.search_bg[0]==0x405060 && cfg.style.search_bg[1]==0xab2345);
+    config_set_theme(&cfg,true);
+    CHECK(cfg.style.search_fg[0]==0x010203 && cfg.style.search_bg[0]==0x040506 && !cfg.style.has_search_colors[1]);
+    CHECK(!config_read_text("[colors]\nsearch-box-match='abcdef'",&cfg));
+    CHECK(!config_read_text("[colors]\nsearch-box-no-match='abcdef 123456 extra'",&cfg));
     config_char path[128];
 #ifdef _WIN32
     CHECK(local_directory("file://PC/D:/项目%20a%23b/","pc",path,128) && !wcscmp(path,L"D:\\项目 a#b\\"));

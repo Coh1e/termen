@@ -207,7 +207,7 @@ static int child(void)
     const char pos[] = "\033[?66h\033[?1035l\033[Hhello primary\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
-    static const wchar_t expected[] = L"\x12\x01\x05\x08\x09\r"
+    static const wchar_t expected[] = L"\xd83d\xde0d丈\0a" L"\x12\x01\x05\x08\x09\r"
         L"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
         L"\x10\x11\x12\x13\x14\x15\x17\x18\x19\x1a\0\x1b\x1c\x1d\rxx\xd83d\xde00!"
         L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
@@ -321,6 +321,9 @@ int main(int argc, char **argv)
     options.columns = 80;
     options.rows = 24;
     options.background = 0x282c34;
+    options.style.has_search_colors[0]=options.style.has_search_colors[1]=1;
+    options.style.search_bg[0]=0x405060;
+    options.style.search_bg[1]=0xab2345;
     options.style.pad_x = 7;
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
@@ -352,10 +355,6 @@ int main(int argc, char **argv)
                 GetPixel(memory, area.right - 1, area.bottom - 1) == bg &&
                 GetPixel(memory, 0, area.bottom - 1) == bg;
     if (!edges) fprintf(stderr, "client edges do not match configured background\n");
-    SelectObject(memory, old);
-    DeleteObject(bitmap);
-    DeleteDC(memory);
-    ReleaseDC(hwnd, screen);
     int x = MulDiv(7, GetDpiForWindow(hwnd), 96);
     int y = MulDiv(5, GetDpiForWindow(hwnd), 96);
     int w = (area.right - 2*x) / 80;
@@ -378,6 +377,34 @@ int main(int argc, char **argv)
         candidate.ptCurrentPos.x, candidate.ptCurrentPos.y);
     BYTE original[256], keys[256] = {0};
     GetKeyboardState(original);
+    const char *entries[]={"01F60D0\r","4E0F\b8\r","D800\r","110000\r","12Q","0000\r","\x66" "1 "};
+    for (unsigned i=0;i<ARRAYSIZE(entries);i++) {
+        const char *p=entries[i];
+        for (int first=1;first || *p;first=0) {
+            keys[VK_CONTROL]=keys[VK_SHIFT]=first ? 0x80 : 0;
+            SetKeyboardState(keys);
+            MSG key={hwnd,WM_KEYDOWN,first ? 'U' : *p++,1};
+            if (!termole_cview_filter_key(view,&key)) valid=0;
+            if (i==2 && (first || *p=='\r' || !*p)) {
+                SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
+                int right=area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1;
+                int bottom=area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1;
+                COLORREF actual=GetPixel(memory,right,bottom);
+                COLORREF expected=first ? RGB(64,80,96) : *p ? RGB(171,35,69) : bg;
+                if (actual!=expected) {
+                    fprintf(stderr,"Unicode input background %lx expected %lx\n",(unsigned long)actual,(unsigned long)expected);
+                    valid=0;
+                }
+            }
+            key.message=WM_KEYUP;
+            key.lParam=1L<<30;
+            if (!termole_cview_filter_key(view,&key)) valid=0;
+        }
+    }
+    SelectObject(memory,old);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(hwnd,screen);
     keys[VK_CONTROL] = 0x80;
     SetKeyboardState(keys);
     /* Ctrl+V is reserved for local paste. Never touch the desktop clipboard here. */
