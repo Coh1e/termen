@@ -293,6 +293,18 @@ int main(int argc,char **argv)
             Sleep(10);
         }
         check(found, "host retains session and edits input with injected Backspace");
+        float w = 0, h = 0, dw = 0, dh = 0, first_height = 0;
+        for (UINT dpi = 96; dpi <= 192; dpi += 24) {
+            SendMessageW(child, WM_DPICHANGED, MAKEWPARAM(dpi, dpi), 0);
+            check(!termole_view_get_cell_metrics(host, &w, &h) &&
+                  !termole_view_get_cell_metrics_dip(host, &dw, &dh) &&
+                  w > 0 && h > 0 && (int)(dw * dpi / 96 + 0.5f) == (int)w &&
+                  (int)(dh * dpi / 96 + 0.5f) == (int)h, "pixel and DIP metrics agree");
+            if (dpi == 96) first_height = h;
+        }
+        check(h > first_height, "forwarded DPI changes rebuild the rendered grid");
+        check(termole_view_get_cell_metrics_dip(host, NULL, &dh) == TERMOLE_STATUS_INVALID_ARGUMENT,
+              "invalid DIP output rejected");
         termole_view_destroy(host);
         check(!IsWindow(child), "public view destroys child");
     }

@@ -1069,10 +1069,16 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case TERMOLE_VIEW_OUTPUT:
         if (view) InvalidateRect(window,NULL,FALSE);
         return 0;
-    case WM_DPICHANGED_AFTERPARENT:
-        if (view && apply_style(view, &view->logical, GetDpiForWindow(window)))
+    case WM_DPICHANGED:
+    case WM_DPICHANGED_AFTERPARENT: {
+        UINT dpi = message == WM_DPICHANGED ? LOWORD(wparam) : GetDpiForWindow(window);
+        if (view && dpi && dpi != view->style.cursor_dpi && apply_style(view, &view->logical, dpi)) {
+            RECT area;
+            if (GetClientRect(window, &area)) resize_grid(view, area.right, area.bottom);
             InvalidateRect(window, NULL, FALSE);
+        }
         return 0;
+    }
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
@@ -1740,7 +1746,16 @@ termole_status TERMOLE_CALL termole_view_get_text(termole_view *v,char **out,siz
 termole_status TERMOLE_CALL termole_view_get_cell_metrics(termole_view *v,float *width,float *height)
 {
     if (!termole_view_hwnd(v) || !width || !height) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
-    UINT dpi=GetDpiForWindow(v->child->window);
+    *width=termole_gdi_cell_width(v->child->renderer);
+    *height=termole_gdi_cell_height(v->child->renderer);
+    return termole_view_status(TERMOLE_STATUS_OK);
+}
+
+termole_status TERMOLE_CALL termole_view_get_cell_metrics_dip(termole_view *v,float *width,float *height)
+{
+    if (!termole_view_hwnd(v) || !width || !height) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    /* Use the DPI that produced the current raster, including host-forwarded changes. */
+    UINT dpi=v->child->style.cursor_dpi;
     if (!dpi) return termole_view_status(TERMOLE_STATUS_SYSTEM_ERROR);
     *width=96.0f*termole_gdi_cell_width(v->child->renderer)/dpi;
     *height=96.0f*termole_gdi_cell_height(v->child->renderer)/dpi;

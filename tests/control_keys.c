@@ -489,11 +489,13 @@ int main(int argc, char **argv)
     DeleteDC(memory);
     ReleaseDC(hwnd,screen);
     keys[VK_CONTROL] = 0x80;
-    SetKeyboardState(keys);
     /* Ctrl+V is reserved for local paste. Never touch the desktop clipboard here. */
     const unsigned char *input = (const unsigned char *)"RAEHIMABCDEFGHIJKLMNOPQRSTUWXYZ \xdb\xdc\xdd\r";
     for (; *input; ++input) {
-        if (*input == '\r') { keys[VK_CONTROL] = 0; SetKeyboardState(keys); }
+        /* Draining WM_CHAR can update this thread's keyboard state. Each
+           synthetic keydown needs its own explicit modifier snapshot. */
+        if (*input == '\r') keys[VK_CONTROL] = 0;
+        if (!SetKeyboardState(keys)) valid = 0;
         MSG msg = {hwnd, WM_KEYDOWN, *input, 1 | (MapVirtualKeyW(*input, MAPVK_VK_TO_VSC) << 16)};
         if (termole_cview_filter_key(view, &msg)) continue;
         TranslateMessage(&msg);

@@ -388,9 +388,12 @@ termole_view_get_selection_text(termole_view* view, char** out_text, size_t* out
 TERMOLE_API termole_status TERMOLE_CALL
 termole_view_get_text(termole_view* view, char** out_text, size_t* out_size);
 
-/* Rendered cell metrics in DIPs at the View's current DPI. */
+/* ABI 3 returns rendered cell dimensions in client pixels. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_view_get_cell_metrics(termole_view* view, float* out_width, float* out_height);
+/* Rendered cell dimensions in device-independent pixels (96 per inch). */
+TERMOLE_API termole_status TERMOLE_CALL
+termole_view_get_cell_metrics_dip(termole_view* view, float* out_width, float* out_height);
 
 /* Number of successful paints; useful for idle/render baselines. */
 TERMOLE_API termole_status TERMOLE_CALL
