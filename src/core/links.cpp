@@ -187,7 +187,7 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             const auto& cell = screen.document_cell(row, x);
             const size_t pos = result->cells.size();
             result->cells.push_back(convert(cell, screen));
-            if (cell.sized) result->extended.add(pos,cell.character,cell.combining);
+            result->extended.add(pos,cell.character,cell.combining);
             if (wrap && x >= wrap) continue;
             auto link = cell.link.get();
             if (cell.continuation) continue;

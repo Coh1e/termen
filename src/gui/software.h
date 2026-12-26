@@ -13,6 +13,8 @@ typedef struct {
     /* Optional premultiplied ARGB8888, with the same stride as glyph.
        A null result selects the normal foreground coverage mask. */
     const uint32_t *(*color_glyph)(void *, const termole_cell *);
+    /* Extended text is borrowed only for this call. Set color for ARGB output. */
+    const uint32_t *(*cluster)(void *, const termole_cell *, const uint32_t *, size_t, bool *color);
 } termole_font;
 
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,

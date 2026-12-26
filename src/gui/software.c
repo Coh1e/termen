@@ -231,6 +231,17 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
 
 /* Font providers have two columns of scratch space. Sample each glyph
    before requesting the next, scaling its advance into the explicit span. */
+static const uint32_t *draw_cluster(const termole_font *font, const termole_cell *cell,
+                                    const uint32_t *text, size_t count, bool *colored)
+{
+    *colored=false;
+    if (count>TERMOLE_CELL_MAX_CODEPOINTS && font->cluster)
+        return font->cluster(font->context,cell,text,count,colored);
+    const uint32_t *argb=font->color_glyph ? font->color_glyph(font->context,cell) : NULL;
+    *colored=argb!=NULL;
+    return argb ? argb : font->glyph(font->context,cell);
+}
+
 static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
                               int span,uint32_t fg,bool dim,const uint32_t *points,size_t count)
 {
@@ -243,6 +254,7 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
     if (!units) return pixels;
     int advance=0;
     for (size_t i=0;i<count;) {
+        size_t start=i;
         termole_cell glyph=*cell;
         int width=termole_codepoint_width(points[i]);
         glyph.width=(uint8_t)width;
@@ -258,8 +270,9 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
         advance+=width;
         int right=(int)((int64_t)advance*span/units);
         if (left==right) continue;
-        const uint32_t *color=font->color_glyph ? font->color_glyph(font->context,&glyph) : NULL;
-        const uint32_t *mask=color ? NULL : font->glyph(font->context,&glyph);
+        bool colored;
+        const uint32_t *image=draw_cluster(font,&glyph,points+start,i-start,&colored);
+        const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
         for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
             int sx=(int)((int64_t)(x-left)*width*cw/(right-left));
             size_t src=(size_t)y*cw*2+sx;
@@ -350,9 +363,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             if (columns>frame->columns-col) columns=frame->columns-col;
             int span=columns*cw;
             bool sized=draw && (cell->sized || columns>2);
-            const uint32_t *color = draw && !sized && font->color_glyph ?
-                font->color_glyph(font->context, cell) : NULL;
-            const uint32_t *mask = draw && !sized && !color ? font->glyph(font->context, cell) : NULL;
+            size_t point_count=0;
+            const uint32_t *points=sized || (draw && frame->extended && cell->codepoint_count==TERMOLE_CELL_MAX_CODEPOINTS) ?
+                termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
+            bool colored=false;
+            const uint32_t *image=draw && !sized ? draw_cluster(font,cell,points,point_count,&colored) : NULL;
+            const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
             bool cursor = (focused || style->unfocused_cursor) && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
             uint32_t cursor_color = style->has_cursor ? style->cursor_color : fg;
@@ -375,9 +391,6 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         ((unsigned)(style->url_style - 1) << 9);
                 line_color = style->has_url_color ? style->url_color : fg;
             }
-            size_t point_count=0;
-            const uint32_t *points=sized ?
-                termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
             uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
             if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;

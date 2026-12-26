@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 208 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 65/65、Linux 64/64 通过，均无跳过，见 build/history/fresh-resize.xml 和 build/theme-linux.xml。
+加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 208 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 65/65、Linux 64/64 通过，均无跳过，见 build/history/fresh-cluster.xml 和 build/theme-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -82,7 +82,7 @@ Windows、Linux 的 config 核对 8x6、8 个无效边距与失败保留，以�
 
 Windows 和 Linux 单独复跑 software 通过。使用真实 VT 帧验证主题恢复后全帧像素一致，显式背景 #164258 即使与默认背景同色，擦除到行尾后也不跟随默认背景变化。该用例使用固定字形掩码，未验证系统字体。
 
-旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。当前普通单元格绘制仍限内联的 8 个码点，未验证更长的簇、独立粗斜体配置和真实桌面合成效果。
+旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。普通 VT 帧和链接快照通过扩展表保留超出 8 个内联码点的文本，未改公开单元格布局。双端 sized_text 逐字节输入基字符和 16 个组合符号，验证普通帧和重置后的冻结帧均传递完整 17 个码点到绘制回调。全套后追加 session_contract 的选区原文断言，双端单独复跑通过，覆盖重排、重置和释放终端。尚未验证独立粗斜体配置与真实桌面长簇合成，Linux FreeType 仍逐码点叠画。
 
 旧 Zig 窗口筛选测试 5/5（含入口，build/history/zig-resize-names.log）。当前 config 覆盖四边边距和居中模式。windows_reload、windows_grid_resize 验证按拖动边吸附、延迟与即时重排、松手提交、重载字体时保留网格或固定窗口。x11_padding 在 Xvfb 验证尺寸提示、绘制原点和 PTY 从 93×27 到 94×28 的变化。尚未验证真实桌面全屏往返与跨渲染器视觉一致性。
 
@@ -159,7 +159,7 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 双端 `config`、`links` 覆盖 `[search-bindings]`、`[url-bindings]`、同键跨模式复用、`none`、冲突检查和链接详情切换。默认普通模式 Ctrl+R 无绑定，Ctrl+Shift+R 解析为 `search-start`，搜索模式 Ctrl+R 为 `find-prev`。Windows `control_keys`、`windows_ime` 在 Win32 窗口注入 Ctrl+Shift+R、hello、z、退格、Ctrl+R、Esc，断言选区原文及命中、未命中、关闭像素。WSL Ubuntu `x11_wheel_reload` 在 Xvfb 窗口搜索 Link，验证退出后 Ctrl+R 只向 PTY 发送 0x12，重新打开并召回后回车，Shift+Insert 粘贴原文 Link。Windows 47/47、Linux 52/52，日志见 build/theme-win.log 和 build/theme-linux.log。
 
-`ctest -R "^search$"` 覆盖 VT 字面搜索，按原始网格定位 Unicode 命中。每行 70 个 X 共 2000 行，核对 14 万结果、65536 个缓存范围上限、首尾循环和中间位置。另核对覆盖、主备屏、软换行、重排和未命中恢复。双端全套见 build/theme-win.log、build/theme-linux.log。同一测试还覆盖按字符、单词、非空白串和行扩展、跨宽字换行、保留查询大小写及取消后恢复视口。重排时跟踪原视口首行，主备屏切换和重置后保留新选区。淘汰测试在固定 2500 行容量下追加一万行，未覆盖旧版动态缩容。窗口已接入字面搜索。`search` 另覆盖查询编辑、换行粘贴归一、扩展、召回和提交时重查。查询编辑和绘制共用 Unicode 18 分段。`grapheme` 核对 853 条 GraphemeBreakTest 的标量与 UTF-8 边界，`software` 检查组合重音、肤色 ZWJ、国旗、变体选择符的字形参数、彩色像素与光标位置。Windows 48/48、Linux 53/53。字体接口每簇最多传递 8 个码点，实际字形、窗口级输入法和粘贴组合流程还要验收。正则未接入。此项与 Shell Ctrl+R 分开记录。
+`ctest -R "^search$"` 覆盖 VT 字面搜索，按原始网格定位 Unicode 命中。每行 70 个 X 共 2000 行，核对 14 万结果、65536 个缓存范围上限、首尾循环和中间位置。另核对覆盖、主备屏、软换行、重排和未命中恢复。双端全套见 build/theme-win.log、build/theme-linux.log。同一测试还覆盖按字符、单词、非空白串和行扩展、跨宽字换行、保留查询大小写及取消后恢复视口。重排时跟踪原视口首行，主备屏切换和重置后保留新选区。淘汰测试在固定 2500 行容量下追加一万行，未覆盖旧版动态缩容。窗口已接入字面搜索。`search` 另覆盖查询编辑、换行粘贴归一、扩展、召回和提交时重查。查询编辑和绘制共用 Unicode 18 分段。`grapheme` 核对 853 条 GraphemeBreakTest 的标量与 UTF-8 边界，`software` 检查组合重音、肤色 ZWJ、国旗、变体选择符的字形参数、彩色像素与光标位置。Windows 48/48、Linux 53/53。搜索输入浮层每簇仍最多传递 8 个码点，实际字形、窗口级输入法和粘贴组合流程还要验收。正则未接入。此项与 Shell Ctrl+R 分开记录。
 
 OSC 66 三击回归在修复前三击三列左引号第二格会误选左引号和正文。现将点击坐标归到字形首格，从完整左引号之后开始选择，多字符载荷里的引号不作为分隔符。sized_text 按 vt.zig:8707、8749、8772、9416 核对逐格选词、反向拖选、软换行引号范围、矩形选区中间行和复制文本。windows_reload 读回选区，x11_selection 读回 PRIMARY，验证三击左右引号、正文和内嵌引号。Windows 46/46、WSL Ubuntu 51/51 全套通过（build/theme-win.log、build/theme-linux.log）。
 

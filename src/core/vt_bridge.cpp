@@ -236,7 +236,7 @@ const uint32_t *termole_frame_codepoints(const termole_frame *frame,size_t index
     *count = 0;
     if (!frame || !frame->cells || index >= size_t(frame->columns)*frame->rows) return nullptr;
     const auto& cell = frame->cells[index];
-    if (cell.sized && frame->extended) {
+    if (cell.codepoint_count == TERMOLE_CELL_MAX_CODEPOINTS && frame->extended) {
         const auto& entries = frame->extended->entries;
         auto it=entries.find(index);
         if (it!=entries.end()) {
@@ -265,7 +265,7 @@ termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i],vt->screen);
-            if (s.cells[i].sized) vt->extended.add(i,s.cells[i].character,s.cells[i].combining);
+            vt->extended.add(i,s.cells[i].character,s.cells[i].combining);
             if (vt->block && vt->first >= 0) {
                 int col = i % s.columns;
                 int head = i;

@@ -56,6 +56,9 @@ static bool retained_frame()
     std::unique_ptr<termole_vt,decltype(&termole_vt_free)> vt(raw,termole_vt_free);
     const std::string payload="跨列组合文本-abcdefghijklmnopqrstuvwxyz";
     std::string input="\033]66;w=3;"+payload+"\a\033]66;w=1;"+payload+"\033\\!";
+    std::string accents;
+    for (int i=0;i<16;++i) accents+="\u0301";
+    input+=accents;
     const termole_frame *current=nullptr;
     if (termole_vt_feed(raw,input.data(),input.size())!=TERMOLE_CORE_OK ||
         termole_vt_resize(raw,9,3)!=TERMOLE_CORE_OK ||
@@ -71,7 +74,7 @@ static bool retained_frame()
     termole::FrameSelection selection;
     selection.begin(0);
     selection.focus=4;
-    return selection.text(retained)==payload+payload+"!";
+    return selection.text(retained)==payload+payload+"!"+accents;
 }
 
 int main()

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static FT_Face find_face(typeface *f, uint32_t cp, bool color, const termole_cell *cluster)
+static FT_Face find_face(typeface *f, uint32_t cp, bool color, const uint32_t *points, size_t count)
 {
     for (int i = 0; i < f->matches->nfont; ++i) {
         FcPattern *p = f->matches->fonts[i];
@@ -30,13 +30,13 @@ static FT_Face find_face(typeface *f, uint32_t cp, bool color, const termole_cel
             f->faces[i] = face;
         }
         if (!FT_Get_Char_Index(f->faces[i], cp)) continue;
-        if (cluster) {
-            int j = 1;
-            for (; j < cluster->codepoint_count; ++j) {
-                uint32_t next = cluster->codepoints[j];
+        if (points) {
+            size_t j = 1;
+            for (; j < count; ++j) {
+                uint32_t next = points[j];
                 if (!font_control(next) && !FT_Get_Char_Index(f->faces[i], next)) break;
             }
-            if (j < cluster->codepoint_count) continue;
+            if (j < count) continue;
         }
         return f->faces[i];
     }
@@ -45,7 +45,7 @@ static FT_Face find_face(typeface *f, uint32_t cp, bool color, const termole_cel
 
 FT_Face face_for(typeface *f, uint32_t cp)
 {
-    return find_face(f, cp, false, NULL);
+    return find_face(f, cp, false, NULL, 0);
 }
 
 static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
@@ -58,7 +58,7 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
         if (cell->codepoints[i] == 0xfe0f) emoji = true;
     }
     if (!emoji) return NULL;
-    FT_Face face = find_face(f, cp, true, NULL);
+    FT_Face face = find_face(f, cp, true, NULL, 0);
     if (!face || FT_Load_Char(face, cp, FT_LOAD_COLOR | FT_LOAD_RENDER)) return NULL;
     FT_Bitmap *b = &face->glyph->bitmap;
     if (b->pixel_mode != FT_PIXEL_MODE_BGRA || !b->width || !b->rows) return NULL;
@@ -82,17 +82,19 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
 
 FT_Face cluster_face(typeface *f, const termole_cell *cell)
 {
-    return find_face(f, cell->codepoints[0], false, cell);
+    return find_face(f, cell->codepoints[0], false, cell->codepoints, cell->codepoint_count);
 }
 
-static const uint32_t *glyph(void *ctx, const termole_cell *cell)
+static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32_t *points,
+                               size_t count, bool *colored)
 {
     typeface *f = ctx;
     int width = f->font.width * 2, height = f->font.height;
     memset(f->mask, 0, (size_t)width * height * sizeof(*f->mask));
-    FT_Face shared = cell->codepoint_count > 1 ? cluster_face(f, cell) : NULL;
-    for (int i = 0; i < cell->codepoint_count; ++i) {
-        uint32_t cp = cell->codepoints[i];
+    *colored=false;
+    FT_Face shared = count > 1 ? find_face(f,points[0],false,points,count) : NULL;
+    for (size_t i = 0; i < count; ++i) {
+        uint32_t cp = points[i];
         if (font_control(cp)) continue;
         FT_Face face = shared ? shared : face_for(f, cp);
         if (!face) face = face_for(f, 'M');
@@ -116,6 +118,12 @@ static const uint32_t *glyph(void *ctx, const termole_cell *cell)
         }
     }
     return f->mask;
+}
+
+static const uint32_t *glyph(void *ctx, const termole_cell *cell)
+{
+    bool colored;
+    return cluster(ctx,cell,cell->codepoints,cell->codepoint_count,&colored);
 }
 
 bool load_font(typeface *f, const startup_config *config)
@@ -144,7 +152,7 @@ bool load_font(typeface *f, const startup_config *config)
     f->ascent = (int)(m.ascender >> 6);
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));
     return f->mask != NULL;
 }

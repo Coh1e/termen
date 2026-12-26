@@ -197,6 +197,18 @@ static void rectangular_selection(void)
     termole_vt_free(vt);
 }
 
+static const uint32_t *long_mask(void *ctx,const termole_cell *cell,const uint32_t *text,
+                                 size_t count,bool *colored)
+{
+    static uint32_t mask[48];
+    (void)ctx;
+    CHECK(cell->codepoint_count==8 && count==17 && text[0]=='e' && text[16]==0x303);
+    for (size_t i=1;i<16;++i) CHECK(text[i]==0x301);
+    *colored=false;
+    mask[0]=255;
+    return mask;
+}
+
 static void pixels(void)
 {
     const termole_frame *f=feed("\033c\033[?25l\033]66;w=7;X \a!\033]66;w=1; X\a");
@@ -221,6 +233,22 @@ static void pixels(void)
     points=termole_frame_codepoints(&overlay,0,&count);
     CHECK(count==9 && points[8]=='X');
     CHECK(termole_render(surface,160,18,&font,&overlay,true) && surface[27]==font.foreground);
+    termole_links_free(frozen);
+    font.cluster=long_mask;
+    feed("\033c\033[?25le");
+    for (int i=0;i<15;i++) feed("\u0301");
+    f=feed("\u0303 https://x");
+    points=termole_frame_codepoints(f,0,&count);
+    CHECK(count==17 && points[16]==0x303 && !f->cells[0].sized);
+    CHECK(termole_render(surface,160,18,&font,f,true) && surface[0]==font.foreground);
+    frozen=termole_links_capture(vt,-1,&letters,true);
+    CHECK(frozen);
+    overlay=*f;
+    feed("\033c");
+    CHECK(termole_links_frame(frozen,&font.style,&overlay,false));
+    points=termole_frame_codepoints(&overlay,0,&count);
+    CHECK(count==17 && points[16]==0x303);
+    CHECK(termole_render(surface,160,18,&font,&overlay,true) && surface[0]==font.foreground);
     termole_links_free(frozen);
 }
 

@@ -75,7 +75,7 @@ struct FrameSelection {
                 text.push_back(' ');
                 continue;
             }
-            if (cell.sized) {
+            if (cell.codepoint_count == TERMOLE_CELL_MAX_CODEPOINTS) {
                 auto found=frame.extended.entries.find(index);
                 if (found!=frame.extended.entries.end()) {
                     for (auto cp : found->second) {

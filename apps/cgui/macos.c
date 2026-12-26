@@ -43,14 +43,21 @@ typedef struct {
     termole_font font;
 } mac_font;
 
+static const uint32_t *cluster(void *, const termole_cell *, const uint32_t *, size_t, bool *);
+
 static const uint32_t *glyph(void *context, const termole_cell *cell)
 {
+    bool colored;
+    return cluster(context,cell,cell->codepoints,cell->codepoint_count,&colored);
+}
+
+static const uint32_t *cluster(void *context, const termole_cell *cell, const uint32_t *points,
+                               size_t count, bool *colored)
+{
     mac_font *f = context;
-    char text[4 * TERMOLE_CELL_MAX_CODEPOINTS + 1];
-    size_t length;
-    if (termole_cell_text(cell, text, sizeof(text), &length) != TERMOLE_CORE_OK) return NULL;
-    CFStringRef string = CFStringCreateWithBytes(NULL, (const UInt8 *)text, length,
-                                                 kCFStringEncodingUTF8, false);
+    *colored=false;
+    CFStringRef string = CFStringCreateWithBytes(NULL, (const UInt8 *)points, count*sizeof(*points),
+                                                 kCFStringEncodingUTF32LE, false);
     if (!string) return NULL;
     CTFontSymbolicTraits traits = 0;
     if (cell->attributes & TERMOLE_CELL_BOLD) traits |= kCTFontBoldTrait;
@@ -124,7 +131,7 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     int w = (int)ceil(CTFontGetAdvancesForGlyphs(f->face, kCTFontOrientationHorizontal, &g, NULL, 1));
     int h = (int)ceil(CTFontGetAscent(f->face)) + (int)ceil(CTFontGetDescent(f->face));
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, NULL, cluster};
     f->scratch = CGBitmapContextCreate(NULL, 2*w, h, 8, 8*w, rgb,
         kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);
     if (!f->scratch) return false;

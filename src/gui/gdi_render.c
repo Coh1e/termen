@@ -256,17 +256,13 @@ static const uint32_t *color_glyph(void *context, const termole_cell *cell)
     return emoji ? color_font_draw(renderer->color, text, length, cell->width == 2 ? 2 : 1) : NULL;
 }
 
-static const uint32_t *glyph(void *context, const termole_cell *cell)
+static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_cell *cell,
+                                 const uint32_t *points, unsigned count, WCHAR *text, int length)
 {
-    termole_gdi_renderer *renderer = context;
-    WCHAR text[TERMOLE_CELL_MAX_CODEPOINTS * 2];
-    int length = 0;
-    for (uint8_t i = 0; i < cell->codepoint_count; ++i)
-        append_codepoint(text, &length, cell->codepoints[i]);
     bool bold = cell->attributes & TERMOLE_CELL_BOLD;
     bool italic = cell->attributes & TERMOLE_CELL_ITALIC;
     unsigned style = bold | (italic << 1);
-    font_family *family = select_family(renderer, cell->codepoints, cell->codepoint_count, style);
+    font_family *family = select_family(renderer, points, count, style);
     HFONT font = family->handles[style];
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);
@@ -275,6 +271,36 @@ static const uint32_t *glyph(void *context, const termole_cell *cell)
     SelectObject(dc, previous);
     GdiFlush();
     return ok ? renderer->mask : NULL;
+}
+
+static const uint32_t *glyph(void *context, const termole_cell *cell)
+{
+    WCHAR text[TERMOLE_CELL_MAX_CODEPOINTS * 2];
+    int length = 0;
+    for (uint8_t i = 0; i < cell->codepoint_count; ++i)
+        append_codepoint(text, &length, cell->codepoints[i]);
+    return draw_text(context,cell,cell->codepoints,cell->codepoint_count,text,length);
+}
+
+static const uint32_t *cluster(void *context, const termole_cell *cell, const uint32_t *points,
+                               size_t count, bool *colored)
+{
+    termole_gdi_renderer *r=context;
+    if (count>4096) return NULL;
+    WCHAR local[34], *text=count<=17 ? local : malloc(2*count*sizeof(WCHAR));
+    if (!text) return NULL;
+    int length=0;
+    bool emoji=points[0]>=0x1f000 && points[0]<=0x1faff, plain=false;
+    for (size_t i=0;i<count;++i) {
+        if (points[i]==0xfe0e) plain=true;
+        if (points[i]==0xfe0f || points[i]==0x20e3) emoji=true;
+        append_codepoint(text,&length,points[i]);
+    }
+    const uint32_t *image=emoji && !plain ? color_font_draw(r->color,text,length,cell->width==2 ? 2 : 1) : NULL;
+    *colored=image!=NULL;
+    if (!image) image=draw_text(r,cell,points,(unsigned)count,text,length);
+    if (text!=local) free(text);
+    return image;
 }
 
 void termole_gdi_paint(termole_gdi_renderer *r, HDC dc, const termole_frame *frame, int focused)
@@ -309,7 +335,7 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (!r || !dc || !frame || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

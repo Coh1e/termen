@@ -13,7 +13,7 @@ struct color_font {
     uint32_t *pixels;
     BYTE *coverage;
     BOOL drew;
-    WCHAR previous[2 * TERMOLE_CELL_MAX_CODEPOINTS];
+    WCHAR previous[2 * 17]; /* base plus up to 16 combining codepoints */
     unsigned length;
     int columns;
 };
