@@ -94,6 +94,8 @@ void Terminal::reset()
     report_theme_ = false;
     report_focus_ = false;
     bell_enabled_ = true;
+    shell_ = {};
+    shell_.reset = 1;
     bracketed_paste_ = false;
     application_cursor_ = false;
     application_keypad_ = false;
@@ -959,11 +961,15 @@ void Terminal::reset_osc()
 void Terminal::append_osc(char32_t cp)
 {
     const bool link = osc_payload_.starts_with(U"8;");
-    if (cp < 32 || (cp >= 127 && cp < 160)) {
-        if (link) osc_overflow_ = true;
+    const bool notice = osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
+    if ((cp < 32 || (cp >= 127 && cp < 160)) &&
+        !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
+        if (link || notice) osc_overflow_ = true;
         return;
     }
-    if (osc_payload_.size() < (link ? 1024u * 1024 : osc_payload_.starts_with(U"133;") ? 16384u : 512u)) osc_payload_.push_back(cp);
+    const size_t limit = link ? 1024u * 1024 : notice ? 8192u + 11 :
+                         osc_payload_.starts_with(U"133;") ? 16384u : 512u;
+    if (osc_payload_.size() < limit) osc_payload_.push_back(cp);
     else osc_overflow_ = true;
 }
 
@@ -1181,6 +1187,7 @@ void Terminal::shell_marker(termole_shell_kind kind, std::u32string_view fields)
 {
     if (!shell_enabled_ || shell_.count == std::size(shell_.items)) return;
     auto& item = shell_.items[shell_.count++];
+    item = {};
     item.kind = kind;
     if (kind != TERMOLE_COMMAND_START && kind != TERMOLE_COMMAND_END) return;
     const size_t available = sizeof shell_.bytes - shell_.used;
@@ -1228,13 +1235,47 @@ void Terminal::shell_marker(termole_shell_kind kind, std::u32string_view fields)
     }
 }
 
+void Terminal::simple_notification(std::u32string_view payload, bool growl)
+{
+    if (shell_.notification_count == std::size(shell_.notifications)) return;
+    const auto split = payload.find(U';');
+    const auto heading = payload.substr(0, split);
+    if (heading.empty() || (growl && split != payload.npos &&
+        heading.find_first_not_of(U"0123456789") == heading.npos)) return;
+    size_t bytes = 0;
+    for (char32_t cp : payload) {
+        bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+        if (bytes > 8192) return;
+    }
+    auto copy = [](auto& dest, std::u32string_view text) {
+        std::string utf8;
+        size_t units = 0;
+        for (char32_t cp : text) {
+            units += cp > 0xffff ? 2 : 1;
+            if (units >= std::size(dest) / 3) break;
+            append_utf8(utf8, cp);
+        }
+        std::copy(utf8.begin(), utf8.end(), dest);
+        dest[utf8.size()] = 0;
+    };
+    auto& entry = shell_.notifications[shell_.notification_count];
+    copy(entry.title, heading);
+    if (split != payload.npos) copy(entry.body, payload.substr(split + 1));
+    ++shell_.notification_count;
+    if (!shell_enabled_) shell_.script_start = shell_.notification_count;
+}
+
 void Terminal::dispatch_osc(bool bell)
 {
     if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
         reset_osc();
         return;
     }
-    if (!osc_overflow_ && osc_payload_.starts_with(U"133;")) {
+    if (!osc_overflow_ && osc_payload_.starts_with(U"9;")) {
+        simple_notification(std::u32string_view(osc_payload_).substr(2), true);
+    } else if (!osc_overflow_ && osc_payload_.starts_with(U"777;notify;")) {
+        simple_notification(std::u32string_view(osc_payload_).substr(11), false);
+    } else if (!osc_overflow_ && osc_payload_.starts_with(U"133;")) {
         const auto fields = std::u32string_view(osc_payload_).substr(4);
         const auto kind = fields.substr(0,fields.find(U';'));
         if (kind == U"A" || kind == U"P") shell_marker(TERMOLE_PROMPT_START, fields);
@@ -1305,7 +1346,11 @@ void Terminal::execute_control(char32_t codepoint)
 {
     switch (codepoint) {
     case 0x07: // BEL
-        if (bell_enabled_ && on_bell_) on_bell_();
+        if (bell_enabled_) {
+            shell_.ring = 1;
+            shell_.script_ring = shell_enabled_;
+            if (on_bell_) on_bell_();
+        }
         break;
     case 0x08: // BS
         wrap_pending_ = false;

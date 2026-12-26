@@ -251,13 +251,20 @@ typedef struct termole_shell_event {
     uint8_t has_exit_code;
 } termole_shell_event;
 
+/* UTF-8 storage for at most 63 and 255 UTF-16 code units, respectively. */
+typedef struct termole_notification {
+    char title[192], body[768];
+} termole_notification;
+
 typedef struct termole_shell_batch {
     termole_shell_event items[32];
     char bytes[4096];
     uint16_t count, used;
+    termole_notification notifications[8];
+    uint8_t notification_count, script_start, ring, script_ring, reset;
 } termole_shell_batch;
 
-/* Opt in per VT. Reset discards pending markers. Taking drains the batch. */
+/* Reset changes script subscriptions without losing pending native alerts. Taking drains both. */
 void termole_vt_reset_shell_events(termole_vt* vt, int enable);
 void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch);
 

@@ -353,9 +353,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
-| src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | vt_adapter | 双端 BEL、查询与切分通过，OSC 777 通知待补 |
-| src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | 待映射 | 未测 |
-| src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | 待映射 | 未测 |
+| src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | vt_adapter | 双端通过，DEC 1042 分片、查询和静音时仍接收 OSC 777 |
+| src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | vt_adapter | 双端通过，逐字节解析、首分号、纯数字标题和 Windows 子命令过滤 |
+| src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
 | src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | 待映射 | 未测 |
 | src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | 待映射 | 未测 |
 | src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | 待映射 | 未测 |
@@ -386,7 +386,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | 待映射 | 未测 |
 | src/vt.zig:7397 | ESC interrupts unfinished CSI parameters and intermediates across every split | 通过 | 待映射 | 未测 |
 | src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | 待映射 | 未测 |
-| src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | 待映射 | 未测 |
+| src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | vt_adapter | 双端通过，重载隔离原生与脚本通知、保留两次应答及后续 BEL |
 | src/vt.zig:7440 | DEL inside ESC and CSI preserves title, mode and query parsing across splits | 通过 | 待映射 | 未测 |
 | src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | terminal_modes | 通过 |

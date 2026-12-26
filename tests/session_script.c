@@ -58,14 +58,17 @@ int main(void)
     CHECK(script_queue(host,"reload",20,2));
     script_tick(host,&io);
     termole_vt_reset_shell_events(vt,1);
-    const char markers[]="\033]133;A\a\033]133;B\a\033]133;C;cmdline_url=echo%20%E4%B8%AD\a"
+    const char markers[]="\a\a\033]777;notify;标题;消息🦀\a\033]9;next;second\a"
+                         "\033]133;A\a\033]133;B\a\033]133;C;cmdline_url=echo%20%E4%B8%AD\a"
                          "\033]133;C;cmdline=skip\a\033]133;D;;err=failure\a";
     CHECK(termole_vt_feed(vt,markers,sizeof markers-1)==TERMOLE_CORE_OK);
     termole_shell_batch batch;
     termole_vt_take_shell_events(vt,&batch);
     script_shell_events(host,&batch,80,24);
     memset(&batch,0,sizeof batch);
-    for (int i=0;i<4;++i) script_tick(host,&io);
+    batch.script_ring=1;
+    script_shell_events(host,&batch,80,24); /* A second batch within the bell interval. */
+    for (int i=0;i<7;++i) script_tick(host,&io);
     CHECK(script_wait(host,1000)==1000);
     CHECK(termole_vt_feed(vt,markers,sizeof markers-1)==TERMOLE_CORE_OK);
     termole_vt_take_shell_events(vt,&batch);
@@ -73,7 +76,7 @@ int main(void)
     script_close(host);
     termole_vt_free(vt);
     const char expected[]="hello\0世界\r\0\xff\x80\033[A\x34\x12\x11\x22\x33\x44\x11\x22"
-                          "🙂\xed\xa0\x80" "donelaterresultpromptStartinputStartecho 中failure";
+                          "🙂\xed\xa0\x80" "donelaterresultpromptStartinputStartecho 中failurebell标题/消息🦀next/second";
     if (used!=sizeof expected-1 || memcmp(sent,expected,used)) {
         for (size_t i=0;i<used;++i) fprintf(stderr,"%02x ",(unsigned char)sent[i]);
         return 1;

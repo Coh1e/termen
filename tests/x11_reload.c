@@ -173,7 +173,7 @@ static int wheel_probe(Display *d, Window win)
         if (visible != (step%2)) return 46+step;
         if (step%2 && (!wait_text(d,win,0x78a0c9,10) || !wait_text(d,win,0x506a86,90))) return 54+step;
     }
-    printf("\033[?1049h\033]133;C;cmdline_url=echo%%20ok\aQ\033]133;D;-9\a\033[4;1Hdir/file:abc\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
+    printf("\033[?1049h\033]133;C;cmdline_url=echo%%20ok\aQ\033]133;D;-9\a\a\033]777;notify;job;done\a\033[4;1Hdir/file:abc\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
     fflush(stdout);
     int ready = 0;
     for (int i = 0; i < 100 && !ready; ++i) {
@@ -367,10 +367,12 @@ int main(int argc, char **argv)
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
     if (wheel && !save("wheel.toml","[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
-    if (wheel && !save("app.js","let started=false,ended=false;"
+    if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
-        "termole.registerCommand('test.input',()=>termole.send(ended?'J':'!'));"
+        "termole.on('bell',()=>{bell=true});"
+        "termole.on('notification',e=>{notice=e.title==='job'&&e.body==='done'});"
+        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':'J'));"
         "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
         "termole.set('cursor.blink',false);termole.on('reload',async e=>{await 0;"
         "termole.selectBlock(2,3,0,3);const selected=termole.text('selected');termole.select();"

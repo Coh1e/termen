@@ -125,6 +125,16 @@ termole.on("focus", () => { if (snapshot !== undefined) termole.off(id); });
 
 如果 Shell 输出 OSC 133 标记，脚本还可监听 `promptStart`、`inputStart`、`commandStart` 和 `commandEnd`。`commandStart` 的 `e.command` 是 Shell 提供的命令文本。`commandEnd` 的 `e.exitCode` 和 `e.error` 分别是有符号退出码和错误信息。缺失字段为 `null`。每批最多保留 32 个标记，命令和错误信息共用 4096 字节。超出剩余容量的文本会被省略。终端程序也能输出这些标记，请勿把收到的文本直接作为命令执行。
 
+脚本还可监听 `bell` 和 `notification`。同批事件先派发 Shell 标记，再派发响铃和通知。每个脚本上下文在 200 毫秒内最多收到一次响铃。DEC 1042 静音不影响通知。
+
+```js
+termole.on("notification", e => {
+    termole.set("main.title", e.title);
+});
+```
+
+这个回调接收 OSC 9 和 OSC 777 的通知，标题和正文分别在 `e.title` 与 `e.body`。每批最多 8 条。标题最多 63 个 UTF-16 代码单元，正文最多 255 个，截断时保留完整字符。系统桌面弹窗和 OSC 99 尚未验收。
+
 ### 脚本命令和快捷键
 
 在配置脚本中注册命令，然后绑定按键。例如按 Ctrl+Shift+J 将窗口标题改为“工作区”。

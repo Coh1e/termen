@@ -45,6 +45,7 @@ typedef struct script_timer {
     listener *owner;
     int cols,rows;
     termole_shell_event shell;
+    bool notification;
 } script_timer;
 
 typedef struct rejection {
@@ -71,6 +72,7 @@ struct script_host {
     script_timer *timers;
     rejection *failures;
     int last_id,queued;
+    uint64_t next_bell;
 };
 
 int termole_context_job(JSContext *ctx,int discard);
@@ -359,7 +361,7 @@ static JSValue register_listener(JSContext *ctx,JSValueConst self,int argc,JSVal
             if ((unsigned char)name[i]<=32 || name[i]==127) error="invalid command name";
         if (find_command(host,name,length)) error="duplicate command";
     } else {
-        static const char *events[]={"ready","reload","focus","blur","resize","promptStart","inputStart","commandStart","commandEnd"};
+        static const char *events[]={"ready","reload","focus","blur","resize","bell","notification","promptStart","inputStart","commandStart","commandEnd"};
         for (size_t i=0;i<sizeof events/sizeof *events;++i)
             if (strlen(events[i])==length && !memcmp(events[i],name,length)) event=events[i];
         if (!event) error="unknown event";
@@ -664,6 +666,21 @@ void script_close(script_host *host)
 static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task)
 {
     if (!task) return true;
+    if (task->notification) {
+        const termole_notification *notice=(const termole_notification *)(task+1);
+        const char *keys[]={"title","body","appName","category","soundName"};
+        const char *values[]={notice->title,notice->body,"","",""};
+        for (unsigned i=0;i<5;++i) {
+            JSValue text=JS_NewString(ctx,values[i]);
+            if (JS_IsException(text) || JS_DefinePropertyValueStr(ctx,arg,keys[i],text,JS_PROP_C_W_E)<0)
+                return false;
+        }
+        JSValue buttons=JS_NewArray(ctx);
+        return !JS_IsException(buttons) &&
+               JS_DefinePropertyValueStr(ctx,arg,"buttons",buttons,JS_PROP_C_W_E)>=0 &&
+               JS_DefinePropertyValueStr(ctx,arg,"button",JS_NewInt32(ctx,0),JS_PROP_C_W_E)>=0 &&
+               JS_DefinePropertyValueStr(ctx,arg,"muted",JS_TRUE,JS_PROP_C_W_E)>=0;
+    }
     const termole_shell_event *item=&task->shell;
     if (item->kind!=TERMOLE_COMMAND_START && item->kind!=TERMOLE_COMMAND_END) return true;
     bool end=item->kind==TERMOLE_COMMAND_END;
@@ -754,13 +771,16 @@ void script_tick(script_host *host,const script_io *io)
 }
 
 static script_timer *queued_callback(script_host *host,listener *entry,uint64_t now,int cols,int rows,
-                                     const termole_shell_event *item,const char *bytes)
+                                     const termole_shell_event *item,const char *bytes,const termole_notification *notice)
 {
-    script_timer *task=js_malloc_rt(host->runtime->rt,sizeof *task+(item ? item->length : 0));
+    script_timer *task=js_malloc_rt(host->runtime->rt,sizeof *task+(notice ? sizeof *notice : item ? item->length : 0));
     if (!task) return NULL;
     *task=(script_timer){.due=now,.id=entry->id,.callback=JS_DupValue(host->ctx,entry->callback),
                          .owner=entry,.cols=cols,.rows=rows};
-    if (item) {
+    if (notice) {
+        task->notification=true;
+        memcpy(task+1,notice,sizeof *notice);
+    } else if (item) {
         task->shell=*item;
         if (item->length) memcpy(task+1,bytes+item->offset,item->length);
     }
@@ -775,7 +795,7 @@ int script_shortcut(void *opaque,unsigned key,unsigned mods)
         if (p->key!=key || p->mods!=mods) continue;
         // Never leak a bound key to the child even if callbacks are saturated.
         if (host->queued<QUEUE_LIMIT) {
-            script_timer *task=queued_callback(host,p,now_ms(),0,0,NULL,NULL);
+            script_timer *task=queued_callback(host,p,now_ms(),0,0,NULL,NULL,NULL);
             if (task) {
                 insert_timer(host,task);
                 ++host->queued;
@@ -787,7 +807,7 @@ int script_shortcut(void *opaque,unsigned key,unsigned mods)
 }
 
 static bool queue_event(script_host *host,const char *event,int cols,int rows,
-                        const termole_shell_event *item,const char *bytes)
+                        const termole_shell_event *item,const char *bytes,const termole_notification *notice)
 {
     if (!host) return true;
     bool resize=!strcmp(event,"resize");
@@ -806,7 +826,7 @@ static bool queue_event(script_host *host,const char *event,int cols,int rows,
     script_timer *group=NULL,**tail=&group;
     for (listener *p=host->listeners;p;p=p->next) {
         if (!p->event || strcmp(p->event,event) || (resize && p->resize)) continue;
-        script_timer *task=queued_callback(host,p,now,cols,rows,item,bytes);
+        script_timer *task=queued_callback(host,p,now,cols,rows,item,bytes,notice);
         if (!task) {
             while (group) {
                 task=group;
@@ -830,16 +850,28 @@ static bool queue_event(script_host *host,const char *event,int cols,int rows,
 
 bool script_queue(script_host *host,const char *event,int cols,int rows)
 {
-    return queue_event(host,event,cols,rows,NULL,NULL);
+    return queue_event(host,event,cols,rows,NULL,NULL,NULL);
 }
 
 void script_shell_events(script_host *host,const termole_shell_batch *batch,int cols,int rows)
 {
     static const char *names[]={"promptStart","inputStart","commandStart","commandEnd"};
+    if (!host) return;
     for (unsigned i=0;i<batch->count;++i) {
         const termole_shell_event *item=&batch->items[i];
-        if (!queue_event(host,names[item->kind],cols,rows,item,batch->bytes))
+        if (!queue_event(host,names[item->kind],cols,rows,item,batch->bytes,NULL))
             fputs("termole: cannot queue shell event\n",stderr);
+    }
+    if (batch->script_ring) {
+        uint64_t now=now_ms();
+        if (now>=host->next_bell) {
+            host->next_bell=now+200;
+            script_queue(host,"bell",cols,rows);
+        }
+    }
+    for (unsigned i=batch->script_start;i<batch->notification_count;++i) {
+        if (!queue_event(host,"notification",cols,rows,NULL,NULL,&batch->notifications[i]))
+            fputs("termole: cannot queue notification\n",stderr);
     }
 }
 

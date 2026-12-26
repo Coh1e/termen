@@ -50,8 +50,68 @@ static void on_write_pty(void* userdata, const void* data, size_t size)
 
 static void on_bell(void* userdata) { ((callback_state*)userdata)->bells++; }
 static void on_title(void* userdata) { ((callback_state*)userdata)->titles++; }
+static void alert_bytes(termole_vt *vt,const char *data)
+{
+    for (; *data; ++data) check(termole_vt_feed(vt,data,1)==TERMOLE_CORE_OK,"alert fragment");
+}
+
+static void test_alerts(void)
+{
+    termole_vt *one=NULL,*two=NULL;
+    check(termole_vt_create(40,4,&one)==TERMOLE_CORE_OK &&
+          termole_vt_create(40,4,&two)==TERMOLE_CORE_OK,"alert terminals");
+    if (!one || !two) return;
+    termole_shell_batch batch;
+    alert_bytes(one,"\033]9;4;1;75\a\033]9;12;abc\a\033]777;other;ignored\a\033]9;unfinished\030");
+    termole_vt_take_shell_events(one,&batch);
+    check(!batch.ring && !batch.notification_count,"suppress Windows commands and canceled notifications");
+    alert_bytes(one,"\033]9;标题;one;two\033\\\033]777;notify;标题;one;two\033\\\033]9;123\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.notification_count==3 && !batch.ring,"both simple formats and numeric title");
+    for (int i=0;i<2;++i)
+        check(!strcmp(batch.notifications[i].title,"标题") && !strcmp(batch.notifications[i].body,"one;two"),
+              "only first semicolon separates heading");
+    check(!strcmp(batch.notifications[2].title,"123") && !*batch.notifications[2].body,"no body");
+    alert_bytes(one,"\a\a\033]777;notify;标题;mess");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.ring && !batch.script_ring && !batch.notification_count,"bell coalescing");
+    alert_bytes(one,"age 🦀\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(!batch.ring && batch.notification_count==1 && !strcmp(batch.notifications[0].title,"标题") &&
+          !strcmp(batch.notifications[0].body,"message 🦀"),"fragment survives drain");
+    termole_vt_take_shell_events(two,&batch);
+    check(!batch.ring && !batch.notification_count,"notifications are local");
+    alert_bytes(one,"\033]9;title;");
+    for (int i=0;i<254;++i) alert_bytes(one,"a");
+    alert_bytes(one,"🦀\033\\");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.notification_count==1 && strlen(batch.notifications[0].body)==254,"no partial surrogate");
+    termole_vt_reset_shell_events(one,1);
+    alert_bytes(one,"\a\033]9;stale\a\033]133;A\a\033c");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.reset && !batch.ring && !batch.notification_count && !batch.count,"RIS cancels pending alerts");
+    callback_state replies={0};
+    termole_vt_callbacks hooks={&replies,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(one,&hooks);
+    termole_vt_reset_shell_events(one,1);
+    alert_bytes(one,"\a\033]9;old\a\033[5n\033]133;A\a");
+    termole_vt_reset_shell_events(one,1);
+    alert_bytes(one,"\a\033]9;new\a\033[5n\033]133;B\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.ring && batch.script_ring && batch.notification_count==2 && batch.script_start==1 &&
+          !strcmp(batch.notifications[0].title,"old") && !strcmp(batch.notifications[1].title,"new") &&
+          batch.count==1 && batch.items[0].kind==TERMOLE_INPUT_START &&
+          replies.length==8 && !memcmp(replies.buffer,"\033[0n\033[0n",8),"reload preserves native replies and alerts");
+    for (int i=0;i<10;++i) alert_bytes(one,"\033]9;next\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(!batch.script_start && batch.notification_count==8,"new batch starts at zero and caps displays");
+    termole_vt_free(one);
+    termole_vt_free(two);
+}
+
 int main(void)
 {
+    test_alerts();
     /* Invalid arguments. */
     check(termole_vt_create(0, 1, NULL) == TERMOLE_CORE_INVALID_ARGUMENT,
           "null out_vt is rejected");
@@ -316,6 +376,13 @@ int main(void)
           !memcmp(cb.buffer,bell_reports,cb.length), "BEL gates and status follow stream order");
     termole_vt_feed(focus, "\033c\a", 3);
     check(cb.bells == 2, "RIS unmutes BEL");
+    termole_shell_batch alerts;
+    termole_vt_take_shell_events(focus,&alerts);
+    alert_bytes(focus,"\033[?1042l\a\033]777;notify;title;body\a");
+    termole_vt_take_shell_events(focus,&alerts);
+    check(!alerts.ring && alerts.notification_count==1 && !strcmp(alerts.notifications[0].body,"body"),
+          "muting BEL leaves notifications intact");
+    alert_bytes(focus,"\033[?1042h");
     const char *actions[] = {"h", "l", "l\033[?1042s\033[?1042h\033[?1042r",
                              "h\033[?1042s\033[?1042l\033[?1042r"};
     for (int i = 0; i < 4; ++i) {

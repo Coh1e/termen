@@ -58,6 +58,12 @@ const main = termole.on("ready", async e => {
     check(termole.text("selected") === null);
     termole.send("done");
 });
+termole.on("bell", e => termole.send(e.type));
+termole.on("notification", e => {
+    check(e.muted && !e.appName && !e.category && !e.soundName && !e.button && !e.buttons.length);
+    check(e.cols === 80 && e.rows === 24);
+    termole.send(e.title + "/" + e.body);
+});
 termole.on("promptStart", e => termole.send(e.type));
 termole.on("inputStart", e => termole.send(e.type));
 const start = termole.on("commandStart", e => {
