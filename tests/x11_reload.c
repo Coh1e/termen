@@ -395,8 +395,14 @@ static int wheel_probe(Display *d, Window win)
     if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,0xf6c982,60)) return 115;
     if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,0xf6c982)) return 116;
     if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;
+    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60)) return 118;
+    if (!send_chord(d,win,XK_s,ShiftMask)) return 120;
+    /* Row four contains dir/file:abc. Copy mode includes file: and labels
+       bottom-up, while launch mode offers only the web target. */
+    if (!expect_reply("file:abc")) return 121;
     if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60) ||
-        !send_chord(d,win,XK_s,ShiftMask) || !expect_reply("https://termole.invalid")) return 118;
+        !send_chord(d,win,XK_a,ShiftMask) || !expect_reply("https://termole.invalid")) return 123;
+    if (XGetSelectionOwner(d,XInternAtom(d,"CLIPBOARD",False))!=win) return 122;
     fputs("\033[H\033[2K",stdout);
     fflush(stdout);
     if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||

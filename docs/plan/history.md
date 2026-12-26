@@ -305,9 +305,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
 | src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，窗口命中待测 |
 | src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | 待映射 | 未测 |
-| src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | 待映射 | 未测 |
-| src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | 待映射 | 未测 |
-| src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | 待映射 | 未测 |
+| src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，鼠标待验 |
+| src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
+| src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符及非法目标，鼠标待验 |
 | src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | 待映射 | 未测 |
 | src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |

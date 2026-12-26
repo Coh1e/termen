@@ -41,7 +41,76 @@ static void boundary(const char *letters) {
     }
 }
 
+static void plain_links(void) {
+    termole_alphabet a;
+    CHECK(termole_parse_alphabet("SA",&a));
+    termole_vt *vt;
+    CHECK(termole_vt_create(11,6,&vt)==TERMOLE_CORE_OK);
+    const char *schemes[]={"https://","http://","www.","mailto:","ftp://","file:","ssh:","git://",
+                           "tel:","magnet:","ipfs://","ipns://","gemini://","gopher://","news:"};
+    for (size_t i=0;i<sizeof schemes/sizeof *schemes;++i) {
+        char uri[64];
+        snprintf(uri,sizeof uri,"%sexample.org/part",schemes[i]);
+        feed(vt,"\033c");
+        feed(vt,uri);
+        for (int copy=0;copy<=1;++copy) {
+            termole_links *l=termole_links_capture(vt,-1,&a,copy);
+            CHECK(termole_links_count(l)==(copy || i<2));
+            if (l) {
+                size_t first,last;
+                CHECK(!strcmp(termole_links_target(l,0,&first,&last),uri));
+                CHECK(first==0 && last==strlen(uri)-1 && last>=11);
+                termole_links_free(l);
+            }
+        }
+    }
+    const char *pairs[][2]={
+        {"https://a[abc]d","https://a[abc]d"}, {"https://a[abc","https://a"},
+        {"https://a()b","https://a"}, {"https://a{abc}","https://a"},
+        {"https://a'bc","https://a'bc"}, {"https://a'bc'","https://a'bc'"},
+        {"https://a\"bc\"","https://a\"bc\""}, {"https://a\"bc","https://a"},
+        {"https://a''","https://a"}, {"'HTTPS://a(b[c])'!","HTTPS://a(b[c])"},
+        {"https://example.org/?to=https://a","https://example.org/?to=https://a"},
+        {"xhttps://a",NULL},{"https://a中",NULL},{"https://a\u0301",NULL},
+        {"https://a\\b",NULL},{"http://",NULL},{"https:///path",NULL},
+        {"https://a\r\nb","https://a"}
+    };
+    for (size_t i=0;i<sizeof pairs/sizeof *pairs;++i) {
+        feed(vt,"\033c");
+        feed(vt,pairs[i][0]);
+        termole_links *l=termole_links_capture(vt,-1,&a,true);
+        CHECK(termole_links_count(l)==(pairs[i][1]!=NULL));
+        if (l) CHECK(!strcmp(termole_links_target(l,0,NULL,NULL),pairs[i][1]));
+        termole_links_free(l);
+    }
+    termole_vt_free(vt);
+    CHECK(termole_vt_create(16,4,&vt)==TERMOLE_CORE_OK);
+    const char *invalid[]={"file:///C:/test","javascript:bad","http://","https:///path",
+                           "https://a\\b","http://?a","https://a\"bc\"","https://a b"};
+    for (size_t i=0;i<sizeof invalid/sizeof *invalid;++i) {
+        feed(vt,"\033c\033]8;;");
+        feed(vt,invalid[i]);
+        feed(vt,"\aLink\033]8;;\a");
+        CHECK(!termole_links_capture(vt,-1,&a,false));
+    }
+    feed(vt,"\033c中 (https://example.org/a(b)).\r\nnext");
+    termole_links *l=termole_links_capture(vt,-1,&a,false);
+    size_t first,last;
+    CHECK(termole_links_count(l)==1);
+    CHECK(!strcmp(termole_links_target(l,0,&first,&last),"https://example.org/a(b)"));
+    CHECK(first==4 && last==27);
+    termole_links_free(l);
+    feed(vt,"\033chttps://fake.\033]8;;https://real\aorg/path\033]8;;\a https://ok");
+    l=termole_links_capture(vt,-1,&a,true);
+    CHECK(termole_links_count(l)==2);
+    CHECK(!strcmp(termole_links_target(l,0,&first,&last),"https://real") && first==13 && last==20);
+    CHECK(!strcmp(termole_links_target(l,1,&first,&last),"https://ok") && first==22 && last==31);
+    termole_links_free(l);
+    termole_vt_free(vt);
+}
+
 int main(void) {
+    plain_links();
     const char *letters[] = {"ZX", "ABC", "ASDFJKL", "09A", "äé!", "中Ä"};
     for (unsigned i = 0; i < sizeof(letters)/sizeof(*letters); ++i) boundary(letters[i]);
     termole_alphabet a;
@@ -65,6 +134,16 @@ int main(void) {
     CHECK(termole_links_count(l) == 2);
     CHECK(termole_links_target(l, 1, &start, &end) && start == 80 && end == 81);
     CHECK(*termole_links_suffix(l, 0) == *termole_links_suffix(l, 1));
+    termole_links_free(l);
+    feed(vt,"\033c\033]8;id=a;https://one\aab\033]8;;\a gap\r\n"
+            "\033]8;id=a;https://one\a中\033]8;id=b;https://one\acd"
+            "\033]8;id=a;https://two\aef\033]8;;\a");
+    l=termole_links_capture(vt,-1,&a,true);
+    CHECK(termole_links_count(l)==3);
+    CHECK(termole_links_target(l,0,&start,&end) && start==0 && end==1);
+    CHECK(termole_links_target(l,1,&start,&end) && start==42 && end==43);
+    CHECK(*termole_links_suffix(l,0)==*termole_links_suffix(l,1));
+    CHECK(!strcmp(termole_links_target(l,2,&start,&end),"https://two") && start==44 && end==45);
     termole_links_free(l);
     feed(vt, "\033cmailto:user@example.org www.example.org");
     CHECK(!termole_links_capture(vt, -1, &a, false));

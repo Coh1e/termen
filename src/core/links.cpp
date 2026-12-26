@@ -6,6 +6,7 @@
 #include <array>
 #include <cstring>
 #include <map>
+#include <set>
 #include <memory>
 
 static uint32_t uppercase(uint32_t c) {
@@ -91,6 +92,69 @@ static bool web(std::string_view uri) {
     return true;
 }
 
+// One byte per display column. DEL marks a cell that must never be
+// incorporated into a detected URL, including an explicit OSC 8 target.
+static size_t plain_length(std::string_view text, size_t& budget) {
+    static constexpr std::string_view prefixes[] = {
+        "https://", "http://", "www.", "mailto:", "ftp://", "file:", "ssh:", "git://",
+        "tel:", "magnet:", "ipfs://", "ipns://", "gemini://", "gopher://", "news:"
+    };
+    size_t body = 0;
+    for (auto prefix : prefixes) {
+        if (!starts(text, prefix)) continue;
+        body = prefix.size();
+        if (prefix[0] == 'h' && strchr("/?#:", text[body])) return 0;
+        break;
+    }
+    if (!body) return 0;
+    std::array<char, 32> closing;
+    size_t depth = 0, group = body, end = body;
+    for (; end < text.size(); ++end) {
+        // Bound repeated failed scans of nested prefixes on a hostile line.
+        if (!budget) return 0;
+        --budget;
+        char ch = text[end];
+        if (ch == 127 || ch == '\\') return 0;
+        if (depth && closing[depth-1] == '"' && ch != '"') continue;
+        if (ch == '(' || ch == '[' || (ch == '"' && (!depth || closing[depth-1] != '"'))) {
+            if (depth == closing.size()) return 0;
+            if (!depth) group = end;
+            closing[depth++] = ch == '(' ? ')' : ch == '[' ? ']' : '"';
+        } else if (ch == ')' || ch == ']' || ch == '"') {
+            if (!depth || closing[depth-1] != ch || end == group + 1) break;
+            --depth;
+        }
+    }
+    if (depth) end = group;
+    auto trim = [&] {
+        while (end > body && strchr(".,;:!?", text[end-1])) --end;
+    };
+    trim();
+    size_t before = end;
+    while (end > body && text[end-1] == '\'') --end;
+    if (before != end && std::count(text.begin()+body, text.begin()+end, '\'') % 2) ++end;
+    else trim();
+    return end > body ? end : 0;
+}
+
+static void scan_plain(termole_links& result, std::string_view token, size_t begin, bool copy) {
+    size_t budget = token.size() * 4;
+    for (size_t i = 0; i < token.size() && budget;) {
+        if (i) {
+            auto prev = uppercase(token[i-1]);
+            if ((prev >= 'A' && prev <= 'Z') || (prev >= '0' && prev <= '9')) {
+                ++i;
+                continue;
+            }
+        }
+        size_t length = plain_length(token.substr(i), budget);
+        if (!length) { ++i; continue; }
+        auto uri = token.substr(i, length);
+        if (copy || web(uri)) result.add(begin+i, begin+i+length-1, uri);
+        i += length;
+    }
+}
+
 termole_links *capture_links(const termole::Terminal& screen, int offset,
                              const termole_alphabet& alphabet, bool copy,
                              termole_cell (*convert)(const termole::Cell&, const termole::Terminal&)) {
@@ -101,17 +165,13 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     result->columns = screen.columns();
     result->cells.reserve(size_t(cols) * screen.rows());
     std::string token;
-    size_t begin = 0, end = 0;
-    bool explicit_link = false;
+    size_t begin = 0;
+    // These views borrow immutable screen strings only while the session lock is held.
+    std::set<std::pair<std::string_view, std::string_view>> seen_ids;
     const termole::Hyperlink *previous = nullptr;
+    bool extending = false;
     auto flush = [&] {
-        while (!token.empty() && strchr(".,;:!?)]}", token.back())) {
-            token.pop_back();
-            if (end > begin) --end;
-        }
-        if (!explicit_link && (web(token) || (copy && (starts(token, "mailto:") || starts(token, "www.")))))
-            result->add(begin, end, token);
-        explicit_link = false;
+        scan_plain(*result, token, begin, copy);
         token.clear();
     };
     for (int row = top; row < top + screen.rows(); ++row) {
@@ -120,23 +180,24 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
             const auto& cell = screen.document_cell(row, x);
             const size_t pos = result->cells.size();
             result->cells.push_back(convert(cell, screen));
-            if ((wrap && x >= wrap) || cell.continuation) continue;
+            if (wrap && x >= wrap) continue;
             auto link = cell.link.get();
             auto ch = cell.character;
-            if (ch <= 32 || (ch < 128 && strchr("<>\"'", int(ch)))) flush();
+            if (link || cell.continuation || ch >= 127 || !cell.combining.empty()) ch = 127;
+            if (ch <= 32 || strchr("<>`{}", int(ch))) flush();
             else {
                 if (token.empty()) begin = pos;
-                termole::append_utf8(token, ch);
-                for (auto cp : cell.combining) termole::append_utf8(token, cp);
-                end = pos + cell.width - 1;
-                explicit_link |= link != nullptr;
+                token.append(pos - begin - token.size(), char(127));
+                token.push_back(static_cast<char>(ch));
             }
+            if (cell.continuation) continue;
             if (link && (previous == link || (previous && previous->id == link->id &&
                                               previous->uri == link->uri))) {
-                if (!result->hints.empty() && result->hints.back().target->first == link->uri)
-                    result->hints.back().last = pos + cell.width - 1;
-            } else if (link && (copy || web(link->uri))) {
-                result->add(pos, pos + cell.width - 1, link->uri);
+                if (extending) result->hints.back().last = pos + cell.width - 1;
+            } else {
+                extending = link && (copy || web(link->uri)) &&
+                    (link->id.empty() || seen_ids.emplace(link->uri, link->id).second);
+                if (extending) result->add(pos, pos + cell.width - 1, link->uri);
             }
             previous = link;
         }
@@ -147,6 +208,9 @@ termole_links *capture_links(const termole::Terminal& screen, int offset,
     }
     flush();
     if (result->hints.empty()) return nullptr;
+    // Explicit links are emitted immediately; plain matches arrive at token end.
+    std::sort(result->hints.begin(), result->hints.end(),
+              [](const Hint& a, const Hint& b) { return a.first < b.first; });
     result->assign(alphabet);
     return result.release();
 }

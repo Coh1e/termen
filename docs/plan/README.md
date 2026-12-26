@@ -127,6 +127,8 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
 ## 鼠标、剪贴板与搜索
 
+普通网址识别按 v0.2.9 vt.zig:5784、5817、5829 补测。最初 Windows links 在协议数量检查失败。修复后逐字节验证 15 种前缀、成对符号、软换行、混合字符和显式目标的列范围。相同 OSC 8 ID 和 URI 只分配一个跳转位置，ID 复用且 URI 不同时分别保留。Linux 窗口首轮复制断言失败，原有第四行 dir/file:abc 现在参与复制标签排序。x11_wheel_reload 已分别验证 Shift+S 得到 file:abc、Shift+A 得到 HTTPS、打开模式 S 只选择 HTTPS，且窗口取得剪贴板所有权。定向连续四轮通过（build/prompt-linux.log），全套 Windows 45/45、WSL Ubuntu 50/50（build/theme-win.log、build/theme-linux.log）。鼠标命中、OSC 66 和自定义正则仍待验。
+
 Windows 45/45、WSL Ubuntu 50/50 通过（build/theme-win.log、build/theme-linux.log）。新增 links 测试逐字节输入，按 Zig window.zig:9537 检查六组字符集、八种数量边界及所有标签对的前缀关系。另验证 OSC 8 优先、软换行与硬换行、同址共用标签、输出变化后保留视口与字符集、退格和无匹配输入。普通网址扫描尚未覆盖完整正则语义。
 
 窗口接入后 Windows 45/45、WSL Ubuntu 50/50 通过。control_keys、windows_ime 通过隐藏窗口验证 Ctrl+Shift+O、标签背景、选中后的确认条与 Esc 恢复。x11_wheel_reload 在 Xvfb 写入 OSC 8，验证相同交互，并按 F9、Shift+S 复制后核对 PTY 完整地址。首次 Linux 回归退出 79，链接探针写完后光标离开首列，恢复原位并清除探针后复跑通过。links 验证 Shift 只在末键生效、禁用插入、小键盘、持续模式、确认前禁止启动。未实际启动外部浏览器，Windows 真实剪贴板、命名正则、启动模板和完整键盘布局仍待验证，macOS 已接线未实测。
