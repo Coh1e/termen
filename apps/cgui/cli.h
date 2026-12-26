@@ -82,6 +82,8 @@ static _Thread_local const hosted_io *hosted_mode;
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     app_log_threshold(APP_WARNING);
+    const bool automatic_color=!hosted_mode && app_log_auto_color();
+    app_log_color(automatic_color);
 #ifdef _WIN32
     if (argc>1 && CLI_EQ(argv[1],"--c-gui")) {
         if (!parse_legacy_window(argc,argv,&options->legacy,&options->config,&options->first)) {
@@ -120,7 +122,22 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         return server_run(pid_target,hosted_window);
 #endif
     }
-    if (argc>1 && CLI_EQ(argv[1],"--client")) return server_client(argc-2,argv+2);
+    // Forward leading log options in their original order to the hosted window.
+    for (int pos=1; !hosted_mode && pos<argc; ++pos) {
+        const cli_char *arg=argv[pos];
+        if (CLI_EQ(arg,"--client")) {
+            if (pos+1>=argc) return server_client(0,argv+argc);
+            cli_char *client=argv[pos], *pid=argv[pos+1];
+            memmove(argv+3,argv+1,(size_t)(pos-1)*sizeof(*argv));
+            argv[1]=client;
+            argv[2]=pid;
+            return server_client(argc-2,argv+2);
+        }
+        if (CLI_EQ(arg,"-d") || CLI_EQ(arg,"--log-level")) ++pos;
+        else if (!CLI_PREFIX(arg,"-d") && !CLI_PREFIX(arg,"--log-level=") &&
+                 !CLI_PREFIX(arg,"-l") && !CLI_EQ(arg,"--log-colorize") &&
+                 !CLI_PREFIX(arg,"--log-colorize=")) break;
+    }
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
@@ -162,6 +179,17 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
         if (CLI_EQ(argv[i], "-L") || CLI_EQ(argv[i], "--login-shell")) { login_shell=true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
+        if (CLI_PREFIX(argv[i],"-l") || CLI_EQ(argv[i],"--log-colorize") || CLI_PREFIX(argv[i],"--log-colorize=")) {
+            if (CLI_EQ(argv[i],"-l") || CLI_EQ(argv[i],"--log-colorize")) app_log_color(automatic_color);
+            else {
+                const cli_char *mode=argv[i]+(CLI_PREFIX(argv[i],"-l") ? 2 : sizeof("--log-colorize=")-1);
+                if (CLI_EQ(mode,"auto")) app_log_color(automatic_color);
+                else if (CLI_EQ(mode,"always")) app_log_color(true);
+                else if (CLI_EQ(mode,"never")) app_log_color(false);
+                else goto invalid;
+            }
+            continue;
+        }
         if (CLI_PREFIX(argv[i],"-d") || CLI_EQ(argv[i],"--log-level") || CLI_PREFIX(argv[i],"--log-level=")) {
             const cli_char *level;
             if (CLI_EQ(argv[i],"-d") || CLI_EQ(argv[i],"--log-level")) {
@@ -219,7 +247,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       -a, --app-id, --class ID      set window application identity");
             puts("       -D, --working-directory DIR   start the child process in DIR");
-            puts("       -d, --log-level info|warning|error|none");
+            puts("       -d, --log-level info|warning|error|none    -l, --log-colorize[=never|always|auto]");
             puts("       -L, --login-shell            prefix argv[0] with '-' for terminal children");
             puts("       -o, --override [TABLE.]KEY=VALUE   override a setting after scripts (repeatable)");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");

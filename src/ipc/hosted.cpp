@@ -151,6 +151,12 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
                  arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
             if (++i==args.size() || !path(args[i])) return false;
         }
+        else if (arg==ARG("-l") || arg==ARG("--log-colorize") ||
+                 arg==ARG("-lauto") || arg==ARG("--log-colorize=auto")) {
+            if (resolve) args[i]=app_log_auto_color() ? ARG("-lalways") : ARG("-lnever");
+        }
+        else if (arg==ARG("-lalways") || arg==ARG("-lnever") ||
+                 arg==ARG("--log-colorize=always") || arg==ARG("--log-colorize=never")) continue;
         else if (arg==ARG("-d") || arg==ARG("--log-level")) ++i;
         else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
         else if (arg==ARG("--env") || arg==ARG("-o") || arg==ARG("--override")) ++i;
@@ -330,6 +336,12 @@ int launch(int argc,share_char **argv)
             if (payload.size()>max_request) return 2;
         }
 #endif
+        payload.push_back(0);
+    }
+    // The server has a different stderr and may have a different NO_COLOR.
+    // Prefix the default before explicit flags so the last option wins.
+    if (app_log_auto_color()) {
+        payload+=ARG("-lalways");
         payload.push_back(0);
     }
     for (int i=1;i<argc;i++) {

@@ -109,6 +109,18 @@ try {
     if (!$checked.WaitForExit(3000) -or $checked.ExitCode -or
         $checked.StandardError.ReadToEnd().Trim() -cne 'termole: configuration valid' -or
         $checked.StandardOutput.ReadToEnd()) { throw 'config log routing' }
+    foreach ($item in @(
+        @{args=@('-dinfo','-C','-lalways'); status=0; message="`e[36mtermole:`e[0m configuration valid"},
+        @{args=@('--log-level','info','--log-colorize=always','--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 27'); status=27; message="`e[36mtermole:`e[0m terminal started"},
+        @{args=@('--client',"$($server.Id)",'-dinfo','-lalways','-lnever','--','cmd.exe','/d','/c','exit 28'); status=28; message='termole: terminal started'}
+    )) {
+        $log = Start-HostedProbe $item.args
+        $clients += $log
+        if (!$log.WaitForExit(4000) -or $log.ExitCode -ne $item.status -or
+            $log.StandardError.ReadToEnd().Trim() -cne $item.message -or $log.StandardOutput.ReadToEnd()) {
+            throw "log routing failed for $($item.args)"
+        }
+    }
     $silent = Start-HostedProbe @('--log-level=none','-C','-o','locked-title=invalid')
     $clients += $silent
     if (!$silent.WaitForExit(3000) -or $silent.ExitCode -ne 230 -or

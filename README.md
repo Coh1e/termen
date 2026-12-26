@@ -125,7 +125,7 @@ delayed-render-upper = 8333333
 
 覆盖项在 TOML 和启动脚本之后按顺序应用。专用的尺寸、启动模式和工作目录参数优先。重新加载配置时会再次应用覆盖项，`spawn-terminal` 也会将它们传给新窗口。字符串按字面值读取，包含等号的值只在第一个等号处分隔。四种 `pipe-*` 键盘动作可用 `--override` 传入完整 TOML 字符串数组。
 
-使用 `-d` 或 `--log-level` 控制窗口日志。默认 `warning` 显示警告和错误，`error` 只显示错误，`none` 关闭窗口日志，`info` 还报告配置校验成功和会话启动。参数用法错误仍会显示帮助。子进程的标准错误独立于该设置。
+使用 `-d` 或 `--log-level` 控制窗口日志。默认 `warning` 显示警告和错误，`error` 只显示错误，`none` 关闭窗口日志，`info` 还报告配置校验成功和会话启动。参数用法错误仍会显示帮助。子进程的标准错误独立于该设置。`-l` 或 `--log-colorize=auto` 默认仅在标准错误连接终端且 `NO_COLOR` 为空或未设置时为 `termole:` 前缀着色。Windows 还要求控制台启用 VT 输出。`-lalways` 强制着色，`-lnever` 禁用着色。托管窗口按客户端的标准错误和环境判断。
 
 用 `-c FILE`、`--config FILE` 或 `--config=FILE` 指定 TOML 文件。省略时优先查找 `$XDG_CONFIG_HOME/termole/termole.toml`，没有绝对路径的 XDG 配置根时使用 `~/.config/termole/termole.toml`。Windows 在该文件不存在时还会查找 `%APPDATA%\Termole\termole.toml`。缺少默认文件时使用内置设置。显式文件缺失、语法错误和未知键会阻止启动。可先用 `termole --check-config -c FILE` 检查配置。
 

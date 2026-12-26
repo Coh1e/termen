@@ -2,6 +2,17 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+static _Thread_local bool colorize;
+#ifdef _WIN32
+static _Thread_local HANDLE console;
+#endif
 
 static _Thread_local app_log_level threshold=APP_WARNING;
 static _Thread_local app_log_sink receiver;
@@ -13,6 +24,32 @@ void app_log_route(app_log_sink sink,void *context)
     target=context;
 }
 
+bool app_log_auto_color(void)
+{
+#ifdef _WIN32
+    DWORD mode;
+    WCHAR probe[1];
+    HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
+    return GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) &&
+           (mode&ENABLE_VIRTUAL_TERMINAL_PROCESSING) &&
+           !GetEnvironmentVariableW(L"NO_COLOR",probe,1);
+#else
+    const char *no_color=getenv("NO_COLOR");
+    return isatty(STDERR_FILENO) && (!no_color || !*no_color);
+#endif
+}
+
+void app_log_color(bool enabled)
+{
+    colorize=enabled;
+#ifdef _WIN32
+    // Probe before a redirected child can stall the shared stream.
+    DWORD mode;
+    HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
+    console=!receiver && GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) ? err : NULL;
+#endif
+}
+
 void app_log_threshold(app_log_level level) { threshold=level; }
 
 void app_log(app_log_level level,const char *format,...)
@@ -20,23 +57,45 @@ void app_log(app_log_level level,const char *format,...)
     if (level>threshold) return;
     va_list args;
     va_start(args,format);
-    if (!receiver) {
-        vfprintf(stderr,format,args);
-    } else {
-        char local[512];
-        va_list copy;
-        va_copy(copy,args);
-        int size=vsnprintf(local,sizeof local,format,copy);
-        va_end(copy);
-        if (size>=0 && (size_t)size<sizeof local) receiver(target,local,(size_t)size);
-        else if (size>0) {
-            char *line=malloc((size_t)size+1);
-            if (line) {
-                vsnprintf(line,(size_t)size+1,format,args);
-                receiver(target,line,(size_t)size);
-                free(line);
-            }
-        }
+    const char *prefix="";
+    if (colorize && !strncmp(format,"termole:",8)) {
+        prefix=level==APP_ERROR ? "\033[31mtermole:\033[0m" :
+               level==APP_WARNING ? "\033[33mtermole:\033[0m" : "\033[36mtermole:\033[0m";
+        format+=8;
     }
+    size_t offset=strlen(prefix);
+    char local[512],*line=local;
+    va_list copy;
+    va_copy(copy,args);
+    int size=vsnprintf(local+offset,sizeof local-offset,format,copy);
+    va_end(copy);
+    if (size>=0 && offset+(size_t)size>=sizeof local) {
+        line=malloc(offset+(size_t)size+1);
+        if (line) vsnprintf(line+offset,(size_t)size+1,format,args);
+    }
+    if (line && size>=0) {
+        size_t n=offset+(size_t)size;
+        memcpy(line,prefix,offset);
+        if (receiver) receiver(target,line,n);
+#ifdef _WIN32
+        else if (console) {
+            CONSOLE_SCREEN_BUFFER_INFO screen;
+            DWORD written;
+            if (GetConsoleScreenBufferInfo(console,&screen) && screen.dwCursorPosition.X)
+                WriteConsoleW(console,L"\r\n",2,&written,NULL);
+            bool newline=n && line[n-1]=='\n';
+            if (newline) --n;
+            if (n && n<=INT_MAX) {
+                wchar_t *text=malloc(n*sizeof *text);
+                int count=text ? MultiByteToWideChar(CP_UTF8,0,line,(int)n,text,(int)n) : 0;
+                if (count) WriteConsoleW(console,text,count,&written,NULL);
+                free(text);
+            }
+            if (newline) WriteConsoleW(console,L"\r\n",2,&written,NULL);
+        }
+#endif
+        else fwrite(line,1,n,stderr);
+    }
+    if (line!=local) free(line);
     va_end(args);
 }

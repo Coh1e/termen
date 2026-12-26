@@ -68,6 +68,64 @@ static int wrapped(termole_session *s)
     return 0;
 }
 
+static int log_probe(const wchar_t *exe,const wchar_t *config)
+{
+    HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
+    DWORD mode;
+    if (!GetConsoleMode(err,&mode)) return 51;
+    const wchar_t *flags[]={L"--log-colorize=auto",L"--log-colorize=auto",L"-l",
+                           L"-lalways",L"--log-colorize",L"-lnever"};
+    const wchar_t *values[]={NULL,NULL,L"1",L"1",L"",L""};
+    for (unsigned i=0;i<=ARRAYSIZE(flags);i++) {
+        wchar_t line[4096];
+        int fail=i==ARRAYSIZE(flags);
+        if (fail) {
+            fputs("PS> ",stderr);
+            fflush(stderr);
+            swprintf(line,ARRAYSIZE(line),L"\"%ls\" -c \"%ls\" -lnever -- termole-missing-log-probe.exe",exe,config);
+        } else {
+            if (!SetEnvironmentVariableW(L"NO_COLOR",values[i]) && GetLastError()!=ERROR_ENVVAR_NOT_FOUND) return 52;
+            if (!SetConsoleMode(err,i==1 ? mode & ~ENABLE_VIRTUAL_TERMINAL_PROCESSING :
+                                          mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 53;
+            swprintf(line,ARRAYSIZE(line),L"\"%ls\" -C -c \"%ls\" -dinfo %ls",exe,config,flags[i]);
+        }
+        STARTUPINFOW startup={.cb=sizeof startup};
+        PROCESS_INFORMATION child={0};
+        if (!CreateProcessW(exe,line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&child)) return 54;
+        DWORD code;
+        int ok=WaitForSingleObject(child.hProcess,5000)==WAIT_OBJECT_0 &&
+               GetExitCodeProcess(child.hProcess,&code) && (code!=0)==fail;
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+        if (!ok) return 55;
+    }
+    SetConsoleMode(err,mode);
+    fputs("next",stderr);
+    return 0;
+}
+
+static int log_cells(termole_session *s)
+{
+    termole_cell cells[10*64];
+    size_t count;
+    if (termole_session_snapshot(s,0,cells,ARRAYSIZE(cells),&count) || count!=ARRAYSIZE(cells)) return 0;
+    for (int row=0;row<10;row++) {
+        const char *text=row<6 ? "termole: configuration valid" :
+                         row==6 ? "PS>" : row==7 ? "termole: program not found:" : row==8 ? "next" : "";
+        for (int x=0;x<64;x++) {
+            const termole_cell *c=cells+64*row+x;
+            int colored=(row==0 || row==3 || row==4) && x<8;
+            unsigned cp=c->codepoint_count ? c->codepoints[0] : ' ';
+            if (((size_t)x<strlen(text) ? cp!=(unsigned char)text[x] : row!=7 && cp!=' ') ||
+                (cp!=' ' && colored==!!c->foreground_is_default)) {
+                fprintf(stderr,"log row=%d col=%d cp=%u default=%u\n",row,x,cp,c->foreground_is_default);
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 #define REQUIRE(test) do { if (!(test)) { fprintf(stderr,"line %d: %s: %s\n",__LINE__,#test,termole_last_error()); goto done; } } while (0)
 int wmain(int argc,wchar_t **argv)
 {
@@ -78,7 +136,19 @@ int wmain(int argc,wchar_t **argv)
     options.columns=80;
     options.rows=24;
     HANDLE reader=NULL,writer=NULL,input=NULL,sender=NULL;
-    if (!wcscmp(argv[1],L"retry")) {
+    if (argc==4 && !wcscmp(argv[1],L"log-probe")) return log_probe(argv[2],argv[3]);
+    if (argc==4 && !wcscmp(argv[1],L"log")) {
+        const wchar_t *args[]={L"log-probe",argv[2],argv[3]};
+        options.program=argv[0];
+        options.arguments=args;
+        options.argument_count=ARRAYSIZE(args);
+        options.columns=64;
+        options.rows=10;
+        REQUIRE(!termole_session_create(&options,&s));
+        REQUIRE(exited(s,0));
+        REQUIRE(wait_screen(s,"next"));
+        REQUIRE(log_cells(s));
+    } else if (!wcscmp(argv[1],L"retry")) {
         options.program=L"termole-missing-session-23934.exe";
         REQUIRE(termole_session_create(&options,&s)==TERMOLE_STATUS_NOT_FOUND && !s);
         REQUIRE(CreatePipe(&reader,&writer,NULL,0));

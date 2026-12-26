@@ -109,6 +109,35 @@ with tempfile.TemporaryDirectory() as directory:
         checked = sp.run([exe, "-dinfo", "-C", "-o", "title=1024", "--override=locked-title=true"],
                          cwd=root, env=env, capture_output=True, timeout=3)
         assert checked.returncode == 0 and checked.stderr == b"termole: configuration valid\n" and not checked.stdout
+        for flag in ("--log-colorize=auto","-lnever","--log-colorize=always"):
+            check = sp.run([exe, "-C", "-dinfo", flag], cwd=root, env=dict(env,NO_COLOR="1"),
+                           capture_output=True, timeout=3, check=True)
+            label = b"\033[36mtermole:\033[0m" if flag.endswith("always") else b"termole:"
+            assert check.stderr == label + b" configuration valid\n" and not check.stdout
+        for flag in ("--log-colorize=", "-lsometimes"):
+            bad = sp.run([exe, "-C", flag], cwd=root, env=env, capture_output=True, timeout=3)
+            assert bad.returncode == 2
+        for hosted in (False, True):
+            for no_color, flag, tinted in ((None, [], True), ("1", ["-l"], False),
+                                           ("", ["--log-colorize"], True), ("1", ["-lalways"], True),
+                                           (None, ["-lnever"], False)):
+                child_env = env.copy()
+                child_env.pop("NO_COLOR", None)
+                if no_color is not None:
+                    child_env["NO_COLOR"] = no_color
+                master, slave = os.openpty()
+                try:
+                    args = [exe, "-d", "info", *flag, "--client", str(server.pid)] if hosted else [exe]
+                    args += ["--", "/bin/true"] if hosted else ["-dinfo", *flag, "-C"]
+                    sp.run(args, cwd=root, env=child_env, stdout=sp.PIPE, stderr=slave, timeout=4, check=True)
+                    assert select.select([master], [], [], 2)[0]
+                    result = os.read(master, 1024)
+                    label = b"\033[36mtermole:\033[0m" if tinted else b"termole:"
+                    text = b" terminal started" if hosted else b" configuration valid"
+                    assert result == label + text + b"\r\n", result
+                finally:
+                    os.close(master)
+                    os.close(slave)
         silent = sp.run([exe, "--log-level=none", "-C", "-o", "locked-title=invalid"],
                         cwd=root, env=env, capture_output=True, timeout=3)
         assert silent.returncode == 230 and not silent.stderr

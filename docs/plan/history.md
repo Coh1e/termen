@@ -533,7 +533,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 通过 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 见 build/history/zig-recolor-names.log |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | windows_font_reload、gdi_render | 缺失首选字体时按 Consolas 的 18、20、16、14px 核对固定窗口内 PTY 行列，跨重载保留临时标识并恢复新值。 |
-| src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 通过 | 待映射 | 未测 |
+| src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 通过 | windows_log_color、hosted_io | Windows 真实 ConPTY 六组模式与 NO_COLOR 组合通过，保留提示符且后续行不串色。缺失程序报告 program not found 和文件名，区别于旧版 SpawnFailed。Linux PTY 和两端托管重定向通过 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 通过 | keyboard | ToUnicodeEx 返回值解析，中文、代理对、孤立代理项、两个字符、死键和异常长度 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
