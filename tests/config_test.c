@@ -6,12 +6,82 @@
 #include "common/render_batch.h"
 #include "standalone_palette.h"
 #include "terminal_spawn.h"
+#include "launch.h"
+#ifdef _WIN32
+#include <shellapi.h>
+#else
+#include <stdlib.h>
+#include <unistd.h>
+#include <time.h>
+#endif
 #include <string.h>
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed at line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
-int main(void)
+int main(int count,char **args)
 {
+#ifndef _WIN32
+    if (count>1 && !strcmp(args[1],"--literal-probe")) {
+        if (count!=4 || strcmp(args[3],"中文 \" --extra \\")) return 1;
+        FILE *out=fopen(args[2],"wx");
+        return !out || fclose(out);
+    }
+    if (args[0][0]=='/') {
+        char folder[]="/tmp/termole-url-XXXXXX",path[128],pattern[4096];
+        CHECK(mkdtemp(folder));
+        snprintf(path,sizeof path,"%s/result",folder);
+        CHECK(snprintf(pattern,sizeof pattern,"\"%s\" --literal-probe %s ${url}",args[0],path)<(int)sizeof pattern);
+        bell_state state={0};
+        CHECK(launch_url(&state,pattern,"中文 \" --extra \\"));
+        for (int i=0;i<200 && state.children;++i) {
+            nanosleep(&(struct timespec){0,10000000},NULL);
+            bell_reap(&state);
+        }
+        CHECK(!state.children && !unlink(path) && !rmdir(folder));
+    }
+#else
+    (void)count;
+    (void)args;
+#endif
     startup_config cfg = {0};
+    char input[]="\xef\xbb\xbf[main]\nshell='pwsh.exe'\nfont='Consolas:size=15'\n"
+                 "[colors]\nbackground='1234ff'\n[scrollback]\nmultiplier=1.5";
+    CHECK(config_read_text(input,&cfg));
+    memset(input,0,sizeof input);
+    const char *invalid_toml[]={"[main","[colors]\nforeground='ff00g0'","[main]\nfont='a:size=nan'",
+        "[main]\nfont='Consolas, ,Arial'","[main]\nfont='a,b,c,d,e,f,g,h,i'",
+        "[scrollback]\nmultiplier=inf","[main]\nunknown=1"};
+    for (unsigned i=0;i<sizeof invalid_toml/sizeof *invalid_toml;++i) {
+        CHECK(!config_read_text(invalid_toml[i],&cfg));
+        CHECK(!strcmp(cfg.shell,"pwsh.exe") && !strcmp(cfg.family,"Consolas") &&
+              cfg.pixels==20 && cfg.background==0x1234ff && cfg.scroll_multiplier==1.5f);
+    }
+    CHECK(config_assign(&cfg,"main","font","a,b,c,d,e,f,g,h"));
+    CHECK(config_read_text("[url]\nlaunch='browser.exe --open ${url}'",&cfg));
+    const char *bad_url[]={"browser.exe","${url} arg","browser.exe --url=${url}",
+        "browser.exe\n${url}","browser.exe ${match}","browser.exe \"${url}"};
+    for (unsigned i=0;i<sizeof bad_url/sizeof *bad_url;++i) {
+        CHECK(!config_assign(&cfg,"url","launch",bad_url[i]));
+        CHECK(!strcmp(cfg.url_launch,"browser.exe --open ${url}"));
+    }
+    static char long_url[32768];
+    memset(long_url,'x',sizeof long_url-1);
+    launch_command cmd;
+    CHECK(!launch_expand(&cmd,cfg.url_launch,"${url}",long_url));
+    const char *sample="中文 \" --extra \\";
+    CHECK(!launch_expand(&cmd,"${match} arg","${match}",sample));
+    CHECK(launch_expand(&cmd,"\"test app.exe\" --value ${match}","${match}",sample));
+    CHECK(!strcmp(cmd.argv[0],"test app.exe") && !strcmp(cmd.argv[1],"--value") &&
+          !strcmp(cmd.argv[2],sample) && !cmd.argv[3]);
+#ifdef _WIN32
+    wchar_t line[256];
+    CHECK(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,cmd.line,-1,line,256));
+    int argc=0;
+    wchar_t **argv=CommandLineToArgvW(line,&argc);
+    CHECK(argv && argc==3 && !wcscmp(argv[0],L"test app.exe") && !wcscmp(argv[1],L"--value") &&
+          !wcscmp(argv[2],L"中文 \" --extra \\"));
+    LocalFree(argv);
+#endif
+    launch_free(&cmd);
     const char *spec="[main]\nfont='Consolas:fontfeatures=ss01:fontfeatures=cv01=1:fontfeatures=cv06=2:fontfeatures=ss01=0,Calibri:fontfeatures=onum'";
     CHECK(config_read_text(spec,&cfg));
     termole_face_list saved=cfg.face_sizes.lists[0];

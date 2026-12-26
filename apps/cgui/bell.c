@@ -197,7 +197,7 @@ bool gui_spawn_redirected(pid_t *pid,const char *program,char *const *args,int i
 #endif
     char **env=NULL;
     if (!error && cfg && cfg->child_env_count && !(env=child_environment(cfg))) error=ENOMEM;
-    if (!error) error=posix_spawn(pid,program,&actions,&attributes,args,env ? env : BELL_ENV);
+    if (!error) error=posix_spawnp(pid,program,&actions,&attributes,args,env ? env : BELL_ENV);
     free(env);
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);

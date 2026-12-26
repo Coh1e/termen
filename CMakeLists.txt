@@ -411,7 +411,7 @@ if(APPLE)
 endif()
 
 
-add_library(termole_config STATIC apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
+add_library(termole_config STATIC apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
 target_include_directories(termole_config PUBLIC apps/cgui include src PRIVATE third_party/tomlc17/src)
 target_link_libraries(termole PRIVATE termole_config)
 if(BUILD_TESTING)

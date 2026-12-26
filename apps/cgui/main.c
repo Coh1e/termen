@@ -3,6 +3,7 @@
 #include "session/view_notify.h"
 #include "main.h"
 #include "terminal_spawn.h"
+#include "launch.h"
 #include "tray.h"
 #include "session/tray_session.h"
 #include "window_app_id.h"
@@ -21,6 +22,13 @@
 
 static _Thread_local termole_session* g_session;
 static _Thread_local termole_cview* g_view;
+
+static bool open_url(const char *pattern,const char *url)
+{
+    bool ok=launch_url(NULL,pattern,url);
+    if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
+    return ok;
+}
 
 static char *script_snapshot(void *view,enum script_text source,size_t *size)
 {
@@ -388,6 +396,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
+    cview_url_handler(g_view,open_url,current.url_launch);
     bool app_override=false;
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);

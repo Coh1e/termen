@@ -146,6 +146,8 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 用 `-D DIR`、`--working-directory DIR` 或 `--working-directory=DIR` 设置 PTY 子进程的启动目录。也可以在 `[main]` 中设置 `working-directory`。命令行优先于启动脚本的 `termole.set("main.working-directory", path)`，脚本优先于 TOML。相对路径从启动 Termole 时的工作目录解析。最终目录必须存在，不能是普通文件。重载不会切换已运行 Shell 的目录。
 
+Windows 和 Linux X11 可以在 `[url]` 中用 `launch = 'firefox --new-tab ${url}'` 指定打开地址的程序。含空格的程序路径用双引号括起。模板最多 4095 个 UTF-8 字节，`${url}` 必须独占一个参数，不能放在程序名中。Termole 在确认后直接启动程序，把完整地址作为一个参数传入。未配置时沿用系统默认处理方式。
+
 按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址，Enter 打开，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
 
 终端程序可用 `CSI ? 5 h` 交换默认前景色与背景色，用 `CSI ? 5 l` 恢复。显式设置的单元格背景色保持不变。

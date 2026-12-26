@@ -61,6 +61,8 @@ struct termole_cview {
     mouse_bindings mouse;
     cview_menu_fn menu;
     void *menu_context;
+    cview_launch_fn launch;
+    const char *launch_pattern;
     bool menu_pending;
     int last_button;
     unsigned last_mods;
@@ -302,6 +304,8 @@ static void link_key(termole_cview *view,const MSG *msg,unsigned mods)
         size_t length=strlen(mode->target);
         if (write_clipboard(view,mode->target,length) && result==LINK_INSERT)
             termole_cview_paste_text(view,mode->target,length);
+    } else if (result==LINK_OPEN && view->launch && view->launch_pattern[0]) {
+        view->launch(view->launch_pattern,mode->target);
     } else if (result==LINK_OPEN) {
         int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,NULL,0);
         WCHAR *uri=n ? malloc((size_t)n*sizeof *uri) : NULL;
@@ -873,6 +877,12 @@ static void sync_document(termole_cview* view)
         view->selection_anchor_row -= (int)removed;
         view->selection_focus_row -= (int)removed;
     }
+}
+
+void cview_url_handler(termole_cview *view,cview_launch_fn fn,const char *pattern)
+{
+    view->launch=fn;
+    view->launch_pattern=pattern;
 }
 
 void cview_selection_menu(termole_cview *view,cview_menu_fn fn,void *context)

@@ -6,6 +6,7 @@
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "terminal_spawn.h"
+#include "launch.h"
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
@@ -902,7 +903,10 @@ static int window_entry(int argc, char **argv)
                             }
                         } else if (result==LINK_OPEN) {
                             char *args[]={"/usr/bin/xdg-open",(char *)links.target,NULL};
-                            gui_spawn_process(&bell,args[0],args);
+                            bool ok=options.config.url_launch[0] ?
+                                launch_url(&bell,options.config.url_launch,links.target) :
+                                gui_spawn_process(&bell,args[0],args);
+                            if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
                         }
                         link_finish(&links,result);
                         dirty=true;

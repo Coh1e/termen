@@ -1,10 +1,12 @@
 #include <termole/cview.h>
 #include <stdio.h>
 #include <imm.h>
+#include <shellapi.h>
 #include <wchar.h>
 #include "gui/win_clipboard.h"
 #include "gui/cview_layout.h"
 #include "legacy_window.h"
+#include "launch.h"
 
 static HGLOBAL block;
 static HWND delayed_focus, delayed_owner;
@@ -490,8 +492,26 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     return !ok;
 }
 
+static bool open_test_url(const char *pattern,const char *url)
+{
+    return launch_url(NULL,pattern,url);
+}
+
 int main(int argc, char **argv)
 {
+    if (argc>1 && (!strcmp(argv[1],"--url-probe") || !strcmp(argv[1],"--literal-probe"))) {
+        int count=0;
+        wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
+        int ok=args && count==4 && !wcscmp(args[3],!strcmp(argv[1],"--url-probe") ?
+            L"https://termole.invalid" : L"中文 \" --extra \\");
+        if (args) LocalFree(args);
+        if (argc!=4 || !ok) return 1;
+        HANDLE event=OpenEventA(EVENT_MODIFY_STATE,FALSE,argv[2]);
+        if (!event) return 1;
+        SetEvent(event);
+        CloseHandle(event);
+        return 0;
+    }
     if (argc>1 && !strcmp(argv[1],"osc-child")) return osc_child();
     int test_osc=argc>1 && !strcmp(argv[1],"--osc52");
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
@@ -655,10 +675,26 @@ int main(int argc, char **argv)
     SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)memory,PRF_CLIENT);
     if (GetPixel(memory,area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1,
                  area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1)!=RGB(246,201,130)) valid=0;
-    MSG cancel_link={hwnd,WM_KEYDOWN,VK_ESCAPE,1};
-    if (!termole_cview_filter_key(view,&cancel_link)) valid=0;
-    cancel_link.message=WM_KEYUP;
-    if (!termole_cview_filter_key(view,&cancel_link)) valid=0;
+    char pattern[4096],exe[3072],event_name[64];
+    snprintf(event_name,sizeof event_name,"Local\\Termole-URL-%lu",(unsigned long)GetCurrentProcessId());
+    HANDLE launched=CreateEventA(NULL,TRUE,FALSE,event_name);
+    if (!launched || !WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
+    snprintf(pattern,sizeof pattern,"\"%s\" --url-probe %s ${url}",exe,event_name);
+    cview_url_handler(view,open_test_url,pattern);
+    MSG confirm_link={hwnd,WM_KEYDOWN,VK_RETURN,1};
+    if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
+    confirm_link.message=WM_KEYUP;
+    if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
+    if (WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) {
+        fprintf(stderr,"URL handler did not receive the confirmed target\n");
+        valid=0;
+    }
+    ResetEvent(launched);
+    snprintf(pattern,sizeof pattern,"\"%s\" --literal-probe %s ${url}",exe,event_name);
+    if (!launch_url(NULL,pattern,"中文 \" --extra \\") ||
+        WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) valid=0;
+    CloseHandle(launched);
+    cview_url_handler(view,NULL,NULL);
     SetFocus(before_link);
     const char *entries[]={"01F60D0\r","4E0F\b8\r","D800\r","110000\r","12Q","0000\r","\x66" "1 "};
     for (unsigned i=0;i<ARRAYSIZE(entries);i++) {

@@ -64,7 +64,7 @@ typedef struct {
     flash_colors flash;
     bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
     bool disable_notifications, allow_focused_notifications;
-    char bell_command[4096];
+    char bell_command[4096],url_launch[4096];
     char pipe_command[4][TERMOLE_PIPE_BYTES];
     mouse_bindings mouse;
     char mouse_command[4][TERMOLE_PIPE_BYTES];

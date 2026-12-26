@@ -127,7 +127,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | config、config_cli_app_id、config_cli_invalid_id、windows_reload、x11_reload_window | 64 个补充平面字符通过，再加一个 ASCII 字符拒绝。验证默认空值、类型、控制字符、截断 UTF-8、窗口属性重载与清除。 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
-| src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | 待映射 | 未测 |
+| src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | config | 双端 BOM、解析器释放后数据、八字体上限和无效设置回滚通过 |
 | src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 通过 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
 | src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 通过 | 待映射 | 未测 |
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 通过 | config、child_directory | 空值、中文等号、TERM、非法键和值及子进程覆盖顺序双端通过 |
@@ -153,7 +153,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，dpi-aware 严格布尔，TOML 与 JS 验证粗体变体 18.5px、无效设置回滚。 |
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | software | 四边距、七项字体长度、负偏移、单位换算及十种非法设置保留旧值 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
-| src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | 待映射 | 未测 |
+| src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | config、control_keys、x11_wheel_reload | 双端非法模板回滚、UTF-16 长度和确认后启动通过 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
@@ -186,7 +186,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/regex.zig:774 | POSIX named classes and leftmost longest alternation | 通过 | 待映射 | 未测 |
 | src/regex.zig:784 | named classes in negated and mixed sets, escaped literals and Unicode | 通过 | 待映射 | 未测 |
 | src/regex.zig:807 | Unicode capture offsets, missing groups and empty matches | 通过 | 待映射 | 未测 |
-| src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | 待映射 | 未测 |
+| src/regex.zig:819 | launcher keeps match in one Windows argument | 通过 | config、control_keys | 通用参数展开、Windows 命令行反解和双端子进程单参数通过，命名规则另验 |
 | src/script.zig:1825 | script diagnostics preserve Unicode and avoid invoking accessors or retaining stale messages | 通过 | script_diagnostics、timer_script | 控制符替换、UTF-8 边界、拒绝 getter、连续回调清空旧消息和单条诊断通过 |
 | src/script.zig:1842 | script write paths count UTF-16 units and preserve extended UNC names | 通过 | script_files | Windows 259/260 单元、代理对、UNC 和扩展名称、超长路径拒绝均通过，UNC 只测转换 |
 | src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | script_files | 两端 13 级子目录、回调替换与临时文件清理通过，Windows 锁定替换失败保留原文 |

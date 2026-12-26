@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <float.h>
 #include "config.h"
+#include "launch.h"
 #include "core/links.h"
 #include "core/app_id.h"
 #include "modules.h"
@@ -159,7 +160,7 @@ static bool parse_font(startup_config *c,const char *text,unsigned style)
         const char *last=suffix ? suffix : end;
         while (last>text && (last[-1]==' ' || last[-1]=='\t')) --last;
         size_t len=(size_t)(last-text);
-        if (!len || (list.individual && count>=8) || used+len+(count!=0)>=sizeof list.names) return false;
+        if (!len || count>=8 || used+len+(count!=0)>=sizeof list.names) return false;
         if (count) list.names[used++]=',';
         memcpy(list.names+used,text,len);
         used+=len;
@@ -947,6 +948,13 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section,"url")) {
+        if (!strcmp(key,"launch")) {
+            launch_command cmd;
+            if (strlen(s)>=sizeof c->url_launch || !launch_expand(&cmd,s,"${url}","https://example.invalid/")) return false;
+            launch_free(&cmd);
+            strcpy(c->url_launch,s);
+            return true;
+        }
         if (!strcmp(key,"label-letters")) return termole_parse_alphabet(s,&style->url_letters);
         if (!strcmp(key,"osc8-underline")) {
             if (strcmp(s,"always") && strcmp(s,"url-mode")) return false;
