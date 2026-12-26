@@ -511,7 +511,7 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first, options.config.directory, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL);
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height);
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
@@ -886,7 +886,8 @@ int main(int argc, char **argv)
                         r=rows;
                     }
                 }
-                if ((c != cols || r != rows) && !posix_resize(v, c, r)) {
+                if ((c != cols || r != rows || candidate.font.width != f.font.width || candidate.font.height != f.font.height) &&
+                    !posix_resize(v, c, r, candidate.font.width, candidate.font.height)) {
                     script_close(replacement);
                     release_font(&candidate);
                     continue;
@@ -988,7 +989,7 @@ int main(int argc, char **argv)
                 w = e.xconfigure.width;
                 h = e.xconfigure.height;
                 int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
-                if ((c != cols || r != rows) && posix_resize(v, c, r)) {
+                if ((c != cols || r != rows) && posix_resize(v, c, r, f.font.width, f.font.height)) {
                     link_close(&links);
                     cols=c;
                     rows=r;

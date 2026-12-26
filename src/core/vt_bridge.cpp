@@ -113,9 +113,17 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
 }
 
 termole_core_status termole_vt_resize(termole_vt* vt, uint16_t cols, uint16_t rows) {
-    if (!vt || !valid_size(cols, rows)) return TERMOLE_CORE_INVALID_ARGUMENT;
+    return termole_vt_resize_grid(vt,cols,rows,0,0);
+}
+
+termole_core_status termole_vt_resize_grid(termole_vt* vt, uint16_t cols, uint16_t rows,
+                                          uint16_t width, uint16_t height) {
+    if (!vt || !valid_size(cols, rows) || (!width != !height)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {
-        vt->search.resize(vt->screen, cols, rows);
+        bool changed = cols != vt->screen.columns() || rows != vt->screen.rows();
+        if (changed) vt->search.resize(vt->screen, cols, rows);
+        vt->screen.commit_size(width,height,changed);
+        if (!changed) return;
         vt->offset = 0;
         vt->first = vt->last = vt->anchor = -1;
     });

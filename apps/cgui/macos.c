@@ -249,7 +249,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL);
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0);
     if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};
     cursor_timer timer = {0};
@@ -534,7 +534,7 @@ int main(int argc, char **argv)
             rect = bounds;
             int cols = (int)fmin(1000, fmax(1, (bounds.size.width - 2 * font.font.style.pad_x) / font.font.width));
             int rows = (int)fmin(1000, fmax(1, (bounds.size.height - 2 * font.font.style.pad_y) / font.font.height));
-            if (posix_resize(v,cols,rows) && (cols!=grid_cols || rows!=grid_rows)) {
+            if (posix_resize(v,cols,rows,font.font.width,font.font.height) && (cols!=grid_cols || rows!=grid_rows)) {
                 grid_cols=cols;
                 grid_rows=rows;
                 posix_emit(options.host,v,"resize",cols,rows);

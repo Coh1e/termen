@@ -206,10 +206,16 @@ termole_status TERMOLE_CALL termole_session_terminate(termole_session* session)
 termole_status TERMOLE_CALL termole_session_resize(termole_session* session, uint16_t columns,
                                                    uint16_t rows)
 {
+    return termole_session_resize_grid(session,columns,rows,0,0);
+}
+
+termole_status TERMOLE_CALL termole_session_resize_grid(termole_session* session, uint16_t columns,
+                                                        uint16_t rows, uint16_t width, uint16_t height)
+{
     return guard([&]() -> termole_status {
         if (!session || !session->implementation)
             return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "session is null");
-        const auto result = session->implementation->resize(columns, rows);
+        const auto result = session->implementation->resize(columns, rows, width, height);
         if (!result) return fail(result.error().status, result.error().message);
         return TERMOLE_STATUS_OK;
     });

@@ -9,7 +9,7 @@ extern "C" {
 typedef struct posix_view posix_view;
 posix_view *posix_open(char **args, int count, const char *directory, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events);
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height);
 void posix_active_notification(posix_view *v,const termole_notification *notice);
 void posix_reset_shell_events(posix_view *v, bool enable);
 bool posix_find(posix_view *,termole_find *,int,const char *,size_t);
@@ -34,7 +34,7 @@ void posix_set_width(posix_view *view, termole_width_policy policy);
 void posix_mouse(posix_view *view, const char *type, int x, int y);
 void posix_close(posix_view *view);
 bool posix_send(posix_view *view, const char *bytes, size_t size);
-bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows);
+bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows, uint16_t width, uint16_t height);
 /* Borrowed nonblocking event counter, or -1 when unavailable. */
 int posix_output_fd(posix_view *view);
 bool posix_running(posix_view *view);

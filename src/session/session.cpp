@@ -399,7 +399,7 @@ Result<void> NativeSession::send_key(termole_key key)
     return write_raw(bytes);
 }
 
-Result<void> NativeSession::resize(uint16_t columns, uint16_t rows)
+Result<void> NativeSession::resize(uint16_t columns, uint16_t rows, uint16_t width, uint16_t height)
 {
     if (columns < kMinColumns || columns > kMaxColumns || rows < kMinRows || rows > kMaxRows) {
         return std::unexpected(make_error(TERMOLE_STATUS_INVALID_ARGUMENT,
@@ -414,7 +414,8 @@ Result<void> NativeSession::resize(uint16_t columns, uint16_t rows)
 
     {
         std::lock_guard lock(mutex_);
-        if (vt_) (void)termole_vt_resize(vt_, columns, rows);
+        if (vt_ && termole_vt_resize_grid(vt_, columns, rows, width, height) != TERMOLE_CORE_OK)
+            return std::unexpected(make_error(TERMOLE_STATUS_SYSTEM_ERROR, "VT resize failed"));
         ++revision_;
     }
     if (tui_) {

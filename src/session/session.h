@@ -41,7 +41,7 @@ public:
 
     ~NativeSession();
 
-    Result<void> resize(uint16_t columns, uint16_t rows);
+    Result<void> resize(uint16_t columns, uint16_t rows, uint16_t width=0, uint16_t height=0);
     Result<void> write(std::string_view bytes);
     Result<void> send_key(termole_key key);
     Result<void> terminate();

@@ -27,6 +27,7 @@ struct PosixSessionOptions {
     bool pipe_error = false;
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
+    uint16_t cell_width=0, cell_height=0;
     uint8_t cursor_default = 2;
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
@@ -50,7 +51,7 @@ public:
 
     // Success means the complete input was queued, not that the child read it.
     bool write(std::string_view bytes, std::string& error);
-    bool resize(unsigned short columns, unsigned short rows, std::string& error);
+    bool resize(unsigned short columns, unsigned short rows, std::string& error, uint16_t width=0, uint16_t height=0);
     std::string text() const;
     std::string command_output() const;
     bool title(char *out, size_t capacity) const;

@@ -170,6 +170,9 @@ void termole_vt_free(termole_vt* vt);
 
 termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t size);
 termole_core_status termole_vt_resize(termole_vt* vt, uint16_t columns, uint16_t rows);
+/* Commit grid and cell pixels together. Two zeroes retain existing metrics. */
+termole_core_status termole_vt_resize_grid(termole_vt* vt, uint16_t columns, uint16_t rows,
+                                           uint16_t width, uint16_t height);
 
 enum termole_mouse_action { TERMOLE_MOUSE_PRESS, TERMOLE_MOUSE_RELEASE, TERMOLE_MOUSE_MOTION };
 typedef struct termole_mouse_event {

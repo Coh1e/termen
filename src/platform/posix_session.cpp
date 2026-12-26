@@ -23,6 +23,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         session->stop();
         return nullptr;
     }
+    termole_vt_resize_grid(session->vt_, options.columns, options.rows, options.cell_width, options.cell_height);
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_colors(session->vt_,options.colors);
@@ -142,7 +143,7 @@ void PosixSession::write_loop()
     }
 }
 
-bool PosixSession::resize(unsigned short columns, unsigned short rows, std::string& error)
+bool PosixSession::resize(unsigned short columns, unsigned short rows, std::string& error, uint16_t width, uint16_t height)
 {
     if (!columns || !rows || columns > 1000 || rows > 1000) {
         error = "terminal rows and columns must be between 1 and 1000";
@@ -151,7 +152,7 @@ bool PosixSession::resize(unsigned short columns, unsigned short rows, std::stri
     if (!pty_) { error = "PTY is closed"; return false; }
     if (!pty_->resize(columns, rows, error)) return false;
     std::lock_guard lock(mutex_);
-    if (termole_vt_resize(vt_, columns, rows) != TERMOLE_CORE_OK) {
+    if (termole_vt_resize_grid(vt_, columns, rows, width, height) != TERMOLE_CORE_OK) {
         error = "could not resize the terminal core";
         return false;
     }
@@ -416,11 +417,12 @@ struct posix_view {
 
 posix_view *posix_open(char **args, int count, const char *directory, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events)
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
         if (termole_vt_create_with_history(cols, rows, history, &view->vt) != TERMOLE_CORE_OK) return nullptr;
+        termole_vt_resize_grid(view->vt, cols, rows, width, height);
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
         termole_vt_set_light_theme(view->vt, light);
@@ -449,6 +451,8 @@ try {
     opts.colors = colors;
     opts.cursor_default = cursor_code;
     opts.scrollback_lines = history;
+    opts.cell_width = width;
+    opts.cell_height = height;
     opts.shell_events = shell_events;
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
@@ -611,15 +615,15 @@ try {
     return v->session->write({data, len}, error);
 } catch (...) { return false; }
 
-bool posix_resize(posix_view *v, unsigned short cols, unsigned short rows)
+bool posix_resize(posix_view *v, unsigned short cols, unsigned short rows, uint16_t width, uint16_t height)
 try {
     std::string error;
     if (v->app) {
-        if (termole_vt_resize(v->vt, cols, rows) != TERMOLE_CORE_OK) return false;
+        if (termole_vt_resize_grid(v->vt, cols, rows, width, height) != TERMOLE_CORE_OK) return false;
         tui_resize(v->app, cols, rows);
         return true;
     }
-    return v->session->resize(cols, rows, error);
+    return v->session->resize(cols, rows, error, width, height);
 } catch (...) { return false; }
 
 const char *posix_title(posix_view *v, const char *fallback, bool locked)

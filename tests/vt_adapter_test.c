@@ -323,8 +323,41 @@ static void test_resize_fragments(void)
     termole_vt_free(vt);
 }
 
+static void test_size_replies(void)
+{
+    termole_vt *vt=NULL;
+    check(!termole_vt_create(40,10,&vt),"size terminal");
+    if (!vt) return;
+    callback_state output={0};
+    termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(vt,&hooks);
+    check(!termole_vt_resize_grid(vt,40,10,9,17),"set initial pixels");
+    alert_bytes(vt,"\033[6n\033[c\033[?204");
+    check(!strcmp(output.buffer,"\033[1;1R\033[?1;2c"),"ordered CPR and device attributes");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"8h\033[?1042$p\033[14t\033[16t\033[18t\033[19t");
+    check(!strcmp(output.buffer,"\033[48;10;40;170;360t\033[?1042;1$y\033[4;170;360t"
+                                "\033[6;17;9t\033[8;10;40t\033[9;0;0t"),"ordered size reports");
+    memset(&output,0,sizeof output);
+    check(!termole_vt_resize_grid(vt,60,20,10,18) && !termole_vt_resize_grid(vt,60,20,10,18) &&
+          !termole_vt_resize_grid(vt,60,20,11,18),"grid and pixel-only changes");
+    check(!strcmp(output.buffer,"\033[48;20;60;360;600t\033[48;20;60;360;660t"),"only changed sizes");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\033[?2048l");
+    check(!termole_vt_resize_grid(vt,1,1,1,1) && !output.length,"disable size report");
+    alert_bytes(vt,"\033c\033[18t");
+    check(!strcmp(output.buffer,"\033[8;1;1t"),"reset preserves grid");
+    memset(&output,0,sizeof output);
+    for (int i=0;i<1100;++i) alert_bytes(vt,"\033[16t");
+    check(output.length==sizeof output.buffer-8,"bounded whole replies in callback sink");
+    for (size_t i=0;i<output.length;i+=8)
+        check(!memcmp(output.buffer+i,"\033[6;1;1t",8),"intact cell report");
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    test_size_replies();
     test_resize_fragments();
     test_alerts();
     /* Invalid arguments. */

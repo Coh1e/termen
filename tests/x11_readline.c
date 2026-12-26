@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
+#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -149,6 +150,21 @@ int main(int argc, char **argv)
             }
             return 37;
         }
+        struct winsize grid;
+        if (ioctl(0,TIOCGWINSZ,&grid) || grid.ws_col!=93 || grid.ws_row!=27) return 60;
+        static const char sizes[]="\033[16t\033[14t\033[?2048h\033[?2048l";
+        if (write(1,sizes,sizeof sizes-1)!=sizeof sizes-1) return 61;
+        char reports[128]={0};
+        int ends=0;
+        for (size_t n=0; n+1<sizeof reports && ends<3; ++n) {
+            if (read(0,reports+n,1)!=1) return 62;
+            if (reports[n]=='t') ++ends;
+        }
+        unsigned h,w,ph,pw,r,c,rh,rw;
+        if (ends!=3 || sscanf(reports,"\033[6;%u;%ut\033[4;%u;%ut\033[48;%u;%u;%u;%ut",
+                             &h,&w,&ph,&pw,&r,&c,&rh,&rw)!=8 ||
+            !h || !w || r!=grid.ws_row || c!=grid.ws_col || ph!=r*h || pw!=c*w ||
+            rh!=ph || rw!=pw) return 63;
         static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l";
         if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =

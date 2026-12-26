@@ -230,6 +230,9 @@ TERMOLE_API termole_status TERMOLE_CALL termole_session_terminate(termole_sessio
 /* Resizes both the character grid and the ConPTY. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_session_resize(termole_session* session, uint16_t columns, uint16_t rows);
+TERMOLE_API termole_status TERMOLE_CALL
+termole_session_resize_grid(termole_session* session, uint16_t columns, uint16_t rows,
+                            uint16_t cell_width, uint16_t cell_height);
 
 /* Writes raw bytes to the terminal input channel. */
 TERMOLE_API termole_status TERMOLE_CALL

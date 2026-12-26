@@ -79,6 +79,7 @@ struct termole_cview {
     text_timer text;
     DWORD last_resize_tick;
     bool resize_pending, painted_cursor_visible;
+    uint16_t grid_cell_width, grid_cell_height;
     uint16_t painted_columns, painted_rows;
     int selection_anchor_row;
     int selection_anchor_column;
@@ -800,16 +801,22 @@ static void resize_grid(termole_cview* view, int width, int height)
     if (rows < TERMOLE_CVIEW_MIN_ROWS) rows = TERMOLE_CVIEW_MIN_ROWS;
     if (rows > TERMOLE_CVIEW_MAX_ROWS) rows = TERMOLE_CVIEW_MAX_ROWS;
     view->resize_pending = false;
-    if (columns == view->columns && rows == view->rows) return;
+    uint16_t cw=(uint16_t)termole_gdi_cell_width(view->renderer);
+    uint16_t ch=(uint16_t)termole_gdi_cell_height(view->renderer);
+    if (columns == view->columns && rows == view->rows &&
+        cw == view->grid_cell_width && ch == view->grid_cell_height) return;
     const DWORD now = GetTickCount();
     if (view->last_resize_tick != 0 && now - view->last_resize_tick < 80) {
         view->resize_pending = true;
         return;
     }
     view->last_resize_tick = now;
+    if (termole_session_resize_grid(view->session,(uint16_t)columns,(uint16_t)rows,cw,ch)
+        != TERMOLE_STATUS_OK) return;
     view->columns = (uint16_t)columns;
     view->rows = (uint16_t)rows;
-    (void)termole_session_resize(view->session, view->columns, view->rows);
+    view->grid_cell_width = cw;
+    view->grid_cell_height = ch;
 }
 
 /* Compare against the last painted frame. Input can sync the document

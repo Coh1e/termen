@@ -117,6 +117,7 @@ void Terminal::reset_modes()
     for (auto& keyboard : keyboard_) keyboard = {};
     modify_other_keys_ = 1;
     meta_high_bit_ = meta_escape_ = true;
+    report_size_ = false;
     ime_enabled_ = true;
     insert_mode_ = false;
     saved_modes_.clear();
@@ -1026,6 +1027,10 @@ void Terminal::dispatch_csi(char32_t final)
         }
         break;
     case U't':
+        if (!private_marker_ && params_.size()==1 && param(0,0)>=14 && param(0,0)<=19) {
+            size_reply(param(0,0));
+            break;
+        }
         if (private_marker_ || params_.size() > 2 || (param(1, 0) != 0 && param(1, 0) != 2)) break;
         if (param(0, 0) == 22 && title_stack_.size() < 128) {
             title_stack_.push_back(title_);
@@ -2181,6 +2186,7 @@ int Terminal::private_status(int mode) const
     case 1007: active = alternate_scroll_; break;
     case 9: active = mouse_mode_ == 4; break;
     case 1005: case 1006: case 1015: case 1016: active = mouse_format_ == mode; break;
+    case 2048: active = report_size_; break;
     case 1042: active = bell_enabled_; break;
     case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
@@ -2241,6 +2247,10 @@ void Terminal::set_private_mode(int mode, bool enabled)
         if (enabled) mouse_format_ = mode;
         else if (mouse_format_ == mode) mouse_format_ = 0;
         break;
+    case 2048:
+        report_size_ = enabled;
+        if (enabled) size_reply(48);
+        break;
     case 1042: bell_enabled_ = enabled; break;
     case 1004:
         report_focus_ = enabled;
@@ -2273,6 +2283,31 @@ void Terminal::restore_cursor()
     underline_color_ = cursor.underline_color;
     charsets_=cursor.charsets;
     wrap_pending_ = false;
+}
+
+void Terminal::commit_size(uint16_t width, uint16_t height, bool grid_changed)
+{
+    if (width && height) {
+        grid_changed |= width != cell_width_ || height != cell_height_;
+        cell_width_ = width;
+        cell_height_ = height;
+    }
+    if (grid_changed && report_size_) size_reply(48);
+}
+
+void Terminal::size_reply(int query)
+{
+    const unsigned w = cell_width_, h = cell_height_, cols = columns_, rows = rows_;
+    char bytes[64];
+    switch (query) {
+    case 14: std::snprintf(bytes,sizeof bytes,"\033[4;%u;%ut",rows*h,cols*w); break;
+    case 16: std::snprintf(bytes,sizeof bytes,"\033[6;%u;%ut",h,w); break;
+    case 18: std::snprintf(bytes,sizeof bytes,"\033[8;%u;%ut",rows,cols); break;
+    case 19: respond("\033[9;0;0t"); return;
+    case 48: std::snprintf(bytes,sizeof bytes,"\033[48;%u;%u;%u;%ut",rows,cols,rows*h,cols*w); break;
+    default: return;
+    }
+    respond(bytes);
 }
 
 void Terminal::respond(std::string_view text)
