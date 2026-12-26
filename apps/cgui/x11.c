@@ -503,6 +503,7 @@ int main(int argc, char **argv)
     Display *d = XOpenDisplay(NULL);
     if (!d) { script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
     int screen = DefaultScreen(d), code = 1;
+    bool retained = false;
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
     if (visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 ||
@@ -540,7 +541,7 @@ int main(int argc, char **argv)
     char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first, options.config.directory, cols, rows,
+                               configured ? 3 : argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height,
@@ -1084,7 +1085,11 @@ int main(int argc, char **argv)
             XFlush(d);
             dirty = false;
         }
-        if (!posix_running(v)) { code = posix_wait(v); break; }
+        if (!retained && !posix_running(v)) {
+            code = posix_wait(v);
+            if (!options.keep_failed || !code) break;
+            retained = true;
+        }
         if (XPending(d)) continue;
         int timeout=script_wait(options.host,16);
         if (edge_due) {

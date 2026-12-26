@@ -38,15 +38,15 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:321 | visual_fzf_standalone | 通过 | visual_fzf_standalone | Windows 独立窗口 81×25，方向键高亮、Esc 130、筛选、Enter 0、回传字节、主屏、光标和后续输入通过 |
 | tests/CMakeLists.txt:340 | t17_cmd_target | 通过 | t17_cmd_target | Windows 80×24 的 CMD 回显结果行、Enter 和退出码 0 通过 |
 | tests/CMakeLists.txt:346 | t17_wrap | 通过 | t17_wrap | Windows 80×10 的物理行按 80、80、40 分布，后续回显与退出通过 |
-| tests/CMakeLists.txt:352 | t01_app_window | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:359 | t20_soak | 失败 | 待映射 | 未测 |
-| tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | t21_idle_paint | Windows 5 秒空闲零重绘，输出唤醒通过 |
-| tests/CMakeLists.txt:369 | t02_cli_args | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:378 | t02_cli_help | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:385 | t02_cli_error | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:393 | t02_cli_cmd | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:403 | t02_cli_powershell | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:352 | t01_app_window | 通过 | termole_app_window_test | 旧探针通过，仅检查与工作区相交 |
+| tests/CMakeLists.txt:359 | t20_soak | 失败 | soak_test | 旧源码链接当前库，winget 退出码 0x8A150001，其他断言通过 |
+| tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | t21_idle_paint | 旧版 idle_paint_test 链接当前库及当前探针均通过，Windows 5 秒空闲零重绘，输出唤醒通过 |
+| tests/CMakeLists.txt:369 | t02_cli_args | 通过 | run_cli_args.cmake | Windows 旧脚本运行当前程序通过 |
+| tests/CMakeLists.txt:378 | t02_cli_help | 通过 | run_cli_help.cmake | Windows 旧脚本运行当前程序通过 |
+| tests/CMakeLists.txt:385 | t02_cli_error | 通过 | run_cli_error.cmake | Windows 旧脚本运行当前程序通过 |
+| tests/CMakeLists.txt:393 | t02_cli_cmd | 通过 | run_cli_cmd.cmake | Windows 旧脚本运行当前程序通过 |
+| tests/CMakeLists.txt:403 | t02_cli_powershell | 通过 | run_cli_ps.cmake | Windows 旧脚本运行当前程序通过 |
+| tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |

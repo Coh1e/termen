@@ -245,7 +245,7 @@ int main(int argc, char **argv)
     char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
-                               configured ? 3 : argc - options.first, options.config.directory,
+                               configured ? 3 : argc - options.first, options.config.directory, options.environment, options.environment_count,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
@@ -265,6 +265,7 @@ int main(int argc, char **argv)
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     mac_font font = {0};
     int code = 1;
+    bool retained = false;
     bell_state bell={0};
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
     CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + 2 * font.font.style.pad_x,
@@ -576,7 +577,11 @@ int main(int argc, char **argv)
         }
         CALL(app, "updateWindows");
         CALL(iteration, "drain");
-        if (!posix_running(v)) { code = posix_wait(v); break; }
+        if (!retained && !posix_running(v)) {
+            code = posix_wait(v);
+            if (!options.keep_failed || !code) break;
+            retained = true;
+        }
     }
     link_close(&links);
     CALL(view, "release");

@@ -307,6 +307,14 @@ std::unique_ptr<Pty> WindowsPty::spawn(const PtyOptions& options, std::string& e
     }
     native.program = std::move(*program);
     native.working_directory = std::move(*directory);
+    for (const auto& entry : options.environment) {
+        auto value = widen(entry);
+        if (!value) {
+            error = value.error().message;
+            return nullptr;
+        }
+        native.environment.push_back(std::move(*value));
+    }
     for (size_t index = 1; index < options.arguments.size(); ++index) {
         auto argument = widen(options.arguments[index]);
         if (!argument) {

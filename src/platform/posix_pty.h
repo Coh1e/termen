@@ -11,6 +11,7 @@ typedef struct {
     const char *working_directory;
     unsigned short columns, rows;
     bool pipe_io, pipe_error;
+    char **environment; /* complete child environment, or NULL to inherit */
 } PosixPtyOptions;
 
 typedef struct {

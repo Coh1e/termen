@@ -22,8 +22,12 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
 
 int main(int argc, char **argv)
 {
-    if (argc==2 && !strcmp(argv[1],"verify-cwd"))
+    if (argc==2 && !strcmp(argv[1],"verify-cwd")) {
+        wchar_t value[64];
+        if (!GetEnvironmentVariableW(L"TERMOLE_ENV_TEST", value, ARRAYSIZE(value)) ||
+            wcscmp(value, L"中文 a=b")) return 13;
         return GetFileAttributesW(L"cwd.marker")==INVALID_FILE_ATTRIBUTES ? 12 : 0;
+    }
     if (argc == 1) {
         if (!SetConsoleTitleW(L"NestedProgram")) return 8;
         Sleep(1000);
@@ -45,7 +49,7 @@ int main(int argc, char **argv)
         swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
     if (directory) swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" -e \"%ls\" verify-cwd",exe,child);
+        L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;

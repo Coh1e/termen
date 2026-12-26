@@ -21,20 +21,37 @@ typedef struct {
     script_host *host;
     const cli_char *path, *script, *directory, *grid;
     tui_options tui;
-    bool borderless, share;
+    bool borderless, share, keep_failed;
     bool pipe_io;
     bool pipe_error;
+    const cli_char *const *environment;
+    int environment_count;
     int first;
 } cli_options;
 
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS] [-D DIR] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *grid = NULL, *directory = NULL;
-    bool check_config = false;
+    bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
     int i = 1;
     for (; i < argc; ++i) {
+        if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
+        if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
+        if (CLI_EQ(argv[i], "--env")) {
+            if (++i == argc) goto invalid_env;
+#ifdef _WIN32
+            const cli_char *sep = wcschr(argv[i], L'=');
+#else
+            const cli_char *sep = strchr(argv[i], '=');
+#endif
+            if (!sep || sep == argv[i]) goto invalid_env;
+            /* Reuse consumed option slots. The child argv suffix stays intact. */
+            argv[++options->environment_count] = argv[i];
+            options->environment = (const cli_char *const *)(argv + 1);
+            continue;
+        }
         if (CLI_EQ(argv[i], "--version")) {
             return puts("Termole " TERMOLE_VERSION) < 0 ? 1 : 0;
         }
@@ -47,6 +64,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       -D, --working-directory DIR   start the child process in DIR");
+            puts("       --env NAME=VALUE              override a child variable (repeatable)");
+            puts("       --gui                        retain failed child output unless --close-on-exit");
             puts("       termole --version | --licenses");
             return 0;
         }
@@ -63,7 +82,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 #endif
             path = argv[i] + 9;
             if (!*path) goto invalid;
-        } else if (CLI_EQ(argv[i], "-D") || CLI_EQ(argv[i], "--working-directory")) {
+        } else if (CLI_EQ(argv[i], "-D") || CLI_EQ(argv[i], "--working-directory") || CLI_EQ(argv[i], "--cwd")) {
+            legacy_cwd = CLI_EQ(argv[i], "--cwd");
             if (directory || ++i>=argc || !argv[i][0]) goto invalid;
             directory=argv[i];
 #ifdef _WIN32
@@ -101,18 +121,23 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         else if (CLI_EQ(argv[i], "--") || CLI_EQ(argv[i], "-e")) {
             if (++i == argc) goto invalid;
             break;
-        } else if (argv[i][0] == '-') goto invalid;
+        } else if (argv[i][0] == '-') {
+            fputs("termole: unknown option\n", stderr);
+            goto invalid;
+        }
         else break;
     }
     if ((options->pipe_error && !options->pipe_io) || (options->pipe_io && !options->tui.path && i == argc) ||
         (!options->tui.path && i < argc && !argv[i][0])) goto invalid;
+    if (options->environment_count && (options->tui.path || check_config)) goto invalid;
+    options->keep_failed = gui && !close_on_exit && !options->pipe_io && !options->tui.path;
     options->first = i;
     options->path = path;
     options->script = script;
     options->directory = directory;
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
-    if (!config_prepare_live(path, script, directory, NULL, &options->config, NULL, check_config ? NULL : &options->host)) return check_config ? 230 : 2;
+    if (!config_prepare_live(path, script, directory, NULL, &options->config, NULL, check_config ? NULL : &options->host)) return check_config ? 230 : legacy_cwd ? 1 : 2;
     if (grid) {
         char text[32];
         size_t n = 0;
@@ -139,6 +164,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         return 1;
     }
     return -1;
+invalid_env:
+    fputs("termole: invalid --env, expected NAME=VALUE\n", stderr);
 invalid:
     script_close(options->host);
     fputs(usage, stderr);

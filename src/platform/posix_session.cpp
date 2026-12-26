@@ -15,7 +15,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
 {
     std::unique_ptr<PosixSession> session(new PosixSession());
     session->pty_ = Pty::spawn(
-        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error },
+        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error, options.environment },
         error);
     if (!session->pty_) return nullptr;
     if (termole_vt_create_with_history(options.columns, options.rows, options.scrollback_lines, &session->vt_) != TERMOLE_CORE_OK) {
@@ -424,7 +424,7 @@ struct posix_view {
     ~posix_view() { tui_close(app); termole_vt_free(vt); }
 };
 
-posix_view *posix_open(char **args, int count, const char *directory, unsigned short cols, unsigned short rows,
+posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
                        bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels)
 try {
@@ -448,6 +448,7 @@ try {
     }
     termole::platform::PosixSessionOptions opts;
     if (directory) opts.working_directory=directory;
+    if (env_count) opts.environment.assign(env, env + env_count);
     if (count) opts.arguments.assign(args, args + count);
     else {
         const char *shell = std::getenv("SHELL");

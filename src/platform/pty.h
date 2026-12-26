@@ -16,6 +16,7 @@ struct PtyOptions {
     unsigned short rows = 24;
     bool pipe_io = false;
     bool pipe_error = false;
+    std::vector<std::string> environment{};
 };
 
 // Platform-neutral PTY contract implemented by the POSIX and ConPTY backends.

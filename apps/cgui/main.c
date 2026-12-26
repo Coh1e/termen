@@ -121,8 +121,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_TIMER:
         if (wparam == 1) {
             int running = 1;
-            if (termole_session_is_running(g_session, &running) == TERMOLE_STATUS_OK && !running)
-                DestroyWindow(window);
+            if (termole_session_is_running(g_session, &running) == TERMOLE_STATUS_OK && !running) {
+                int32_t code = 0;
+                if (GetWindowLongPtrW(window, GWLP_USERDATA) &&
+                    termole_session_get_exit_code(g_session, &code) == TERMOLE_STATUS_OK && code)
+                    KillTimer(window, 1);
+                else
+                    DestroyWindow(window);
+            }
         }
         return 0;
     case WM_DESTROY:
@@ -223,6 +229,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     update_pixels(window);
     ShowWindow(window, show);
+    SetWindowLongPtrW(window, GWLP_USERDATA, options->keep_failed);
     if (!SetTimer(window, 1, 50, NULL)) {
         termole_cview_destroy(g_view);
         g_view=NULL;
@@ -416,8 +423,11 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
     options.host=host;
     options.config = cli.config;
+    options.session.environment = cli.environment;
+    options.session.environment_count = (uint32_t)cli.environment_count;
     if (cli.config.has_directory) options.session.working_directory=cli.config.directory;
     options.borderless = cli.borderless;
+    options.keep_failed = cli.keep_failed;
     options.path = cli.path;
     options.script = cli.script;
     options.directory = cli.directory;

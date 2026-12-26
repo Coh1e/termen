@@ -14,6 +14,12 @@
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#define environ (*_NSGetEnviron())
+#else
+extern char **environ;
+#endif
 
 bool resize_posix_pty(int master, unsigned short columns, unsigned short rows)
 {
@@ -46,6 +52,7 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
             chdir(options->working_directory) != 0) {
             _exit(126);
         }
+        if (options->environment) environ = options->environment;
         execvp(options->argv[0], options->argv);
         _exit(127);
     }

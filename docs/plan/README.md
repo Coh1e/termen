@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入宿主 API 和会话生命周期测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 52 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 61 项中 60 通过、1 跳过，Linux 63/63 通过。
+加入 CLI、窗口和会话压力测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 44 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 61 项中 60 通过、1 跳过，Linux 63/63 通过。
 
 ### 第一轮先复现用户现场
 
@@ -171,6 +171,10 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 滚动指示器已接入共享渲染器。config、software 覆盖固定、相对、隐藏、百分比、行号、中文标签及颜色对。windows_reload、x11_wheel_reload 验证滚动定位和回底隐藏。实际 TOML 在 80×24 下显示 100 行输出时，#8898b3 色块从顶部 y=42 移至中途 y=404（49%），底部消失。截图位于本地 build/publish-030/scroll-indicator-{top,middle,bottom}.png。Windows 32/32、Linux 33/33。自定义标签暂限 255 个 UTF-8 字节，复杂字形与旧版 DPI 边距尚未逐像素对齐。
 
 ## CLI、PTY、Session 与 Pipe
+
+v0.1.1 的 run_cli_{args,help,error,cmd,ps,exit}.cmake 直接启动当前 Windows termole.exe 均通过，日志见 build/history/current-cli-*.log。显式 --gui 下子进程退出 7 保留窗口至手动关闭，添加 --close-on-exit 后立即退出，两者均传回 7。普通启动保持现有关闭策略。child_directory 在 Windows、Linux 对照含空格的中文工作目录与重复 --env 最终值“中文 a=b”。旧 app_window_test 仅验证相交，实测窗口 (51,51)-(1617,945) 超出工作区 (0,0)-(1536,912)，见 build/history/current-window.log。
+
+旧 idle_paint_test、soak_test 链接当前静态库，见 build/history/current-{idle_paint_test,soak_test}.log。空闲 5 秒、唤醒、三次长输出、256 事件上限、24 轮会话和 8 路并发通过。唯一失败为 winget --version，直接运行返回 0，当前会话返回 0x8A150001 且屏幕为空。临时分别取消 STARTF_USESTDHANDLES 和子进程 Job 关联均未改变结果，未合入实验改动。
 
 Windows 下用 v0.1.1 的 termole.hpp、host_api_test.cpp 和 t03_t05_test.cpp 链接当前静态库，测试与窗口共用进程内剪贴板。修复无扫描码 WM_CHAR 退格导致 PowerShell 输出 termole-C 后，两个程序均返回 0，输出恢复为 termole-VC。已安装 PowerShell 7，原测试跳过模拟 PATH 分支。日志见 build/history/current-{host_api_test,t03_t05_test}.log。cview_test 持续验证重复挂接、释放原会话句柄后继续编辑和窗口销毁。
 

@@ -365,7 +365,8 @@ if(BUILD_TESTING)
     set_tests_properties(child_directory PROPERTIES LABELS desktop)
   elseif(XVFB_RUN)
     add_test(NAME child_directory COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
-      -c directory.toml --script directory.js "--working-directory=工作 目录" -e /bin/sh -c "test -f cwd.marker")
+      -c directory.toml --script directory.js "--working-directory=工作 目录" --env TERMOLE_ENV_TEST=old --env "TERMOLE_ENV_TEST=中文 a=b"
+      -e /bin/sh -c "test -f cwd.marker && test \"$TERMOLE_ENV_TEST\" = '中文 a=b'")
   endif()
   if(TEST child_directory)
     set_tests_properties(child_directory PROPERTIES WORKING_DIRECTORY "${include_test_dir}" TIMEOUT 10)

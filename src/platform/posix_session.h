@@ -21,6 +21,7 @@ namespace termole::platform {
 struct PosixSessionOptions {
     std::vector<std::string> arguments;
     std::string working_directory;
+    std::vector<std::string> environment;
     unsigned short columns = 80;
     unsigned short rows = 24;
     bool pipe_io = false;

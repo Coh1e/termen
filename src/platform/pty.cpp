@@ -16,6 +16,10 @@ std::unique_ptr<Pty> Pty::spawn(const PtyOptions& options, std::string& error)
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#define environ (*_NSGetEnviron())
+#endif
 
 #include <atomic>
 #include <cerrno>
@@ -58,8 +62,27 @@ public:
         for (const auto& argument : options.arguments)
             argv.push_back(const_cast<char*>(argument.c_str()));
         argv.push_back(nullptr);
+        // Prepare storage before fork. Only the child switches environ, so
+        // execvp also searches the overridden PATH without changing the host.
+        std::vector<char*> environment;
+        if (!options.environment.empty()) {
+            for (char **p = environ; p && *p; ++p) environment.push_back(*p);
+            for (const auto& entry : options.environment) {
+                auto sep = entry.find('=');
+                if (!sep || sep == std::string::npos) {
+                    error = "environment entries must be KEY=VALUE";
+                    return false;
+                }
+                std::erase_if(environment, [&](const char *old) {
+                    return std::strncmp(old, entry.c_str(), sep + 1) == 0;
+                });
+                environment.push_back(const_cast<char*>(entry.c_str()));
+            }
+            environment.push_back(nullptr);
+        }
         const PosixPtyOptions request{argv.data(), options.working_directory.c_str(),
-            options.columns, options.rows, options.pipe_io, options.pipe_error};
+            options.columns, options.rows, options.pipe_io, options.pipe_error,
+            environment.empty() ? nullptr : environment.data()};
         if (spawn_posix_pty(&request, &pty_)) {
             int flags = ::fcntl(pty_.master, F_GETFL);
             if (flags >= 0 && ::fcntl(pty_.master, F_SETFL, flags | O_NONBLOCK) == 0) return true;
