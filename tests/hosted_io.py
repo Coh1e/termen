@@ -50,6 +50,18 @@ with tempfile.TemporaryDirectory() as directory:
     clients = []
     try:
         assert server.stdout.read() == f"{server.pid}\n".encode()
+        probe = Path(sys.argv[2]).resolve()
+        title = f"IPC-{server.pid}"
+        (root / "visual.toml").write_text("[main]\n", encoding="utf-8")
+        visual = sp.Popen([exe, "--client", str(server.pid), "-c", "visual.toml", "-T", title, "-W", "80x24",
+                           "--", probe, "--child"], cwd=root, env=env)
+        try:
+            sp.run([probe, str(server.pid), title], env=env, check=True, timeout=9)
+            assert visual.wait(timeout=5) == 7
+        finally:
+            if visual.poll() is None:
+                visual.kill()
+            visual.wait()
         for i in range(3):
             client = sp.Popen([exe, "--client", str(server.pid), "--pipe", "--stderr",
                                "-T", f"TUI-{i}", "--js", "托管 script.js", "--",

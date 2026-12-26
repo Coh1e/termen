@@ -76,8 +76,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |
 | tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | 通过，待逐条复核 |
 | tests/CMakeLists.txt:697 | session_contract_windows | 通过 | session_contract | 通过，待逐条复核 |
-| tests/CMakeLists.txt:703 | session_ipc_windows | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:718 | visual_session_ipc_windows | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:703 | session_ipc_windows | 通过 | hosted_io（部分） | 帧头往返与超长拒绝、真实服务器拒绝错误版本后继续服务、子进程确认 80×24 → 100×30、输入及退出 7 通过。错误版本关闭连接，未返回旧 IPC_ERROR。命名会话断开重连和内容恢复不在当前设计范围。 |
+| tests/CMakeLists.txt:718 | visual_session_ipc_windows | 通过 | hosted_io（部分） | Windows 托管窗口实测三点蓝底，调整尺寸并输入 a 后三点红底，q 退出 7。服务继续接收客户端，未沿用旧版单会话服务器结束语义。 |
 | cmake/TermolePosix.cmake:96 | vt_adapter_linux | 通过 | vt_adapter | 通过，待逐条复核 |
 | cmake/TermolePosix.cmake:96 | vt_adapter_macos | 未测 | 待映射 | 未测 |
 | cmake/TermolePosix.cmake:97 | pty_contract_linux | 通过 | pty_contract | 通过，待逐条复核 |
@@ -88,7 +88,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | cmake/TermolePosix.cmake:99 | posix_interactive_macos | 未测 | 待映射 | 未测 |
 | cmake/TermolePosix.cmake:100 | session_contract_linux | 通过 | session_contract | 通过，待逐条复核 |
 | cmake/TermolePosix.cmake:100 | session_contract_macos | 未测 | 待映射 | 未测 |
-| cmake/TermolePosix.cmake:101 | session_ipc_linux | 通过 | 待映射 | 未测 |
+| cmake/TermolePosix.cmake:101 | session_ipc_linux | 通过 | hosted_io（部分） | 帧头往返与超长拒绝、真实服务器拒绝错误版本后继续服务、子进程确认 80×24 → 100×30、输入及退出 7 通过。错误版本关闭连接，未返回旧 IPC_ERROR。命名会话断开重连和内容恢复不在当前设计范围。 |
 | cmake/TermolePosix.cmake:101 | session_ipc_macos | 未测 | 待映射 | 未测 |
 | cmake/TermoleSDL.cmake:45 | sdl_render_linux | 未测 | 待映射 | 未测 |
 | cmake/TermoleSDL.cmake:45 | sdl_render_macos | 未测 | 待映射 | 未测 |
@@ -167,7 +167,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config、config_include、windows_reload、x11_wheel_reload | 两端通过，含嵌套方括号、空命令、缺失按键、数组目标替换与第二条命令分派 |
-| src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | 待映射 | 未测 |
+| src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | windows_pty_contract | 通过。仅复制测试程序到空目录并隔离 LOCALAPPDATA，释放 conpty.dll 和 OpenConsole.exe，确认创建、调整、关闭均使用内嵌实现，子进程输出和退出正常。 |
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | config | 默认绑定、连击回退、保留修饰键、别名与冲突拒绝通过 |
 | src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | notice_command、notice_helper | 双端分块、溢出、超长行、无换行结尾和动作回传通过 |

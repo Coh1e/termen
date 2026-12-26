@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe)
+param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mandatory)][string]$WindowProbe)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
@@ -45,6 +45,19 @@ try {
     $server = Start-HostedProbe @('--server','--print-pid=1')
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
+    $WindowProbe = (Resolve-Path $WindowProbe).Path
+    $title = "IPC-$PID-$($server.Id)"
+    Set-Content "$root/visual.toml" "[main]" -Encoding utf8NoBOM
+    $visual = Start-HostedProbe @('--client',"$($server.Id)",'-c','visual.toml','-T',$title,'-W','80x24','--',$WindowProbe,'--child')
+    try {
+        & $WindowProbe $server.Id $title
+        if ($LASTEXITCODE -or !$visual.WaitForExit(5000) -or $visual.ExitCode -ne 7) {
+            throw "hosted window failed, probe=$LASTEXITCODE client=$($visual.ExitCode)"
+        }
+    } finally {
+        if (!$visual.HasExited) { $visual.Kill(); $visual.WaitForExit() }
+        $visual.Dispose()
+    }
     foreach ($i in 0,1,2) {
         $token = "TUI-$PID-$i"
         $p = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--stderr','-T',$token,

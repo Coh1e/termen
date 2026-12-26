@@ -1,0 +1,181 @@
+// Run only against a private test server. Its GUI, not the client, owns the PTY.
+#include "ipc/hosted.h"
+#include "ipc/session_protocol.h"
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+#endif
+
+static bool grid(int cols,int rows)
+{
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO info{};
+    return GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info) &&
+        info.srWindow.Right-info.srWindow.Left+1==cols && info.srWindow.Bottom-info.srWindow.Top+1==rows;
+#else
+    winsize size{};
+    return !ioctl(0,TIOCGWINSZ,&size) && size.ws_col==cols && size.ws_row==rows;
+#endif
+}
+
+static int child()
+{
+#ifdef _WIN32
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!SetConsoleMode(in,ENABLE_PROCESSED_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 2;
+#else
+    termios mode{};
+    if (tcgetattr(0,&mode)) return 2;
+    cfmakeraw(&mode);
+    if (tcsetattr(0,TCSANOW,&mode)) return 2;
+#endif
+    if (!grid(80,24)) return 4;
+    for (char key : {'a','q'}) {
+        if (key=='q') {
+            for (int i=0;i<100 && !grid(100,30);i++)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            if (!grid(100,30)) return 5;
+        }
+        std::printf("\033[?25l\033[48;2;%sm\033[2J\033[HIPC-KEPT",key=='a' ? "30;55;220" : "220;30;55");
+        std::fflush(stdout);
+        if (std::getchar()!=key) return 3;
+    }
+    return 7;
+}
+
+static bool protocol(uint32_t pid)
+{
+    using namespace termole::ipc;
+    std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE> bytes{};
+    termole_ipc_header header{};
+    termole_ipc_write_header(bytes.data(),{17,TERMOLE_IPC_FRAME,TERMOLE_IPC_VERSION});
+    if (!termole_ipc_read_header(bytes.data(),&header) || header.size!=17 ||
+        header.type!=TERMOLE_IPC_FRAME || header.version!=TERMOLE_IPC_VERSION) return false;
+    termole_ipc_store_u32(bytes.data(),TERMOLE_IPC_MAX_PAYLOAD+1);
+    if (termole_ipc_read_header(bytes.data(),&header)) return false;
+
+    // Send a valid list request with only the version changed. The server
+    // must close that connection and still accept the next valid client.
+    if (!server_list(pid)) return false;
+    std::string error;
+    auto peer=connect_local(host_endpoint(pid),error);
+    if (peer==invalid_handle) return false;
+    termole_ipc_write_header(bytes.data(),{0,0x32,TERMOLE_IPC_VERSION+1});
+    uint8_t first;
+    bool rejected=expected_peer(peer,pid) && send_bytes(peer,bytes) && !read_bytes(peer,{&first,1});
+    close_local(peer);
+    return rejected && server_list(pid);
+}
+
+#ifdef _WIN32
+static bool sample(uint32_t pid,const char *title,bool red,char key)
+{
+    HWND parent=FindWindowA("TermoleCGui",title);
+    DWORD owner=0;
+    if (!parent || !GetWindowThreadProcessId(parent,&owner) || owner!=pid || !IsWindowVisible(parent)) return false;
+    HWND view=FindWindowExW(parent,nullptr,L"TermoleViewWindow",nullptr);
+    if (!view) return false;
+    HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
+    HBITMAP bitmap=CreateCompatibleBitmap(dc,241,81);
+    HGDIOBJ old=SelectObject(copy,bitmap);
+    bool ok=old && PrintWindow(view,copy,PW_CLIENTONLY);
+    for (int x : {80,160,240})
+        ok=ok && GetPixel(copy,x,80)==(red ? RGB(220,30,55) : RGB(30,55,220));
+    SelectObject(copy,old);
+    DeleteObject(bitmap);
+    DeleteDC(copy);
+    ReleaseDC(view,dc);
+    if (ok && !red) {
+        RECT outer{},client{};
+        if (!GetWindowRect(parent,&outer) || !GetClientRect(view,&client)) return false;
+        static bool reported;
+        if (!reported) {
+            std::fprintf(stderr,"client %ldx%ld at %u DPI\n",client.right,client.bottom,GetDpiForWindow(view));
+            reported=true;
+        }
+        if (client.right%80 || client.bottom%24) return false;
+        if (!SetWindowPos(parent,nullptr,0,0,outer.right-outer.left+client.right/4,
+                          outer.bottom-outer.top+client.bottom/4,
+                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)) return false;
+    }
+    return ok && PostMessageW(view,WM_CHAR,key,1);
+}
+#else
+static Display *display;
+static bool sample(uint32_t,const char *title,bool red,char key)
+{
+    Window root=DefaultRootWindow(display),parent,*children=nullptr,view=None;
+    unsigned count=0;
+    if (!XQueryTree(display,root,&root,&parent,&children,&count)) return false;
+    for (unsigned i=0;i<count;i++) {
+        char *name=nullptr;
+        if (XFetchName(display,children[i],&name)) {
+            if (std::string_view(title)==name) view=children[i];
+            XFree(name);
+        }
+    }
+    XFree(children);
+    XWindowAttributes attr{};
+    if (!view || !XGetWindowAttributes(display,view,&attr) || attr.map_state!=IsViewable) return false;
+    XImage *image=XGetImage(display,view,80,80,161,1,AllPlanes,ZPixmap);
+    if (!image) return false;
+    bool ok=true;
+    for (int x : {0,80,160}) ok=ok && XGetPixel(image,x,0)==(red ? 0xdc1e37 : 0x1e37dc);
+    XDestroyImage(image);
+    if (!ok) return false;
+    if (!red) {
+        XSizeHints hints{};
+        long supplied=0;
+        if (!XGetWMNormalHints(display,view,&hints,&supplied) || !(hints.flags&PResizeInc)) return false;
+        XResizeWindow(display,view,attr.width+20*hints.width_inc,attr.height+6*hints.height_inc);
+    }
+    XEvent e{};
+    e.xkey.window=view;
+    e.xkey.root=root;
+    e.xkey.same_screen=True;
+    e.xkey.keycode=XKeysymToKeycode(display,key);
+    e.xkey.type=KeyPress;
+    if (!XSendEvent(display,view,False,KeyPressMask,&e)) return false;
+    e.xkey.type=KeyRelease;
+    XSendEvent(display,view,False,KeyReleaseMask,&e);
+    XFlush(display);
+    return true;
+}
+#endif
+
+int main(int argc,char **argv)
+{
+    if (argc==2 && std::string_view(argv[1])=="--child") return child();
+    if (argc!=3) return 4;
+    auto pid=static_cast<uint32_t>(std::strtoul(argv[1],nullptr,10));
+#ifdef _WIN32
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#else
+    if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
+#endif
+    for (bool red : {false,true}) {
+        bool ok=false;
+        for (int i=0;i<150 && !ok;i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ok=sample(pid,argv[2],red,red ? 'q' : 'a');
+        }
+        if (!ok) return red ? 11 : 10;
+        if (!red && !protocol(pid)) return 12;
+    }
+#ifndef _WIN32
+    XCloseDisplay(display);
+#endif
+    std::puts("80x24 blue -> resize + a -> 100x30 red -> q, incompatible peer rejected");
+    return 0;
+}
