@@ -41,6 +41,17 @@ static const uint32_t *query_glyph(void *ctx,const termole_cell *cell)
     return NULL;
 }
 
+static const uint32_t *query_extended(void *ctx,const termole_cell *cell,
+                                      const uint32_t *points,size_t count,bool *colored)
+{
+    static const uint32_t scratch[16]={255};
+    if (cell->width!=1 || count!=2048 || points[0]!='e' || points[count-1]!=0x20dd) return NULL;
+    for (size_t i=1;i<count-1;i++) if (points[i]!=0x301) return NULL;
+    ++*(int *)ctx;
+    *colored=false;
+    return scratch;
+}
+
 static int query_box_test(void)
 {
     termole_find find={.active=true,.query="e\u0301👩🏽‍💻🇨🇳❤️"};
@@ -68,6 +79,18 @@ static int query_box_test(void)
     font.color_glyph=color;
     CHECK(termole_render(pixels,48,8,&font,&frame,true));
     CHECK(pixels[3*48+12]==0x112233);
+    int calls=0;
+    font.context=&calls;
+    font.cluster=query_extended;
+    find.query[0]='e';
+    for (int i=0;i<2046;i++) memcpy(find.query+1+2*i,"\u0301",2);
+    memcpy(find.query+4093,"\u20dd",3);
+    find.cursor=find.length=sizeof find.query;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(calls==1 && pixels[3*48+9]==0x102030 && pixels[3*48+11]==0x102030);
+    find.cursor=0;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(calls==2 && pixels[3*48+11]==0x405060);
     return 0;
 }
 

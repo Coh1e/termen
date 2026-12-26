@@ -15,6 +15,8 @@ typedef struct termole_find {
 } termole_find;
 /* Read one complete query cluster. Advances over all bytes even when the
    glyph provider's inline codepoint capacity is smaller than the cluster. */
+/* Optional full output holds FIND_CAP scalars, bounded by query bytes. */
+size_t find_cluster_text(const char **text,size_t *remaining,termole_cell *cell,uint32_t *points);
 bool find_cluster(const char **text,size_t *remaining,termole_cell *cell);
 bool find_apply(termole_vt *vt,termole_find *f,int op,const char *input,size_t n,int offset);
 int find_binding(const termole_shortcuts *keys,unsigned key,unsigned mods);

@@ -27,8 +27,9 @@ static bool whitespace(uint32_t c)
         c==0x205f || c==0x3000;
 }
 
-bool find_cluster(const char **text,size_t *remaining,termole_cell *cell)
+size_t find_cluster_text(const char **text,size_t *remaining,termole_cell *cell,uint32_t *points)
 {
+    size_t count=0;
     termole_grapheme state={0};
     termole_utf8_decoder decoder={0};
     const char *next=*text;
@@ -40,13 +41,20 @@ bool find_cluster(const char **text,size_t *remaining,termole_cell *cell)
         *text=next;
         *remaining=n;
 
+        if (points && count<FIND_CAP) points[count]=cp;
+        ++count;
         if (cell->codepoint_count<TERMOLE_CELL_MAX_CODEPOINTS)
             cell->codepoints[cell->codepoint_count++]=cp;
         int width=cp=='\n' ? 1 : termole_codepoint_width(cp);
         if (cp==0xfe0f && termole_emoji_base(cell->codepoints[0])) width=2;
         if (width>cell->width) cell->width=(uint8_t)width;
     }
-    return cell->codepoint_count!=0;
+    return count>FIND_CAP ? FIND_CAP : count;
+}
+
+bool find_cluster(const char **text,size_t *remaining,termole_cell *cell)
+{
+    return find_cluster_text(text,remaining,cell,NULL)!=0;
 }
 
 /* Inserting or deleting text can join clusters on either side of the edit. */

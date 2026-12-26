@@ -133,6 +133,9 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
     }
 }
 
+static const uint32_t *draw_cluster(const termole_font *,const termole_cell *,
+                                    const uint32_t *,size_t,bool *);
+
 static void input_box(uint32_t *pixels,int stride,int width,int height,
                         const termole_font *font,const termole_frame *frame)
 {
@@ -176,19 +179,23 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
         int x=left+margin;
         p=find->query;
         n=find->length;
+        uint32_t points[FIND_CAP];
         for (int i=0;x<width-margin;++i) {
+            size_t length=0;
             if (i<count) {
                 cell=(termole_cell){.codepoints={(unsigned char)counter[i]},.codepoint_count=1,.width=1};
             } else {
                 if (i==count) x-=skip*cw;
-                if (!find_cluster(&p,&n,&cell)) break;
+                length=find_cluster_text(&p,&n,&cell,points);
+                if (!length) break;
                 if (cell.codepoints[0]=='\n') cell.codepoints[0]=0x21b5;
             }
             int advance=cell.width*cw;
             if (!advance) continue;
             if (x>=left+margin+(i<count ? 0 : count*cw) && x+advance<=width-margin) {
-                const uint32_t *color=font->color_glyph ? font->color_glyph(font->context,&cell) : NULL;
-                const uint32_t *mask=color ? NULL : font->glyph(font->context,&cell);
+                bool colored;
+                const uint32_t *image=draw_cluster(font,&cell,points,length,&colored);
+                const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
                 if (color || mask) for (int y=0;y<ch && y+margin<h;++y) {
                     uint32_t *line=pixels+(size_t)(top+margin+y)*stride+x;
                     for (int k=0;k<advance;++k) {
