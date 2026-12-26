@@ -297,6 +297,11 @@ int main(void)
         CHECK(!config_read_text(snippet,&cfg) && cfg.scroll_multiplier == 1.5);
     }
     CHECK(config_read_text("[mouse]", &cfg) && !cfg.disable_alternate_scroll);
+    CHECK(config_read_text("",&cfg) && !cfg.hide_when_typing && !cfg.disable_alternate_scroll);
+    CHECK(config_read_text("[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false",&cfg));
+    CHECK(cfg.hide_when_typing && cfg.disable_alternate_scroll);
+    CHECK(!config_read_text("[mouse]\nhide-when-typing='yes'",&cfg) && cfg.hide_when_typing);
+    CHECK(!config_read_text("[mouse]\nhide-when-typing=0",&cfg) && cfg.hide_when_typing);
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=false", &cfg) && cfg.disable_alternate_scroll);
     CHECK(!config_read_text("[mouse]\nalternate-scroll-mode=1", &cfg) && cfg.disable_alternate_scroll);
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=true", &cfg) && !cfg.disable_alternate_scroll);
@@ -366,6 +371,7 @@ int main(void)
 #define FILE_NAME(s) s
 #endif
     CHECK(config_script(FILE_NAME("window.js"), &cfg));
+    CHECK(cfg.hide_when_typing);
     CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
     CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termole configuration test"));

@@ -14,12 +14,24 @@ static char bell_exe[4*MAX_PATH],bell_name[96];
 static BYTE saved[256];
 static int stage, failed, ticks;
 static HWND window;
+
+/* The test window is hidden. Simulate only the desktop pointer APIs. */
+static int pointer_x=5,pointer_visible=1;
+bool probe_pointer_position(HWND view,POINT *screen)
+{
+    *screen=(POINT){pointer_x,5};
+    return ClientToScreen(view,screen)!=0;
+}
+void probe_set_pointer(HCURSOR cursor)
+{
+    pointer_visible=cursor!=NULL;
+}
 static const struct {
     const char *settings;
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -363,7 +375,15 @@ static int focus_probe(HWND view, HDC copy, int x)
     ULONGLONG elapsed=GetTickCount64()-start;
     fprintf(stderr,"blink hidden=%d after %llu ms\n",visible==0,(unsigned long long)elapsed);
     if (visible!=0 || elapsed<250) return 0;
+    if (!pointer_visible) return 0;
     SendMessageW(view,WM_CHAR,'?',1);
+    if (pointer_visible) return 0;
+    SendMessageW(view,WM_SETCURSOR,(WPARAM)view,MAKELPARAM(HTCLIENT,WM_MOUSEMOVE));
+    SendMessageW(view,WM_MOUSEMOVE,0,MAKELPARAM(pointer_x,5));
+    if (pointer_visible) return 0;
+    ++pointer_x;
+    SendMessageW(view,WM_MOUSEMOVE,0,MAKELPARAM(pointer_x,5));
+    if (!pointer_visible) return 0;
     start=GetTickCount64();
     do {
         Sleep(10);
@@ -478,7 +498,12 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     if (view && !history_checked && !wcscmp(title,L"HistoryReady")) {
         history_checked=1;
         if (!history_probe(view)) failed=1;
+        SetFocus(view);
         SendMessageW(view,WM_CHAR,'!',1);
+        if (pointer_visible) failed=1;
+        SetFocus(NULL);
+        if (!pointer_visible) failed=1;
+        SetFocus(view);
         return;
     }
     if (!view || (!stage && wcscmp(title,steps[0].title))) return;

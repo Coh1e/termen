@@ -55,6 +55,8 @@ Windows 32/32、Linux 33/33。windows_reload 使用独立 TOML 和真实窗口�
 
 Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 0.5` 原先被兼容列表吞掉。现按磅、像素或百分比解析，QuickJS 复用相同的步长校验。`config` 覆盖跨 DPI 计算、反向调整、重置、改键和非法输入。`windows_reload` 与 `x11_wheel_reload` 检查默认缩放后窗口尺寸往返，并验证 `resize-keep-grid=false` 时窗口不变、子进程读到的列数减少。Windows 原先等到绘制才更新网格，隐藏窗口复现旧列数，改为应用字号时同步更新。当前两端栅格字号仍限 6 到 96 像素，小数字号、极值、跨屏及最大化窗口与 Zig 的完整对照仍未完成。
 
+实际配置启用 `mouse.hide-when-typing`，旧兼容路径曾忽略它。TOML 和 QuickJS 现均要求布尔值。`windows_reload` 使用隐藏窗口及模拟的指针位置与显示接口，验证输入、同位置消息、移动和失焦，不移动桌面指针。`x11_wheel_reload` 在启用 Xfixes 的 Xvfb 中读取实际指针图像，检查输入后透明、移动和失焦后可见。Windows 可见窗口下的系统指针仍待实测。
+
 ## 视觉与字体
 
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。

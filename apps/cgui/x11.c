@@ -304,7 +304,7 @@ static uint32_t key_scalar(KeySym key)
     return xkb_keysym_to_utf32((xkb_keysym_t)key);
 }
 
-static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action action)
+static bool keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action action)
 {
     char bytes[128];
     KeySym key = NoSymbol;
@@ -312,7 +312,7 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
     if (action == KEY_RELEASE) ic = NULL;
     int n = ic ? Xutf8LookupString(ic, event, bytes, sizeof(bytes), &key, &status)
                : XLookupString(event, bytes, sizeof(bytes), &key, NULL);
-    if (status == XBufferOverflow) return;
+    if (status == XBufferOverflow) return false;
     int code = SK_NONE;
     switch (key) {
     case XK_KP_Enter: code = SK_KP_ENTER; break;
@@ -398,12 +398,12 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
                                     mods | locks, modes.kitty_flags, action, bytes, sizeof bytes);
         if (encoded) {
             posix_send(v, bytes, encoded);
-            return;
+            return action!=KEY_RELEASE && !IsModifierKey(key);
         }
     }
     if (action == KEY_RELEASE || (modes.kitty_flags && code >= SK_KP_0)) {
         if (action != KEY_RELEASE && n > 0) posix_send(v, bytes, (size_t)n);
-        return;
+        return action!=KEY_RELEASE && n>0;
     }
     if (code) {
         unsigned num_lock = XkbKeysymToModifiers(event->display, XK_Num_Lock);
@@ -418,9 +418,20 @@ static void keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
         char prefixed[sizeof bytes + 1] = {27};
         memcpy(prefixed + 1, bytes, (size_t)n);
         posix_send(v, prefixed, (size_t)n + 1);
-        return;
+        return true;
     }
     if (n > 0) posix_send(v, bytes, (size_t)n);
+    return n>0;
+}
+
+static Cursor blank_cursor(Display *d, Window win)
+{
+    Pixmap mask=XCreateBitmapFromData(d,win,"",1,1);
+    if (!mask) return None;
+    XColor color={0};
+    Cursor cursor=XCreatePixmapCursor(d,mask,mask,&color,&color,0,0);
+    XFreePixmap(d,mask);
+    return cursor;
 }
 
 static int cells(int pixels, int advance)
@@ -457,6 +468,8 @@ int main(int argc, char **argv)
     int cols = options.config.columns, rows = options.config.rows;
     int w = cols * f.font.width + 2 * f.font.style.pad_x, h = rows * f.font.height + 2 * f.font.style.pad_y;
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
+    Cursor blank=None;
+    bool pointer_hidden=false;
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
     set_title(d, win, shown_title);
@@ -468,7 +481,7 @@ int main(int argc, char **argv)
     unsigned char held[256] = {0};
     XkbSetDetectableAutoRepeat(d, True, NULL);
     XSelectInput(d, win, ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
-                 ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
+                 ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, win, &close, 1);
     XIM im = XOpenIM(d, NULL, NULL, NULL);
@@ -551,6 +564,11 @@ int main(int argc, char **argv)
             XEvent e={0};
             if (!reload_requested) {
                 XNextEvent(d, &e);
+                if (pointer_hidden && (e.type==MotionNotify || e.type==ButtonPress ||
+                    e.type==LeaveNotify || e.type==FocusOut || e.type==UnmapNotify)) {
+                    XUndefineCursor(d,win);
+                    pointer_hidden=false;
+                }
                 if (!ime_disabled && XFilterEvent(&e, None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (continue_transfer(d,transfers,&e)) continue;
@@ -762,6 +780,10 @@ int main(int argc, char **argv)
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);
+                if (pointer_hidden && !next.hide_when_typing) {
+                    XUndefineCursor(d,win);
+                    pointer_hidden=false;
+                }
                 options.config = next;
                 if (!settings) {
                     desktop_clear(&desktop,true);
@@ -782,7 +804,20 @@ int main(int argc, char **argv)
                 unsigned k = e.xkey.keycode & 255;
                 enum key_action action = e.type == KeyRelease ? KEY_RELEASE : held[k] ? KEY_REPEAT : KEY_PRESS;
                 held[k] = e.type == KeyPress;
-                keypress(v, ime_disabled ? NULL : ic, &e.xkey, action);
+                if (keypress(v,ime_disabled ? NULL : ic,&e.xkey,action) && focused &&
+                    options.config.hide_when_typing && !pointer_hidden) {
+                    Window root,child;
+                    int rx,ry,x,y;
+                    unsigned state;
+                    if (XQueryPointer(d,win,&root,&child,&rx,&ry,&x,&y,&state) &&
+                        x>=0 && y>=0 && x<w && y<h && child==None) {
+                        if (!blank) blank=blank_cursor(d,win);
+                        if (blank) {
+                            XDefineCursor(d,win,blank);
+                            pointer_hidden=true;
+                        }
+                    }
+                }
             }
             if (options.tui.path && e.type == MotionNotify)
                 posix_mouse(v, "move", (e.xmotion.x - f.font.style.pad_x) / f.font.width, (e.xmotion.y - f.font.style.pad_y) / f.font.height);
@@ -905,6 +940,7 @@ done:
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
     if (im) XCloseIM(im);
+    if (blank) XFreeCursor(d,blank);
     XDestroyWindow(d, win);
 cleanup:
     script_close(options.host);

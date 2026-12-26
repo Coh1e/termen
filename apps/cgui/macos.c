@@ -362,7 +362,11 @@ int main(int argc, char **argv)
                     }
                 } else if (action==ACTION_RELOAD && !SEND(BOOL)(event, SEL_OF("isARepeat"))) {
                     manual_reload=true;
-                } else keypress(v, event);
+                } else {
+                    if (options.config.hide_when_typing && SEND(BOOL)(window,SEL_OF("isKeyWindow")))
+                        SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),YES);
+                    keypress(v,event);
+                }
             } else SEND(void, id)(app, SEL_OF("sendEvent:"), event);
         }
         startup_config next;
@@ -394,6 +398,8 @@ int main(int argc, char **argv)
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);
+                if (options.config.hide_when_typing && !next.hide_when_typing)
+                    SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),NO);
                 options.config = next;
                 if (update!=SCRIPT_SETTINGS) {
                     script_close(options.host);

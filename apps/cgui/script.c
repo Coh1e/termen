@@ -548,10 +548,10 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         bool grid=length==strlen("main.resize-keep-grid") && !strcmp(key,"main.resize-keep-grid");
         bool blink = length == strlen("cursor.blink") && !strcmp(key,"cursor.blink");
         bool value=JS_ToBool(ctx,argv[1]);
-        bool alert=length==strlen(key) && config_alert_bool(host->config,key,value);
+        bool assigned=length==strlen(key) && config_assign_bool(host->config,key,value);
         JS_FreeCString(ctx,key);
         if (grid) host->config->resize_keep_grid=value;
-        if (!grid && !blink && !alert) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
+        if (!grid && !blink && !assigned) return JS_ThrowTypeError(ctx,"unsupported boolean configuration option");
         if (blink) host->config->style.blink=value;
         host->dirty=true;
         return JS_UNDEFINED;

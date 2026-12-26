@@ -40,6 +40,7 @@ void termole_cview_set_flash(termole_cview *view,uint32_t argb);
 void termole_cview_set_key_handler(termole_cview *view,termole_key_handler handler,void *data);
 void termole_cview_set_shortcuts(termole_cview* view, const termole_shortcuts* shortcuts);
 void termole_cview_set_selection_target(termole_cview* view, termole_selection_target target);
+void termole_cview_hide_when_typing(termole_cview *view,int enabled);
 void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier);
 termole_status termole_cview_scale(termole_cview *view, const termole_cview_options *options,
                                    termole_zoom zoom, int keep_grid);

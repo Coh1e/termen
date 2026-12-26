@@ -49,7 +49,7 @@ typedef struct {
     termole_shortcuts shortcuts;
     uint32_t scrollback_lines;
     float scroll_multiplier;
-    bool disable_alternate_scroll;
+    bool disable_alternate_scroll,hide_when_typing;
     termole_width_policy width_policy;
     bool file_loaded;
     bool locked_title, has_title, has_size, has_foreground, has_background;
@@ -62,7 +62,7 @@ static inline uint32_t config_flash(const startup_config *cfg)
     return (alpha<<24) | (color->has_rgb ? color->rgb : 0x7f7f00u);
 }
 
-bool config_alert_bool(startup_config *cfg,const char *key,bool value);
+bool config_assign_bool(startup_config *cfg,const char *key,bool value);
 
 static inline const char *config_word_delimiters(const startup_config *cfg)
 {

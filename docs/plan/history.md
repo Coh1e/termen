@@ -138,7 +138,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
 | src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
-| src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | config | 双端 alternate-scroll-mode 默认值和严格布尔通过，隐藏鼠标与触摸延迟待补 |
+| src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 未测 | 待映射 | 未测 |
 | src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |

@@ -2,6 +2,7 @@ import {title} from "./modules/主题.js";
 const duplicate = await import("./modules/../modules/主题.js");
 if (duplicate.title !== title || globalThis.loadCount !== 1) throw Error("duplicate module");
 termole.set("main.title", title);
+termole.set("mouse.hide-when-typing", true);
 termole.set("main.resize-keep-grid", false);
 termole.set("main.font-size-adjustment", "7.5%");
 termole.set("main.font-size-adjustment", 0.75);

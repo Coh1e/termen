@@ -1,6 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#ifdef TEST_CURSOR_IMAGE
+#include <X11/extensions/Xfixes.h>
+#endif
 #include <X11/keysym.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +44,23 @@ static int reload(Display *d,Window win,KeySym key)
 {
     return send_chord(d,win,key,ControlMask|ShiftMask);
 }
+
+#ifdef TEST_CURSOR_IMAGE
+static int await_pointer(Display *d,int visible)
+{
+    for (int retry=0;retry<60;retry++) {
+        XFixesCursorImage *image=XFixesGetCursorImage(d);
+        if (!image) return 0;
+        int drawn=0;
+        for (int i=0;i<image->width*image->height;i++)
+            if (image->pixels[i]>>24) { drawn=1; break; }
+        XFree(image);
+        if (drawn==visible) return 1;
+        nanosleep(&(struct timespec){0,10000000},NULL);
+    }
+    return 0;
+}
+#endif
 
 static int zoom_probe(Display *d,Window win)
 {
@@ -274,6 +294,20 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("\033[?997;1n\033P1$r2 q\033\\\033P1$r6 q\033\\\033[5;2~")) return 81;
+#ifdef TEST_CURSOR_IMAGE
+    /* This child runs on an isolated Xvfb display. */
+    XWarpPointer(d,None,win,0,0,0,0,20,20);
+    XSync(d,False);
+    if (!await_pointer(d,1)) return 101;
+    if (!send_chord(d,win,XK_k,0) || !expect_reply("k")) return 102;
+    if (!await_pointer(d,0)) return 103;
+    XWarpPointer(d,None,win,0,0,0,0,30,20);
+    if (!await_pointer(d,1) || !send_chord(d,win,XK_k,0) || !expect_reply("k") ||
+        !await_pointer(d,0)) return 88;
+    XSetInputFocus(d,None,RevertToPointerRoot,CurrentTime);
+    if (!await_pointer(d,1)) return 89;
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+#endif
     page.xkey.state=ControlMask|ShiftMask;
     for (int i=0;i<2;++i) {
         page.xkey.keycode=XKeysymToKeycode(d,i ? XK_x : XK_z);
@@ -422,7 +456,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[main]\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[main]\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

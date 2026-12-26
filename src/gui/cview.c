@@ -38,6 +38,8 @@ struct termole_cview {
     termole_document_state document;
     wheel_state wheel;
     float scroll_multiplier;
+    bool hide_when_typing,pointer_hidden;
+    POINT pointer_origin;
     int scroll_offset;
     termole_shortcuts shortcuts;
     termole_key_handler key_handler;
@@ -78,8 +80,52 @@ struct termole_cview {
     uint64_t paint_count;
 };
 
+#ifdef TERMOLE_TEST_POINTER
+bool probe_pointer_position(HWND window,POINT *screen);
+void probe_set_pointer(HCURSOR cursor);
+#define set_pointer probe_set_pointer
+#else
+#define set_pointer SetCursor
+#endif
+
+static bool client_pointer(termole_cview *view,POINT *screen)
+{
+#ifdef TERMOLE_TEST_POINTER
+    if (!probe_pointer_position(view->window,screen)) return false;
+#else
+    if (!GetCursorPos(screen) || WindowFromPoint(*screen)!=view->window) return false;
+#endif
+    POINT local=*screen;
+    RECT bounds;
+    return ScreenToClient(view->window,&local) && GetClientRect(view->window,&bounds) && PtInRect(&bounds,local);
+}
+
+static void hide_pointer(termole_cview *view)
+{
+    if (!view->hide_when_typing || view->pointer_hidden || GetFocus()!=view->window ||
+        !client_pointer(view,&view->pointer_origin)) return;
+    view->pointer_hidden=true;
+    set_pointer(NULL);
+}
+
+static void restore_pointer(termole_cview *view)
+{
+    if (!view->pointer_hidden) return;
+    view->pointer_hidden=false;
+    POINT screen;
+    if (client_pointer(view,&screen)) set_pointer(LoadCursorW(NULL,IDC_IBEAM));
+}
+
+void termole_cview_hide_when_typing(termole_cview *view,int enabled)
+{
+    if (!view) return;
+    view->hide_when_typing=enabled!=0;
+    if (!enabled) restore_pointer(view);
+}
+
 static void send_codepoint(termole_cview* view, uint32_t codepoint)
 {
+    hide_pointer(view);
     if (codepoint > 0x10FFFF) codepoint = 0xFFFD;
     char bytes[4];
     const size_t length = termole_utf8_encode(codepoint, bytes);
@@ -232,6 +278,7 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
             n = code ? encode_kitty_key(code, mods, text, modes.kitty_flags, action, bytes, sizeof bytes)
                      : encode_kitty_text(active, base, text, mods, modes.kitty_flags, action, bytes, sizeof bytes);
             if (!n) return 0;
+            if (!up && code<SK_LSHIFT) hide_pointer(view);
             (void)termole_session_write(view->session, bytes, n);
             action = KEY_REPEAT;
         } while (!up && count > 1 && --count);
@@ -253,6 +300,7 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
         n = encode_modified_text(layout_char(msg, state), mods, modes, bytes, sizeof bytes);
     }
     if (!n) return 0;
+    hide_pointer(view);
     UINT repeat = LOWORD(msg->lParam);
     do { (void)termole_session_write(view->session, bytes, n); } while (repeat > 1 && --repeat);
     return 1;
@@ -316,7 +364,10 @@ static int send_key(termole_cview* view, WPARAM key, LPARAM flags)
     (void)termole_session_get_modes(view->session, &modes);
     char bytes[16];
     size_t n = encode_special_key(code, mods, modes, GetKeyState(VK_NUMLOCK) & 1, bytes, sizeof bytes);
-    if (n) (void)termole_session_write(view->session, bytes, n);
+    if (n) {
+        hide_pointer(view);
+        (void)termole_session_write(view->session, bytes, n);
+    }
     return n != 0;
 }
 
@@ -769,6 +820,18 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
+    if (view && view->pointer_hidden) {
+        if (message==WM_MOUSEMOVE || message==WM_SETCURSOR) {
+            POINT p;
+            if (!client_pointer(view,&p) || p.x!=view->pointer_origin.x || p.y!=view->pointer_origin.y)
+                restore_pointer(view);
+            else if (message==WM_SETCURSOR && LOWORD(lparam)==HTCLIENT) {
+                set_pointer(NULL);
+                return TRUE;
+            }
+        } else if (message==WM_KILLFOCUS || message==WM_NCDESTROY ||
+                   (message>=WM_LBUTTONDOWN && message<=WM_MOUSELAST)) restore_pointer(view);
+    }
     const bool double_click=message==WM_LBUTTONDBLCLK;
     if (double_click) message=WM_LBUTTONDOWN;
     if (message==WM_RBUTTONDBLCLK) message=WM_RBUTTONDOWN;
@@ -1098,6 +1161,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_IME_COMPOSITION:
         if (view) {
+            if (lparam&GCS_RESULTSTR) hide_pointer(view);
             commit_ime(view, lparam);
             position_ime(view);
         }

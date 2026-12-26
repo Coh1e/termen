@@ -403,9 +403,11 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
     return true;
 }
 
-bool config_alert_bool(startup_config *cfg,const char *key,bool value)
+bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
-    if (!strcmp(key,"bell.system")) cfg->disable_bell_system=!value;
+    if (!strcmp(key,"mouse.hide-when-typing")) cfg->hide_when_typing=value;
+    else if (!strcmp(key,"mouse.alternate-scroll-mode")) cfg->disable_alternate_scroll=!value;
+    else if (!strcmp(key,"bell.system")) cfg->disable_bell_system=!value;
     else if (!strcmp(key,"bell.visual")) cfg->bell_visual=value;
     else if (!strcmp(key,"bell.urgent")) cfg->bell_urgent=value;
     else if (!strcmp(key,"bell.notify")) cfg->bell_notify=value;
@@ -604,7 +606,6 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 static bool legacy_key(const char *section, const char *key)
 {
     static const char *keys[] = {
-        "mouse.hide-when-typing",
         "colors.jump-labels", "colors.search-box-match", "colors.search-box-no-match"
     };
     char name[96];
@@ -764,10 +765,10 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
-                if ((!strcmp(section,"bell") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
+                if ((!strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
-                        config_alert_bool(&next,name,val.u.boolean)) continue;
+                        config_assign_bool(&next,name,val.u.boolean)) continue;
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && val.type==TOML_BOOLEAN) {
                     next.resize_keep_grid=val.u.boolean;
@@ -819,10 +820,6 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     fprintf(stderr, "termole: scrollback.multiplier must be a number from 0 to 1000\n");
                     ok = false;
                     break;
-                }
-                if (!strcmp(section, "mouse") && !strcmp(key, "alternate-scroll-mode") && val.type == TOML_BOOLEAN) {
-                    next.disable_alternate_scroll = !val.u.boolean;
-                    continue;
                 }
                 if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
                     next.width_policy.disable_shaping = !val.u.boolean;

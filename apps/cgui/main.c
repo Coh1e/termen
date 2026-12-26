@@ -187,6 +187,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     GetClientRect(window, &client);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
     termole_cview_set_selection_target(g_view, options->config.selection_target);
+    termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
     termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
     MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
     if (!share_listen()) {
@@ -338,6 +339,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 termole_session_set_alternate_scroll(g_session, !next.disable_alternate_scroll);
             termole_cview_set_shortcuts(g_view,&next.shortcuts);
             termole_cview_set_selection_target(g_view, next.selection_target);
+            termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
             current = next;
             if (update==SCRIPT_SETTINGS) continue;
