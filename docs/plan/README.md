@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 210 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 65/65、Linux 64/64 通过，均无跳过，见 build/history/fresh-resize.xml 和 build/theme-linux.xml。
+加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 208 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 65/65、Linux 64/64 通过，均无跳过，见 build/history/fresh-resize.xml 和 build/theme-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -79,6 +79,8 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 独立复制 v0.2.9 源码和本地依赖，复用 test-script 的模块和工作目录，仅将测试过滤器改为 config.test.，入口名 test-config-audit。build/history/zig-config-audit.log 和 zig-config-names.log 记录 46/46 通过，包括 main.test_0 与 45 条逐名匹配的 config.zig 测试。源码与历史副本哈希一致。原版结果和迁移结果分列。
 
 Windows、Linux 的 config 核对 8x6、8 个无效边距与失败保留，以及环境变量非法键、NUL 和空值。child_directory 实测工作目录、中文等号、空变量、TERM、脚本覆盖配置与命令行覆盖。环境配置目前限启动的 PTY 子进程，未验脚本派生进程、铃声命令和 Server。
+
+Windows 和 Linux 单独复跑 software 通过。使用真实 VT 帧验证主题恢复后全帧像素一致，显式背景 #164258 即使与默认背景同色，擦除到行尾后也不跟随默认背景变化。该用例使用固定字形掩码，未验证系统字体。
 
 旧 Zig 窗口筛选测试 5/5（含入口，build/history/zig-resize-names.log）。当前 config 覆盖四边边距和居中模式。windows_reload、windows_grid_resize 验证按拖动边吸附、延迟与即时重排、松手提交、重载字体时保留网格或固定窗口。x11_padding 在 Xvfb 验证尺寸提示、绘制原点和 PTY 从 93×27 到 94×28 的变化。尚未验证真实桌面全屏往返与跨渲染器视觉一致性。
 

@@ -324,8 +324,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端真实 PTY 连续 256 项应答通过 |
 | src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 常用查询通过，原应答校验器未映射 |
 | src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | windows_reload、x11_wheel_reload | 双端重载，X11 应用改色跨主题保留与复位通过 |
-| src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | 待映射 | 未测 |
-| src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | software | 双端复用原帧切换前背景色再恢复，完整像素缓冲一致 |
+| src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | software | 双端检查显式背景与默认同色，EL 后至行尾保留显式背景，换色不变 |
 | src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys、sized_text | 双端通过逐字节输入及各簇原文、起始列与宽度 |
 | src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes、sized_text | 双端通过逐字节连字、宽尾定位、DEC 2027、默认值及复位 |
 | src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | terminal_modes | 双端通过自定义制表位、HT 和双向移动、重置、跨 CSI 与 ESC 调整大小 |

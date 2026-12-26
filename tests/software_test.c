@@ -232,8 +232,37 @@ static int scroll_indicator(void)
     return 0;
 }
 
+static int theme_defaults(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create(10,2,&vt)==TERMOLE_CORE_OK);
+    const char input[]="A\033[48;2;22;66;88mB\033[K\033[?25l";
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    const termole_frame *frame;
+    CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+    CHECK(frame->cells[0].background_is_default);
+    for (int i=1;i<10;i++) {
+        CHECK(!frame->cells[i].background_is_default);
+        CHECK(frame->cells[i].background==0x164258);
+    }
+    termole_font base={4,4,0xabcdef,0x164258,NULL,mask}, changed=base;
+    uint32_t original[40*8], pixels[40*8];
+    CHECK(termole_render(original,40,8,&base,frame,false));
+    CHECK(original[0]==base.foreground && original[2]==base.background);
+    changed.foreground=0;
+    changed.background=0xffffff;
+    CHECK(termole_render(pixels,40,8,&changed,frame,false));
+    CHECK(pixels[0]==0 && pixels[2]==0xffffff && pixels[4]==0);
+    for (int i=1;i<10;i++) CHECK(pixels[i*4+2]==base.background);
+    CHECK(termole_render(pixels,40,8,&base,frame,false));
+    CHECK(!memcmp(pixels,original,sizeof pixels));
+    termole_vt_free(vt);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!theme_defaults());
     CHECK(!url_styles());
     {
         termole_cell cell={.width=1,.background_is_default=1};
