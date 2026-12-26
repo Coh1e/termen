@@ -193,7 +193,23 @@ static void resize_probe(HWND parent, termole_session *session)
 static void idle_paint(termole_session *session, termole_cview *view)
 {
     SetFocus(NULL);
+    /* Do not mistake delayed shell startup for an idle paint. The caret
+       keeps the input echo from satisfying the output check. */
+    const char ready[]="echo T21-REA^DY\r";
+    check(termole_session_write(session,ready,sizeof ready-1)==TERMOLE_STATUS_OK,"write idle probe");
     ULONGLONG start=GetTickCount64();
+    int started=0;
+    while (!started && GetTickCount64()-start<5000) {
+        pump();
+        char *text=NULL;
+        size_t length=0;
+        if (termole_session_get_screen_text(session,&text,&length)==TERMOLE_STATUS_OK)
+            started=text && strstr(text,"T21-READY")!=NULL;
+        termole_free(text);
+        Sleep(10);
+    }
+    check(started,"cmd executed idle probe");
+    start=GetTickCount64();
     while (GetTickCount64()-start<1500) { pump(); Sleep(10); }
     uint64_t before=termole_cview_paint_count(view);
     start=GetTickCount64();
@@ -201,7 +217,7 @@ static void idle_paint(termole_session *session, termole_cview *view)
     uint64_t after=termole_cview_paint_count(view);
     printf("idle repaint count %llu -> %llu\n",(unsigned long long)before,(unsigned long long)after);
     check(before && after==before,"t21 idle paint count stable for five seconds");
-    const char command[]="echo T21-LATENCY\r";
+    const char command[]="echo T21-LAT^ENCY\r";
     check(termole_session_write(session,command,sizeof command-1)==TERMOLE_STATUS_OK,"write marker");
     int seen=0;
     start=GetTickCount64();

@@ -16,13 +16,15 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 if (!('Local.ChartWin' -as [type])) {
     Add-Type -Name ChartWin -Namespace Local -MemberDefinition '
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent,IntPtr after,string cls,string title);
+    [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h,out int id);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,int f);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h,[Out] int[] r);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr a);'
 }
 
-function Save-ChartFrame($Handle, $Path) {
+function Save-ChartFrame($Handle, $Path, $Flags) {
     $rect=[int[]]::new(4)
     if (![Local.ChartWin]::GetClientRect($Handle,$rect)) { throw 'No client area' }
     $bitmap=[Drawing.Bitmap]::new($rect[2],$rect[3])
@@ -31,7 +33,7 @@ function Save-ChartFrame($Handle, $Path) {
         try {
             $dc=$graphics.GetHdc()
             try {
-                if (![Local.ChartWin]::PrintWindow($Handle,$dc,3)) { throw 'PrintWindow failed' }
+                if (![Local.ChartWin]::PrintWindow($Handle,$dc,$Flags)) { throw 'PrintWindow failed' }
             } finally { $graphics.ReleaseHdc($dc) }
         } finally { $graphics.Dispose() }
         $bitmap.Save($Path,[Drawing.Imaging.ImageFormat]::Png)
@@ -65,7 +67,20 @@ $report=foreach ($v in $variants.Keys) {
         Start-Sleep -Milliseconds 900
         $h=$p.MainWindowHandle
         $prev=[Local.ChartWin]::SetThreadDpiAwarenessContext(-4)
-        try { $b=Save-ChartFrame $h "$base.png" }
+        try {
+            # The DXGI parent can return an empty image even on success.
+            # Ask the current terminal view to replay its client pixels.
+            $target=$h
+            $flags=3
+            if ($v -eq 'current') {
+                $target=[Local.ChartWin]::FindWindowExW($h,0,'TermoleViewWindow',$null)
+                $owner=0
+                [void][Local.ChartWin]::GetWindowThreadProcessId($target,[ref]$owner)
+                if (!$target -or $owner -ne $p.Id) { throw 'No terminal view for this process' }
+                $flags=1
+            }
+            $b=Save-ChartFrame $target "$base.png" $flags
+        }
         finally { [void][Local.ChartWin]::SetThreadDpiAwarenessContext($prev) }
         try {
             $palette=if ($v -ne 'old') {

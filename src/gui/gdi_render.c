@@ -2,6 +2,7 @@
 #include "gui/gdi_render.h"
 #include <initguid.h>
 #include <dwrite_2.h>
+#include <d2d1.h>
 #include <shellscalingapi.h>
 #include "gui/color_font.h"
 #include "gui/software.h"
@@ -37,12 +38,22 @@ typedef struct {
     uint32_t *mask;
 } strike_entry;
 
+typedef struct {
+    font_family *family;
+    uint32_t cp,fg,bg;
+    uint32_t *pixels;
+} ink_entry;
+
 struct termole_gdi_renderer {
+    ink_entry runs[256];
+    size_t run_slots;
     win_surface surface;
     unsigned depth;
     strike_entry strikes[32][4];
     unsigned next[32];
     termole_style style;
+    ID2D1DCRenderTarget *dc_target;
+    ID2D1SolidColorBrush *brush;
     IDWriteBitmapRenderTarget *target;
     IDWriteRenderingParams *params;
     IDWriteTextAnalyzer *analyzer;
@@ -200,8 +211,36 @@ const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned
     return r && style < 4 ? select_family(r, &cp, 1, style)->name : NULL;
 }
 
-/* Use the same fractional em and natural measuring mode as the DWrite
-   layout. The bitmap target owns its 32-bit DIB and memory DC. */
+static D2D1_COLOR_F ink_color(uint32_t rgb)
+{
+    return (D2D1_COLOR_F){((rgb>>16)&255)/255.f,((rgb>>8)&255)/255.f,(rgb&255)/255.f,1};
+}
+
+static void release_dc_target(termole_gdi_renderer *r)
+{
+    if (r->brush) ID2D1SolidColorBrush_Release(r->brush);
+    if (r->dc_target) ID2D1DCRenderTarget_Release(r->dc_target);
+    r->brush=NULL;
+    r->dc_target=NULL;
+}
+
+static void init_dc_target(termole_gdi_renderer *r)
+{
+    ID2D1Factory *factory=NULL;
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory))) return;
+    D2D1_RENDER_TARGET_PROPERTIES props={.type=D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+        .pixelFormat={DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_IGNORE},.dpiX=96,.dpiY=96};
+    HRESULT hr=ID2D1Factory_CreateDCRenderTarget(factory,&props,&r->dc_target);
+    ID2D1Factory_Release(factory);
+    if (FAILED(hr)) return;
+    RECT rect={0,0,2*(int)r->cell_width,(int)r->cell_height};
+    D2D1_COLOR_F initial=ink_color(0);
+    if (FAILED(ID2D1DCRenderTarget_BindDC(r->dc_target,r->scratch,&rect)) ||
+        FAILED(ID2D1DCRenderTarget_CreateSolidColorBrush(r->dc_target,&initial,NULL,&r->brush)))
+        release_dc_target(r);
+}
+
+/* Keep the DirectWrite bitmap target for systems where the DC target fails. */
 static void init_ink(termole_gdi_renderer *r)
 {
     IDWriteFactory *factory=NULL;
@@ -226,6 +265,11 @@ static void init_ink(termole_gdi_renderer *r)
                 r->ink=bits;
             }
         }
+    }
+    if (r->ink) {
+        init_dc_target(r);
+        const size_t max_slots=(2u*1024*1024)/(w*h*sizeof(uint32_t));
+        r->run_slots=max_slots<ARRAYSIZE(r->runs) ? max_slots : ARRAYSIZE(r->runs);
     }
     if (interop) IDWriteGdiInterop_Release(interop);
     IDWriteFactory_Release(factory);
@@ -367,6 +411,8 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     }
     for (unsigned b=0;b<32;++b)
         for (unsigned i=0;i<4;++i) free(renderer->strikes[b][i].mask);
+    for (size_t i=0;i<renderer->run_slots;++i) free(renderer->runs[i].pixels);
+    release_dc_target(renderer);
     if (renderer->target) IDWriteBitmapRenderTarget_Release(renderer->target);
     if (renderer->analyzer) IDWriteTextAnalyzer_Release(renderer->analyzer);
     if (renderer->params) IDWriteRenderingParams_Release(renderer->params);
@@ -615,6 +661,16 @@ static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family
     DWRITE_GLYPH_OFFSET offset={0};
     DWRITE_GLYPH_RUN run={family->face,(FLOAT)family->em,1,&index,&advance,&offset,FALSE,0};
     size_t count=2*(size_t)r->cell_width*(size_t)r->cell_height;
+    if (r->dc_target) {
+        D2D1_COLOR_F paper=ink_color(bg),ink=ink_color(fg);
+        D2D1_POINT_2F point={r->placement.dx,r->ascent+r->placement.dy};
+        ID2D1DCRenderTarget_BeginDraw(r->dc_target);
+        ID2D1DCRenderTarget_Clear(r->dc_target,&paper);
+        ID2D1SolidColorBrush_SetColor(r->brush,&ink);
+        ID2D1DCRenderTarget_DrawGlyphRun(r->dc_target,point,&run,(ID2D1Brush*)r->brush,DWRITE_MEASURING_MODE_NATURAL);
+        if (SUCCEEDED(ID2D1DCRenderTarget_EndDraw(r->dc_target,NULL,NULL)) && GdiFlush()) return r->mask;
+        release_dc_target(r);
+    }
     for (size_t i=0;i<count;++i) r->ink[i]=bg;
     HRESULT result=IDWriteBitmapRenderTarget_DrawGlyphRun(r->target,r->placement.dx,
         r->ascent+r->placement.dy,DWRITE_MEASURING_MODE_NATURAL,&run,r->params,RGB(fg>>16,(fg>>8)&255,fg&255),NULL);
@@ -631,8 +687,24 @@ static const uint32_t *opaque_glyph(void *context,const termole_cell *cell,uint3
     if (cell->codepoint_count!=1 || cell->codepoints[0]>=0x1f000 || font_control(cell->codepoints[0])) return NULL;
     unsigned style=(cell->attributes&TERMOLE_CELL_BOLD ? 1u : 0u) |
                    (cell->attributes&TERMOLE_CELL_ITALIC ? 2u : 0u);
-    font_family *family=select_family(context,cell->codepoints,1,style);
-    return natural_glyph(context,family,cell->codepoints[0],fg,bg);
+    termole_gdi_renderer *r=context;
+    font_family *family=select_family(r,cell->codepoints,1,style);
+    uint32_t cp=cell->codepoints[0];
+    if (!r->run_slots) return natural_glyph(r,family,cp,fg,bg);
+    /* A DC draw synchronizes with GDI. Cache complete runs, including the
+       background because Direct2D adjusts edge pixels to both colors. */
+    uint32_t hash=cp*2654435761u+fg*2246822519u+bg*3266489917u+style;
+    ink_entry *entry=&r->runs[(hash^(hash>>16))%r->run_slots];
+    if (entry->family==family && entry->cp==cp && entry->fg==fg && entry->bg==bg)
+        return entry->pixels;
+    const uint32_t *pixels=natural_glyph(r,family,cp,fg,bg);
+    if (!pixels) return NULL;
+    size_t bytes=2*(size_t)r->cell_width*(size_t)r->cell_height*sizeof(uint32_t);
+    uint32_t *copy=entry->pixels ? entry->pixels : malloc(bytes);
+    if (!copy) return pixels;
+    memcpy(copy,pixels,bytes);
+    *entry=(ink_entry){family,cp,fg,bg,copy};
+    return copy;
 }
 
 static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_cell *cell,

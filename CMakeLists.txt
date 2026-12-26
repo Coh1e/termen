@@ -50,7 +50,7 @@ if(WIN32)
   add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/win_surface.c src/gui/color_font.c src/gui/win_clipboard.c)
   target_include_directories(termole_gdi PUBLIC src include)
   target_compile_definitions(termole_gdi PRIVATE _WIN32_WINNT=0x0A00)
-  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite shcore d3d11 dxguid)
+  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite d2d1 shcore d3d11 dxguid)
 endif()
 
 include(CTest)

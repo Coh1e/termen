@@ -1,6 +1,7 @@
 #define COBJMACROS
 #include "gui/gdi_render.h"
 #include <dwrite.h>
+#include <d2d1.h>
 #include "gui/win_surface.h"
 #include "core/links.h"
 #include "config.h"
@@ -327,11 +328,18 @@ static void fractional_ink(void)
     HGDIOBJ previous=SelectObject(dc,bitmap);
     IDWriteFactory *factory=NULL;
     IDWriteGdiInterop *interop=NULL;
-    IDWriteRenderingParams *params=NULL;
+    ID2D1Factory *draw=NULL;
+    ID2D1DCRenderTarget *surface=NULL;
+    ID2D1SolidColorBrush *brush=NULL;
+    D2D1_RENDER_TARGET_PROPERTIES props={.type=D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+        .pixelFormat={DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_IGNORE},.dpiX=96,.dpiY=96};
+    D2D1_COLOR_F black={0,0,0,1};
     IDWriteBitmapRenderTarget *target=NULL;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory)) ||
         FAILED(IDWriteFactory_GetGdiInterop(factory,&interop)) ||
-        FAILED(IDWriteFactory_CreateRenderingParams(factory,&params)) ||
+        FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&draw)) ||
+        FAILED(ID2D1Factory_CreateDCRenderTarget(draw,&props,&surface)) ||
+        FAILED(ID2D1DCRenderTarget_CreateSolidColorBrush(surface,&black,NULL,&brush)) ||
         FAILED(IDWriteGdiInterop_CreateBitmapRenderTarget(interop,NULL,64,64,&target)) ||
         FAILED(IDWriteBitmapRenderTarget_SetPixelsPerDip(target,1))) {
         check(0,"DirectWrite reference target");
@@ -342,14 +350,10 @@ static void fractional_ink(void)
         termole_gdi_renderer *r=termole_gdi_create(L"Consolas",em,0);
         check(r!=NULL,"fractional renderer");
         if (!r) break;
-        termole_gdi_paint_client(r,dc,&frame,0,64,64);
         int w=(int)termole_gdi_cell_width(r),h=(int)termole_gdi_cell_height(r);
         HDC ref=IDWriteBitmapRenderTarget_GetMemoryDC(target);
         RECT bounds={0,0,64,64};
-        HBRUSH paper=CreateSolidBrush(RGB(40,44,52));
-        FillRect(ref,&bounds,paper);
-        DeleteObject(paper);
-        GdiFlush();
+        check(SUCCEEDED(ID2D1DCRenderTarget_BindDC(surface,ref,&bounds)),"bind reference surface");
         IDWriteFontFace *face=NULL;
         HGDIOBJ old=SelectObject(dc,termole_gdi_face(r,0,0,NULL,NULL));
         HRESULT result=IDWriteGdiInterop_CreateFontFaceFromHdc(interop,dc,&face);
@@ -359,22 +363,37 @@ static void fractional_ink(void)
         FLOAT advance=(FLOAT)w;
         DWRITE_GLYPH_OFFSET offset={0};
         DWRITE_GLYPH_RUN run={face,em,1,&index,&advance,&offset,FALSE,0};
-        bool same=SUCCEEDED(result) && SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,&cp,1,&index)) &&
-            SUCCEEDED(IDWriteBitmapRenderTarget_DrawGlyphRun(target,0,termole_gdi_baseline(r),
-                DWRITE_MEASURING_MODE_NATURAL,&run,params,RGB(229,192,123),NULL));
-        int ink=0;
-        for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
-            COLORREF pixel=GetPixel(dc,x,y);
-            ink+=pixel!=RGB(40,44,52);
-            if (pixel!=GetPixel(ref,x,y)) same=false;
+        bool ready=SUCCEEDED(result) && SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,&cp,1,&index));
+        check(ready,"reference glyph");
+        const uint32_t pairs[][2]={{0xe5c07b,0x282c34},{0xffffff,0x282c34},
+                                   {0xffffff,0x325087},{0xe5c07b,0x282c34}};
+        for (int j=0;ready && j<4;j++) {
+            uint32_t fg=cell.foreground=pairs[j][0],bg=cell.background=pairs[j][1];
+            termole_gdi_paint_client(r,dc,&frame,0,64,64);
+            D2D1_COLOR_F ink={(fg>>16)/255.f,((fg>>8)&255)/255.f,(fg&255)/255.f,1};
+            D2D1_COLOR_F paper={(bg>>16)/255.f,((bg>>8)&255)/255.f,(bg&255)/255.f,1};
+            D2D1_POINT_2F start={0,termole_gdi_baseline(r)};
+            ID2D1DCRenderTarget_BeginDraw(surface);
+            ID2D1DCRenderTarget_Clear(surface,&paper);
+            ID2D1SolidColorBrush_SetColor(brush,&ink);
+            ID2D1DCRenderTarget_DrawGlyphRun(surface,start,&run,(ID2D1Brush*)brush,DWRITE_MEASURING_MODE_NATURAL);
+            bool same=SUCCEEDED(ID2D1DCRenderTarget_EndDraw(surface,NULL,NULL)) && GdiFlush();
+            int drawn=0;
+            for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+                COLORREF pixel=GetPixel(dc,x,y);
+                drawn+=pixel!=RGB(bg>>16,(bg>>8)&255,bg&255);
+                if (pixel!=GetPixel(ref,x,y)) same=false;
+            }
+            check(same && drawn,"colored edges match independent Direct2D glyph run");
         }
-        check(same && ink,"colored edges match natural DirectWrite glyph run");
         if (face) IDWriteFontFace_Release(face);
         termole_gdi_destroy(r);
     }
 done:
     if (target) IDWriteBitmapRenderTarget_Release(target);
-    if (params) IDWriteRenderingParams_Release(params);
+    if (brush) ID2D1SolidColorBrush_Release(brush);
+    if (surface) ID2D1DCRenderTarget_Release(surface);
+    if (draw) ID2D1Factory_Release(draw);
     if (interop) IDWriteGdiInterop_Release(interop);
     if (factory) IDWriteFactory_Release(factory);
     SelectObject(dc,previous);
