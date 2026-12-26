@@ -98,6 +98,7 @@ public:
 
     void set_colors(termole_color_defaults colors);
     termole_dynamic_colors dynamic_colors() const { return dynamic_; }
+    const auto& palette_overrides() const { return palette_overrides_; }
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;

@@ -136,6 +136,54 @@ static int unicode_input_test(void)
     return 0;
 }
 
+static int overlay_palette(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create(20,5,&vt)==TERMOLE_CORE_OK);
+    termole_font font={8,12,0xffffff,0,NULL,record};
+    termole_style *s=&font.style;
+    s->palette_mask[0]=0xffff;
+    s->palette[3]=0x00ff00;
+    strcpy(s->indicator_format,"line");
+    CHECK(termole_parse_alphabet("AS",&s->url_letters));
+    termole_vt_set_colors(vt,(termole_color_defaults){s,0xffffff,0});
+    const char input[]="https://a.org\033]4;0;#ffffff;1;#0000ff;3;#ff0000;12;#123456\a";
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    termole_links *links=termole_links_capture(vt,-1,&s->url_letters,true);
+    CHECK(termole_links_count(links)==1);
+    termole_find find={.active=true,.query="Find",.cursor=4,.length=4};
+    uint32_t pixels[160*60];
+    for (int step=0;step<3;++step) {
+        if (step==2) {
+            const char reset[]="\033]104;3\a";
+            CHECK(termole_vt_feed(vt,reset,sizeof reset-1)==TERMOLE_CORE_OK);
+        }
+        s->has_indicator_colors=s->has_jump_colors=step==1;
+        s->has_search_colors[0]=s->has_search_colors[1]=step==1;
+        s->indicator_bg=s->search_bg[1]=0xff0000;
+        s->jump_bg=s->search_bg[0]=0x0000ff;
+        s->jump_fg=0xffffff;
+        const termole_frame *live;
+        CHECK(termole_vt_frame(vt,&live)==TERMOLE_CORE_OK);
+        uint32_t expected=step==0 ? 0xff0000 : step==1 ? 0x0000ff : 0x00ff00;
+        for (int matched=0;matched<=1;++matched) {
+            termole_frame frame=*live;
+            frame.history_rows=frame.scroll_offset=4;
+            find.hit.total=matched;
+            frame.find=&find;
+            CHECK(termole_links_frame(links,s,&frame,false));
+            CHECK(frame.cells[0].foreground==0xffffff);
+            CHECK(termole_render(pixels,160,60,&font,&frame,false));
+            CHECK(pixels[0]==expected);
+            CHECK(pixels[12*160+155]==(step==1 ? 0xff0000 : 0x123456));
+            CHECK(pixels[160*60-1]==(matched ? expected : step==1 ? 0xff0000 : 0x0000ff));
+        }
+    }
+    termole_links_free(links);
+    termole_vt_free(vt);
+    return 0;
+}
+
 static int url_styles(void)
 {
     termole_vt *vt;
@@ -339,6 +387,7 @@ int main(void)
 {
     CHECK(!recolor_blocks());
     CHECK(!theme_defaults());
+    CHECK(!overlay_palette());
     CHECK(!url_styles());
     {
         termole_cell cell={.width=1,.background_is_default=1};

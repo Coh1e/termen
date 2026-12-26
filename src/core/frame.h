@@ -38,7 +38,7 @@ struct SessionFrame {
     termole_frame view() {
         termole_frame frame{columns,rows,cells.data(),cursor_column,cursor_row,
             cursor_visible,2,revision,history_rows,scroll_offset,output_serial,cursor_code,0,colors};
-        if (!extended.entries.empty()) frame.extended=&extended;
+        if (!extended.empty()) frame.extended=&extended;
         return frame;
     }
 };

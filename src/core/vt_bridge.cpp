@@ -5,6 +5,7 @@
 #include "core/links.h"
 #include "core/search.h"
 #include "core/frame_text.h"
+#include "core/palette.h"
 #include "core/decoration.h"
 #include "core/utf8.h"
 #include "gui/mouse.h"
@@ -232,6 +233,14 @@ termole_links *termole_links_capture(const termole_vt *vt, int offset,
     }
 }
 
+uint32_t frame_overlay_color(const termole_frame *frame,const termole_style *style,unsigned slot)
+{
+    if (slot>=16) return 0;
+    if (frame->extended && (frame->extended->ansi.mask & (1u<<slot)))
+        return frame->extended->ansi.rgb[slot];
+    return style->palette_mask[0] & (1u<<slot) ? style->palette[slot] : palette_rgb(slot);
+}
+
 const uint32_t *termole_frame_codepoints(const termole_frame *frame,size_t index,size_t *count) {
     if (!count) return nullptr;
     *count = 0;
@@ -263,6 +272,13 @@ termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out
         auto s = vt->screen.snapshot(offset);
         const int64_t base = int64_t(history-offset) * s.columns;
         vt->extended.entries.clear();
+        auto& ansi=vt->extended.ansi;
+        ansi.mask=0;
+        for (auto [slot,rgb]:vt->screen.palette_overrides()) {
+            if (slot>=16) break;
+            ansi.rgb[slot]=rgb;
+            ansi.mask|=1u<<slot;
+        }
         vt->cells.resize(s.cells.size());
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i],vt->screen);
@@ -282,7 +298,7 @@ termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out
                      s.cursor_row, s.cursor_visible, 2, vt->frame.serial + 1,
                      static_cast<uint32_t>(history), static_cast<uint32_t>(offset),
                      vt->output_serial, vt->screen.cursor_code(), 0, vt->screen.dynamic_colors()};
-        if (!vt->extended.entries.empty()) vt->frame.extended=&vt->extended;
+        if (!vt->extended.empty()) vt->frame.extended=&vt->extended;
         *out = &vt->frame;
     });
 }

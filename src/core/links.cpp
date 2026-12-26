@@ -240,9 +240,9 @@ bool termole_links_frame(termole_links *l, const termole_style *style,
         size_t(frame->columns) * frame->rows != l->cells.size()) return false;
     try { l->overlay = l->cells; } catch (...) { return false; }
     const auto fg = style->has_jump_colors ? style->jump_fg :
-        (style->palette_mask[0] & 1) ? style->palette[0] : palette_rgb(0);
+        frame_overlay_color(frame,style,0);
     const auto bg = style->has_jump_colors ? style->jump_bg :
-        (style->palette_mask[0] & 8) ? style->palette[3] : palette_rgb(3);
+        frame_overlay_color(frame,style,3);
     for (size_t i = 0; i < l->hints.size(); ++i) {
         if (!termole_links_suffix(l, i)) continue;
         auto& h = l->hints[i];
@@ -289,7 +289,8 @@ bool termole_links_frame(termole_links *l, const termole_style *style,
         }
     }
     frame->cells = l->overlay.data();
-    frame->extended = l->extended.entries.empty() ? nullptr : &l->extended;
+    l->extended.ansi=frame->extended ? frame->extended->ansi : FrameAnsi{};
+    frame->extended = l->extended.empty() ? nullptr : &l->extended;
     frame->cursor_visible = 0;
     frame->dirty = 2;
     return true;

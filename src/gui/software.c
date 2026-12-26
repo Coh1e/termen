@@ -8,6 +8,7 @@
 #include <string.h>
 #include "core/unicode.h"
 #include "core/palette.h"
+#include "core/frame_text.h"
 
 static bool underline_pixel(unsigned kind,int x,int y,int height)
 {
@@ -106,9 +107,9 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
     }
     int x = width - 2*margin - span;
     uint32_t fg = s->has_indicator_colors ? s->indicator_fg :
-                  (s->palette_mask[0] & 1) ? s->palette[0] : 0x0c0c0c;
+                  frame_overlay_color(frame,s,0);
     uint32_t bg = s->has_indicator_colors ? s->indicator_bg :
-                  (s->palette_mask[0] & (1u<<12)) ? s->palette[12] : 0x3b78ff;
+                  frame_overlay_color(frame,s,12);
     for (int row = y-margin; row < y+ch+margin; ++row)
         for (int col = x-margin; col < width-margin; ++col)
             pixels[(size_t)row*stride+col] = bg;
@@ -146,9 +147,9 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
     unsigned miss=find ? (find->length && !find->hit.total) : !unicode_scalar(entry.value);
     unsigned slot=miss ? 1 : 3;
     uint32_t fg=s->has_search_colors[miss] ? s->search_fg[miss] :
-        (s->palette_mask[0]&1) ? s->palette[0] : palette_rgb(0);
+        frame_overlay_color(frame,s,0);
     uint32_t bg=s->has_search_colors[miss] ? s->search_bg[miss] :
-        (s->palette_mask[0]&(1u<<slot)) ? s->palette[slot] : palette_rgb(slot);
+        frame_overlay_color(frame,s,slot);
     int cw=font->width,ch=font->height,margin=cw/2;
     if (margin>width/4) margin=width/4;
     if (margin>height/4) margin=height/4;
