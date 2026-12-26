@@ -484,6 +484,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     if (width <= 0 || height <= 0) goto overlay;
     pixels += (size_t)top * stride + left;
     for (int row = 0; row < frame->rows && row * ch < height; ++row) {
+        int spill_col=-1;
+        uint32_t spill_bg=0;
         for (int col = 0; col < frame->columns && col * cw < width; ++col) {
             const termole_cell *cell = frame->cells + (size_t)row * frame->columns + col;
             if (cell->continuation) continue;
@@ -559,38 +561,49 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,bg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
-            if (!box && !scaled && !opaque && !cursor && !mask && !color && !attrs && bg == font->background) continue;
+            /* The second column of the font buffer can contain a right
+               bearing. Keep it under the next glyph, never over a selection,
+               cursor or a change of background. Do not extend decorations. */
+            bool under=spill_col==col && spill_bg==bg && !cursor && !cell->selected && !sized;
+            if (spill_col!=col && !box && !scaled && !opaque && !cursor && !mask &&
+                !color && !attrs && bg==font->background) continue;
+            bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
+                !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
+            spill_col=spill ? col+1 : -1;
+            spill_bg=bg;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
-                for (int x = 0; x < span && col * cw + x < width; ++x) {
+                for (int x = 0; x < (spill ? 2*cw : span) && col * cw + x < width; ++x) {
+                    uint32_t base=under && x<cw ? dst[x] : bg;
                     uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
                                 shape == 2 ? y >= cursor_top && y < cursor_top+underline :
                                 shape == 3 ? false :
                                 x == 0 || y == 0 || x == span-1 || y == ch-1;
                     if (cursor && edge) dst[x] = cursor_color;
-                    else if (line) dst[x] = fg;
-                    else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
+                    else if (x<span && line) dst[x] = fg;
+                    else if (x<span && visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
                              underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement))
                         dst[x] = line_color;
                     else if (box) {
                         unsigned alpha=box_coverage(box,x,y,span,ch,stroke,font->placement.box_pattern);
-                        dst[x]=blend(bg,fg,alpha);
+                        dst[x]=blend(base,fg,alpha);
                     }
                     else if (opaque) {
                         uint32_t sample=opaque[(size_t)y*cw*2+x]&0xffffff;
-                        dst[x]=font->placement.gamma_correct ? glyph_pixel(font,bg,fg,sample^paper) : sample;
+                        dst[x]=font->placement.gamma_correct ? glyph_pixel(font,base,fg,sample^paper) :
+                               sample==bg ? base : sample;
                     }
                     else if (scaled) {
                         uint32_t src=scaled[(size_t)y*span+x];
                         dst[x]=color_pixel(font,bg,src);
                     } else if (color) {
                         int sx=x-font->placement.dx,sy=y-font->placement.dy;
-                        uint32_t src=sx>=0 && sx<span && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
-                        dst[x] = color_pixel(font,bg,src);
-                    } else dst[x] = coverage ? glyph_pixel(font, bg, fg, coverage) : bg;
+                        uint32_t src=sx>=0 && sx<(spill ? 2*cw : span) && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
+                        dst[x] = color_pixel(font,base,src);
+                    } else dst[x] = coverage ? glyph_pixel(font, base, fg, coverage) : base;
                 }
             }
             free(scaled);

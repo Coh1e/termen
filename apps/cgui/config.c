@@ -833,6 +833,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"tweak.overflowing-glyphs")) cfg->face_sizes.clip_glyphs=!value;
     else if (!strcmp(key,"tweak.damage-whole-window")) cfg->face_sizes.damage_whole_window=value;
     else if (!strcmp(key,"tweak.font-monospace-warn")) cfg->face_sizes.suppress_width_warning=!value;
     else if (!strcmp(key,"main.box-drawings-uses-font-glyphs")) cfg->face_sizes.box_font=value;

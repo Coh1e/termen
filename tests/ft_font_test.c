@@ -60,6 +60,7 @@ int main(int argc, char **argv)
     if (!feature_probe()) return 24;
     if (!width_warning_probe()) return 22;
     if (!timer_probe()) return 23;
+    if (!overflow_probe()) return 41;
     if (!gamma_probe()) return 21;
     if (!font_geometry_probe()) return 20;
     startup_config custom={0};

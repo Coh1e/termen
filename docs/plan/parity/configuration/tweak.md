@@ -3,7 +3,7 @@
 | I 行号与名称 | 预期行为 | 实现或测试 | 结论与复验 |
 | --- | --- | --- | --- |
 | 1860 `scaling-filter` | 位图缩小滤镜 | config:898,1800 | bitmap_filter.zig 逐滤镜验证预乘透明度及采样，另有 Calibri 字形缩小对比 |
-| 1868 `overflowing-glyphs` | 允许宽字形溢出邻格 | config:915 / window:581 | 有，核对相邻空格与非空格 |
+| 1868 `overflowing-glyphs` | 允许宽字形溢出邻格 | config:915 / window:581 | config、software 验布尔开关、相邻空格与非空格、选区、光标和异色背景，gdi_render、ft_font 验偏移一列的实心方块 |
 | 1886 `render-timer` | 绘制耗时输出 | config:906,1792 | 有，核对输出位置 |
 | 1892 `box-drawing-base-thickness`、1899 `box-drawing-solid-shades` | 线宽及阴影块 | config:920,1855 / window:1255 | Box.stroke 已验 1×2 单元、96/192 DPI 及极端线宽上限。阴影块外观未人工比对 |
 | 1909 `delayed-render-lower`、`delayed-render-upper` | 合并绘制上下限 | config:891,1756 / window:867 | RenderBatch 和一次性定时器验证上下限与停用后的立即刷新 |

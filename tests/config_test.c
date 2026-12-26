@@ -683,6 +683,12 @@ int main(int count,char **args)
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=false", &cfg) && cfg.disable_alternate_scroll);
     CHECK(!config_read_text("[mouse]\nalternate-scroll-mode=1", &cfg) && cfg.disable_alternate_scroll);
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=true", &cfg) && !cfg.disable_alternate_scroll);
+    CHECK(!cfg.face_sizes.clip_glyphs);
+    CHECK(config_read_text("[tweak]\noverflowing-glyphs=false\ngrapheme-shaping=false",&cfg));
+    CHECK(cfg.face_sizes.clip_glyphs && cfg.width_policy.disable_shaping);
+    CHECK(!config_read_text("[tweak]\noverflowing-glyphs=1",&cfg) && cfg.face_sizes.clip_glyphs);
+    CHECK(!config_read_text("[tweak]\noverflowing-glyphs='false'",&cfg) && cfg.face_sizes.clip_glyphs);
+    CHECK(config_read_text("[tweak]\noverflowing-glyphs=true",&cfg) && !cfg.face_sizes.clip_glyphs);
     CHECK(config_read_text("[tweak]\ngrapheme-width-method='max'\ngrapheme-shaping=false", &cfg));
     CHECK(cfg.width_policy.method == 1 && cfg.width_policy.disable_shaping);
     CHECK(config_assign(&cfg, "tweak", "grapheme-width-method", "wcswidth"));

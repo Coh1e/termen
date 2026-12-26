@@ -413,6 +413,7 @@ int main(int argc, char **argv)
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");
     check(width_warning_probe(),"proportional font warning and opt-out");
     check(timer_probe(),"frame timer at the top right");
+    check(overflow_probe(),"right overhang, explicit clipping, wide glyph and grid edge");
     check(gamma_probe(),"linear edge blending on black and white");
     check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
     startup_config geometry;

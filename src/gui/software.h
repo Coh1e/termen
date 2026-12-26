@@ -4,7 +4,8 @@
 #include "font_geometry.h"
 
 /* Top-down XRGB8888 pixels. By default glyph coverage uses the low byte.
-   Scratch holds at most two terminal columns. */
+   Each non-null buffer contains height rows of 2 * width pixels, even
+   for single-column glyphs. Clear unused pixels to transparent or paper. */
 typedef struct {
     int width, height;
     uint32_t foreground, background;

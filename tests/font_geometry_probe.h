@@ -83,6 +83,36 @@ static bool timer_probe(void)
     return true;
 }
 
+static bool overflow_probe(void)
+{
+    termole_cell cells[2]={
+        {.foreground=0x33ff11,.width=1,.codepoints={0x2588},.codepoint_count=1},
+        {.width=1}
+    };
+    termole_frame frame={.columns=2,.rows=1,.cells=cells};
+    uint32_t pixels[128*96];
+    startup_config cfg;
+    if (!config_read_text("[main]\nbox-drawings-uses-font-glyphs=true",&cfg)) return false;
+    int w=font_readback(&cfg,&frame,pixels);
+    if (w<2 || w>64) return false;
+    for (int i=0;i<4;++i) {
+        char text[192];
+        snprintf(text,sizeof text,"[main]\nbox-drawings-uses-font-glyphs=true\n"
+            "horizontal-letter-offset='%dpx'\n[tweak]\n%s",w,
+            i==1 || i==2 ? "overflowing-glyphs=false" : "");
+        if (!config_read_text(text,&cfg)) return false;
+        cells[0].width=i==2 ? 2 : 1;
+        cells[1].continuation=i==2;
+        frame.columns=i==3 ? 1 : 2;
+        if (font_readback(&cfg,&frame,pixels)!=w) return false;
+        int green=0;
+        for (int y=0;y<96;++y) for (int x=w;x<2*w;++x)
+            green+=((pixels[y*128+x]>>8)&255)>200;
+        if ((green>0)!=(i==0 || i==2)) return false;
+    }
+    return true;
+}
+
 static bool gamma_probe(void)
 {
     termole_cell cells[2]={

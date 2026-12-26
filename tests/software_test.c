@@ -754,8 +754,47 @@ static int theme_defaults(void)
     return 0;
 }
 
+static const uint32_t *overhang_mask(void *context,const termole_cell *cell)
+{
+    (void)context;
+    static const uint32_t left[]={0,0,255,255},right[]={0,255,0,0};
+    return cell->codepoints[0]=='L' ? left : right;
+}
+
+static int overhang(void)
+{
+    termole_cell cells[3]={
+        {.width=1,.foreground=0xff0000,.codepoints={'L'},.codepoint_count=1},
+        {.width=1,.foreground=0x00ff00,.codepoints={'R'},.codepoint_count=1},
+        {.width=1}
+    };
+    termole_frame frame={.columns=3,.rows=1,.cells=cells,.cursor_column=1};
+    termole_font font={.width=2,.height=1,.glyph=overhang_mask};
+    uint32_t p[6];
+    CHECK(termole_render(p,6,1,&font,&frame,false));
+    CHECK(p[2]==0xff0000 && p[3]==0x00ff00 && !p[4] && !p[5]);
+    cells[1].codepoint_count=0;
+    cells[1].selected=1;
+    CHECK(termole_render(p,6,1,&font,&frame,false) && p[2]==0x265b98 && p[3]==0x265b98);
+    cells[1].selected=0;
+    cells[1].background=0x115599;
+    CHECK(termole_render(p,6,1,&font,&frame,false) && p[2]==0x115599 && p[3]==0x115599);
+    cells[1].background=0;
+    frame.cursor_visible=1;
+    frame.cursor_code=2;
+    CHECK(termole_render(p,6,1,&font,&frame,true) && p[2]==0x00ff00 && p[3]==0x00ff00);
+    frame.cursor_visible=0;
+    font.placement.clip_glyphs=true;
+    CHECK(termole_render(p,6,1,&font,&frame,true) && !p[2] && !p[3]);
+    font.placement.clip_glyphs=false;
+    p[3]=0x123456;
+    CHECK(termole_render(p,3,1,&font,&frame,true) && p[2]==0xff0000 && p[3]==0x123456);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!overhang());
     CHECK(!geometry());
     CHECK(!boxes());
     CHECK(!frame_timer());

@@ -4,7 +4,7 @@
 
 typedef struct {
     int dx,dy,baseline;
-    bool gamma_correct,box_font,box_pattern;
+    bool gamma_correct,box_font,box_pattern,clip_glyphs;
     float box_factor;
     unsigned box_dpi,render_timer,workers,scaling_filter;
     bool damage_whole_window;
@@ -38,6 +38,7 @@ static inline bool font_measure(const termole_face_sizes *sizes,termole_zoom zoo
     p->gamma_correct=sizes && sizes->gamma_correct;
     p->box_font=sizes && sizes->box_font;
     p->box_pattern=sizes && sizes->box_pattern;
+    p->clip_glyphs=sizes && sizes->clip_glyphs;
     p->box_factor=sizes && sizes->box_factor_set ? sizes->box_factor : 0.04f;
     p->box_dpi=dpi;
     p->workers=sizes && sizes->workers_set ? sizes->workers : ~0u;

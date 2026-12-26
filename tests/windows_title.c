@@ -112,11 +112,18 @@ static const struct { const char *send,*expect; } phases[]={
     {"\033[2;4H\033[48;2;221;33;1m \033[27;93H \033[0m\033]2;Mouse9\a","\033[B"}
 };
 
-static const char wire_alphabet[]="^[]<;0123456789MmOABT $#";
 
 static char visible_byte(char byte)
 {
     return byte=='\033' ? '^' : byte=='\t' ? 'T' : byte;
+}
+
+static const char *expected_report(int phase)
+{
+    const char *report="";
+    for (int i=0;i<phase-1;i++)
+        if (*phases[i].expect) report=phases[i].expect;
+    return report;
 }
 
 static int verify_mouse(void)
@@ -148,11 +155,17 @@ static int verify_mouse(void)
         }
         // Print the actual bytes received in the preceding phase. Keep the
         // last report through the resize handshake, which sends no input.
+        // Match the preceding glyph as well. A right overhang can affect
+        // the first pixels of the next cell even for ASCII text.
+        const char *expected=expected_report(i+1);
+        char reference[80]={0};
+        if (strlen(expected)>=sizeof reference) return 57;
+        for (unsigned j=0;expected[j];j++) reference[j]=visible_byte(expected[j]);
         char text[512];
         int size=snprintf(text,sizeof text,
             "%s\033[HInput probe %u\033[K\033[6;1H\033[2KREPORT: %s"
-            "\033[10;1H%s\033[11;1HESC is shown as ^ and Tab as T",
-            i==7 ? "\033[2J" : "",i+1,received,wire_alphabet);
+            "\033[10;1H\033[2KREPORT: %s\033[11;1HESC is shown as ^ and Tab as T",
+            i==7 ? "\033[2J" : "",i+1,received,reference);
         DWORD n,len=(DWORD)strlen(phases[i].send);
         if (size<=0 || size>=(int)sizeof text ||
             !WriteFile(out,text,(DWORD)size,&n,NULL) || n!=(DWORD)size) return 56;
@@ -174,10 +187,8 @@ static int check_wire_image(const DWORD *pixels,int width,int cw,int ch,int phas
 {
     // Compare glyphs using the same face and DPI inside each frame. This also
     // detects swapped digits and stale text even when ink counts are equal.
-    const char *report="";
-    for (int i=0;i<phase-1;i++)
-        if (*phases[i].expect) report=phases[i].expect;
-    if (width<(int)strlen(wire_alphabet)*cw) return 0;
+    const char *report=expected_report(phase);
+    if (width<(8+(int)strlen(report))*cw) return 0;
     for (int row=0;row<=5;row+=5) {
         int ink=0;
         for (int y=row*ch;y<(row+1)*ch;y++) {
@@ -188,12 +199,10 @@ static int check_wire_image(const DWORD *pixels,int width,int cw,int ch,int phas
         if (ink<40) return 0;
     }
     for (int j=0;report[j];j++) {
-        const char *ref=strchr(wire_alphabet,visible_byte(report[j]));
-        if (!ref || (9+j)*cw>width) return 0;
         int ink=0;
         for (int y=0;y<ch;y++) {
             const DWORD *actual=pixels+(size_t)(5*ch+y)*width+(8+j)*cw;
-            const DWORD *sample=pixels+(size_t)(9*ch+y)*width+(ref-wire_alphabet)*cw;
+            const DWORD *sample=pixels+(size_t)(9*ch+y)*width+(8+j)*cw;
             for (int x=0;x<cw;x++) {
                 if ((actual[x]^sample[x])&0xffffff) return 0;
                 if ((actual[x]^pixels[width-1])&0xffffff) ++ink;
@@ -204,7 +213,7 @@ static int check_wire_image(const DWORD *pixels,int width,int cw,int ch,int phas
     int end=(8+(int)strlen(report))*cw;
     for (int y=5*ch;y<6*ch;y++)
         for (int x=end;x<width;x++)
-            if ((pixels[(size_t)y*width+x]^pixels[width-1])&0xffffff) return 0;
+            if ((pixels[(size_t)y*width+x]^pixels[(size_t)(y+4*ch)*width+x])&0xffffff) return 0;
     return 1;
 }
 

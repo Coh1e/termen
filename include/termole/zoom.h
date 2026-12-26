@@ -38,6 +38,7 @@ typedef struct termole_face_sizes {
     unsigned workers,workers_set,scaling_filter,surface_depth;
     float box_factor;
     int box_factor_set, box_font, box_pattern, suppress_width_warning;
+    int clip_glyphs;
 } termole_face_sizes;
 
 /* Window geometry always uses system DPI. Only font measurement can opt in. */
