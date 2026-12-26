@@ -111,7 +111,7 @@ static void fractional_grid(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     variants();
     fractional_grid();
@@ -224,6 +224,28 @@ int main(void)
         }
     }
     termole_gdi_destroy(toml);
+    if (argc==2 && !strcmp(argv[1],"--nerd")) {
+        const WCHAR *family=L"JetBrainsMono Nerd Font";
+        termole_gdi_renderer *nf=termole_gdi_create(L"Consolas, JetBrainsMono Nerd Font",27,0);
+        if (!nf) return 1;
+        termole_cell icons[2]={
+            {.codepoints={0xe0b0},.codepoint_count=1,.width=1,.foreground=0xffffff},
+            {.codepoints={0xf120},.codepoint_count=1,.width=1,.foreground=0xffffff}
+        };
+        termole_frame chart={.cells=icons,.columns=2,.rows=1};
+        termole_gdi_colors(nf,0xffffff,0);
+        termole_gdi_paint(nf,memory,&chart,0);
+        int width=(int)termole_gdi_cell_width(nf), height=(int)termole_gdi_cell_height(nf);
+        int pixels[2]={0};
+        for (int i=0;i<2;++i) {
+            check(!wcscmp(termole_gdi_family(nf,icons[i].codepoints[0],0),family),"configured Nerd Font");
+            for (int y=0;y<height;++y) for (int x=0;x<width;++x)
+                pixels[i]+=GetPixel(memory,i*width+x,y)!=RGB(0,0,0);
+        }
+        printf("Nerd Font ink %d %d\n",pixels[0],pixels[1]);
+        check(pixels[0] && pixels[1] && pixels[0]!=pixels[1],"distinct Powerline and terminal glyphs");
+        termole_gdi_destroy(nf);
+    }
 
     termole_gdi_renderer *large = termole_gdi_create(L"Consolas, Segoe UI Emoji", 32, 0);
     if (!large) return 1;

@@ -66,7 +66,18 @@ static void add_family(font_list *list,IDWriteFontCollection *collection,const W
         DWRITE_FONT_STRETCH_NORMAL,(DWRITE_FONT_STYLE)request.slant,&entry.coverage);
     IDWriteFontFamily_Release(family);
     if (FAILED(result)) return;
-    entry.handle=make_font(name,(int)(em+0.5),request.weight,request.slant!=0,request.no_antialias);
+    // A typographic family can have a different Win32 name. Passing the
+    // former to CreateFontW can silently select an unrelated system font.
+    IDWriteLocalizedStrings *aliases=NULL;
+    WCHAR gdi_name[LF_FACESIZE];
+    const WCHAR *selected=name;
+    if (SUCCEEDED(IDWriteFont_GetInformationalStrings(entry.coverage,
+            DWRITE_INFORMATIONAL_STRING_WIN32_FAMILY_NAMES,&aliases,&exists)) && aliases) {
+        if (exists && SUCCEEDED(IDWriteLocalizedStrings_GetString(aliases,0,gdi_name,LF_FACESIZE)) &&
+            *gdi_name) selected=gdi_name;
+        IDWriteLocalizedStrings_Release(aliases);
+    }
+    entry.handle=make_font(selected,(int)(em+0.5),request.weight,request.slant!=0,request.no_antialias);
     if (entry.handle) list->families[list->count++]=entry;
     else IDWriteFont_Release(entry.coverage);
 }

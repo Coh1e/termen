@@ -3,8 +3,31 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int nerd_icons(const char *path)
+{
+    if (!FcConfigAppFontAddFile(NULL,(const FcChar8 *)path)) return 1;
+    startup_config cfg={0};
+    typeface f={0};
+    if (!config_read_text("[main]\nfont='DejaVu Sans Mono, JetBrainsMono Nerd Font:pixelsize=27'",&cfg)
+        || !load_font(&f,&cfg,96)) return 2;
+    int ink[2]={0};
+    for (int i=0;i<2;++i) {
+        termole_cell cell={.codepoints={i ? 0xf120 : 0xe0b0},.codepoint_count=1,.width=1};
+        FT_Face face=cluster_face(&f,&cell);
+        if (!face || !strstr(face->family_name,"JetBrainsMono") ||
+            !FT_Get_Char_Index(face,cell.codepoints[0])) { release_font(&f); return 3; }
+        const uint32_t *mask=f.font.glyph(&f,&cell);
+        if (mask) for (int y=0;y<f.font.height;++y) for (int x=0;x<f.font.width;++x)
+            ink[i]+=mask[y*2*f.font.width+x]!=0;
+        fprintf(stderr,"%s U+%04X ink=%d\n",face->family_name,cell.codepoints[0],ink[i]);
+    }
+    release_font(&f);
+    return !ink[0] || !ink[1] || ink[0]==ink[1];
+}
+
 int main(int argc, char **argv)
 {
+    if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
     startup_config custom={0};
     if (!config_read_text("[main]\ndpi-aware=true\nfont='DejaVu Sans Mono:pixelsize=16'\n"
