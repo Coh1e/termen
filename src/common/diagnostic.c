@@ -11,7 +11,32 @@
 
 static _Thread_local bool colorize;
 #ifdef _WIN32
-static _Thread_local HANDLE console;
+#include "win_log_pipe.h"
+static _Thread_local HANDLE console,redirected;
+static _Thread_local log_pipe *writer;
+
+void app_log_begin_pipe(void)
+{
+    HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
+    redirected=GetFileType(err)==FILE_TYPE_PIPE ? err : NULL;
+}
+
+bool app_log_pipe_record(const void *bytes,size_t size)
+{
+    if (!redirected) return false;
+    if (!writer) writer=log_pipe_start(redirected);
+    // A full or broken diagnostic stream drops a whole record. Never fall
+    // back to a blocking write on the window thread.
+    log_pipe_enqueue(writer,bytes,size);
+    return true;
+}
+
+void app_log_finish_pipe(void)
+{
+    log_pipe_finish(writer);
+    writer=NULL;
+    redirected=NULL;
+}
 #endif
 
 static _Thread_local app_log_level threshold=APP_WARNING;
@@ -30,7 +55,7 @@ bool app_log_auto_color(void)
     DWORD mode;
     WCHAR probe[1];
     HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
-    return GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) &&
+    return !redirected && GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) &&
            (mode&ENABLE_VIRTUAL_TERMINAL_PROCESSING) &&
            !GetEnvironmentVariableW(L"NO_COLOR",probe,1);
 #else
@@ -46,7 +71,7 @@ void app_log_color(bool enabled)
     // Probe before a redirected child can stall the shared stream.
     DWORD mode;
     HANDLE err=GetStdHandle(STD_ERROR_HANDLE);
-    console=!receiver && GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) ? err : NULL;
+    console=!receiver && !redirected && GetFileType(err)==FILE_TYPE_CHAR && GetConsoleMode(err,&mode) ? err : NULL;
 #endif
 }
 
@@ -78,6 +103,7 @@ void app_log(app_log_level level,const char *format,...)
         memcpy(line,prefix,offset);
         if (receiver) receiver(target,line,n);
 #ifdef _WIN32
+        else if (redirected) app_log_pipe_record(line,n);
         else if (console) {
             CONSOLE_SCREEN_BUFFER_INFO screen;
             DWORD written;

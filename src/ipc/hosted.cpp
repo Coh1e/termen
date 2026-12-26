@@ -229,6 +229,9 @@ int relay(LocalHandle peer,bool pipe,bool errors)
             return static_cast<int>(termole_ipc_load_u32(buffer.data()));
         } else {
             if (frame.type!=log_message && !(frame.type==output && pipe) && !(frame.type==diagnostic && errors)) return 1;
+#ifdef _WIN32
+            if (frame.type==log_message && app_log_pipe_record(buffer.data(),frame.size)) continue;
+#endif
             FILE *stream=frame.type==output ? stdout : stderr;
             if (fwrite(buffer.data(),1,frame.size,stream)!=frame.size || fflush(stream)) return 1;
         }

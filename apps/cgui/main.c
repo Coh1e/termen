@@ -917,5 +917,8 @@ int wmain(int argc,wchar_t **argv)
     }
     if (AttachConsole(ATTACH_PARENT_PROCESS))
         for (unsigned i=0;i<3;++i) if (saved[i]) SetStdHandle(ids[i],saved[i]);
-    return window_entry(argc,argv);
+    app_log_begin_pipe();
+    int status=window_entry(argc,argv);
+    app_log_finish_pipe();
+    return status;
 }
