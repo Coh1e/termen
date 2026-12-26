@@ -144,7 +144,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole --server [--print-pid FILE|1|2]");
 #ifndef __APPLE__
-            puts("       termole --client PID [-N|--no-wait] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
+            puts("       termole --client PID [-N|--no-wait] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
             puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
 #endif
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");

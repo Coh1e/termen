@@ -68,7 +68,7 @@ public:
         // Prepare storage before fork. Only the child switches environ, so
         // execvp also searches the overridden PATH without changing the host.
         std::vector<char*> environment;
-        for (char **p = environ; p && *p; ++p) {
+        for (char **p = client_environment ? client_environment : environ; p && *p; ++p) {
             std::string_view entry(*p);
             auto key = entry.substr(0, entry.find('='));
             if (key != "COLORTERM" && key != "PWD" &&

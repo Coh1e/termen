@@ -1,4 +1,5 @@
 #include "ipc/hosted.h"
+#include "platform/terminal_environment.h"
 #include "ipc/session_protocol.h"
 #include <algorithm>
 #include <array>
@@ -15,6 +16,10 @@
 #else
 #include <poll.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#define environ (*_NSGetEnviron())
+#endif
 #endif
 
 namespace termole::ipc {
@@ -100,7 +105,7 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,bool resolve)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool resolve)
 {
     auto path=[&](Text& value) {
         if (value.empty()) return false;
@@ -112,6 +117,10 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         if (arg==ARG("--pipe")) pipe=true;
         else if (arg==ARG("--stderr")) errors=true;
         else if (arg==ARG("--borderless")) continue;
+        else if (arg==ARG("-E") || arg==ARG("--client-environment")) {
+            if (forward) return false;
+            forward=i;
+        }
         else if (arg==ARG("-N") || arg==ARG("--no-wait")) {
             if (detach) return false;
             detach=i;
@@ -124,7 +133,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         }
         else if (arg==ARG("--env")) ++i;
         else if (arg==ARG("-T") || arg==ARG("-W") || arg==ARG("-w")) ++i;
-        else if (!detach && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
+        else if (!detach && !forward && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
                  (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
         else return false;
     }
@@ -196,16 +205,46 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     if (!size || size>max_request || size%sizeof(share_char)) return;
     std::vector<share_char> data(size/sizeof(share_char));
     if (!read_bytes(peer,{reinterpret_cast<uint8_t*>(data.data()),size}) || data.back()) return;
+    // An empty first field introduces a NUL-delimited environment block.
+    // Its empty terminator separates it from argv (which may contain empty strings).
+    const bool snapshot=data.front()==0;
+    size_t offset=0;
+    platform::EnvironmentBase base=nullptr;
+#ifndef _WIN32
+    std::vector<char*> variables;
+#endif
+    if (snapshot) {
+        ++offset;
+        while (offset<data.size() && data[offset]) {
+            std::basic_string_view<share_char> item(data.data()+offset);
+            if (item.find('=',1)==item.npos) return;
+#ifndef _WIN32
+            if (item.front()=='=') return;
+            variables.push_back(data.data()+offset);
+#endif
+            offset+=item.size()+1;
+        }
+        if (offset>=data.size()) return;
+        ++offset;
+#ifdef _WIN32
+        base=data.data()+1;
+#else
+        variables.push_back(nullptr);
+        base=variables.data();
+#endif
+    }
     std::vector<Text> args{ARG("termole")};
-    for (size_t offset=0;offset<data.size();) {
+    while (offset<data.size()) {
         if (args.size()>=4096) return;
         args.emplace_back(data.data()+offset);
         offset+=args.back().size()+1;
     }
     bool pipe=false,errors=false;
-    size_t detach=0;
-    if (!validate_window(args,pipe,errors,detach,false)) return;
-    if (detach) args.erase(args.begin()+detach);
+    size_t detach=0,forward=0;
+    if (!validate_window(args,pipe,errors,detach,forward,false) || snapshot!=(forward!=0)) return;
+    for (auto i : {std::max(detach,forward),std::min(detach,forward)})
+        if (i) args.erase(args.begin()+i);
+    platform::ScopedClientEnvironment scope(base);
     std::vector<share_char*> argv;
     for (auto& arg:args) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -235,9 +274,30 @@ int launch(int argc,share_char **argv)
     }
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false;
-    size_t detach=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,true)) return 2;
+    size_t detach=0,forward=0;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,true)) return 2;
     Text payload;
+    if (forward) {
+        payload.push_back(0);
+#ifdef _WIN32
+        auto raw=GetEnvironmentStringsW();
+        if (!raw) return 1;
+        struct Guard { wchar_t* p; ~Guard(){ FreeEnvironmentStringsW(p); } } guard{raw};
+        for (auto p=raw;*p;) {
+            size_t n=wcslen(p)+1;
+            payload.append(p,n);
+            p+=n;
+            if (payload.size()>max_request/sizeof(share_char)) return 2;
+        }
+#else
+        for (auto p=environ;p && *p;++p) {
+            payload+=*p;
+            payload.push_back(0);
+            if (payload.size()>max_request) return 2;
+        }
+#endif
+        payload.push_back(0);
+    }
     for (int i=1;i<argc;i++) {
         payload+=args[i];
         payload.push_back(0);

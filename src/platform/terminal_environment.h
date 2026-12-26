@@ -2,6 +2,25 @@
 #include <string_view>
 
 namespace termole::platform {
+// The hosted worker owns this snapshot for the duration of the window.
+// PTY creation runs synchronously on that thread. Never replace the process
+// environment, even briefly, while other windows may be starting.
+#ifdef _WIN32
+using EnvironmentBase = const wchar_t*;
+#else
+using EnvironmentBase = char**;
+#endif
+inline thread_local EnvironmentBase client_environment = nullptr;
+
+struct ScopedClientEnvironment {
+    EnvironmentBase previous;
+    explicit ScopedClientEnvironment(EnvironmentBase base) : previous(client_environment)
+    {
+        client_environment = base;
+    }
+    ~ScopedClientEnvironment() { client_environment = previous; }
+};
+
 // An inner PTY has no ownership of the outer window, integration or control
 // socket. Filter inherited values only. Explicit child settings win.
 inline constexpr std::string_view outer_terminal_keys[] = {

@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 12 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 86/86、Linux 80/80 通过，均无跳过，见 build/history/fresh-detach.xml 和 build/detach-recheck-linux.xml。Linux 首轮 x11_wheel_reload 未读到预期的单次响铃结果（build/detach-linux.log），与 posix_pty_c、hosted_io 各独立复跑三次通过（build/detach-repeat.log），偶发原因未确定。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 12 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 86/86、Linux 80/80 通过，均无跳过，见 build/history/fresh-env.xml 和 build/env-linux.xml。此前 Linux -N 首轮 x11_wheel_reload 未读到预期的单次响铃结果（build/detach-linux.log），与 posix_pty_c、hosted_io 各独立复跑三次通过（build/detach-repeat.log），偶发原因未确定。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -276,7 +276,7 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 ## Server 与 IPC
 
-Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定独立的 host-PID 端点后才发布 PID。cli list 先验证对端 PID，再区分空服务与已退出进程。验证三种输出目标、重复查询、同名文件拒绝、退出后查询失效，Windows 另验重定向 EOF、强制停止清理和无效参数，Linux 另验 SIGTERM 与同路径替换文件保留。Linux 非正常强杀可能遗留文件。--client PID --js 已接入私有窗口。hosted_io 同时启动三个窗口，断开第三个客户端并检查窗口消失，另两个分别校验跨 16 KiB 边界的中文、Emoji、长数据、诊断和退出码 37、38。Windows 另核对窗口所属进程。同一测试在三个 JS 窗口仍运行时分别用 cmd.exe 和 /bin/sh 验证外部程序托管，子进程检查中文含空格的相对工作目录及 --env 后返回 19，Linux 另检查含空格的中文参数。-N 和 --no-wait 在窗口及程序就绪后应答。hosted_io 在客户端返回 0 后才放行子进程写文件，并检查缺失程序和 --pipe 冲突均失败。Linux posix_pty_c 另验 exec 前目录错误与执行失败返回 errno，失败子进程已回收。外部程序的 --pipe、-E、公开会话及读写授权仍未完成。
+Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定独立的 host-PID 端点后才发布 PID。cli list 先验证对端 PID，再区分空服务与已退出进程。验证三种输出目标、重复查询、同名文件拒绝、退出后查询失效，Windows 另验重定向 EOF、强制停止清理和无效参数，Linux 另验 SIGTERM 与同路径替换文件保留。Linux 非正常强杀可能遗留文件。--client PID --js 已接入私有窗口。hosted_io 同时启动三个窗口，断开第三个客户端并检查窗口消失，另两个分别校验跨 16 KiB 边界的中文、Emoji、长数据、诊断和退出码 37、38。Windows 另核对窗口所属进程。同一测试在三个 JS 窗口仍运行时分别用 cmd.exe 和 /bin/sh 验证外部程序托管，子进程检查中文含空格的相对工作目录及 --env 后返回 19，Linux 另检查含空格的中文参数。-N 和 --no-wait 在窗口及程序就绪后应答。hosted_io 在客户端返回 0 后才放行子进程写文件，并检查缺失程序和 --pipe 冲突均失败。Linux posix_pty_c 另验 exec 前目录错误与执行失败返回 errno，失败子进程已回收。-E / --client-environment 在验证端点 PID 后发送客户端环境，作为 PTY 基础环境。hosted_io 同时保留 -E -N 窗口，核验客户端与默认 Server 环境切换、Server 独有变量消失、中文、等号、空值及配置与脚本覆盖。build/history/env-preview 两端产物核验 SHA256，追加 --env 覆盖脚本的断言后 Linux 解包验证通过，Windows 普通临时目录三轮通过，原 TUI 十项见 build/history/tui-env-release.log。外部程序的 --pipe、公开会话及读写授权仍未完成。
 
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 

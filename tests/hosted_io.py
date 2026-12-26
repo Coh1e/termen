@@ -43,7 +43,9 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "托管 script.js").write_bytes(Path(__file__).with_suffix(".js").read_bytes())
     env = dict(os.environ, XDG_CONFIG_HOME=directory)
-    server = sp.Popen([exe, "--server", "--print-pid=1"], cwd=root, env=env, stdout=sp.PIPE)
+    server = sp.Popen([exe, "--server", "--print-pid=1"], cwd=root,
+                      env=dict(env, TERMOLE_CLIENT_MARK="server", TERMOLE_SERVER_ONLY="yes"),
+                      stdout=sp.PIPE)
     clients = []
     try:
         assert server.stdout.read() == f"{server.pid}\n".encode()
@@ -70,12 +72,32 @@ with tempfile.TemporaryDirectory() as directory:
                           env=env, cwd=root, timeout=5)
         assert external.returncode == 19, external.returncode
         prefix = [exe, "--client", str(server.pid)]
-        sp.run(prefix + ["--no-wait", "-D", work.name, "--", "/bin/sh", "-c",
-                         "while ! test -f gate; do sleep .03; done; touch finished; exit 42"],
-               cwd=root, env=env, timeout=4, check=True)
+        client_env = dict(env, TERMOLE_CLIENT_MARK="第一=one", TERMOLE_OVERRIDE="client",
+                          TERMOLE_EMPTY="not-empty")
+        client_env.pop("TERMOLE_SERVER_ONLY", None)
+        sp.run(prefix + ["--no-wait", "-E", "-D", work.name, "--", "/bin/sh", "-c",
+                         'while ! test -f gate; do sleep .03; done; echo "$TERMOLE_CLIENT_MARK" > finished; exit 42'],
+               cwd=root, env=client_env, timeout=4, check=True)
+        (root / "settings.toml").write_text(
+            "[environment]\nTERMOLE_OVERRIDE='config'\nTERMOLE_FROM_SCRIPT='base'\nTERMOLE_FROM_CLI='base'\n"
+            "TERMOLE_EMPTY=''\nTERMOLE_VALUE='中文=a=b'\n")
+        (root / "settings.js").write_text(
+            "termole.set('environment.TERMOLE_FROM_SCRIPT','script');"
+            "termole.set('environment.TERMOLE_FROM_CLI','script');")
+        client_env["TERMOLE_CLIENT_MARK"] = "second"
+        for flags, expected in [(["--client-environment"], "second|absent"), ([], "server|yes")]:
+            probe = sp.run(prefix + flags + ["-c", "settings.toml", "--script", "settings.js",
+                           "--env", "TERMOLE_FROM_CLI=cli",
+                           "--", "/bin/sh", "-c",
+                           'test "$TERMOLE_FROM_CLI" = cli || exit 50; '
+                           'test "$TERMOLE_OVERRIDE|$TERMOLE_FROM_SCRIPT|${TERMOLE_EMPTY-unset}|$TERMOLE_VALUE" '
+                           '= "config|script||中文=a=b" || exit 51; '
+                           'test "$TERMOLE_CLIENT_MARK|${TERMOLE_SERVER_ONLY-absent}" = "$1" || exit 52; exit 37',
+                           "test", expected], cwd=root, env=client_env, timeout=5)
+            assert probe.returncode == 37, (flags, probe.returncode)
         (work / "gate").touch()
         for _ in range(150):
-            if (work / "finished").exists():
+            if (work / "finished").exists() and (work / "finished").read_text().strip() == "第一=one":
                 break
             time.sleep(.03)
         else:

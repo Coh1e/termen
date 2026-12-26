@@ -22,6 +22,15 @@ function Start-HostedProbe([string[]]$Arguments) {
     $si.UseShellExecute = $false
     $si.WorkingDirectory = $root
     $si.Environment['XDG_CONFIG_HOME'] = $root
+    if ($Arguments[0] -eq '--server') {
+        $si.Environment['TERMOLE_CLIENT_MARK'] = 'server'
+        $si.Environment['TERMOLE_SERVER_ONLY'] = 'yes'
+    } else {
+        $si.Environment['TERMOLE_CLIENT_MARK'] = '第一=one'
+        $null = $si.Environment.Remove('TERMOLE_SERVER_ONLY')
+        $si.Environment['TERMOLE_OVERRIDE'] = 'client'
+        $si.Environment['TERMOLE_EMPTY'] = 'nonempty'
+    }
     $si.RedirectStandardInput = $true
     $si.RedirectStandardOutput = $true
     $si.RedirectStandardError = $true
@@ -56,11 +65,32 @@ try {
     if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19) {
         throw "hosted cmd failed: $($external.ExitCode)"
     }
-    $detach = Start-HostedProbe @('--client',"$($server.Id)",'-N','-D','目录 space',
+    $detach = Start-HostedProbe @('--client',"$($server.Id)",'-E','-N','-D','目录 space',
         '--','powershell.exe','-NoProfile','-NonInteractive','-Command',
-        'while (!(Test-Path gate)) { Start-Sleep -Milliseconds 30 }; Set-Content finished ok; exit 42')
+        'while (!(Test-Path gate)) { Start-Sleep -Milliseconds 30 }; if ($env:TERMOLE_CLIENT_MARK -eq ''第一=one'') { Set-Content finished ok }; exit 42')
     $clients += $detach
     if (!$detach.WaitForExit(4000) -or $detach.ExitCode -ne 0) { throw 'detach failed' }
+    Set-Content "$root/settings.toml" @"
+[environment]
+termole_override='config'
+TERMOLE_FROM_SCRIPT='base'
+TERMOLE_FROM_CLI='base'
+TERMOLE_EMPTY=''
+TERMOLE_VALUE='中文=a=b'
+"@
+    Set-Content "$root/settings.js" "termole.set('environment.TERMOLE_FROM_SCRIPT','script'); termole.set('environment.TERMOLE_FROM_CLI','script');"
+    foreach ($forward in $true,$false) {
+        $prefix = @('--client',"$($server.Id)")
+        if ($forward) { $prefix += '--client-environment' }
+        $expected = if ($forward) { '第一=one|' } else { 'server|yes' }
+        $check = 'if ($env:TERMOLE_FROM_CLI -ne ''cli'' -or $env:TERMOLE_OVERRIDE -ne ''config'' -or $env:TERMOLE_FROM_SCRIPT -ne ''script'' -or $env:TERMOLE_EMPTY -or $env:TERMOLE_VALUE -ne ''中文=a=b'') { exit 51 }; if (($env:TERMOLE_CLIENT_MARK + ''|'' + $env:TERMOLE_SERVER_ONLY) -ne ''' + $expected + ''') { exit 52 }; exit 37'
+        $probe = Start-HostedProbe ($prefix + @('-c','settings.toml','--script','settings.js','--env','TERMOLE_FROM_CLI=cli',
+            '--','powershell.exe','-NoProfile','-NonInteractive','-Command',$check))
+        $clients += $probe
+        if (!$probe.WaitForExit(5000) -or $probe.ExitCode -ne 37) {
+            throw "client environment forward=$forward exit=$($probe.ExitCode)"
+        }
+    }
     Set-Content "$work/gate" 'go'
     for ($n=0; $n -lt 150 -and !(Test-Path "$work/finished"); ++$n) {
         Start-Sleep -Milliseconds 30

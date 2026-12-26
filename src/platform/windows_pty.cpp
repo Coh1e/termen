@@ -205,8 +205,8 @@ Result<EnvironmentBlock> build_environment_block(const std::vector<std::wstring>
 {
     EnvironmentBlock block;
 
-    wchar_t* raw = ::GetEnvironmentStringsW();
-    if (!raw) {
+    wchar_t* raw = client_environment ? nullptr : ::GetEnvironmentStringsW();
+    if (!client_environment && !raw) {
         return std::unexpected(win::system_error("GetEnvironmentStringsW", ::GetLastError()));
     }
     struct EnvironmentStringsGuard {
@@ -218,7 +218,7 @@ Result<EnvironmentBlock> build_environment_block(const std::vector<std::wstring>
     } guard{ raw };
 
     std::map<std::wstring, std::wstring, CaseInsensitiveLess> values;
-    for (const wchar_t* cursor = raw; *cursor != L'\0';) {
+    for (const wchar_t* cursor = client_environment ? client_environment : raw; *cursor != L'\0';) {
         const std::wstring_view entry(cursor);
         const size_t separator =
             entry[0] == L'=' ? entry.find(L'=', 1) : entry.find(L'=');
