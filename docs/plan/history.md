@@ -298,7 +298,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 编码及双端 PTY 退出后上箭头通过，双层出栈另测 |
 | src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | terminal_modes | 3000 字节 ID 与长 URI 经换行和 DECCARA 保留，双会话隔离，超过 1 Mi 码点后终止旧链接并可重试。直接存储，无 Zig 内部名称表 |
-| src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
+| src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | osc_storage | 双端单字节输入触发链接扩容分配失败，返回内存错误后重试该字节，逐字核对完整 URI |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | rectangle | 双端保留 2049 个 4 KiB 路径链接，逐格核对历史与当前链接，RIS 后弱引用全部失效。当前实现按单元格持有，不维护旧版名称表 |
 | src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，分配器释放待测 |
 | src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
@@ -367,7 +367,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | vt_adapter | 双端通过，两次软重置分别位于两个控制请求之间及末尾，取出后清空 |
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
-| src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | osc_storage | 新版按单元存储，无固定表。双端强制第三次存储失败，核对已有两格、普通文本回退及光标列 28 |
 | src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索 xyz! 命中完整组合，去重存储待验 |
 | src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖、文本和后续 OSC 2 标题 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | sized_text | 插入模式下合并 👩‍💻，保留 left 和 Right，后缀无重复移动 |

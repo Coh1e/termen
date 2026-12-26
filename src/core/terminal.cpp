@@ -2044,6 +2044,18 @@ void Terminal::repeat_character(int requested)
 
 void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, bool sized)
 {
+    // Secure composition storage before wrapping or overwriting any cells.
+    std::u32string composition;
+    if (!suffix.empty()) {
+        try {
+            composition.assign(suffix);
+        } catch (const std::bad_alloc&) {
+            if (!sized) throw;
+            print(codepoint);
+            for (auto cp : suffix) print(cp);
+            return;
+        }
+    }
     if (wrap_pending_) {
         if (auto_wrap_) {
             const bool partial = left_ || right_ + 1 != columns_;
@@ -2073,7 +2085,7 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
     cell.link = link_;
     cell.width = static_cast<uint8_t>(width);
     cell.sized = sized;
-    if (!suffix.empty()) cell.combining.assign(suffix);
+    if (!suffix.empty()) cell.combining=std::move(composition);
     for (int i=1;i<width;++i) {
         Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + i), cursor_row_);
         continuation = Cell{};
