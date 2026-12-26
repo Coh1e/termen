@@ -540,7 +540,14 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
              message.message == WM_LBUTTONUP || message.message == WM_MOUSEMOVE) && message.hwnd == window &&
             options->session.tui && g_view) message.hwnd = termole_cview_hwnd(g_view);
         if (termole_cview_filter_key(g_view, &message)) continue;
-        TranslateMessage(&message);
+        // Injected keydowns may lack a scan code. The view already sends
+        // these keys on keydown, and cannot identify a translated WM_CHAR
+        // without that scan code. Preserve directly injected WM_CHAR input.
+        if (!(message.message==WM_KEYDOWN && g_view &&
+              message.hwnd==termole_cview_hwnd(g_view) && !(message.lParam&0xff0000) &&
+              (message.wParam==VK_TAB || message.wParam==VK_RETURN ||
+               message.wParam==VK_BACK || message.wParam==VK_ESCAPE)))
+            TranslateMessage(&message);
         DispatchMessageW(&message);
     }
     tray_clear(&tray,false);

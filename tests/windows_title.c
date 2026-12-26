@@ -104,7 +104,7 @@ static const struct { const char *send,*expect; } phases[]={
     {"\033[?1002l\033[?1000h\033]2;Mouse2\a","\033[<0;4;3M\033[<0;7;3m"},
     {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
     {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
-    {"\033[?1l\033]2;Mouse5\a","\033[B"},
+    {"\033[?1l\033]2;Mouse5\a","\033[B\t"},
     {"\033[?1000h\033]2;Mouse6\a","\033[M $#\033[M#$#"},
     {"\033[?1000l\033[?1002;1006h\033]2;Mouse7\a",""},
     {"\033[?25l\033[2;4H\033[48;2;1;221;33m \033[27;93H \033[0m\033]2;Mouse8\a",
@@ -112,7 +112,12 @@ static const struct { const char *send,*expect; } phases[]={
     {"\033[2;4H\033[48;2;221;33;1m \033[27;93H \033[0m\033]2;Mouse9\a","\033[B"}
 };
 
-static const char wire_alphabet[]="^[]<;0123456789MmOAB $#";
+static const char wire_alphabet[]="^[]<;0123456789MmOABT $#";
+
+static char visible_byte(char byte)
+{
+    return byte=='\033' ? '^' : byte=='\t' ? 'T' : byte;
+}
 
 static int verify_mouse(void)
 {
@@ -146,7 +151,7 @@ static int verify_mouse(void)
         char text[512];
         int size=snprintf(text,sizeof text,
             "%s\033[HInput probe %u\033[K\033[6;1H\033[2KREPORT: %s"
-            "\033[10;1H%s\033[11;1HESC is shown as ^",
+            "\033[10;1H%s\033[11;1HESC is shown as ^ and Tab as T",
             i==7 ? "\033[2J" : "",i+1,received,wire_alphabet);
         DWORD n,len=(DWORD)strlen(phases[i].send);
         if (size<=0 || size>=(int)sizeof text ||
@@ -158,7 +163,7 @@ static int verify_mouse(void)
             if (byte!=phases[i].expect[j])
                 return (100*(i+1)+j)*256+(unsigned char)byte;
             if (j+1>=sizeof received) return 57;
-            received[j]=byte=='\033' ? '^' : byte;
+            received[j]=visible_byte(byte);
             received[j+1]=0;
         }
     }
@@ -183,7 +188,7 @@ static int check_wire_image(const DWORD *pixels,int width,int cw,int ch,int phas
         if (ink<40) return 0;
     }
     for (int j=0;report[j];j++) {
-        const char *ref=strchr(wire_alphabet,report[j]=='\033' ? '^' : report[j]);
+        const char *ref=strchr(wire_alphabet,visible_byte(report[j]));
         if (!ref || (9+j)*cw>width) return 0;
         int ink=0;
         for (int y=0;y<ch;y++) {
@@ -294,6 +299,10 @@ static int send_mouse_phase(HWND window,int phase)
         WPARAM key=phase==4 ? VK_UP : VK_DOWN;
         SendMessageW(view,WM_KEYDOWN,key,1);
         SendMessageW(view,WM_KEYUP,key,1);
+        // Drive the message loop, including TranslateMessage. A duplicate
+        // Tab would precede the X10 press in the next phase.
+        if (phase==5 && (!PostMessageW(view,WM_KEYDOWN,VK_TAB,1) ||
+                         !PostMessageW(view,WM_KEYUP,VK_TAB,(LPARAM)0xc0000001u))) return 0;
     }
     return 1;
 }

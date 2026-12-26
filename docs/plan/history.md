@@ -103,7 +103,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
 | build.zig:367 | test-hosted | 通过 | 待映射 | 未测 |
 | build.zig:378 | test-shell | 通过 | 待映射 | 未测 |
-| build.zig:392 | test-tui | 失败（PowerShell 策略） | 原 tests/tui.ps1 | 通过前七项，Server 失败 |
+| build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 原脚本前七项通过，Server 启动失败。修复 Tab 重复后，临时副本仅移除 Server 段，九项连跑通过。 |
 | build.zig:398 | test-tui-paste | 未测 | 待映射 | 未测 |
 | build.zig:399 | test-shell-paste | 未测 | 待映射 | 未测 |
 | build.zig:437 | test-script | 通过 | 待映射 | 未测 |
