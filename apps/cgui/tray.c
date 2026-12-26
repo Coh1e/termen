@@ -1,5 +1,6 @@
 #include "tray.h"
 #include <string.h>
+#include <stdio.h>
 #include <wchar.h>
 
 static void wide(wchar_t *dest,int count,const char *text)
@@ -50,21 +51,24 @@ static void show(tray_state *tray,const termole_notification *message,bool scrip
 
 void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected)
 {
-    // The parser has already answered close requests for previously active
-    // notifications. A show and close in this same drain were not yet active.
-    bool fresh=false;
     for (unsigned i=0;i<=batch->request_count;++i) {
         if (batch->reset_before[i]) tray_clear(tray,false);
         if (i==batch->request_count) break;
         const termole_notice_request *request=&batch->requests[i];
         if (request->action==TERMOLE_NOTICE_SHOW && request->offset==selected) {
             show(tray,&batch->notifications[selected],selected>=batch->script_start);
-            fresh=true;
             selected=-1;
-        } else if (request->action==TERMOLE_NOTICE_CLOSE && tray->shown &&
-                   strlen(tray->message.id)==request->length &&
-                   !memcmp(tray->message.id,batch->control_ids+request->offset,request->length)) {
-            tray_clear(tray,fresh);
+        } else if (request->action==TERMOLE_NOTICE_ALIVE) {
+            const char *id=request->length ? batch->control_ids+request->offset : "0";
+            const char *active=!tray->shown ? "" : (*tray->message.id ? tray->message.id : "0");
+            char reply[320];
+            int n=snprintf(reply,sizeof reply,"\033]99;i=%.*s:p=alive;%s\033\\",
+                           request->length ? request->length : 1,id,active);
+            if (n>0 && (size_t)n<sizeof reply) termole_session_write(tray->session,reply,(size_t)n);
+        } else if (request->action==TERMOLE_NOTICE_CLOSE && tray->shown) {
+            const char *id=*tray->message.id ? tray->message.id : "0";
+            if (strlen(id)==request->length &&
+                !memcmp(id,batch->control_ids+request->offset,request->length)) tray_clear(tray,true);
         }
     }
     if (selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start);

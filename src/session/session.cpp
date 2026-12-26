@@ -1,4 +1,5 @@
 #include "session/session.h"
+#include "session/tray_session.h"
 #include "core/app_id.h"
 #include "core/utf8.h"
 
@@ -130,6 +131,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_colors(session->vt_,options.colors);
+    if (options.tray_controls) termole_vt_use_tray(session->vt_);
     termole_vt_reset_shell_events(session->vt_, options.shell_events);
     termole_vt_set_cursor_default(session->vt_, options.cursor_default);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);

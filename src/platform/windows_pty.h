@@ -22,6 +22,7 @@ struct WindowsPtyOptions {
     bool light_theme = false;
     bool disable_alternate_scroll = false;
     bool shell_events = false;
+    bool tray_controls = false;
     std::wstring program;
     std::wstring command_line;
     std::vector<std::wstring> arguments;

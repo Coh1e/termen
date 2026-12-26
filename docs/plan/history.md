@@ -110,7 +110,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:439 | test-render | 通过 | 待映射 | 未测 |
 | build.zig:449 | test-clipboard | 失败（窗口站权限） | 待映射 | 未测 |
 | build.zig:450 | test-input | 通过 | 待映射 | 未测 |
-| build.zig:461 | test-notification | 失败（首条回复偏移 7，预期 b 实得 p） | 待映射 | 未测 |
+| build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
 | build.zig:567 | test-pipe-reload | 通过 | 待映射 | 未测 |
 
 ## v0.2.9 源码用例

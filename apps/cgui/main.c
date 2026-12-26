@@ -1,6 +1,7 @@
 #include "main.h"
 #include "terminal_spawn.h"
 #include "tray.h"
+#include "session/tray_session.h"
 #include "window_app_id.h"
 #include "core/app_id.h"
 #include "cli.h"
@@ -290,7 +291,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(prepared));
         }
     }
-    if (termole_session_create(&session_options, &g_session) != TERMOLE_STATUS_OK) {
+    if (termole_create_tray_session(&session_options, &g_session) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         fprintf(stderr, "termole: %s\n", termole_last_error());
         DestroyWindow(window);

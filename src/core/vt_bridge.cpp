@@ -695,6 +695,10 @@ termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t
     });
 }
 
+extern "C" void termole_vt_use_tray(termole_vt* vt) {
+    vt->screen.use_tray();
+}
+
 void termole_vt_active_notification(termole_vt* vt, const termole_notification* message) {
     if (vt) vt->screen.active_notification(message);
 }

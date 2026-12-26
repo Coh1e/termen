@@ -164,10 +164,12 @@ static int child(void)
         wchar_t byte;
         if (!ReadConsoleW(in,&byte,1,&n,NULL) || n!=1 || byte!=*p) return 42;
     }
-    const char notices[]="\033]777;notify;job;done\a\033]9;suppressed\a";
+    const char notices[]="\033]777;notify;job;done\a\033]9;suppressed\a"
+                         "\033]99;i=other:p=close;\a\033]99;i=before:p=alive;\a";
     wchar_t received;
-    if (!WriteFile(out,notices,sizeof notices-1,&n,NULL) ||
-        !ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!='Y') return 36;
+    if (!WriteFile(out,notices,sizeof notices-1,&n,NULL)) return 36;
+    for (const wchar_t *p=L"\033]99;i=before:p=alive;0\033\\Y";*p;++p)
+        if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 36;
     const char probe[]="\033]99;i=probe:p=alive;\a";
     if (!WriteFile(out,probe,sizeof probe-1,&n,NULL)) return 37;
     for (const wchar_t *p=L"\033]99;i=probe:p=alive;0\033\\";*p;++p)

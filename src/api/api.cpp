@@ -2,6 +2,7 @@
 
 #include "common/win.h"
 #include "session/session.h"
+#include "session/tray_session.h"
 #include "session/paint_frame.h"
 #include "core/decoration.h"
 #include "core/app_id.h"
@@ -122,8 +123,21 @@ void TERMOLE_CALL termole_free(void* memory)
     std::free(memory);
 }
 
+static termole_status create_session(const termole_session_options*,termole_session**,bool);
+
+termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out)
+{
+    return create_session(options,out,true);
+}
+
 termole_status TERMOLE_CALL termole_session_create(const termole_session_options* options,
                                                    termole_session** out_session)
+{
+    return create_session(options,out_session,false);
+}
+
+static termole_status create_session(const termole_session_options* options,
+                                     termole_session** out_session,bool tray)
 {
     return guard([&]() -> termole_status {
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
@@ -143,6 +157,7 @@ termole_status TERMOLE_CALL termole_session_create(const termole_session_options
         if (options->size >= offsetof(termole_session_options, scrollback_lines))
             internal.light_theme = options->light_theme != 0;
         if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
+        internal.tray_controls = tray;
         if (options->size >= sizeof(termole_session_options)) internal.shell_events = options->shell_events != 0;
         if (options->size >= offsetof(termole_session_options, shell_events) && options->colors) internal.colors = *options->colors;
         if (options->size >= offsetof(termole_session_options, cursor_default)) {
