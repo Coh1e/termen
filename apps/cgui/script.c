@@ -513,6 +513,42 @@ static JSValue send_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst 
     return JS_UNDEFINED;
 }
 
+static JSValue set_pipe_array(JSContext *ctx,script_host *host,JSValueConst name,JSValueConst array)
+{
+    JSValue length=JS_GetPropertyStr(ctx,array,"length");
+    uint64_t count=0;
+    int status=JS_ToIndex(ctx,&count,length);
+    JS_FreeValue(ctx,length);
+    if (status<0) return JS_EXCEPTION;
+    if (!count || count>TERMOLE_PIPE_TARGETS)
+        return JS_ThrowRangeError(ctx,"invalid command count");
+    size_t n;
+    const char *key=JS_ToCStringLen(ctx,&n,name);
+    if (!key) return JS_EXCEPTION;
+    const char *items[TERMOLE_PIPE_TARGETS]={0};
+    bool valid=strlen(key)==n && !strncmp(key,"key-bindings.",13);
+    bool exception=false;
+    for (uint32_t i=0;valid && i<count;++i) {
+        JSValue line=JS_GetPropertyUint32(ctx,array,i);
+        if (JS_IsString(line)) {
+            items[i]=JS_ToCStringLen(ctx,&n,line);
+            exception=!items[i];
+            valid=items[i] && strlen(items[i])==n && valid_string(items[i],n);
+        } else {
+            exception=JS_IsException(line);
+            valid=false;
+        }
+        JS_FreeValue(ctx,line);
+    }
+    if (valid) valid=config_pipe_targets(host->config,key+13,items,count);
+    for (uint32_t i=0;i<count;++i) if (items[i]) JS_FreeCString(ctx,items[i]);
+    JS_FreeCString(ctx,key);
+    if (exception) return JS_EXCEPTION;
+    if (!valid) return JS_ThrowTypeError(ctx,"invalid pipe command array");
+    host->dirty=true;
+    return JS_UNDEFINED;
+}
+
 static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSValueConst *argv)
 {
     (void)receiver;
@@ -523,6 +559,11 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         *host->config=host->pending ? *host->pending : *host->current;
     }
     if (!host->config) return JS_ThrowTypeError(ctx,"configuration is inactive");
+    if (argc==2 && JS_IsString(argv[0]) && JS_IsObject(argv[1])) {
+        int array=JS_IsArray(ctx,argv[1]);
+        if (array<0) return JS_EXCEPTION;
+        if (array) return set_pipe_array(ctx,host,argv[0],argv[1]);
+    }
     if (argc==2 && JS_IsString(argv[0]) && JS_IsNumber(argv[1])) {
         size_t length;
         const char *key=JS_ToCStringLen(ctx,&length,argv[0]);
@@ -568,7 +609,13 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         return JS_EXCEPTION;
     }
     startup_config *config = host->config;
-    startup_config next = *config;
+    startup_config *next=malloc(sizeof *next);
+    if (!next) {
+        JS_FreeCString(ctx,key);
+        JS_FreeCString(ctx,value);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    *next=*config;
     const char *section = !strncmp(key, "main.", 5) ? "main" :
                           !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
@@ -576,11 +623,12 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
                           !strncmp(key, "bell.", 5) ? "bell" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;
     bool ok = section && strlen(key) == n && strlen(value) == m && valid_string(key,n) && valid_string(value,m) &&
-              config_assign(&next, section, key + strlen(section) + 1, value);
+              config_assign(next, section, key + strlen(section) + 1, value);
     JS_FreeCString(ctx, key);
     JS_FreeCString(ctx, value);
+    if (ok) *config=*next;
+    free(next);
     if (!ok) return JS_ThrowTypeError(ctx, "invalid or unsupported configuration option");
-    *config = next;
     host->dirty=true;
     return JS_UNDEFINED;
 }
@@ -716,6 +764,7 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
 {
     JSContext *ctx=host->ctx;
     host->io=io;
+    JS_UpdateStackTop(host->runtime->rt);
     host->runtime->deadline=now_ms()+1000;
     host->dirty=host->requested=false;
     host->allow_reload=!event || strcmp(event,"reload");
@@ -935,18 +984,22 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
         JS_SetInterruptHandler(runtime->rt,interrupt_eval,&runtime->deadline);
         JS_SetHostPromiseRejectionTracker(runtime->rt,track_rejection,NULL);
     }
+    // A reload reuses the runtime from a different native call depth.
+    // Start the same 256 KiB JS budget at each top-level entry.
+    JS_UpdateStackTop(runtime->rt);
     runtime->deadline=now_ms()+1000;
-    JSContext *ctx=JS_NewContext(runtime->rt);
-    startup_config next = *out;
+    startup_config *next=malloc(sizeof *next);
+    JSContext *ctx=next ? JS_NewContext(runtime->rt) : NULL;
     script_host *host=ctx ? calloc(1,sizeof *host) : NULL;
     bool ok=false;
     if (host) {
         host->ctx=ctx;
-        host->config=&next;
+        *next=*out;
+        host->config=next;
         host->runtime=runtime;
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
-        ok=evaluate(ctx,source,length,name) && validate_script_keys(host,&next);
+        ok=evaluate(ctx,source,length,name) && validate_script_keys(host,next);
         if (!check_rejections(host)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;
@@ -957,6 +1010,7 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
     }
     free(name);
     free(source);
-    if (ok) *out = next;
+    if (ok) *out=*next;
+    free(next);
     return ok;
 }

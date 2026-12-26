@@ -66,7 +66,7 @@ TUI 与启动配置使用独立的 JavaScript 环境。TUI 不提供宿主 `term
 
 可以临时覆盖配置，例如 `termole -C -d info -o locked-title=true --override=scrollback.lines=5000` 会检查配置并把成功消息写到标准错误。去掉 `-C` 即可启动。独立窗口和托管窗口都支持 `-o`、`--override` 和 `--override=`。参数形式是 `[表名.]键=值`，省略表名时使用 `main`。含空格的参数请在 Shell 中整体加引号。
 
-覆盖项在 TOML 和启动脚本之后按顺序应用。专用的尺寸、启动模式和工作目录参数优先。重新加载配置时会再次应用覆盖项，`spawn-terminal` 也会将它们传给新窗口。字符串按字面值读取，包含等号的值只在第一个等号处分隔。当前未支持通过命令行设置快捷键数组。
+覆盖项在 TOML 和启动脚本之后按顺序应用。专用的尺寸、启动模式和工作目录参数优先。重新加载配置时会再次应用覆盖项，`spawn-terminal` 也会将它们传给新窗口。字符串按字面值读取，包含等号的值只在第一个等号处分隔。四种 `pipe-*` 键盘动作可用 `--override` 传入完整 TOML 字符串数组。
 
 使用 `-d` 或 `--log-level` 控制窗口日志。默认 `warning` 显示警告和错误，`error` 只显示错误，`none` 关闭窗口日志，`info` 还报告配置校验成功和会话启动。参数用法错误仍会显示帮助。子进程的标准错误独立于该设置。
 
@@ -118,6 +118,18 @@ primary-paste = "F9"
 ```
 
 在 `[key-bindings]` 中设置 `pipe-visible = '[my-filter] Control+F7'`，按 Ctrl+F7 会启动你指定的程序，把当前可见文本以 UTF-8 写入它的标准输入。将 `my-filter` 换成实际命令。Windows 直接启动程序，使用重定向时需显式调用 `cmd.exe /d /c`。Linux 通过 `/bin/sh -c` 执行。接收程序的输出不会写回终端。
+
+同一动作可以按快捷键选择不同的接收程序。以下示例使用两个自备的命令。请只绑定可信程序。
+
+~~~toml
+[key-bindings]
+pipe-selected = [
+  '[save-selection] Control+Shift+F8',
+  '[review-selection] Control+Shift+F9',
+]
+~~~
+
+TOML、`termole.set("key-bindings.pipe-selected", ["[save-selection] F8", "[review-selection] F9"])` 和 `-o "key-bindings.pipe-selected=['[save-selection] F8','[review-selection] F9']"` 都会替换该动作的全部按键。每组支持 1 到 1024 项。当前每种文本来源的命令共用 16 KiB，按 UTF-8 字节计，每条命令另占一个结束字节。重复按键、空数组和数组中的 `none` 会导致校验失败。
 
 同样的写法也适用于 `pipe-scrollback`（仅已滚出的历史）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序优先使用 Shell 通过 OSC 7 报告的有效本机目录，否则使用配置的工作目录或继承 Termole 的工作目录。`[environment]` 中的变量会覆盖接收程序继承的同名变量。
 

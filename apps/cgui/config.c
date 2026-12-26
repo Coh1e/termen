@@ -418,7 +418,8 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
         for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
             uint32_t *entry=&next.assigned[m][k];
             if (termole_pipe_action(*entry)) {
-                if (*entry==action) *entry=0;
+                if (termole_pipe_action(action) && !termole_pipe_offset(action) &&
+                    termole_pipe_source(*entry)==termole_pipe_source(action)) *entry=0;
             } else if (!termole_pipe_action(action)) *entry&=~action;
         }
     }
@@ -542,16 +543,22 @@ bool config_valid_shortcuts(const startup_config *cfg)
     return true;
 }
 
-static bool bind_function(startup_config *cfg, const char *key, const char *s)
+static int pipe_source(const char *key)
 {
-    static const char *const sources[]={"pipe-visible","pipe-scrollback","pipe-selected","pipe-command-output"};
-    for (unsigned i=0;i<4;++i) {
-        if (strcmp(key,sources[i])) continue;
-        char *command=cfg->pipe_command[i];
-        if (!strcmp(s,"none")) {
-            command[0]=0;
-            return bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+i,s,NULL);
-        }
+    static const char *const names[]={"pipe-visible","pipe-scrollback","pipe-selected","pipe-command-output"};
+    for (int i=0;i<4;++i) if (!strcmp(key,names[i])) return i;
+    return -1;
+}
+
+bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *items,size_t count)
+{
+    int source=pipe_source(key);
+    if (source<0 || !count || count>TERMOLE_PIPE_TARGETS) return false;
+    termole_shortcuts next=cfg->shortcuts;
+    char commands[TERMOLE_PIPE_BYTES]={0};
+    size_t used=0;
+    for (size_t i=0;i<count;++i) {
+        const char *s=items[i];
         const char *end=strrchr(s,']');
         if (*s!='[' || !end || (end[1]!=' ' && end[1]!='\t')) return false;
         const char *keys=end+1+strspn(end+1," \t");
@@ -559,11 +566,35 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         s+=strspn(s," \t");
         while (end>s && (end[-1]==' ' || end[-1]=='\t')) --end;
         size_t n=(size_t)(end-s);
-        if (!n || n>=sizeof cfg->pipe_command[i] || !strcmp(keys,"none") ||
-            !bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+i,keys,NULL)) return false;
-        memcpy(command,s,n);
-        command[n]=0;
-        return true;
+        if (!n || n>=sizeof commands-used || !strcmp(keys,"none") ||
+            !bind_shortcuts(&next,ACTION_PIPE_VISIBLE+source+4*used,keys,NULL)) return false;
+        memcpy(commands+used,s,n);
+        used+=n+1;
+    }
+    memcpy(cfg->pipe_command[source],commands,sizeof commands);
+    cfg->shortcuts=next;
+    return true;
+}
+
+static bool pipe_array(startup_config *cfg,const char *key,toml_datum_t array)
+{
+    if (array.type!=TOML_ARRAY || array.u.arr.size<1 || array.u.arr.size>TERMOLE_PIPE_TARGETS) return false;
+    const char *items[TERMOLE_PIPE_TARGETS];
+    for (int i=0;i<array.u.arr.size;++i) {
+        toml_datum_t item=array.u.arr.elem[i];
+        if (item.type!=TOML_STRING || strlen(item.u.s)!=(size_t)item.u.str.len) return false;
+        items[i]=item.u.s;
+    }
+    return config_pipe_targets(cfg,key,items,array.u.arr.size);
+}
+
+static bool bind_function(startup_config *cfg, const char *key, const char *s)
+{
+    int source=pipe_source(key);
+    if (source>=0) {
+        if (strcmp(s,"none")) return config_pipe_targets(cfg,key,&s,1);
+        memset(cfg->pipe_command[source],0,sizeof cfg->pipe_command[source]);
+        return bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+source,s,NULL);
     }
     static const struct { const char *key; unsigned action; } bindings[]={
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
@@ -1084,6 +1115,8 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             const char *key = table.u.tab.key[j];
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
+                if (!strcmp(section,"key-bindings") && val.type==TOML_ARRAY &&
+                    pipe_array(&next,key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
                 if ((!strcmp(section,"main") || !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications")) && val.type==TOML_BOOLEAN) {
                     char name[96];
@@ -1341,15 +1374,21 @@ static bool apply_override(startup_config *cfg,char *item)
         config_set_theme(cfg,cfg->initial_light);
         return true;
     }
-    if (!strcmp(section,"main") && !strcmp(key,"include")) {
-        if (*value!='[') return import_path(cfg,value);
+    bool include=!strcmp(section,"main") && !strcmp(key,"include");
+    const char *list=value+strspn(value," \t\r\n");
+    size_t length=strlen(list);
+    while (length && strchr(" \t\r\n",list[length-1])) --length;
+    bool array=length>=2 && *list=='[' && list[length-1]==']';
+    if (include && !array) return import_path(cfg,value);
+    if (array && (include || !strcmp(section,"key-bindings"))) {
         size_t n=strlen(value)+16;
         char *text=malloc(n);
         if (!text) return false;
         int len=snprintf(text,n,"value=%s",value);
         toml_result_t parsed=toml_parse(text,len);
         bool ok=parsed.ok && parsed.toptab.u.tab.size==1;
-        if (ok) {
+        if (ok && !include) ok=pipe_array(cfg,key,toml_seek(parsed.toptab,"value"));
+        else if (ok) {
             toml_datum_t paths=toml_seek(parsed.toptab,"value");
             ok=paths.type==TOML_ARRAY;
             for (int i=0;ok && i<paths.u.arr.size;++i) {

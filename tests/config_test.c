@@ -21,6 +21,26 @@ int main(void)
     CHECK(!cfg.pipe_command[0][0] && !termole_shortcut(&cfg.shortcuts,118,4));
     CHECK(termole_shortcut(&cfg.shortcuts,119,0)==ACTION_PIPE_SELECTED);
     CHECK(!config_read_text("[key-bindings]\npipe-visible='[tool] Control+Shift+r'",&cfg));
+    CHECK(config_read_text("[key-bindings]\npipe-visible=['[first] F1 F3','[second] F2']\n"
+        "pipe-scrollback=['[history] F4','[more] F5']",&cfg));
+    unsigned second=termole_shortcut(&cfg.shortcuts,113,0);
+    CHECK(termole_shortcut(&cfg.shortcuts,112,0)==ACTION_PIPE_VISIBLE);
+    CHECK(termole_shortcut(&cfg.shortcuts,114,0)==ACTION_PIPE_VISIBLE);
+    CHECK(termole_pipe_action(second) && termole_pipe_source(second)==0);
+    CHECK(!strcmp(config_pipe_command(&cfg,second),"second"));
+    CHECK(termole_history_action(termole_shortcut(&cfg.shortcuts,116,0)));
+    const char *duplicate[]={"[new] F1","[other] F1"};
+    CHECK(!config_pipe_targets(&cfg,"pipe-visible",duplicate,2));
+    CHECK(!strcmp(config_pipe_command(&cfg,second),"second"));
+    CHECK(config_assign(&cfg,"key-bindings","pipe-visible","[replacement] F6"));
+    CHECK(!termole_shortcut(&cfg.shortcuts,112,0) && !termole_shortcut(&cfg.shortcuts,113,0));
+    CHECK(config_assign(&cfg,"key-bindings","pipe-scrollback","none"));
+    CHECK(!termole_shortcut(&cfg.shortcuts,115,0) && !termole_shortcut(&cfg.shortcuts,116,0));
+    CHECK(!config_read_text("[key-bindings]\npipe-visible=[]",&cfg));
+    CHECK(!config_read_text("[key-bindings]\npipe-visible=['[tool] F2',42]",&cfg));
+    CHECK(!config_read_text("[key-bindings]\npipe-visible=['[tool] F2','none']",&cfg));
+    CHECK(!config_read_text("[key-bindings]\npipe-visible=['[tool] F2','[x] Control+Shift+r']",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nquit=['[tool] F2']",&cfg));
     memset(&cfg,0,sizeof cfg);
     CHECK(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:pixelsize=16'\n"
         "font-bold='Consolas:pixelsize=18.5:weight=bold'\nfont-italic='Courier New:size=12:slant=italic'",&cfg));

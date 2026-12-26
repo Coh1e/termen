@@ -166,7 +166,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | 待映射 | 未测 |
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
-| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config | 两端通过，含嵌套方括号、空命令与缺失按键 |
+| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config、config_include、windows_reload、x11_wheel_reload | 两端通过，含嵌套方括号、空命令、缺失按键、数组目标替换与第二条命令分派 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | 待映射 | 未测 |

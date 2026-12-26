@@ -126,5 +126,21 @@ int main(void)
     const config_char *bad[]={PATH_ARG("title=changed"),PATH_ARG("scrollback.lines=-1")};
     CHECK(!config_prepare_options(PATH_ARG("override.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,bad,2));
     CHECK(!strcmp(cfg.title,"中文 = final"));
+    CHECK(save("groups.toml","[key-bindings]\npipe-selected=['[file] F1','[file2] F2']"));
+    CHECK(save("groups.js","termole.set('key-bindings.pipe-selected',['[script] F3','[script2] F4']);"
+          "try { termole.set('key-bindings.pipe-selected',['[bad] F1','[bad2] F1']); } catch {}"));
+    CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),NULL,&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,112,0));
+    unsigned action=termole_shortcut(&cfg.shortcuts,115,0);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"script2"));
+    const config_char *groups[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5','[two] F6']")};
+    CHECK(config_prepare_options(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),NULL,NULL,
+                                 &cfg,NULL,NULL,groups,1));
+    CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),&cfg,&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,115,0));
+    action=termole_shortcut(&cfg.shortcuts,117,0);
+    CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"two"));
+    const config_char *injected[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5']\nother=['[two] F6']")};
+    CHECK(!config_prepare_options(PATH_ARG("groups.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,injected,1));
     return 0;
 }

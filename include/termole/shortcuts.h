@@ -138,14 +138,21 @@ static inline int termole_mode_lookup(const termole_shortcuts *keys,int url,unsi
     return found;
 }
 
+/* Low two bits select the text source. Higher bits select the command
+   offset in that source's NUL-separated string buffer. Offset zero keeps
+   the original single-command action IDs. */
+enum { TERMOLE_PIPE_BYTES=16384, TERMOLE_PIPE_TARGETS=1024 };
 static inline int termole_pipe_action(unsigned action)
 {
-    return action>=ACTION_PIPE_VISIBLE && action<=ACTION_PIPE_OUTPUT;
+    return action>=ACTION_PIPE_VISIBLE && action<ACTION_PIPE_VISIBLE+4*TERMOLE_PIPE_BYTES;
 }
+
+static inline unsigned termole_pipe_source(unsigned action) { return action&3u; }
+static inline unsigned termole_pipe_offset(unsigned action) { return (action-ACTION_PIPE_VISIBLE)/4; }
 
 static inline int termole_history_action(unsigned action)
 {
-    return action==ACTION_PIPE_SCROLLBACK || (action>=ACTION_SCROLL_UP_PAGE && action<=ACTION_PROMPT_NEXT);
+    return (termole_pipe_action(action) && termole_pipe_source(action)==1) || (action>=ACTION_SCROLL_UP_PAGE && action<=ACTION_PROMPT_NEXT);
 }
 
 /* Positive deltas move toward the live prompt. */

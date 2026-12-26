@@ -459,13 +459,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (termole_pipe_action(action)) {
                 size_t size=0;
                 char *data=NULL;
-                unsigned source=action-ACTION_PIPE_VISIBLE;
-                if (action==ACTION_PIPE_SCROLLBACK)
+                unsigned source=termole_pipe_source(action);
+                if (source==1)
                     termole_session_get_scrollback_text(g_session,&data,&size);
                 else data=script_snapshot(g_view,(enum script_text)source,&size);
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                pipe_jobs_send(&bell.pipes,current.pipe_command[source],data,size,&current,uri);
+                pipe_jobs_send(&bell.pipes,config_pipe_command(&current,action),data,size,&current,uri);
                 termole_free(data);
                 continue;
             }

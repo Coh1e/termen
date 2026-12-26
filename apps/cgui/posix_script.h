@@ -13,13 +13,13 @@ static char *script_snapshot(void *v,enum script_text source,size_t *size)
 
 static void pipe_snapshot(posix_view *v,bell_state *bell,const startup_config *cfg,unsigned action)
 {
-    unsigned source=action-ACTION_PIPE_VISIBLE;
+    unsigned source=termole_pipe_source(action);
     size_t size=0;
-    char *data=action==ACTION_PIPE_SCROLLBACK ? posix_history_text(v,&size) :
+    char *data=source==1 ? posix_history_text(v,&size) :
         script_snapshot(v,(enum script_text)source,&size);
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
-    pipe_jobs_send(&bell->pipes,cfg->pipe_command[source],data,size,cfg,uri);
+    pipe_jobs_send(&bell->pipes,config_pipe_command(cfg,action),data,size,cfg,uri);
     free(data);
 }
 

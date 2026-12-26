@@ -61,7 +61,7 @@ typedef struct {
     bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
     bool disable_notifications, allow_focused_notifications;
     char bell_command[4096];
-    char pipe_command[4][4096];
+    char pipe_command[4][TERMOLE_PIPE_BYTES];
     bool light, initial_light;
     termole_shortcuts shortcuts;
     uint32_t scrollback_lines;
@@ -71,6 +71,12 @@ typedef struct {
     bool file_loaded;
     bool locked_title, has_title, has_size, has_foreground, has_background;
 } startup_config;
+
+bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *items,size_t count);
+static inline const char *config_pipe_command(const startup_config *cfg,unsigned action)
+{
+    return cfg->pipe_command[termole_pipe_source(action)]+termole_pipe_offset(action);
+}
 
 static inline uint32_t config_flash(const startup_config *cfg)
 {
