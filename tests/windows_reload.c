@@ -9,6 +9,7 @@
 
 /* Drive the real GUI loop on this thread only. Do not send system input. */
 static wchar_t path[MAX_PATH];
+static char bell_exe[4*MAX_PATH],bell_name[96];
 static BYTE saved[256];
 static int stage, failed, ticks;
 static HWND window;
@@ -17,7 +18,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[bell]\nsystem=false\nvisual=true\n[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\ntitle='Start'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -35,7 +36,9 @@ static int save(void)
 {
     FILE *f = _wfopen(path,L"wb");
     if (!f) return 0;
-    int ok = fputs(steps[stage].settings,f) >= 0;
+    int ok=stage || fprintf(f,"[bell]\nsystem=false\nvisual=true\ncommand-focused=true\n"
+        "command='\"%s\" bell-probe %s \"two words\"'\n[desktop-notifications]\ninhibit-when-focused=false\n",bell_exe,bell_name)>0;
+    ok=ok && fputs(steps[stage].settings,f)>=0;
     return !fclose(f) && ok;
 }
 
@@ -59,6 +62,11 @@ static int child(void)
         if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 34;
         if (memcmp(actual+used,expected+used,n)) return 35;
     }
+    const char notices[]="\033]777;notify;job;done\a\033]9;suppressed\a";
+    wchar_t received;
+    if (!WriteFile(out,notices,sizeof notices-1,&n,NULL) ||
+        !ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!='Y') return 36;
+    Sleep(1050);
     char history[2048];
     int len=0;
     for (int i=1;i<=28;++i)
@@ -76,7 +84,7 @@ static int child(void)
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]777;notify;job;done\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033]99;i=probe:p=alive;\a\033]99;p=alive;\033\\\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033]99;i=probe:p=alive;\a\033]99;p=alive;\033\\\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
                 const wchar_t bound[]=L"\033]99;i=probe:p=alive;\033\\\033]99;i=0:p=alive;\033\\中文\0\033[AJ";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
@@ -484,6 +492,13 @@ fail:
 
 int main(int argc, char **argv)
 {
+    if (argc==4 && !strcmp(argv[1],"bell-probe") && !strcmp(argv[3],"two words")) {
+        HANDLE signal=OpenSemaphoreA(SEMAPHORE_MODIFY_STATE,FALSE,argv[2]);
+        if (!signal) return 90;
+        BOOL sent=ReleaseSemaphore(signal,1,NULL);
+        CloseHandle(signal);
+        return sent ? 0 : 91;
+    }
     if (argc == 2 && !strcmp(argv[1],"child")) return child();
     wchar_t dir[MAX_PATH], exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
@@ -503,7 +518,8 @@ int main(int argc, char **argv)
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
         "termole.on('bell',()=>{bell=true});"
-        "termole.on('notification',e=>{if(e.title==='job')notice=e.body==='done';"
+        "termole.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termole.send('Y')}"
+        "else if(e.title==='suppressed')termole.send('X');"
         "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
         "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
           "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
@@ -516,6 +532,10 @@ int main(int argc, char **argv)
     script_host *host=NULL;
     options.host=&host;
     options.script=script_path;
+    if (!WideCharToMultiByte(CP_UTF8,0,exe,-1,bell_exe,sizeof bell_exe,NULL,NULL)) return 6;
+    snprintf(bell_name,sizeof bell_name,"TermoleBellProbe-%lu",(unsigned long)GetCurrentProcessId());
+    HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
+    if (!signal || GetLastError()==ERROR_ALREADY_EXISTS) return 7;
     if (save() && config_prepare_live(path,script_path,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
@@ -524,6 +544,11 @@ int main(int argc, char **argv)
             SetKeyboardState(saved);
         }
     }
+    if (WaitForSingleObject(signal,1000)!=WAIT_OBJECT_0 || WaitForSingleObject(signal,0)!=WAIT_TIMEOUT) {
+        fputs("bell probe did not run exactly once\n",stderr);
+        failed=1;
+    }
+    CloseHandle(signal);
     script_close(host);
     DeleteFileW(script_path);
     DeleteFileW(path);

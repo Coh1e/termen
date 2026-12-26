@@ -119,13 +119,13 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - OSC 133 事件已从 VT 接入会话和脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。两个窗口测试仅在按序收到解码命令 echo ok 和退出码 -9 后才向子进程回传 J。`session_script` 检查事件数据归属和注销。`command_output` 逐字节测中文、容量和状态码，随后追加两条提示符导航完整视口断言，双端单独复跑通过。
 
-- BEL 和 OSC 9、777 已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 验证硬重置清空、重载保留原生通知与应答、UTF-16 截断和静音。`session_script` 核对同批顺序及 200 毫秒内重复响铃合并。两端窗口测试均要求收到 BEL 和 job/done 通知后按键才回传 J。系统通知、点击及响铃配置仍待验收。
+- BEL 和 OSC 9、777 已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 验证硬重置清空、重载保留原生通知与应答、UTF-16 截断和静音。`session_script` 核对同批顺序及 200 毫秒内重复响铃合并。两端窗口测试均要求收到 BEL 和 job/done 通知后按键才回传 J。系统弹窗和点击仍待验收。
 
 - OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。图标、实际桌面点击和显示策略仍未完成。
 
 - OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。Windows 和 X11 窗口子进程都收到空存活列表，X11 还在中间插入 CSI 5 n 并核对应答顺序。当前窗口没有系统通知后端，能力列表仅声明已接入的部分，图标、动作回报、声音和焦点策略与旧版仍有差异。
 
-- 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。外部命令与桌面通知仅解析配置，执行、焦点条件和各自限流仍待验收。
+- 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。响铃命令和脚本通知已接入。Windows 41/41、WSL Linux 45/45。`config` 以可控时间检查命令聚焦策略、通知开关、可见性和两条独立的 1 秒限流。`windows_reload` 通过测试子进程和信号量验证带空格参数，`x11_wheel_reload` 在临时目录检查命令调用次数。两端均连续发送两条通知，验证只收到第一条回执，超过 1 秒后再验证分包中文通知。实际系统弹窗和点击仍待验收。
 
 ## Server 与 IPC
 

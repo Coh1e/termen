@@ -567,6 +567,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     const char *section = !strncmp(key, "main.", 5) ? "main" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
+                          !strncmp(key, "bell.", 5) ? "bell" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;
     bool ok = section && strlen(key) == n && strlen(value) == m && valid_string(key,n) && valid_string(value,m) &&
               config_assign(&next, section, key + strlen(section) + 1, value);

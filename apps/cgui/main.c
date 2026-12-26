@@ -221,7 +221,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
             termole_shell_batch batch;
             termole_session_take_shell_events(g_session,&batch);
-            unsigned effects=bell_update(&bell,&current,batch.ring,GetFocus()==termole_cview_hwnd(g_view),GetTickCount64());
+            bool active=GetFocus()==termole_cview_hwnd(g_view);
+            uint64_t now=GetTickCount64();
+            unsigned effects=bell_update(&bell,&current,batch.ring,active,now);
+            bell_filter(&bell,&current,&batch,effects,active,IsWindowVisible(window) && !IsIconic(window),now);
+            bell_dispatch(&bell,&current,effects);
             if (effects&BELL_SOUND) MessageBeep(MB_OK);
             if (effects&BELL_URGENT) {
                 FLASHWINFO info={sizeof info,window,FLASHW_TRAY,3,0};
@@ -337,6 +341,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    bell_close(&bell);
     if (!options->host) script_close(host);
     termole_cview_destroy(g_view);
     g_view = NULL;

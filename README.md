@@ -138,7 +138,9 @@ flash = "ff8800"
 flash-alpha = 0.25
 ```
 
-默认开启系统响铃，关闭闪屏和失焦提醒。闪屏持续约 150 毫秒，颜色和透明度可以分别在深浅主题中设置。`flash-alpha` 取 0 到 1，默认 0.5。`bell.command`、`bell.command-focused`、`bell.notify` 和桌面通知的启用及焦点选项目前只做配置解析，尚未执行外部命令或发送系统通知。
+默认开启系统响铃，关闭闪屏和失焦提醒。闪屏持续约 150 毫秒，颜色和透明度可以分别在深浅主题中设置。`flash-alpha` 取 0 到 1，默认 0.5。可在 `[bell]` 中设置 `command`。默认仅在窗口失焦时执行，设置 `command-focused = true` 后聚焦时也会执行。每个窗口每秒最多启动一次，标准输入为空，输出丢弃。Windows 直接启动配置的命令行，Linux 和 macOS 通过 `/bin/sh -c` 执行。任何能向终端输出 BEL 的程序都能触发这条命令，请只使用可信配置。
+
+设置 `bell.notify = true` 后，若同批没有显式通知，响铃会产生正文为 `Terminal bell` 的通知。脚本通知默认开启，聚焦时抑制。可在 `[desktop-notifications]` 中设置 `enabled = false` 关闭，或设置 `inhibit-when-focused = false` 允许聚焦时送达。每个窗口每秒最多送达一条通知，独立于响铃命令的计时。系统桌面弹窗尚未接入。
 
 脚本还可监听 `bell` 和 `notification`。同批事件先派发 Shell 标记，再派发响铃和通知。每个脚本上下文在 200 毫秒内最多收到一次响铃。DEC 1042 静音不影响通知。
 

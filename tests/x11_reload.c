@@ -140,6 +140,10 @@ static int wheel_probe(Display *d, Window win)
     mode.c_cc[VTIME] = 0;
     if (tcsetattr(0,TCSANOW,&mode)) return 16;
     if (!query_palette()) return 74;
+    fputs("\033]777;notify;job;done\a\033]9;suppressed\a",stdout);
+    fflush(stdout);
+    if (!expect_reply("Y")) return 87;
+    nanosleep(&(struct timespec){1,50000000},NULL);
     for (int i=1;i<=28;++i)
         printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
                i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
@@ -173,7 +177,7 @@ static int wheel_probe(Display *d, Window win)
         if (visible != (step%2)) return 46+step;
         if (step%2 && (!wait_text(d,win,0x78a0c9,10) || !wait_text(d,win,0x506a86,90))) return 54+step;
     }
-    printf("\033[?1049h\033]133;C;cmdline_url=echo%%20ok\aQ\033]133;D;-9\a\a\033]777;notify;job;done\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[4;1Hdir/file:abc\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
+    printf("\033[?1049h\033]133;C;cmdline_url=echo%%20ok\aQ\033]133;D;-9\a\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[4;1Hdir/file:abc\033[?996n\033[?2031h\033[H\033[?25h\033P$q q\033\\\033[6 q\033P$q q\033\\\033]2;ready\a");
     fflush(stdout);
     int ready = 0;
     for (int i = 0; i < 100 && !ready; ++i) {
@@ -380,12 +384,13 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[bell]\nsystem=false\nvisual=true\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
         "termole.on('bell',()=>{bell=true});"
-        "termole.on('notification',e=>{if(e.title==='job')notice=e.body==='done';"
+        "termole.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termole.send('Y')}"
+        "else if(e.title==='suppressed')termole.send('X');"
         "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
         "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
         "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
@@ -401,7 +406,17 @@ int main(int argc, char **argv)
     }
     int status;
     int ok = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status);
-    if (wheel) unlink("wheel.toml");
+    if (wheel) {
+        FILE *result=fopen("bell.result","rb");
+        char received[8]={0};
+        if (!result || fread(received,1,sizeof received,result)!=4 || memcmp(received,"bell",4)) {
+            fputs("bell probe did not run exactly once\n",stderr);
+            ok=0;
+        }
+        if (result) fclose(result);
+        unlink("bell.result");
+        unlink("wheel.toml");
+    }
     unlink("app.js");
     unlink("theme.js");
     if (chdir("/")) return 14;

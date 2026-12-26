@@ -262,6 +262,7 @@ int main(int argc, char **argv)
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     mac_font font = {0};
     int code = 1;
+    bell_state bell={0};
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
     CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + 2 * font.font.style.pad_x,
                              options.config.rows * font.font.height + 2 * font.font.style.pad_y);
@@ -283,14 +284,14 @@ int main(int argc, char **argv)
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
-    bell_state bell={0};
     bool focused = false;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
-        bool ring=posix_tick(options.host,v,grid_cols,grid_rows);
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC,&now);
-        unsigned effects=bell_update(&bell,&options.config,ring,focused,(uint64_t)now.tv_sec*1000+now.tv_nsec/1000000);
+        unsigned effects=posix_tick(options.host,v,grid_cols,grid_rows,&bell,&options.config,focused,
+                                    !SEND(BOOL)(window,SEL_OF("isMiniaturized")),
+                                    (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000);
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
         id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
@@ -437,6 +438,7 @@ int main(int argc, char **argv)
     CALL(view, "release");
     CALL(window, "release");
 cleanup:
+    bell_close(&bell);
     script_close(options.host);
     release_font(&font);
     if (rgb) CGColorSpaceRelease(rgb);

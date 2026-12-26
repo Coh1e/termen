@@ -20,14 +20,18 @@ static bool script_select(void *v,const int *coords,bool block)
     return posix_select_visible(v,coords,block);
 }
 
-static bool posix_tick(script_host *host,posix_view *v,int cols,int rows)
+static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bell_state *bell,
+                           const startup_config *cfg,bool focused,bool visible,uint64_t now)
 {
     termole_shell_batch batch;
     posix_take_shell_events(v,&batch);
+    unsigned effects=bell_update(bell,cfg,batch.ring,focused,now);
+    bell_filter(bell,cfg,&batch,effects,focused,visible,now);
+    bell_dispatch(bell,cfg,effects);
     script_shell_events(host,&batch,cols,rows);
     const script_io io={v,script_snapshot,free,script_input,script_select};
     script_tick(host,&io);
-    return batch.ring;
+    return effects;
 }
 
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)

@@ -500,7 +500,7 @@ int main(int argc, char **argv)
     termole_frame frame = {0};
     XImage *image = NULL;
     bell_state bell={0};
-    bool urgent=false;
+    bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
     script_bind(options.host,&options.config);
@@ -520,8 +520,7 @@ int main(int argc, char **argv)
             } else if (focused) XSetICFocus(ic);
             ime_disabled = disabled;
         }
-        bool ring=posix_tick(options.host,v,cols,rows);
-        unsigned effects=bell_update(&bell,&options.config,ring,focused,monotonic_ms());
+        unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,monotonic_ms());
         if (effects&BELL_SOUND) XBell(d,0);
         if (effects&BELL_REDRAW) dirty=true;
         if ((effects&BELL_URGENT) || (urgent && focused)) {
@@ -776,6 +775,8 @@ int main(int argc, char **argv)
                 }
                 if (type) posix_mouse(v, type, (e.xbutton.x - f.font.style.pad_x) / f.font.width, (e.xbutton.y - f.font.style.pad_y) / f.font.height);
             }
+            if (e.type==MapNotify && e.xmap.window==win) mapped=true;
+            if (e.type==UnmapNotify && e.xunmap.window==win) mapped=false;
             if (e.type == FocusIn || e.type == FocusOut) {
                 if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
                     e.xfocus.detail == NotifyInferior) continue;
@@ -870,6 +871,7 @@ int main(int argc, char **argv)
         }
     }
 done:
+    bell_close(&bell);
     for (int i=0;i<transfer_count;++i) free(transfers[i].data);
     free(primary.data);
     free(copied.data);

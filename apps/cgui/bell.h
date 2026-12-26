@@ -2,12 +2,19 @@
 #include "config.h"
 
 typedef struct {
-    uint64_t next, flash_until;
+    uint64_t next, flash_until, next_command, next_notification;
+    struct bell_child *children;
 } bell_state;
 
 enum bell_effect {
-    BELL_SOUND=1, BELL_URGENT=2, BELL_REDRAW=4
+    BELL_SOUND=1, BELL_URGENT=2, BELL_REDRAW=4, BELL_COMMAND=8, BELL_NOTIFY=16
 };
+
+void bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch *batch,
+                 unsigned effects,bool focused,bool visible,uint64_t now);
+void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects);
+void bell_reap(bell_state *state);
+void bell_close(bell_state *state);
 
 static inline unsigned bell_update(bell_state *state,const startup_config *cfg,
                                    bool ring,bool focused,uint64_t now)
@@ -19,6 +26,11 @@ static inline unsigned bell_update(bell_state *state,const startup_config *cfg,
     }
     if (!ring || now<state->next) return effects;
     state->next=now+200;
+    if (*cfg->bell_command && (!focused || cfg->bell_command_focused) && now>=state->next_command) {
+        state->next_command=now+1000;
+        effects|=BELL_COMMAND;
+    }
+    if (cfg->bell_notify) effects|=BELL_NOTIFY;
     if (!cfg->disable_bell_system) effects|=BELL_SOUND;
     if (cfg->bell_urgent && !focused) effects|=BELL_URGENT;
     if (cfg->bell_visual && (config_flash(cfg)>>24)) {
