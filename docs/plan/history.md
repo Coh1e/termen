@@ -18,13 +18,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:112 | t03_t05_session | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:144 | t19_lazygit | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:147 | t19_lazygit_shell | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:156 | t18_nvim | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:161 | t18_nvim_shell | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:166 | t18_helix | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:170 | t18_helix_shell | 未测 | 待映射 | 未测 |
-| tests/CMakeLists.txt:176 | t18_helix_shell | 未测 | 待映射 | 未测 |
+| tests/CMakeLists.txt:144 | t19_lazygit | 通过 | editor_lazygit_direct | 双端临时仓库差异、缩放、退出码通过 |
+| tests/CMakeLists.txt:147 | t19_lazygit_shell | 通过 | editor_lazygit_shell | 双端临时仓库差异、缩放、返回 shell 和后续命令通过 |
+| tests/CMakeLists.txt:156 | t18_nvim | 通过 | editor_nvim_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |
+| tests/CMakeLists.txt:161 | t18_nvim_shell | 通过 | editor_nvim_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过 |
+| tests/CMakeLists.txt:166 | t18_helix | 通过 | editor_helix_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |
+| tests/CMakeLists.txt:170 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过 |
+| tests/CMakeLists.txt:176 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过，旧版仅启用 Helix 分支单独复跑 |
 | tests/CMakeLists.txt:185 | t17_wsl | 跳过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:195 | t06_fzf | 通过 | t06_fzf | Windows 真实 fzf 0.75.0，80×20 候选、ban、Enter、banana、后续输入与退出码通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | visual_t21_latency | Windows 嵌入 20 帧、截图和工作集通过 |
