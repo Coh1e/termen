@@ -299,6 +299,10 @@ int main(int argc, char **argv)
     CALL(app, "finishLaunching");
     SEND(void, id)(window, SEL_OF("makeKeyAndOrderFront:"), nil);
     SEND(void, BOOL)(app, SEL_OF("activateIgnoringOtherApps:"), YES);
+    if (options.config.initial_mode==START_FULLSCREEN)
+        SEND(void,id)(window,SEL_OF("toggleFullScreen:"),nil);
+    else if (options.config.initial_mode==START_MAXIMIZED)
+        SEND(void,id)(window,SEL_OF("zoom:"),nil);
     termole_frame frame = {0};
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
     uint64_t resize_due = 0;
@@ -475,7 +479,9 @@ int main(int argc, char **argv)
                         if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
                     } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
                         if (action == ACTION_QUIT) break;
-                        if (action==ACTION_SPAWN_TERMINAL) {
+                        if (action==ACTION_FULLSCREEN) {
+                            if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) SEND(void,id)(window,SEL_OF("toggleFullScreen:"),nil);
+                        } else if (action==ACTION_SPAWN_TERMINAL) {
                             if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
                         } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
                         if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
@@ -516,7 +522,8 @@ int main(int argc, char **argv)
                 font.font.context = &font;
                 SEND(void, CGSize)(window, SEL_OF("setContentResizeIncrements:"),
                     next.layout.snap ? CGSizeMake(font.font.width, font.font.height) : CGSizeMake(1, 1));
-                if (changed && next.resize_keep_grid && !SEND(BOOL)(window,SEL_OF("isZoomed")))
+                if (changed && next.resize_keep_grid && !SEND(BOOL)(window,SEL_OF("isZoomed")) &&
+                    !(SEND(unsigned long)(window,SEL_OF("styleMask")) & (1UL << 14)))
                     SEND(void, CGSize)(window,SEL_OF("setContentSize:"),
                         CGSizeMake(grid_cols*font.font.width+grid_horizontal(next.layout),
                                    grid_rows*font.font.height+grid_vertical(next.layout)));

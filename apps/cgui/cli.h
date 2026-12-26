@@ -24,6 +24,7 @@ typedef struct {
     script_host *host;
     const cli_char *path, *script, *directory, *grid;
     bool grid_pixels;
+    initial_window_mode mode_override;
     tui_options tui;
     bool borderless, share, keep_failed;
     bool pipe_io;
@@ -69,11 +70,19 @@ static bool prepare_child_environment(cli_options *options)
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
     int i = 1;
     for (; i < argc; ++i) {
+        if (CLI_EQ(argv[i], "-m") || CLI_EQ(argv[i], "--maximized")) {
+            options->mode_override=START_MAXIMIZED;
+            continue;
+        }
+        if (CLI_EQ(argv[i], "-F") || CLI_EQ(argv[i], "--fullscreen")) {
+            options->mode_override=START_FULLSCREEN;
+            continue;
+        }
         if (CLI_EQ(argv[i], "--gui")) { gui = true; continue; }
         if (CLI_EQ(argv[i], "--close-on-exit")) { close_on_exit = true; continue; }
         if (CLI_EQ(argv[i], "--env")) {
@@ -181,6 +190,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
     if (!config_prepare_live(path, script, directory, NULL, &options->config, NULL, check_config ? NULL : &options->host)) return check_config ? 230 : legacy_cwd ? 1 : 2;
+    if (options->mode_override) options->config.initial_mode=options->mode_override;
     if (grid) {
         char text[32];
         size_t n = 0;

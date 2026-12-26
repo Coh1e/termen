@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 207 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 70/70、Linux 68/68 通过，均无跳过，见 build/history/fresh-client.xml 和 build/theme-linux.xml。
+加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 207 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 72/72、Linux 70/70 通过，均无跳过，见 build/history/fresh-mode.xml 和 build/theme-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -86,7 +86,7 @@ Windows Release 65/65（build/history/fresh-metrics.xml）。同机 120 DPI，�
 
 旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。普通 VT 帧和链接快照通过扩展表保留超出 8 个内联码点的文本，未改公开单元格布局。双端 sized_text 逐字节输入基字符和 16 个组合符号，验证普通帧和重置后的冻结帧均传递完整 17 个码点到绘制回调。全套后追加 session_contract 的选区原文断言，双端单独复跑通过，覆盖重排、重置和释放终端。尚未验证独立粗斜体配置与真实桌面长簇合成，Linux FreeType 仍逐码点叠画。
 
-初始像素尺寸支持 TOML、脚本和 CLI 覆盖，重载不重设初始尺寸。windows_client_size 用 -w 覆盖字符网格并比较按 DPI 缩放的客户区和 ConPTY 启动列行数。x11_client_size 在 Xvfb 用脚本覆盖字符网格，核对 720×400、四边边距、字体步长与子进程初始 TIOCGWINSZ。config 验证十个错误输入和同文件冲突，config_cli_pixels、config_cli_chars、config_cli_size_conflict 核对 CLI。未覆盖 initial-window-mode。macOS 保留启动 PTY 后按实际字体调整网格的路径，未实测。
+初始像素尺寸支持 TOML、脚本和 CLI 覆盖，重载不重设初始尺寸。windows_client_size 用 -w 覆盖字符网格并比较按 DPI 缩放的客户区和 ConPTY 启动列行数。x11_client_size 在 Xvfb 用脚本覆盖字符网格，核对 720×400、四边边距、字体步长与子进程初始 TIOCGWINSZ。config 验证十个错误输入和同文件冲突，config_cli_pixels、config_cli_chars、config_cli_size_conflict 核对 CLI。initial-window-mode 接入普通、最大化和全屏启动及命令行覆盖。windows_fullscreen、windows_maximized 验证真实窗口状态变化与还原后的 PTY 93×27，全屏通过重绑 F9 退出。x11_fullscreen、x11_maximized 在 Xvfb 检查映射时的 EWMH 属性和 F9 发给根窗口的切换请求，未验证真实 Linux 窗口管理器。macOS 保留启动 PTY 后按实际字体调整网格的路径，未实测。
 
 旧 Zig 窗口筛选测试 5/5（含入口，build/history/zig-resize-names.log）。当前 config 覆盖四边边距和居中模式。windows_reload、windows_grid_resize 验证按拖动边吸附、延迟与即时重排、松手提交、重载字体时保留网格或固定窗口。x11_padding 在 Xvfb 验证尺寸提示、绘制原点和 PTY 从 93×27 到 94×28 的变化。尚未验证真实桌面全屏往返与跨渲染器视觉一致性。
 

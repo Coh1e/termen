@@ -574,6 +574,14 @@ int main(int argc, char **argv)
     XkbSetDetectableAutoRepeat(d, True, NULL);
     Atom state = XInternAtom(d, "_NET_WM_STATE", False);
     bool fullscreen = false, maximized = false;
+    Atom full=XInternAtom(d,"_NET_WM_STATE_FULLSCREEN",False);
+    if (options.config.initial_mode!=START_WINDOWED) {
+        fullscreen=options.config.initial_mode==START_FULLSCREEN;
+        maximized=!fullscreen;
+        Atom modes[2]={fullscreen ? full : XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False),
+                       XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False)};
+        XChangeProperty(d,win,state,XA_ATOM,32,PropModeReplace,(unsigned char *)modes,fullscreen ? 1 : 2);
+    }
     grid_hints(d, win, options.config.layout, &f.font);
     XSelectInput(d, win, PropertyChangeMask | ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
@@ -820,6 +828,13 @@ int main(int argc, char **argv)
                         if (action==ACTION_UNICODE_INPUT) {
                             unicode_input=(termole_unicode_input){.active=1};
                             dirty=true;
+                            continue;
+                        }
+                        if (action==ACTION_FULLSCREEN) {
+                            XEvent request_mode={0};
+                            request_mode.xclient=(XClientMessageEvent){.type=ClientMessage,.display=d,.window=win,
+                                .message_type=state,.format=32,.data.l={2,(long)full,0,1,0}};
+                            XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&request_mode);
                             continue;
                         }
                         if (action==ACTION_QUIT) goto done;

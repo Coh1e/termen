@@ -27,7 +27,10 @@ typedef struct {
     flash_colors flash;
 } theme_colors;
 
+typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
+
 typedef struct {
+    initial_window_mode initial_mode;
     termole_selection_target selection_target;
     bool has_word_delimiters;
     char word_delimiters[4096];

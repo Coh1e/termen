@@ -471,6 +471,14 @@ int main(void)
     CHECK(config_read_text("", &cfg));
     CHECK(!cfg.style.palette_mask[0] && !cfg.style.pad_x && !cfg.style.blink);
     CHECK(cfg.columns == 80 && cfg.rows == 24 && !cfg.has_size);
+    CHECK(cfg.initial_mode==START_WINDOWED && termole_shortcut(&cfg.shortcuts,122,5)==ACTION_FULLSCREEN);
+    CHECK(config_read_text("[main]\ninitial-window-mode='maximized'\n[key-bindings]\nfullscreen='F9'",&cfg));
+    CHECK(cfg.initial_mode==START_MAXIMIZED && termole_shortcut(&cfg.shortcuts,120,0)==ACTION_FULLSCREEN);
+    CHECK(!termole_shortcut(&cfg.shortcuts,122,5));
+    CHECK(config_assign(&cfg,"main","initial-window-mode","fullscreen") && cfg.initial_mode==START_FULLSCREEN);
+    CHECK(!config_assign(&cfg,"main","initial-window-mode","invalid") && cfg.initial_mode==START_FULLSCREEN);
+    CHECK(!config_read_text("[main]\ninitial-window-mode='invalid'",&cfg));
+    CHECK(config_read_text("[main]\ninitial-window-mode='windowed'",&cfg) && cfg.initial_mode==START_WINDOWED);
     CHECK(config_read_text("[main]\ninitial-window-size-pixels='1920x1080'",&cfg));
     CHECK(cfg.has_size && cfg.client_width==1920 && cfg.client_height==1080);
     const char *bad_sizes[]={"","80","0x24","4x-1","1x","1x2x3","65536x1","1_2x3"," 1x2","32768x1"};

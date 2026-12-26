@@ -463,7 +463,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
-        {"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
+        {"fullscreen",ACTION_FULLSCREEN},{"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
         {"show-urls-launch",ACTION_URL_LAUNCH},{"show-urls-copy",ACTION_URL_COPY},
         {"show-urls-persistent",ACTION_URL_PERSISTENT},{"search-start",ACTION_SEARCH_START},
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
@@ -788,6 +788,13 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         if (strlen(s) >= sizeof(c->title)) return false;
         strcpy(c->title, s);
         c->has_title = true;
+        return true;
+    }
+    if (!strcmp(key,"initial-window-mode")) {
+        if (!strcmp(s,"windowed")) c->initial_mode=START_WINDOWED;
+        else if (!strcmp(s,"maximized")) c->initial_mode=START_MAXIMIZED;
+        else if (!strcmp(s,"fullscreen")) c->initial_mode=START_FULLSCREEN;
+        else return false;
         return true;
     }
     bool pixels = !strcmp(key,"initial-window-size-pixels");

@@ -266,7 +266,11 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-pixels.js"
       -e $<TARGET_FILE:x11_child> client)
-    set_tests_properties(x11_padding x11_client_size PROPERTIES TIMEOUT 10 LABELS desktop)
+    add_test(NAME x11_fullscreen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" -e $<TARGET_FILE:x11_child> fullscreen)
+    add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -e $<TARGET_FILE:x11_child> maximized)
+    set_tests_properties(x11_padding x11_client_size x11_fullscreen x11_maximized PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -577,7 +581,11 @@ if(BUILD_TESTING AND WIN32)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" client)
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
-  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size PROPERTIES TIMEOUT 10 LABELS desktop)
+  foreach(mode fullscreen maximized)
+    add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" ${mode})
+  endforeach()
+  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>

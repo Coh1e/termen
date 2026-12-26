@@ -1,0 +1,9 @@
+[main]
+title = "Termole configuration test"
+initial-window-mode = "fullscreen"
+initial-window-size-chars = "93x27"
+font = "Consolas:pixelsize=16"
+pad = "2x4 center-when-fullscreen"
+
+[key-bindings]
+fullscreen = "F9"

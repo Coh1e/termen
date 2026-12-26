@@ -76,6 +76,35 @@ static void place_initial_window(HWND window, HMONITOR monitor)
         SetWindowPos(window, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+typedef struct {
+    WINDOWPLACEMENT placement;
+    LONG_PTR style;
+    bool active;
+} fullscreen_state;
+
+static void toggle_fullscreen(HWND window, fullscreen_state *state)
+{
+    UINT flags=SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED;
+    if (state->active) {
+        SetWindowLongPtrW(window,GWL_STYLE,state->style);
+        SetWindowPlacement(window,&state->placement);
+        SetWindowPos(window,NULL,0,0,0,0,flags|SWP_NOMOVE|SWP_NOSIZE);
+        state->active=false;
+        return;
+    }
+    MONITORINFO monitor={.cbSize=sizeof monitor};
+    state->placement.length=sizeof state->placement;
+    if (!GetWindowPlacement(window,&state->placement) ||
+        !GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor)) return;
+    if (IsZoomed(window)) ShowWindow(window,SW_RESTORE);
+    state->style=GetWindowLongPtrW(window,GWL_STYLE);
+    RECT r=monitor.rcMonitor;
+    SetWindowLongPtrW(window,GWL_STYLE,(state->style & ~WS_OVERLAPPEDWINDOW)|WS_POPUP);
+    state->active=true;
+    if (!SetWindowPos(window,NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,flags))
+        toggle_fullscreen(window,state);
+}
+
 static void update_pixels(HWND window)
 {
     RECT client;
@@ -281,7 +310,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     place_initial_window(window, monitor);
     update_pixels(window);
+    fullscreen_state fullscreen={0};
     ShowWindow(window, show);
+    if (show!=SW_HIDE && !IsIconic(window)) {
+        if (options->config.initial_mode==START_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
+        else if (options->config.initial_mode==START_MAXIMIZED) ShowWindow(window,SW_MAXIMIZE);
+    }
     SetWindowLongPtrW(window, GWLP_USERDATA, options->keep_failed);
     if (!SetTimer(window, 1, 50, NULL)) {
         termole_cview_destroy(g_view);
@@ -382,11 +416,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
+            if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels))
+                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override))
                     fputs("termole: cannot open new terminal\n",stderr);
                 continue;
             }
@@ -413,7 +448,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.font_points = next.points;
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
-            if (cview_scale_layout(g_view,&style,&next.layout,next.zoom,next.resize_keep_grid) != TERMOLE_STATUS_OK) {
+            if (cview_scale_layout(g_view,&style,&next.layout,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
                 fputs("termole: could not reload font\n", stderr);
                 continue;
@@ -486,6 +521,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     options.directory = cli.directory;
     options.grid = cli.grid;
     options.grid_pixels = cli.grid_pixels;
+    options.mode_override = cli.mode_override;
     wchar_t title[1024], family[256];
     if (cli.config.has_title) {
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;

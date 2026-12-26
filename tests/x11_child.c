@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/Xatom.h>
+#include <X11/keysym.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -44,6 +46,39 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (argc==2 && (!strcmp(argv[1],"fullscreen") || !strcmp(argv[1],"maximized"))) {
+        int full=!strcmp(argv[1],"fullscreen");
+        Atom state=XInternAtom(display,"_NET_WM_STATE",False);
+        Atom fs=XInternAtom(display,"_NET_WM_STATE_FULLSCREEN",False);
+        Atom type;
+        int format;
+        unsigned long n,rest;
+        unsigned char *bytes=NULL;
+        if (XGetWindowProperty(display,window,state,0,3,False,XA_ATOM,&type,&format,&n,&rest,&bytes)
+            !=Success || type!=XA_ATOM || format!=32 || rest || n!=(full ? 1 : 2)) return 20;
+        Atom *values=(Atom *)bytes;
+        int valid=full ? values[0]==fs :
+            values[0]==XInternAtom(display,"_NET_WM_STATE_MAXIMIZED_HORZ",False) &&
+            values[1]==XInternAtom(display,"_NET_WM_STATE_MAXIMIZED_VERT",False);
+        XFree(bytes);
+        if (!valid) return 21;
+        XSelectInput(display,root,SubstructureNotifyMask);
+        XEvent key={0};
+        key.xkey=(XKeyEvent){.type=KeyPress,.window=window,.display=display,.root=root,
+            .keycode=XKeysymToKeycode(display,XK_F9),.same_screen=True};
+        XSendEvent(display,window,False,KeyPressMask,&key);
+        XFlush(display);
+        for (int i=0;i<100;i++) {
+            XEvent event;
+            if (XCheckTypedEvent(display,ClientMessage,&event)) {
+                XClientMessageEvent *m=&event.xclient;
+                return m->window==window && m->message_type==state && m->format==32 &&
+                    m->data.l[0]==2 && m->data.l[1]==(long)fs && m->data.l[3]==1 ? 0 : 22;
+            }
+            nanosleep(&(struct timespec){0,10000000},NULL);
+        }
+        return 23;
+    }
     if (pixels) {
         XSizeHints hints;
         XWindowAttributes attrs;

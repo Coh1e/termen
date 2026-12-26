@@ -65,6 +65,18 @@ static int check_edges(HWND window)
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"verify-mode")) {
+        for (int i=0;i<120;i++) {
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info)) return 24;
+            wchar_t title[64];
+            swprintf(title,64,L"Mode %dx%d",info.srWindow.Right-info.srWindow.Left+1,
+                     info.srWindow.Bottom-info.srWindow.Top+1);
+            if (!SetConsoleTitleW(title)) return 25;
+            Sleep(20);
+        }
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"verify-client")) {
         CONSOLE_SCREEN_BUFFER_INFO info;
         if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info)) return 22;
@@ -135,7 +147,8 @@ int main(int argc, char **argv)
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
-    if (pixels || edges) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    int full=!strcmp(argv[3],"fullscreen"), maximized=!strcmp(argv[3],"maximized");
+    if (pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
@@ -145,6 +158,8 @@ int main(int argc, char **argv)
         L"\"%ls\" -c \"%ls\" -w 720x400 -e \"%ls\" verify-client",exe,config,child);
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
+    if (full || maximized) swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,maximized ? L"-m" : L"",child);
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
@@ -152,7 +167,7 @@ int main(int argc, char **argv)
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
     /* Hidden windows never paint and would retain the initial PTY size. */
-    si.wShowWindow = grid ? SW_SHOWNOACTIVATE : SW_HIDE;
+    si.wShowWindow = (grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
@@ -161,6 +176,24 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (full || maximized) {
+            RECT bounds;
+            MONITORINFO mi={.cbSize=sizeof mi};
+            if (!p.window || !IsWindowVisible(p.window) || !GetWindowRect(p.window,&bounds) ||
+                !GetMonitorInfoW(MonitorFromWindow(p.window,MONITOR_DEFAULTTONEAREST),&mi) ||
+                wcsncmp(p.title,L"Mode ",5)) continue;
+            int is_full=EqualRect(&bounds,&mi.rcMonitor) && !(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION);
+            if (!samples && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
+                HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                if (!view) continue;
+                ++samples;
+                if (full) {
+                    PostMessageW(view,WM_KEYDOWN,VK_F9,1);
+                    PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
+                } else PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+            } else if (samples && !is_full && !IsZoomed(p.window) && !wcscmp(p.title,L"Mode 93x27")) ++changed;
+            continue;
+        }
         if (pixels && !samples && p.placed && !wcsncmp(p.title,L"Client ",7)) {
             RECT r;
             int dpi=GetDpiForWindow(p.window), pad=MulDiv(8,dpi,96);
@@ -192,6 +225,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
+    if (full || maximized) return code || !samples || !changed;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || ((edges || pixels) && !samples);
     if (directory) return code!=0;

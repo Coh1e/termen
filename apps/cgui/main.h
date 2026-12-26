@@ -23,6 +23,7 @@ typedef struct termole_cgui_options {
     script_host **host;
     const wchar_t *path, *script, *directory, *grid;
     int grid_pixels;
+    initial_window_mode mode_override;
 } termole_cgui_options;
 
 int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, int show);
