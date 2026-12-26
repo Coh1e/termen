@@ -121,7 +121,9 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - BEL 和 OSC 9、777 已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 验证硬重置清空、重载保留原生通知与应答、UTF-16 截断和静音。`session_script` 核对同批顺序及 200 毫秒内重复响铃合并。两端窗口测试均要求收到 BEL 和 job/done 通知后按键才回传 J。系统通知、点击及响铃配置仍待验收。
 
-- OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。能力查询、图标、关闭与存活查询、点击回报和实际显示策略仍未完成。
+- OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。图标、实际桌面点击和显示策略仍未完成。
+
+- OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。Windows 和 X11 窗口子进程都收到空存活列表，X11 还在中间插入 CSI 5 n 并核对应答顺序。当前窗口没有系统通知后端，能力列表仅声明已接入的部分，图标、动作回报、声音和焦点策略与旧版仍有差异。
 
 ## Server 与 IPC
 

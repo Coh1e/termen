@@ -492,6 +492,10 @@ termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t
     });
 }
 
+void termole_vt_active_notification(termole_vt* vt, const termole_notification* message) {
+    if (vt) vt->screen.active_notification(message);
+}
+
 void termole_vt_reset_shell_events(termole_vt* vt, int enable) {
     if (vt) vt->screen.reset_shell_events(enable != 0);
 }

@@ -76,9 +76,9 @@ static int child(void)
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]777;notify;job;done\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]777;notify;job;done\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033]99;i=probe:p=alive;\a\033]99;p=alive;\033\\\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
-                const wchar_t bound[]=L"中文\0\033[AJ";
+                const wchar_t bound[]=L"\033]99;i=probe:p=alive;\033\\\033]99;i=0:p=alive;\033\\中文\0\033[AJ";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
                     if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=bound[j]) return (int)((j+1)*65536+ch);
                 }

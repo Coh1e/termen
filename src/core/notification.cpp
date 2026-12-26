@@ -4,6 +4,38 @@
 #include <algorithm>
 #include <charconv>
 #include <cstring>
+#include <cstdio>
+
+static bool valid_identifier(std::string_view id)
+{
+    return id.size() <= 128 && id.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+.") == id.npos;
+}
+
+int termole_notification_allowed(const termole_notification* message, int inhibit_focused,
+                                 int focused, int visible)
+{
+    if (!message || (focused && (inhibit_focused || message->visibility))) return 0;
+    return message->visibility != 2 || !visible;
+}
+
+size_t termole_notification_response(const termole_notification* message, int clicked,
+                                     unsigned button, char buffer[320])
+{
+    if (!buffer) return 0;
+    buffer[0] = 0;
+    if (!message || message->id[128] || !valid_identifier(message->id) ||
+        button > message->button_count) return 0;
+    const auto id = *message->id ? message->id : "0";
+    size_t used = 0;
+    if (clicked && message->report_click) {
+        if (button) used = std::snprintf(buffer, 320, "\033]99;i=%s;%u\033\\", id, button);
+        else used = std::snprintf(buffer, 320, "\033]99;i=%s;\033\\", id);
+    }
+    if (message->report_close)
+        used += std::snprintf(buffer + used, 320 - used, "\033]99;i=%s:p=close;\033\\", id);
+    return used;
+}
 
 namespace termole {
 namespace {
@@ -83,7 +115,54 @@ void metadata(termole_notification& msg, char key, View raw)
 }
 } // namespace
 
-bool Terminal::notification_packet(std::u32string_view packet)
+void Terminal::active_notification(const termole_notification* message)
+{
+    active_notice_id_.fill(0);
+    active_report_close_ = false;
+    if (!message || message->id[128] || !valid_identifier(message->id)) return;
+    const char* id = *message->id ? message->id : "0";
+    std::copy_n(id, std::strlen(id), active_notice_id_.begin());
+    active_report_close_ = message->report_close;
+}
+
+void Terminal::reset_notifications()
+{
+    active_notification(nullptr);
+    notice_ = {};
+    shell_.reset = shell_.reset_before[shell_.request_count] = 1;
+}
+
+void Terminal::push_notification(const termole_notification& message)
+{
+    if (shell_.notification_count == std::size(shell_.notifications)) return;
+    shell_.requests[shell_.request_count++] = {TERMOLE_NOTICE_SHOW, shell_.notification_count, 0};
+    shell_.notifications[shell_.notification_count++] = message;
+    if (!shell_enabled_) shell_.script_start = shell_.notification_count;
+}
+
+void Terminal::notification_control(View id, bool close)
+{
+    // Control records never consume a display slot. Replies go to the same
+    // synchronous PTY callback as CSI queries, in parser order.
+    if (shell_.request_count - shell_.notification_count < 128 &&
+        id.size() <= sizeof shell_.control_ids - shell_.ids_used) {
+        shell_.requests[shell_.request_count++] = {
+            close ? TERMOLE_NOTICE_CLOSE : TERMOLE_NOTICE_ALIVE,
+            shell_.ids_used, static_cast<uint8_t>(id.size())};
+        std::copy(id.begin(), id.end(), shell_.control_ids + shell_.ids_used);
+        shell_.ids_used += static_cast<uint16_t>(id.size());
+    }
+    if (!close) {
+        respond("\033]99;i=" + std::string(id.empty() ? "0" : id) +
+                ":p=alive;" + active_notice_id_.data() + "\033\\");
+    } else if (id == active_notice_id_.data()) {
+        const bool report = active_report_close_;
+        active_notification(nullptr);
+        if (report) respond("\033]99;i=" + std::string(id) + ":p=close;\033\\");
+    }
+}
+
+bool Terminal::notification_packet(std::u32string_view packet, bool bell)
 {
     std::string bytes;
     for (char32_t cp : packet) {
@@ -108,12 +187,18 @@ bool Terminal::notification_packet(std::u32string_view packet)
             break;
         }
     }
-    if (id.size() > 128 || id.find_first_not_of(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+.") != View::npos) return false;
+    if (!valid_identifier(id)) return false;
     auto& msg = notice_.message;
-    if (part == "?" || part == "alive") return true;
-    if (part == "close") {
-        if (done && !id.empty() && id == msg.id) notice_ = {};
+    if (part == "?") {
+        respond("\033]99;i=" + std::string(id.empty() ? "0" : id) +
+                ":p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1" + (bell ? "\a" : "\033\\"));
+        return true;
+    }
+    if (part == "close" || part == "alive") {
+        const bool close = part == "close";
+        if (!done || (close && id.empty())) return true;
+        if (close && id == msg.id) notice_ = {};
+        notification_control(id, close);
         return true;
     }
     if (id != msg.id) {
@@ -184,10 +269,7 @@ bool Terminal::notification_packet(std::u32string_view packet)
     size_t title_units = 0, body_units = 0;
     if (!copy_text(notice_.title, msg.title, 64, title_units, true) ||
         !copy_text(notice_.body, msg.body, 256, body_units, true)) return false;
-    if ((msg.title[0] || msg.body[0]) && shell_.notification_count < std::size(shell_.notifications)) {
-        shell_.notifications[shell_.notification_count++] = msg;
-        if (!shell_enabled_) shell_.script_start = shell_.notification_count;
-    }
+    if (msg.title[0] || msg.body[0]) push_notification(msg);
     notice_ = {};
     return true;
 }

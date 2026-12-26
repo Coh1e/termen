@@ -251,6 +251,9 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("J")) return 83;
+    fputs("\033]99;i=probe:p=alive;\a\033[5n\033]99;p=alive;\033\\",stdout);
+    fflush(stdout);
+    if (!expect_reply("\033]99;i=probe:p=alive;\033\\\033[0n\033]99;i=0:p=alive;\033\\")) return 84;
     XEvent toggle={0};
     toggle.xkey.window=win;
     toggle.xkey.type=KeyPress;

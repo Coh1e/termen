@@ -33,7 +33,7 @@ static void cell_text(const termole_frame* frame, uint16_t row, uint16_t column,
 
 
 typedef struct {
-    char buffer[64];
+    char buffer[8192];
     size_t length;
     int bells;
     int titles;
@@ -53,6 +53,82 @@ static void on_title(void* userdata) { ((callback_state*)userdata)->titles++; }
 static void alert_bytes(termole_vt *vt,const char *data)
 {
     for (; *data; ++data) check(termole_vt_feed(vt,data,1)==TERMOLE_CORE_OK,"alert fragment");
+}
+
+static void test_notice_controls(termole_vt *vt,termole_vt *peer)
+{
+    callback_state output={0};
+    termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(vt,&hooks);
+    termole_shell_batch batch;
+    const termole_notice_request *req=batch.requests;
+    for (int i=0;i<9;++i) alert_bytes(vt,"\033]99;i=job;hello\a");
+    alert_bytes(vt,"\033]99;i=job:p=close;\a");
+    for (int i=0;i<64;++i) alert_bytes(vt,"\033]99;i=q:p=alive;\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.request_count==73 && batch.notification_count==8 && req[8].action==TERMOLE_NOTICE_CLOSE &&
+          req[8].length==3 && !memcmp(batch.control_ids+req[8].offset,"job",3) &&
+          req[72].action==TERMOLE_NOTICE_ALIVE && batch.control_ids[req[72].offset]=='q',"independent control capacity");
+    for (int i=0;i<130;++i) alert_bytes(vt,"\033]99;p=alive;\a");
+    alert_bytes(vt,"\033]99;i=next;visible\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.request_count==129 && req[128].action==TERMOLE_NOTICE_SHOW &&
+          !strcmp(batch.notifications[req[128].offset].id,"next"),"control capacity leaves display slots");
+    for (int i=0;i<65;++i) {
+        alert_bytes(vt,"\033]99;i=");
+        for (int j=0;j<128;++j) alert_bytes(vt,"a");
+        alert_bytes(vt,":p=alive;\a");
+    }
+    alert_bytes(vt,"\033]99;p=alive;\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.request_count==65 && batch.ids_used==8192 && req[63].length==128 &&
+          req[63].offset==8064 && !req[64].length,"identifier cap leaves room for anonymous query");
+
+    output.length=0;
+    alert_bytes(vt,"\033]99;i=job:d=0;build\a\033]2;window\a\033]99;i=a:p=?;\a\033]99;i=one:p=alive;\033");
+    alert_bytes(vt,"\\\033]99;i=b:p=?;\a\033]99;i=two:p=close;\a\033]99;i=three:p=alive;\a\033]99;i=c:p=?;\033\\");
+    termole_vt_take_shell_events(vt,&batch);
+    const char ordered[]="\033]99;i=a:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\a"
+                         "\033]99;i=one:p=alive;\033\\"
+                         "\033]99;i=b:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\a"
+                         "\033]99;i=three:p=alive;\033\\"
+                         "\033]99;i=c:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\033\\";
+    check(batch.request_count==3 && output.length==sizeof ordered-1 &&
+          !memcmp(output.buffer,ordered,output.length),"interleaved query and control replies");
+    alert_bytes(peer,"\033]99;i=job:p=body;other\a");
+    termole_vt_take_shell_events(peer,&batch);
+    check(batch.notification_count==1 && !*batch.notifications[0].title,"peer has no pending heading");
+    alert_bytes(vt,"\033]99;i=job:p=body;ok;done\a\033]99;i=a:d=0;stale\a\033]99;i=b:p=body;new\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==2 && !strcmp(batch.notifications[0].title,"build") &&
+          !strcmp(batch.notifications[0].body,"ok;done") && !*batch.notifications[1].title,
+          "queries preserve pending parts, identifier change clears them");
+
+    alert_bytes(vt,"\033]99;i=job:d=0:a=-focus,report:c=1;build\a\033]99;i=job:p=body;complete\a");
+    termole_vt_take_shell_events(vt,&batch);
+    termole_notification job=batch.notifications[0];
+    check(batch.notification_count==1 && !job.focus && job.report_click && job.report_close,"carried actions");
+    termole_vt_active_notification(vt,&job);
+    output.length=0;
+    alert_bytes(vt,"\033]99;i=q:p=alive;\a\033]99;i=other:p=close;\a\033]99;i=job:p=close;\a\033]99;p=alive;\a");
+    termole_vt_take_shell_events(vt,&batch);
+    const char closed[]="\033]99;i=q:p=alive;job\033\\\033]99;i=job:p=close;\033\\\033]99;i=0:p=alive;\033\\";
+    check(batch.request_count==4 && output.length==sizeof closed-1 && !memcmp(output.buffer,closed,output.length),
+          "only matching close clears active identifier");
+    char reply[320];
+    check(termole_notification_response(&job,1,0,reply) &&
+          !strcmp(reply,"\033]99;i=job;\033\\\033]99;i=job:p=close;\033\\"),"activation before closure");
+    alert_bytes(vt,"\033]99;i=job:d=0;old\a\033]99;i=job:p=close;\a\033]99;i=job;p\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==1 && batch.notifications[0].focus && !strcmp(batch.notifications[0].title,"p") &&
+          !termole_notification_response(batch.notifications,1,0,reply),"close cancels partial message");
+    alert_bytes(vt,"\033]99;i=before:p=alive;\a\033[!p\033]99;i=after:p=alive;\a\033[!p");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.request_count==2 && !batch.reset_before[0] && batch.reset_before[1] && batch.reset_before[2],
+          "soft reset boundaries");
+    termole_vt_take_shell_events(vt,&batch);
+    check(!batch.reset && !batch.reset_before[0] && !batch.request_count,"reset drained");
+    termole_vt_set_callbacks(vt,NULL);
 }
 
 static void test_osc99(termole_vt *vt)
@@ -109,10 +185,24 @@ static void test_osc99(termole_vt *vt)
     check(batch.notification_count==1 && msg->button_count==3 && msg->report_click && msg->report_close &&
           !strcmp(msg->labels,"A&B") && !strcmp(msg->labels+msg->label_offsets[1],"打开🦀") &&
           !strcmp(msg->labels+msg->label_offsets[2],"中文"),"Unicode button chunks");
+    char reply[320];
+    check(termole_notification_response(msg,1,2,reply) &&
+          !strcmp(reply,"\033]99;i=x;2\033\\\033]99;i=x:p=close;\033\\"),"one-based button reply");
+    alert_bytes(vt,"\033]99;d=0;choice\a\033]99;p=buttons;bad\tlabel\a"
+                   "\033]99;d=0;choice\a\033]99;p=buttons;");
+    for (int i=0;i<256;++i) alert_bytes(vt,"x");
+    alert_bytes(vt,"\a\033]99;d=0;choice\a");
+    for (int i=0;i<8;++i) alert_bytes(vt,"\033]99;p=buttons:d=0;x\a");
+    alert_bytes(vt,"\033]99;p=buttons;extra\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(!batch.notification_count,"reject invalid or excessive button labels");
     alert_bytes(vt,"\033]99;i=a:d=0:u=2:o=invisible:w=125:s=c3lzdGVt;urgent\a"
                    "\033]99;i=a:p=body;text\a\033]99;i=a;normal\a"
                    "\033]99;w=2147483648;overflow\a\033]99;w=-2;negative\a\033]99;u=3;bad\a");
     termole_vt_take_shell_events(vt,&batch);
+    check(!termole_notification_allowed(msg,0,0,1) && termole_notification_allowed(msg,1,0,0) &&
+          termole_notification_allowed(msg+1,0,1,1) && !termole_notification_allowed(msg+1,1,1,1),
+          "visibility and focus policy");
     check(batch.notification_count==2 && msg->urgency==2 && msg->visibility==2 &&
           msg->timeout_ms==125 && !strcmp(msg->sound_name,"system") &&
           msg[1].urgency==1 && msg[1].timeout_ms==-1 && !msg[1].button_count,"display settings reset");
@@ -169,6 +259,7 @@ static void test_alerts(void)
     termole_vt_take_shell_events(one,&batch);
     check(!batch.script_start && batch.notification_count==8,"new batch starts at zero and caps displays");
     test_osc99(one);
+    test_notice_controls(one,two);
     termole_vt_free(one);
     termole_vt_free(two);
 }

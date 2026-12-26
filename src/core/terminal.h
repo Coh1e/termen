@@ -94,18 +94,20 @@ public:
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
+    void active_notification(const termole_notification* message);
     void reset_shell_events(bool enable) {
         shell_enabled_ = enable;
         shell_.count = shell_.used = shell_.script_ring = 0;
         shell_.script_start = shell_.notification_count;
     }
     void take_shell_events(termole_shell_batch& out) {
-        if (shell_.count || shell_.ring || shell_.reset || shell_.notification_count) {
+        if (shell_.count || shell_.ring || shell_.reset || shell_.request_count) {
             out = shell_;
             shell_ = {};
         } else {
             out.count = out.used = out.ring = out.script_ring = 0;
             out.notification_count = out.script_start = out.reset = 0;
+            out.request_count = out.ids_used = out.reset_before[0] = 0;
         }
     }
     [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
@@ -194,7 +196,12 @@ private:
             message.timeout_ms = -1;
         }
     } notice_;
-    bool notification_packet(std::u32string_view packet);
+    std::array<char,129> active_notice_id_{};
+    bool active_report_close_ = false;
+    void reset_notifications();
+    void push_notification(const termole_notification& message);
+    void notification_control(std::string_view id, bool close);
+    bool notification_packet(std::u32string_view packet, bool bell);
     void simple_notification(std::u32string_view payload, bool growl);
     void shell_marker(termole_shell_kind kind, std::u32string_view fields);
     void finish_command(bool explicit_end);

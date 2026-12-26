@@ -358,13 +358,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
 | src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | vt_adapter | 双端通过，跨包元数据、无效字段、255 字节边界和完成后清空 |
 | src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端通过，逐字节标题及 Base64 正文、窗口脚本读取中文 |
-| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | 待映射 | 未测 |
-| src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | 待映射 | 未测 |
-| src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | 待映射 | 未测 |
-| src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | 待映射 | 未测 |
-| src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | vt_adapter | 双端 Unicode 标签与报告标志通过，按钮编号应答及非法标签边界待测 |
-| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音和超时解析及清空通过，焦点策略与查询待测 |
-| src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | 待映射 | 未测 |
+| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | vt_adapter | 双端查询不破坏分包、标识与终端隔离通过，能力列表缺图标、动作、声音及焦点策略 |
+| src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | vt_adapter | 双端通过，8 个显示槽、128 个控制槽、8192 字节标识上限分别验证 |
+| src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | vt_adapter | 双端通过，跨分片交错查询按字节核对，直接回写 PTY |
+| src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | vt_adapter | 双端核心通过，活动标识由测试后端确认，匹配关闭、点击先于关闭、分包动作与取消均验证 |
+| src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | vt_adapter | 双端核心通过，Unicode 按钮、从 1 开始编号、无效标签及数量与长度上限 |
+| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，实际桌面策略和能力列表仍待验证 |
+| src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | vt_adapter | 双端通过，两次软重置分别位于两个控制请求之间及末尾，取出后清空 |
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |

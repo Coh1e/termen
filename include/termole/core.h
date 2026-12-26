@@ -263,13 +263,35 @@ typedef struct termole_notification {
     uint8_t focus, report_click, report_close;
 } termole_notification;
 
+typedef enum termole_notice_action {
+    TERMOLE_NOTICE_SHOW, TERMOLE_NOTICE_CLOSE, TERMOLE_NOTICE_ALIVE
+} termole_notice_action;
+
+typedef struct termole_notice_request {
+    termole_notice_action action;
+    uint16_t offset; /* Display index for SHOW, byte offset in control_ids otherwise. */
+    uint8_t length;
+} termole_notice_request;
+
 typedef struct termole_shell_batch {
     termole_shell_event items[32];
     char bytes[4096];
     uint16_t count, used;
     termole_notification notifications[8];
     uint8_t notification_count, script_start, ring, script_ring, reset;
+    termole_notice_request requests[136];
+    char control_ids[8192];
+    uint16_t request_count, ids_used;
+    uint8_t reset_before[137]; /* Includes a possible reset after the last request. */
 } termole_shell_batch;
+
+/* Call after the desktop backend confirms display or dismissal. NULL clears the active notice. */
+void termole_vt_active_notification(termole_vt* vt, const termole_notification* message);
+/* Returns the reply length. A click on the body uses button zero, labels are one-based. */
+size_t termole_notification_response(const termole_notification* message, int clicked,
+                                     unsigned button, char buffer[320]);
+int termole_notification_allowed(const termole_notification* message, int inhibit_focused,
+                                 int focused, int visible);
 
 /* Reset changes script subscriptions without losing pending native alerts. Taking drains both. */
 void termole_vt_reset_shell_events(termole_vt* vt, int enable);

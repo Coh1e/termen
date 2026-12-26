@@ -95,8 +95,7 @@ void Terminal::reset()
     report_focus_ = false;
     bell_enabled_ = true;
     shell_ = {};
-    shell_.reset = 1;
-    notice_ = {};
+    reset_notifications();
     bracketed_paste_ = false;
     application_cursor_ = false;
     application_keypad_ = false;
@@ -514,6 +513,11 @@ void Terminal::handle_csi(char32_t codepoint)
         state_ = State::Escape;
         return;
     }
+    if (private_marker_ == U'!') {
+        if (codepoint == U'p') reset_notifications();
+        state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
     if (palette_param_) {
         if (params_.empty()) palette_stack(codepoint);
         state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
@@ -556,6 +560,10 @@ void Terminal::handle_csi(char32_t codepoint)
             if (!params_overflow_) edit_rectangle(codepoint);
         }
         state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
+        return;
+    }
+    if (!private_marker_ && !have_current_param_ && params_.empty() && codepoint == U'!') {
+        private_marker_ = U'!';
         return;
     }
     if ((!private_marker_ || private_marker_ == U'?') && codepoint == U'$') {
@@ -1261,13 +1269,12 @@ void Terminal::simple_notification(std::u32string_view payload, bool growl)
         std::copy(utf8.begin(), utf8.end(), dest);
         dest[utf8.size()] = 0;
     };
-    auto& entry = shell_.notifications[shell_.notification_count];
+    termole_notification entry{};
     entry.urgency = entry.focus = 1;
     entry.timeout_ms = -1;
     copy(entry.title, heading);
     if (split != payload.npos) copy(entry.body, payload.substr(split + 1));
-    ++shell_.notification_count;
-    if (!shell_enabled_) shell_.script_start = shell_.notification_count;
+    push_notification(entry);
 }
 
 void Terminal::dispatch_osc(bool bell)
@@ -1277,7 +1284,7 @@ void Terminal::dispatch_osc(bool bell)
         return;
     }
     if (osc_payload_.starts_with(U"99;")) {
-        if (osc_overflow_ || !notification_packet(std::u32string_view(osc_payload_).substr(3))) notice_ = {};
+        if (osc_overflow_ || !notification_packet(std::u32string_view(osc_payload_).substr(3), bell)) notice_ = {};
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"9;")) {
         simple_notification(std::u32string_view(osc_payload_).substr(2), true);
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"777;notify;")) {
