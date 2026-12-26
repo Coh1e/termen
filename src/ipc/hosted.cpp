@@ -253,9 +253,8 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         ++offset;
         while (offset<data.size() && data[offset]) {
             std::basic_string_view<share_char> item(data.data()+offset);
-            if (item.find('=',1)==item.npos) return;
 #ifndef _WIN32
-            if (item.front()=='=') return;
+            if (item.front()=='=' || item.find('=',1)==item.npos) return;
             variables.push_back(data.data()+offset);
 #endif
             offset+=item.size()+1;
@@ -263,7 +262,11 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         if (offset>=data.size()) return;
         ++offset;
 #ifdef _WIN32
-        base=data.data()+1;
+        // An empty snapshot uses the marker and separator as its two NULs.
+        // Keep argv outside the bounded block even when its first field is empty.
+        const size_t start=offset==2 ? 0 : 1;
+        if (!platform::valid_windows_environment({data.data()+start,offset-start})) return;
+        base=data.data()+start;
 #else
         variables.push_back(nullptr);
         base=variables.data();

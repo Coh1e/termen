@@ -1,4 +1,5 @@
 #include "platform/pty.h"
+#include "platform/terminal_environment.h"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -40,8 +41,47 @@ static int child(bool second)
     return getchar()==(second ? '2' : '1') ? 0 : 17;
 }
 
+#ifdef _WIN32
+static int snapshot_child()
+{
+    wchar_t value[32];
+    if (!GetEnvironmentVariableW(L"a",value,32) || wcscmp(value,L"中文=1")) return 31;
+    SetLastError(ERROR_SUCCESS);
+    if (GetEnvironmentVariableW(L"EMPTY",value,32) || GetLastError()==ERROR_ENVVAR_NOT_FOUND) return 32;
+    auto block=GetEnvironmentStringsW();
+    if (!block) return 33;
+    bool found=false;
+    for (auto p=block;*p;p+=wcslen(p)+1)
+        if (!wcscmp(p,L"=C:=C:\\dir")) found=true;
+    FreeEnvironmentStringsW(block);
+    return found ? 0 : 34;
+}
+
+static bool snapshot_test(const char *exe)
+{
+    using namespace std::literals;
+    const auto block=L"A=中文=1\0EMPTY=\0=C:=C:\\dir\0\0"sv;
+    if (!valid_windows_environment(block) || !valid_windows_environment(L"\0\0"sv)) return false;
+    for (auto bad:{L""sv,L"A=x\0"sv,L"A=x\0\0B=y\0\0"sv,L"=x\0\0"sv,L"A\0\0"sv,L"\0B=y\0\0"sv})
+        if (valid_windows_environment(bad)) return false;
+    ScopedClientEnvironment scope(block.data());
+    PtyOptions options;
+    options.arguments={exe,"snapshot"};
+    std::string error;
+    auto child=Pty::spawn(options,error);
+    if (!child) { std::fprintf(stderr,"snapshot: %s\n",error.c_str()); return false; }
+    int status=child->wait();
+    std::fprintf(stderr,"snapshot child status %d\n",status);
+    return status==0;
+}
+#endif
+
 int main(int argc,char **argv)
 {
+#ifdef _WIN32
+    if (argc==2 && std::string_view(argv[1])=="snapshot") return snapshot_child();
+    if (argc==1 && (!snapshot_test(argv[0]) || client_environment)) return 4;
+#endif
     if (argc==2) {
         if (argv[1][0]=='0')
             return !equals("TERM_PROGRAM",nullptr) || !equals("COLORTERM","truecolor");

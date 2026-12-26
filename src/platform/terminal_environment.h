@@ -7,6 +7,20 @@ namespace termole::platform {
 // environment, even briefly, while other windows may be starting.
 #ifdef _WIN32
 using EnvironmentBase = const wchar_t*;
+
+// A bounded Windows block must end exactly at the first double NUL.
+// Drive-specific entries use a leading '=' as part of the variable name.
+inline bool valid_windows_environment(std::wstring_view block)
+{
+    if (block.size()<2 || block.find(std::wstring_view(L"\0\0",2))!=block.size()-2) return false;
+    if (block.size()==2) return true;
+    while (block.size()>1) {
+        const auto end=block.find(L'\0');
+        if (block.substr(0,end).find(L'=',1)==block.npos) return false;
+        block.remove_prefix(end+1);
+    }
+    return true;
+}
 #else
 using EnvironmentBase = char**;
 #endif
