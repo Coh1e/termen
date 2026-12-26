@@ -662,6 +662,25 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
   add_library(observed_pipe OBJECT apps/cgui/pipe_job.c)
   target_link_libraries(observed_pipe PRIVATE termole_config termole_core)
   target_compile_definitions(observed_pipe PRIVATE gui_spawn_streams=observe_streams)
+  if(WIN32 OR (UNIX AND NOT APPLE AND XVFB_RUN))
+    configure_file(tests/stream.js.in stream.js @ONLY)
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/stream.toml" CONTENT "[main]\ninitial-window-size-chars='80x24'\n")
+    add_executable(process_reload_test tests/process_reload.c)
+    add_dependencies(process_reload_test termole)
+    if(WIN32)
+      add_test(NAME process_reload COMMAND process_reload_test driver $<TARGET_FILE:termole>)
+      add_test(NAME process_reload_shell COMMAND process_reload_test shell $<TARGET_FILE:termole>)
+    else()
+      add_test(NAME process_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> driver $<TARGET_FILE:termole>)
+      add_test(NAME process_reload_shell COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> shell $<TARGET_FILE:termole>)
+    endif()
+    set_tests_properties(process_reload process_reload_shell PROPERTIES TIMEOUT 25 LABELS desktop
+      ENVIRONMENT "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/empty-config;APPDATA=${CMAKE_CURRENT_BINARY_DIR}/empty-config")
+  endif()
+  add_executable(process_stream_test tests/process_stream.c)
+  target_link_libraries(process_stream_test PRIVATE termole_config termole_core)
+  add_test(NAME process_stream COMMAND process_stream_test)
+  set_tests_properties(process_stream PROPERTIES TIMEOUT 12)
   add_executable(process_drain_test tests/process_drain.c $<TARGET_OBJECTS:observed_pipe>)
   target_link_libraries(process_drain_test PRIVATE termole_config termole_core)
   add_test(NAME process_drain COMMAND process_drain_test)
@@ -927,14 +946,16 @@ if(BUILD_TESTING)
     if(TERMOLE_PWSH)
       add_test(NAME hosted_io COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termole>
-        -WindowProbe $<TARGET_FILE:hosted_window>)
+        -WindowProbe $<TARGET_FILE:hosted_window> -StreamProbe $<TARGET_FILE:process_reload_test>
+        -StreamScript "${CMAKE_CURRENT_BINARY_DIR}/stream.js")
       add_test(NAME server_ready COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.ps1" -Exe $<TARGET_FILE:termole>)
     endif()
   else()
-    if(XVFB_RUN AND EXISTS "/usr/bin/python3")
+    if(TARGET process_reload_test AND XVFB_RUN AND EXISTS "/usr/bin/python3")
       add_test(NAME hosted_io COMMAND ${XVFB_RUN} -a /usr/bin/python3
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.py" $<TARGET_FILE:termole> $<TARGET_FILE:hosted_window>)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.py" $<TARGET_FILE:termole> $<TARGET_FILE:hosted_window>
+        $<TARGET_FILE:process_reload_test> "${CMAKE_CURRENT_BINARY_DIR}/stream.js")
     endif()
     add_test(NAME server_ready COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.sh"
       $<TARGET_FILE:termole>)

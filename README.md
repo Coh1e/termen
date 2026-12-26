@@ -303,7 +303,10 @@ termole.set("colors.background", "101820");
 - `termole.cancelHttp(id)` 取消回调，成功返回 `true`。脚本替换后旧请求不会调用新脚本。已发送的请求仍可能到达服务器。
 - `termole.run(command, callback)` 在后台启动进程，返回任务编号。也可以用 `termole.run(command, input, callback)` 传入字符串、ArrayBuffer 或 TypedArray，启动时复制输入，写完关闭标准输入。命令需要显式指定可执行程序。需要 Shell 语法时请显式调用 Shell。
 - 进程结束后，回调收到 `{done, code, error, stdout, stderr}`。输出是两个独立的 ArrayBuffer。正常传输时 `error` 为 `null`，退出状态看 `code`。单个脚本最多同时运行 16 个任务，输入、标准输出和标准错误各限 4 MiB。输出超限会终止任务并报告 `OutputTooLarge`。子进程提前退出可能同时返回 `WriteFailed` 和退出码。
-- `termole.cancelProcess(id)` 终止尚在运行的任务及其子进程，取消成功返回 `true`，不再调用回调。脚本被替换或关闭时，未完成的后台任务也会终止。当前版本尚未提供 `{pipe: true}` 交互模式。
+- `termole.cancelProcess(id)` 终止尚在运行的任务及其子进程，取消成功返回 `true`，不再调用回调。普通后台任务在脚本被替换或关闭时终止。
+- 在活动会话的回调中，用 `termole.run(command, {pipe: true, stderr: true}, callback)` 启动交互式管道。默认不重定向标准错误。回调分批收到输出，`done` 为 `false` 时 `code` 为 `null`，最后一次回调带退出码。
+- `termole.writeTask(id, data, true)` 复制并提交最多 4 MiB 的输入。若返回 `false`，说明上一次写入尚未处理完，本次数据没有入队。第三个参数为 `true` 时，回调会收到一次 `writeComplete` 通知。用 `termole.endTask(id)` 在已接受的写入完成后关闭输入。
+- 配置重载保留交互式管道和任务编号。在 `reload` 回调中用 `termole.pipeTasks()` 取得编号，再用 `termole.attachTask(id, callback)` 绑定新回调。旧回调不会在新脚本中执行。
 - `termole.send(data)` 向当前程序写入字符串、ArrayBuffer 或 TypedArray。字符串按 UTF-8 编码，保留内嵌的空字节。二进制视图只发送视图范围内的数据。
 
 下面的脚本在窗口失焦时保存一份视口文本，回到窗口时注销监听器。

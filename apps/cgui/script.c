@@ -2,6 +2,7 @@
 #include "common/diagnostic.h"
 #include "modules.h"
 #include "pipe_job.h"
+#include "terminal_spawn.h"
 #include "http_task.h"
 #include <quickjs.h>
 #include <stdlib.h>
@@ -68,6 +69,7 @@ typedef struct script_process {
     pipe_job *job;
     JSValue callback;
     int id;
+    bool stream;
 } script_process;
 
 typedef struct script_http {
@@ -80,6 +82,8 @@ typedef struct script_http {
 struct script_host {
     script_http *requests;
     script_process *processes;
+    unsigned reserved_streams;
+    int last_process;
     JSContext *ctx;
     char *entry;
     script_runtime *runtime;
@@ -310,6 +314,14 @@ void script_bind(script_host *host,const startup_config *current)
 }
 
 #ifdef _WIN32
+unsigned script_stream_handles(script_host *host,void **handles)
+{
+    unsigned count=0;
+    if (host) for (script_process *p=host->processes;p;p=p->next)
+        if (p->stream && !JS_IsUndefined(p->callback)) handles[count++]=stream_event(p->job);
+    return count;
+}
+
 unsigned script_http_handles(script_host *host,void **handles)
 {
     unsigned count=0;
@@ -328,7 +340,16 @@ int script_wait(script_host *host,int maximum)
 #ifndef _WIN32
     if (host->requests && maximum>16) maximum=16;
 #endif
-    if (host->processes && maximum>5) maximum=5;
+    for (script_process *p=host->processes;p;p=p->next) {
+        if (JS_IsUndefined(p->callback)) continue;
+#ifdef _WIN32
+        if (p->stream) {
+            if (WaitForSingleObject(stream_event(p->job),0)==WAIT_OBJECT_0) return 0;
+            continue;
+        }
+#endif
+        if (maximum>5) maximum=5;
+    }
     if (!host->timers) return maximum;
     uint64_t now=now_ms();
     if (host->timers->due<=now) return 0;
@@ -582,24 +603,45 @@ static JSValue http_get(JSContext *ctx,JSValueConst self,int argc,JSValueConst *
 }
 
 static JSValue start_process(JSContext *ctx,const char *command,JSValueConst callback,
-                             const char *bytes,size_t length)
+                             const char *bytes,size_t length,bool stream)
 {
     script_host *host=JS_GetContextOpaque(ctx);
-    int running=0;
+    unsigned running=host->reserved_streams;
     for (script_process *p=host->processes;p;p=p->next) ++running;
-    if (running>=16) return JS_ThrowRangeError(ctx,"external task limit");
+    if (running>=SCRIPT_PROCESS_LIMIT) return JS_ThrowRangeError(ctx,"external task limit");
     if (host->last_id==INT32_MAX || length>4*1024*1024)
         return JS_ThrowRangeError(ctx,"process input or ID limit exceeded");
     script_process *task=js_malloc(ctx,sizeof *task);
     if (!task) return JS_EXCEPTION;
-    pipe_job *job=process_start(command,bytes,length,host->config ? host->config : host->current);
+    const startup_config *cfg=host->config ? host->config : host->current;
+    pipe_job *job=stream ? stream_start(command,cfg) : process_start(command,bytes,length,cfg);
     if (!job) {
         js_free(ctx,task);
         return JS_ThrowInternalError(ctx,"cannot start external process");
     }
-    *task=(script_process){host->processes,job,JS_DupValue(ctx,callback),++host->last_id};
-    host->processes=task;
+    *task=(script_process){NULL,job,JS_DupValue(ctx,callback),++host->last_id,stream};
+    script_process **tail=&host->processes;
+    while (*tail) tail=&(*tail)->next;
+    *tail=task;
     return JS_NewInt32(ctx,task->id);
+}
+
+// Called only after the replacement has passed configuration and window checks.
+void script_transfer_streams(script_host *old,script_host *next)
+{
+    if (!old || !next || next==old || old->runtime!=next->runtime) return;
+    script_process **dest=&next->processes;
+    while (*dest) dest=&(*dest)->next;
+    for (script_process **src=&old->processes;*src;) {
+        script_process *task=*src;
+        if (!task->stream) { src=&task->next; continue; }
+        *src=task->next;
+        task->next=NULL;
+        JS_FreeValue(old->ctx,task->callback);
+        task->callback=JS_UNDEFINED;
+        *dest=task;
+        dest=&task->next;
+    }
 }
 
 static void release_process(JSContext *ctx,script_process *task)
@@ -637,9 +679,22 @@ static JSValue cancel_task(JSContext *ctx,JSValueConst self,int argc,JSValueCons
     return JS_FALSE;
 }
 
-static JSValue output_data(JSContext *ctx,const char *path,JSValueConst callback,const char *bytes,size_t length)
+typedef struct {
+    const char *path;
+    JSValue callback;
+    pipe_job *stream;
+    bool notify;
+} data_target;
+
+static JSValue output_data(JSContext *ctx,data_target target,const char *bytes,size_t length)
 {
-    if (!JS_IsUndefined(callback)) return start_process(ctx,path,callback,bytes,length);
+    if (target.stream) {
+        int rc=stream_write(target.stream,bytes,length,target.notify);
+        if (rc>=0) return JS_NewBool(ctx,rc);
+        return JS_ThrowInternalError(ctx,"%s",rc==-1 ? "InputClosed" : rc==-2 ? "InputTooLarge" : "WriteFailed");
+    }
+    const char *path=target.path;
+    if (!JS_IsUndefined(target.callback)) return start_process(ctx,path,target.callback,bytes,length,false);
     script_host *host=JS_GetContextOpaque(ctx);
     if (path) return script_write_file(ctx,host->entry,path,bytes,length);
     if (length && !host->io->send(host->io->view,bytes,length))
@@ -648,13 +703,13 @@ static JSValue output_data(JSContext *ctx,const char *path,JSValueConst callback
 }
 
 // All operations consume the view synchronously and never retain its buffer.
-static JSValue send_data(JSContext *ctx,const char *path,JSValueConst callback,JSValueConst data)
+static JSValue send_data(JSContext *ctx,data_target target,JSValueConst data)
 {
     size_t size=0;
     if (JS_IsString(data)) {
         const char *bytes=JS_ToCStringLen(ctx,&size,data);
         if (!bytes) return JS_EXCEPTION;
-        JSValue result=valid_string(bytes,size) ? output_data(ctx,path,callback,bytes,size) :
+        JSValue result=valid_string(bytes,size) ? output_data(ctx,target,bytes,size) :
             JS_ThrowTypeError(ctx,"invalid Unicode string");
         JS_FreeCString(ctx,bytes);
         return result;
@@ -671,11 +726,75 @@ static JSValue send_data(JSContext *ctx,const char *path,JSValueConst callback,J
     JSValue result=JS_EXCEPTION;
     if (bytes) {
         if (offset<=size && length<=size-offset)
-            result=output_data(ctx,path,callback,(const char *)bytes+offset,length);
+            result=output_data(ctx,target,(const char *)bytes+offset,length);
         else result=JS_ThrowRangeError(ctx,"invalid data view");
     }
     JS_FreeValue(ctx,buffer);
     return result;
+}
+
+static JSValue run_stream(JSContext *ctx,const char *command,JSValueConst options,JSValueConst callback)
+{
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (!host->io) return JS_ThrowTypeError(ctx,"expected active session");
+    JSValue flag=JS_GetPropertyStr(ctx,options,"pipe");
+    if (JS_IsException(flag)) return flag;
+    bool pipe=JS_IsBool(flag) && JS_ToBool(ctx,flag);
+    JS_FreeValue(ctx,flag);
+    if (!pipe) return JS_ThrowTypeError(ctx,"expected pipe: true");
+    flag=JS_GetPropertyStr(ctx,options,"stderr");
+    if (JS_IsException(flag)) return flag;
+    if (!JS_IsUndefined(flag) && !JS_IsBool(flag)) {
+        JS_FreeValue(ctx,flag);
+        return JS_ThrowTypeError(ctx,"expected boolean stderr");
+    }
+    char *line=stream_command(command,JS_ToBool(ctx,flag),host->io->hosted);
+    JS_FreeValue(ctx,flag);
+    if (!line) return JS_ThrowInternalError(ctx,"invalid pipe command");
+    JSValue result=start_process(ctx,line,callback,NULL,0,true);
+    free(line);
+    return result;
+}
+
+enum { TASK_WRITE,TASK_END,TASK_ATTACH,TASK_LIST };
+
+static JSValue pipe_action(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int action)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (action==TASK_LIST) {
+        if (argc || !host->io) return JS_ThrowTypeError(ctx,"expected active session and no arguments");
+        JSValue ids=JS_NewArray(ctx);
+        if (JS_IsException(ids)) return ids;
+        uint32_t i=0;
+        for (script_process *p=host->processes;p;p=p->next) {
+            if (p->stream && JS_DefinePropertyValueUint32(ctx,ids,i++,JS_NewInt32(ctx,p->id),JS_PROP_C_W_E)<0) {
+                JS_FreeValue(ctx,ids);
+                return JS_EXCEPTION;
+            }
+        }
+        return ids;
+    }
+    if ((action==TASK_END && argc!=1) ||
+        (action==TASK_ATTACH && (argc!=2 || !JS_IsFunction(ctx,argv[1]))) ||
+        (action==TASK_WRITE && argc!=2 && (argc!=3 || !JS_IsBool(argv[2]))))
+        return JS_ThrowTypeError(ctx,"invalid pipe arguments");
+    double id;
+    if (!JS_IsNumber(argv[0]) || JS_ToFloat64(ctx,&id,argv[0])<0)
+        return JS_ThrowRangeError(ctx,"unknown pipe");
+    for (script_process *p=host->processes;p;p=p->next) {
+        if (!p->stream || p->id!=id) continue;
+        if (action==TASK_WRITE)
+            return send_data(ctx,(data_target){.stream=p->job,.notify=argc==3 && JS_ToBool(ctx,argv[2])},argv[1]);
+        if (action==TASK_END) stream_end(p->job);
+        else {
+            JSValue old=p->callback;
+            p->callback=JS_DupValue(ctx,argv[1]);
+            JS_FreeValue(ctx,old);
+        }
+        return JS_UNDEFINED;
+    }
+    return JS_ThrowRangeError(ctx,"unknown pipe");
 }
 
 static JSValue run_process(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
@@ -689,8 +808,15 @@ static JSValue run_process(JSContext *ctx,JSValueConst self,int argc,JSValueCons
     JSValue result;
     if (!length || strlen(command)!=length || !valid_string(command,length))
         result=JS_ThrowTypeError(ctx,"invalid command");
-    else if (argc==2) result=start_process(ctx,command,argv[1],NULL,0);
-    else result=send_data(ctx,command,argv[2],argv[1]);
+    else if (argc==2) result=start_process(ctx,command,argv[1],NULL,0,false);
+    else {
+        JSValue plain=JS_NewObject(ctx);
+        if (JS_IsException(plain)) result=JS_EXCEPTION;
+        else if (JS_IsObject(argv[1]) && JS_GetClassID(argv[1])==JS_GetClassID(plain))
+            result=run_stream(ctx,command,argv[1],argv[2]);
+        else result=send_data(ctx,(data_target){.path=command,.callback=argv[2]},argv[1]);
+        JS_FreeValue(ctx,plain);
+    }
     JS_FreeCString(ctx,command);
     return result;
 }
@@ -702,7 +828,7 @@ static JSValue send_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst 
     if (!host->io) return JS_ThrowTypeError(ctx,"session not active");
     if (argc==2) return JS_ThrowRangeError(ctx,"unknown session");
     if (argc!=1) return JS_ThrowTypeError(ctx,"expected input data");
-    return send_data(ctx,NULL,JS_UNDEFINED,argv[0]);
+    return send_data(ctx,(data_target){.callback=JS_UNDEFINED},argv[0]);
 }
 
 static JSValue write_file(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
@@ -713,7 +839,7 @@ static JSValue write_file(JSContext *ctx,JSValueConst self,int argc,JSValueConst
     const char *path=JS_ToCStringLen(ctx,&length,argv[0]);
     if (!path) return JS_EXCEPTION;
     JSValue result=length && length==strlen(path) && valid_string(path,length) ?
-        send_data(ctx,path,JS_UNDEFINED,argv[1]) : JS_ThrowTypeError(ctx,"invalid file path");
+        send_data(ctx,(data_target){.path=path,.callback=JS_UNDEFINED},argv[1]) : JS_ThrowTypeError(ctx,"invalid file path");
     JS_FreeCString(ctx,path);
     return result;
 }
@@ -944,6 +1070,10 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"selectBlock",JS_NewCFunctionMagic(ctx,select_text,"selectBlock",4,JS_CFUNC_generic_magic,1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"writeTask",JS_NewCFunctionMagic(ctx,pipe_action,"writeTask",2,JS_CFUNC_generic_magic,TASK_WRITE))>=0 &&
+        JS_SetPropertyStr(ctx,api,"endTask",JS_NewCFunctionMagic(ctx,pipe_action,"endTask",1,JS_CFUNC_generic_magic,TASK_END))>=0 &&
+        JS_SetPropertyStr(ctx,api,"attachTask",JS_NewCFunctionMagic(ctx,pipe_action,"attachTask",2,JS_CFUNC_generic_magic,TASK_ATTACH))>=0 &&
+        JS_SetPropertyStr(ctx,api,"pipeTasks",JS_NewCFunctionMagic(ctx,pipe_action,"pipeTasks",0,JS_CFUNC_generic_magic,TASK_LIST))>=0 &&
         JS_SetPropertyStr(ctx,api,"run",JS_NewCFunction(ctx,run_process,"run",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"cancelProcess",JS_NewCFunctionMagic(ctx,cancel_task,"cancelProcess",1,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"httpGet",JS_NewCFunction(ctx,http_get,"httpGet",2))>=0 &&
@@ -1081,8 +1211,9 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     } else if (process) {
         JSValue arg=JS_NewObject(ctx);
         if (!JS_IsException(arg) &&
-            JS_DefinePropertyValueStr(ctx,arg,"done",JS_TRUE,JS_PROP_C_W_E)>=0 &&
-            JS_DefinePropertyValueStr(ctx,arg,"code",JS_NewUint32(ctx,process->code),JS_PROP_C_W_E)>=0 &&
+            JS_DefinePropertyValueStr(ctx,arg,"done",JS_NewBool(ctx,process->done),JS_PROP_C_W_E)>=0 &&
+            JS_DefinePropertyValueStr(ctx,arg,"writeComplete",JS_NewBool(ctx,process->write_complete),JS_PROP_C_W_E)>=0 &&
+            JS_DefinePropertyValueStr(ctx,arg,"code",process->done ? JS_NewUint32(ctx,process->code) : JS_NULL,JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"error",process->error ? JS_NewString(ctx,process->error) : JS_NULL,JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"stdout",JS_NewArrayBufferCopy(ctx,process->out.size ? process->out.bytes : (const uint8_t *)"",process->out.size),JS_PROP_C_W_E)>=0 &&
             JS_DefinePropertyValueStr(ctx,arg,"stderr",JS_NewArrayBufferCopy(ctx,process->err.size ? process->err.bytes : (const uint8_t *)"",process->err.size),JS_PROP_C_W_E)>=0)
@@ -1133,9 +1264,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     host->config=NULL;
 }
 
-void script_tick(script_host *host,const script_io *io)
+static bool dispatch_task(script_host *host,const script_io *io)
 {
-    if (!host || host->pending || host->reload) return;
     for (script_http **p=&host->requests;*p;p=&(*p)->next) {
         script_http *r=*p;
         const http_result *response=http_poll(r->request);
@@ -1143,21 +1273,41 @@ void script_tick(script_host *host,const script_io *io)
         *p=r->next;
         invoke(host,io,r->callback,NULL,0,0,NULL,NULL,response);
         release_http(host->ctx,r);
-        return;
+        return true;
     }
+    // Preserve the order exposed by pipeTasks while rotating busy readers.
+    script_process **slots[SCRIPT_PROCESS_LIMIT];
+    unsigned count=0,start=0;
     for (script_process **p=&host->processes;*p;p=&(*p)->next) {
+        slots[count++]=p;
+        if ((*p)->id==host->last_process) start=count;
+    }
+    for (unsigned i=0;i<count;i++) {
+        script_process **p=slots[(start+i)%count];
         script_process *task=*p;
         process_result result;
-        if (!process_poll(task->job,&result)) continue;
-        *p=task->next;
-        invoke(host,io,task->callback,NULL,0,0,NULL,&result,NULL);
-        release_process(host->ctx,task);
-        return;
+        if (JS_IsUndefined(task->callback) || !process_poll(task->job,&result)) continue;
+        host->last_process=task->id;
+        if (result.done) *p=task->next;
+        // A chunk callback may cancel its own task or replace its handler.
+        JSValue callback=JS_DupValue(host->ctx,task->callback);
+        invoke(host,io,callback,NULL,0,0,NULL,&result,NULL);
+        JS_FreeValue(host->ctx,callback);
+        if (result.done) release_process(host->ctx,task);
+        return true;
     }
-    if (!host->timers) return;
+    return false;
+}
+
+void script_tick(script_host *host,const script_io *io)
+{
+    if (!host || host->pending || host->reload) return;
     uint64_t now=now_ms();
     script_timer *timer=host->timers;
-    if (timer->due>now) return;
+    bool due=timer && timer->due<=now;
+    if ((!due || !host->last_process) && dispatch_task(host,io)) return;
+    if (!due) return;
+    host->last_process=0;
     host->timers=timer->next;
     JSValue callback=timer->callback;
     const char *event=NULL;
@@ -1332,6 +1482,10 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
     bool ok=false;
     if (host) {
         host->ctx=ctx;
+        if (peer) {
+            host->last_id=peer->last_id;
+            for (script_process *p=peer->processes;p;p=p->next) host->reserved_streams+=p->stream;
+        }
         host->entry=name;
         name=NULL;
         *next=*out;
@@ -1340,6 +1494,7 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
         ok=evaluate(ctx,source,length,host->entry) && validate_script_keys(host,next);
+        host->reserved_streams=0;
         if (!check_rejections(host,ok)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;

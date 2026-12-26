@@ -11,10 +11,13 @@ typedef struct script_io {
     void (*release)(void *data);
     bool (*send)(void *view, const char *bytes, size_t length);
     bool (*select)(void *view, const int *coords, bool block);
+    bool hosted;
 } script_io;
 
-enum { SCRIPT_HTTP_LIMIT=16 };
+enum { SCRIPT_HTTP_LIMIT=16, SCRIPT_PROCESS_LIMIT=16 };
+void script_transfer_streams(script_host *old,script_host *next);
 #ifdef _WIN32
+unsigned script_stream_handles(script_host *host,void **handles);
 unsigned script_http_handles(script_host *host,void **handles);
 #endif
 int script_wait(script_host *host,int maximum);

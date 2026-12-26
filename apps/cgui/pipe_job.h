@@ -13,9 +13,19 @@ typedef struct {
     process_buffer out,err;
     const char *error;
     uint32_t code;
+    bool done,write_complete;
 } process_result;
 
 pipe_job *process_start(const char *command,const void *input,size_t size,const startup_config *cfg);
+pipe_job *stream_start(const char *command,const startup_config *cfg);
+/* 1 accepted, 0 busy, -1 closed, -2 too large, -3 writer unavailable. */
+int stream_write(pipe_job *job,const void *data,size_t size,bool notify);
+void stream_end(pipe_job *job);
+bool process_exited(pipe_job *job);
+#ifdef _WIN32
+void *stream_event(pipe_job *job);
+#endif
+/* Stream results borrow the buffers until the next poll or close. */
 bool process_poll(pipe_job *job,process_result *result);
 void process_close(pipe_job *job);
 void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size,

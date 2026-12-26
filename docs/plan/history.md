@@ -111,7 +111,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:449 | test-clipboard | 失败（窗口站权限） | 待映射 | 未测 |
 | build.zig:450 | test-input | 通过 | 待映射 | 未测 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
-| build.zig:567 | test-pipe-reload | 通过 | 待映射 | 未测 |
+| build.zig:567 | test-pipe-reload | 通过 | process_reload、process_reload_shell、hosted_io | Windows 复用旧版双 PowerShell 命令，校验原始输入和 CMD 退出 43。Linux 用二进制回显进程和 /bin/sh。双端含托管跨两次重载 |
 
 ## v0.2.9 源码用例
 
@@ -249,15 +249,15 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:985 | startup rejects either exited owner before resuming the command | 通过 | windows_pty_contract、windows_system_console、hosted_io（部分） | Windows 在 ResumeThread 前检查存活回调，拒绝后活客户端仍可启动并返回 7。真实客户端在脚本加载时断开，旧 Windows 包产生文件，新版未执行。X11 在 posix_open 前检查，旧包同样未产生文件。当前只查托管连接与服务停止状态，未覆盖独立 caller/client 句柄的四种组合。 |
 | src/session.zig:1010 | caller exit wakes owner and closing the task kills only its process tree | 通过 | hosted_io（部分） | Windows 和 Linux 中断真实托管客户端后，检查根进程与后代都已停止，两个无关窗口仍能读写并按各自状态退出。未模拟旧版独立 caller 进程和 waitWithCaller 的返回值。 |
 | src/session.zig:1044 | a completed root preserves its status and leaves no detached child | 通过 | hosted_io | Windows 通过句柄确认独立无窗口后代原本存活，根进程和客户端都返回 19，后代退出。Linux 同组后代忽略 SIGHUP 并持有终端，客户端仍返回 19，后代停止。两端原先均会阻塞。Windows 在根进程退出后清理作业，再排空终端，未要求后代等到显式 close 才停止。 |
-| src/session.zig:1450 | silent external stream waits for data then drains both streams through exit | 通过 | 待映射 | 未测 |
-| src/session.zig:1469 | stream writes wake the caller without child output and release backpressure exactly once | 通过 | 待映射 | 未测 |
-| src/session.zig:1493 | stream completion observed with exit is delivered once with final status | 通过 | 待映射 | 未测 |
-| src/session.zig:1517 | stream rejects input after client exit even before the first poll | 通过 | 待映射 | 未测 |
-| src/session.zig:1526 | stream input applies backpressure and cancellation releases blocked writers | 通过 | 待映射 | 未测 |
+| src/session.zig:1450 | silent external stream waits for data then drains both streams through exit | 通过 | process_stream | 静默时无结果，输入后读完独立 out/err，退出 29。Windows 另验事件未唤醒 |
+| src/session.zig:1469 | stream writes wake the caller without child output and release backpressure exactly once | 通过 | process_stream | 256 KiB、空写、256 KiB 各一次通知，忙时拒绝，最终 524288 字节及退出 31 |
+| src/session.zig:1493 | stream completion observed with exit is delivered once with final status | 通过 | process_stream | 等待真实退出后先发布 done 文本，再且仅一次通知写入与退出 39 |
+| src/session.zig:1517 | stream rejects input after client exit even before the first poll | 通过 | process_stream | 退出 23 后首次轮询前拒绝空写与非空写 |
+| src/session.zig:1526 | stream input applies backpressure and cancellation releases blocked writers | 通过 | process_stream | 超 4 MiB 拒绝、满额写阻塞、重复 EOF、后续写拒绝与取消 |
 | src/session.zig:1540 | failed external launch releases a prestarted writer larger than the pipe | 通过 | pipe_job | Windows 通过，1 MiB 写入前启动失败与空命令分别报告，限时退出 |
-| src/session.zig:1548 | external poll returns before a delayed reader starts its final drain | 通过 | 待映射 | 未测 |
+| src/session.zig:1548 | external poll returns before a delayed reader starts its final drain | 通过 | process_drain | 新实现无读线程等待。退出 17 后宿主持有两个写端，首次非阻塞轮询即可返回最终状态与空输出 |
 | src/session.zig:1589 | external exit drains buffered bytes without waiting for unrelated output writers | 通过 | process_drain | 双端宿主保留两个写端，验证退出 43、二进制尾部、空 stderr 及无 EOF 时返回 |
-| src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | process_drain 双端已验宿主保留读端、阻塞写取消、退出 41 和 WriteFailed。交互模式完成通知未验 |
+| src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | process_drain | 双端宿主保留读端，交互式和普通模式核对输出、写取消、退出 41 和 WriteFailed。交互式最终通知仅一次 |
 | src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | process_script | 双端 1 MiB 输入未完成时退出 27 并返回 WriteFailed |
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | process_script | 双端验证输出超限终止及脚本销毁清理进程树 |
 | src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |

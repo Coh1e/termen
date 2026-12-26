@@ -263,6 +263,12 @@ sys.exit(19 if sys.stdin.readline().strip() == 'finish' else 21)
             assert clients[i].returncode == 37+i, (i, clients[i].returncode, err)
             assert out == f"TUI-{i}:".encode()+payload, (i, len(out))
             assert err == f"error-TUI-{i}".encode()
+        if len(sys.argv) > 3:
+            stream = Path(sys.argv[3]).resolve()
+            (root / "process_reload_test").symlink_to(stream)
+            reply = sp.run([exe, "--client", str(server.pid), "--script", str(Path(sys.argv[4]).resolve()), "-e", stream, "session"],
+                           cwd=root, env=env, capture_output=True, timeout=20)
+            assert reply.returncode == 43, (reply.returncode, reply.stderr)
     finally:
         for client in clients:
             if client.poll() is None:

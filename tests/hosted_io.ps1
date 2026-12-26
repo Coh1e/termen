@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mandatory)][string]$WindowProbe)
+param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mandatory)][string]$WindowProbe,
+      [string]$StreamProbe, [string]$StreamScript)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
@@ -274,6 +275,14 @@ exit 21
             $out.Result -cne "${token}:$text" -or $err.Result -cne "error-$token") {
             throw "stream mismatch $i rc=$($p.ExitCode) length=$($out.Result.Length)"
         }
+    }
+    if ($StreamProbe) {
+        $stream = Start-HostedProbe @('--client',"$($server.Id)",'--script',$StreamScript,
+            '-e',$StreamProbe,'session')
+        $clients += $stream
+        $log = $stream.StandardError.ReadToEndAsync()
+        if (!$stream.WaitForExit(20000)) { throw 'hosted pipe reload timed out' }
+        if ($stream.ExitCode -ne 43) { throw "hosted pipe reload failed $($stream.ExitCode) $($log.Result)" }
     }
 } finally {
     foreach ($p in ($clients + $server)) {

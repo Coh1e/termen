@@ -551,7 +551,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         enum script_update update=SCRIPT_NONE;
         if (IsWindow(window) &&
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
-            const script_io io={g_view,script_snapshot,termole_free,script_input,script_select};
+            const script_io io={g_view,script_snapshot,termole_free,script_input,script_select,hosted_mode!=NULL};
             termole_shell_batch batch;
             cview_osc52_pump(g_view);
             termole_session_take_shell_events(g_session,&batch);
@@ -587,10 +587,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             message=(MSG){termole_cview_hwnd(g_view),TERMOLE_CVIEW_ACTION,ACTION_RELOAD,0};
         } else {
             if (host || waiting) {
-                HANDLE handles[1+SCRIPT_HTTP_LIMIT];
+                HANDLE handles[1+SCRIPT_HTTP_LIMIT+SCRIPT_PROCESS_LIMIT];
                 handles[0]=render_timer;
                 DWORD count=waiting ? 1 : 0;
                 unsigned requests=script_http_handles(host,handles+count);
+                requests+=script_stream_handles(host,handles+count+requests);
                 DWORD wait=MsgWaitForMultipleObjectsEx(count+requests,handles,
                                                        (DWORD)script_wait(host,INT32_MAX),QS_ALLINPUT,MWMO_INPUTAVAILABLE);
                 if (waiting && wait==WAIT_OBJECT_0) {
@@ -762,6 +763,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
             if (!tray.helper.active) tray_clear(&tray,true);
             else tray.scripted=false;
+            script_transfer_streams(host,replacement);
             script_close(host);
             host=replacement;
             termole_session_reset_shell_events(g_session,host!=NULL);

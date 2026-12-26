@@ -1283,6 +1283,7 @@ static int window_entry(int argc, char **argv)
                 if (!settings) {
                     if (!desktop.helper.active) desktop_clear(&desktop,true);
                     else desktop.scripted=false;
+                    script_transfer_streams(options.host,replacement);
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);

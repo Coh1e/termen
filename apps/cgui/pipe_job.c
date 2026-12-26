@@ -6,6 +6,7 @@
 #include "terminal_spawn.h"
 #include "gui/launch_command.h"
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 #ifndef _WIN32
 #include <errno.h>
@@ -13,16 +14,18 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
-#include <stdatomic.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 struct pipe_job {
-    pipe_job *next;
+    pipe_job *next,*input;
+    bool stream,ended,notify,finished;
+    atomic_bool delivered;
 #ifdef _WIN32
     HANDLE process,thread,writer,group,readers[2];
     volatile LONG stop;
+    HANDLE wake,ack,monitor,changed,shutdown;
 #else
     pid_t process;
     pthread_t thread;
@@ -47,7 +50,11 @@ static void *deliver(void *opaque)
     sigset_t blocked;
     sigemptyset(&blocked);
     sigaddset(&blocked,SIGPIPE);
-    if (pthread_sigmask(SIG_BLOCK,&blocked,NULL)) { close(job->writer); return NULL; }
+    if (pthread_sigmask(SIG_BLOCK,&blocked,NULL)) {
+        close(job->writer);
+        atomic_store(&job->delivered,true);
+        return NULL;
+    }
 #endif
     while (offset<job->size) {
         size_t chunk=job->size-offset;
@@ -70,8 +77,10 @@ static void *deliver(void *opaque)
         offset+=(size_t)n;
     }
     job->written=offset==job->size;
+    atomic_store(&job->delivered,true);
 #ifdef _WIN32
     CloseHandle(job->writer);
+    if (job->changed) SetEvent(job->changed);
     return 0;
 #else
     close(job->writer);
@@ -105,22 +114,23 @@ static bool capture_start(pipe_job *,const char *,const startup_config *,
 #endif
                           );
 static pipe_job *start_in(const char *command,const void *data,size_t size,const char **error,
-                          const startup_config *cfg,const config_char *cwd,bool capture)
+                          const startup_config *cfg,const config_char *cwd,bool capture,bool stream)
 {
     *error="invalid pipe command or snapshot";
     if (!command || !*command || (!data && size) || size>SIZE_MAX-sizeof(pipe_job)) return NULL;
     *error="could not allocate pipe snapshot";
     pipe_job *job=calloc(1,sizeof *job+size);
     if (!job) return NULL;
+    job->stream=job->joined=stream;
+    atomic_init(&job->delivered,false);
     job->size=size;
     if (size) memcpy(job->bytes,data,size);
     *error="could not create pipe writer";
 #ifdef _WIN32
     HANDLE reader;
     if (!CreatePipe(&reader,&job->writer,NULL,0)) goto fail;
-    if (SetHandleInformation(reader,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT))
-        job->thread=CreateThread(NULL,0,deliver,job,0,NULL);
-    if (!job->thread) { CloseHandle(reader); CloseHandle(job->writer); goto fail; }
+    if (!SetHandleInformation(reader,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT) ||
+        (!stream && !(job->thread=CreateThread(NULL,0,deliver,job,0,NULL)))) { CloseHandle(reader); CloseHandle(job->writer); goto fail; }
     bool ok=capture ? capture_start(job,command,cfg,reader) : gui_spawn_hidden(command,reader,&job->process,cfg,cwd);
     CloseHandle(reader);
 #else
@@ -135,7 +145,7 @@ static pipe_job *start_in(const char *command,const void *data,size_t size,const
     }
 #endif
     job->writer=fd[1];
-    if (fcntl(fd[1],F_SETFL,O_NONBLOCK)<0 || pthread_create(&job->thread,NULL,deliver,job)) {
+    if (fcntl(fd[1],F_SETFL,O_NONBLOCK)<0 || (!stream && pthread_create(&job->thread,NULL,deliver,job))) {
         close(fd[0]); close(fd[1]); goto fail;
     }
     char *args[]={"sh","-c",(char *)command,NULL};
@@ -143,6 +153,7 @@ static pipe_job *start_in(const char *command,const void *data,size_t size,const
     close(fd[0]);
 #endif
     if (!ok) {
+        if (stream) stream_end(job);
         pipe_job_cancel(job);
         *error="could not start pipe receiver";
         goto fail;
@@ -214,7 +225,125 @@ enum { PROCESS_LIMIT=4*1024*1024 };
 pipe_job *process_start(const char *command,const void *input,size_t size,const startup_config *cfg)
 {
     const char *error;
-    return size>PROCESS_LIMIT ? NULL : start_in(command,input,size,&error,cfg,NULL,true);
+    return size>PROCESS_LIMIT ? NULL : start_in(command,input,size,&error,cfg,NULL,true,false);
+}
+
+#ifdef _WIN32
+void *stream_event(pipe_job *job) { return job->wake; }
+
+// Anonymous pipe handles cannot be waited on for readability. Coalesce data,
+// process exit and input completion into one event for the window loop.
+static DWORD WINAPI watch_stream(void *opaque)
+{
+    pipe_job *job=opaque;
+    HANDLE changes[]={job->shutdown,job->process,job->changed};
+    HANDLE consumed[]={job->shutdown,job->ack};
+    for (;;) {
+        DWORD rc=WaitForMultipleObjects(3,changes,FALSE,8);
+        if (rc==WAIT_OBJECT_0 || rc==WAIT_FAILED) break;
+        if (rc==WAIT_TIMEOUT) {
+            DWORD n=0;
+            for (int i=0;i<2;i++) {
+                if (PeekNamedPipe(job->readers[i],NULL,0,NULL,&n,NULL) && n) break;
+                n=0;
+            }
+            if (!n) continue;
+        }
+        SetEvent(job->wake);
+        if (WaitForMultipleObjects(2,consumed,FALSE,INFINITE)!=WAIT_OBJECT_0+1) break;
+    }
+    return 0;
+}
+#endif
+
+pipe_job *stream_start(const char *command,const startup_config *cfg)
+{
+    const char *error;
+    pipe_job *job=start_in(command,NULL,0,&error,cfg,NULL,true,true);
+#ifdef _WIN32
+    if (job) {
+        job->wake=CreateEventW(NULL,TRUE,FALSE,NULL);
+        job->shutdown=CreateEventW(NULL,TRUE,FALSE,NULL);
+        job->ack=CreateEventW(NULL,FALSE,FALSE,NULL);
+        job->changed=CreateEventW(NULL,FALSE,FALSE,NULL);
+        if (job->wake && job->shutdown && job->ack && job->changed)
+            job->monitor=CreateThread(NULL,0,watch_stream,job,0,NULL);
+        if (!job->monitor) { process_close(job); return NULL; }
+    }
+#endif
+    return job;
+}
+
+void stream_end(pipe_job *job)
+{
+    if (job->ended) return;
+    job->ended=true;
+#ifdef _WIN32
+    CloseHandle(job->writer);
+#else
+    close(job->writer);
+#endif
+}
+
+bool process_exited(pipe_job *job)
+{
+    if (job->exited) return true;
+#ifdef _WIN32
+    return WaitForSingleObject(job->process,0)!=WAIT_TIMEOUT;
+#else
+    siginfo_t info={0};
+    int rc;
+    do rc=waitid(P_PID,job->process,&info,WEXITED|WNOHANG|WNOWAIT);
+    while (rc && errno==EINTR);
+    return rc || info.si_pid;
+#endif
+}
+
+int stream_write(pipe_job *job,const void *data,size_t size,bool notify)
+{
+    if (!job->stream || job->ended || process_exited(job)) return -1;
+    if (size>PROCESS_LIMIT) return -2;
+    if (job->input) return 0;
+    // A duplicate lets endTask close the original immediately while an
+    // accepted snapshot finishes independently of the caller's buffer.
+    pipe_job *input=calloc(1,sizeof *input+size);
+    if (!input) return -3;
+    input->size=size;
+    atomic_init(&input->delivered,false);
+    if (size) memcpy(input->bytes,data,size);
+#ifdef _WIN32
+    input->changed=job->changed;
+    HANDLE here=GetCurrentProcess();
+    if (!DuplicateHandle(here,job->writer,here,&input->writer,0,FALSE,DUPLICATE_SAME_ACCESS)) goto fail;
+    input->thread=CreateThread(NULL,0,deliver,input,0,NULL);
+    if (!input->thread) { CloseHandle(input->writer); goto fail; }
+#else
+    atomic_init(&input->stop,false);
+    input->writer=fcntl(job->writer,F_DUPFD_CLOEXEC,3);
+    if (input->writer<0) goto fail;
+    if (pthread_create(&input->thread,NULL,deliver,input)) { close(input->writer); goto fail; }
+#endif
+    job->input=input;
+    job->notify=notify;
+    return 1;
+fail:
+    free(input);
+    return -3;
+}
+
+static void finish_input(pipe_job *job)
+{
+    pipe_job *input=job->input;
+    if (!input) return;
+    pipe_job_cancel(input);
+    if (!input->written) {
+        if (!job->result.error) job->result.error="WriteFailed";
+        stream_end(job);
+    }
+    free(input);
+    job->input=NULL;
+    job->result.write_complete=job->notify;
+    job->notify=false;
 }
 
 static void stop_process(pipe_job *job)
@@ -229,6 +358,23 @@ static void stop_process(pipe_job *job)
 void process_close(pipe_job *job)
 {
     if (!job) return;
+    if (job->stream) {
+#ifdef _WIN32
+        if (job->monitor) {
+            SetEvent(job->shutdown);
+            WaitForSingleObject(job->monitor,INFINITE);
+            CloseHandle(job->monitor);
+        }
+#endif
+        stream_end(job);
+        finish_input(job);
+#ifdef _WIN32
+        if (job->shutdown) CloseHandle(job->shutdown);
+        if (job->wake) CloseHandle(job->wake);
+        if (job->ack) CloseHandle(job->ack);
+        if (job->changed) CloseHandle(job->changed);
+#endif
+    }
     if (!job->exited) stop_process(job);
     pipe_job_cancel(job);
 #ifdef _WIN32
@@ -248,7 +394,7 @@ void process_close(pipe_job *job)
 static bool drain(pipe_job *job,int index,process_buffer *buf)
 {
     unsigned char data[16384];
-    for (int i=0;i<32;i++) {
+    for (int i=0;i<(job->stream ? 1 : 32);i++) {
 #ifdef _WIN32
         DWORD available,n;
         if (!PeekNamedPipe(job->readers[index],NULL,0,NULL,&available,NULL)) {
@@ -285,6 +431,17 @@ static bool drain(pipe_job *job,int index,process_buffer *buf)
 
 bool process_poll(pipe_job *job,process_result *result)
 {
+    if (job->finished) return false;
+    if (job->stream) {
+#ifdef _WIN32
+        if (WaitForSingleObject(job->wake,0)==WAIT_OBJECT_0) {
+            ResetEvent(job->wake);
+            SetEvent(job->ack);
+        }
+#endif
+        job->result.out.size=job->result.err.size=0;
+        job->result.write_complete=false;
+    }
     if (!job->exited) {
 #ifdef _WIN32
         if (WaitForSingleObject(job->process,0)==WAIT_OBJECT_0) {
@@ -303,6 +460,23 @@ bool process_poll(pipe_job *job,process_result *result)
 #endif
         }
     }
+    if (job->stream) {
+        drain(job,0,&job->result.out);
+        drain(job,1,&job->result.err);
+        if (!job->exited && job->result.error && strcmp(job->result.error,"WriteFailed"))
+            stop_process(job);
+        bool data=job->result.out.size || job->result.err.size;
+        if (job->exited && data) {
+            // Publish buffered output first. Completion belongs to the final status.
+            *result=job->result;
+            return true;
+        }
+        if (job->input && (job->exited || atomic_load(&job->input->delivered))) finish_input(job);
+        if (!job->exited && !data && !job->result.write_complete) return false;
+        job->finished=job->result.done=job->exited;
+        *result=job->result;
+        return true;
+    }
     if (!job->result.error) {
         bool out=drain(job,0,&job->result.out);
         bool err=drain(job,1,&job->result.err);
@@ -312,13 +486,14 @@ bool process_poll(pipe_job *job,process_result *result)
     if (!job->exited) return false;
     pipe_job_cancel(job);
     if (!job->written && !job->result.error) job->result.error="WriteFailed";
+    job->finished=job->result.done=true;
     *result=job->result;
     return true;
 }
 
 pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const char **error)
 {
-    return start_in(command,data,size,error,NULL,NULL,false);
+    return start_in(command,data,size,error,NULL,NULL,false,false);
 }
 
 bool pipe_job_poll(pipe_job *job,uint32_t *status,bool *written)
@@ -371,7 +546,7 @@ void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t 
     pipe_jobs_reap(jobs,false);
     const char *error=NULL;
     config_char path[4096];
-    pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path),false);
+    pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path),false,false);
     if (!job) { app_log(APP_ERROR,"termole: %s\n",error); return; }
     job->next=*jobs;
     *jobs=job;

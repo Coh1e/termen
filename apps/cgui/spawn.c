@@ -18,6 +18,41 @@
 #define equal_prefix strncasecmp
 #endif
 
+char *stream_command(const char *command,bool diagnostic,bool hosted)
+{
+    if (!command[strspn(command," \t")] || strlen(command)>32767*3) return NULL;
+    char client[48]="";
+#ifdef _WIN32
+    wchar_t wide[32768];
+    DWORD n=GetModuleFileNameW(NULL,wide,ARRAYSIZE(wide));
+    if (!n || n>=ARRAYSIZE(wide)) return NULL;
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,-1,NULL,0,NULL,NULL);
+    char *exe=bytes ? malloc(bytes) : NULL;
+    if (!exe || !WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,-1,exe,bytes,NULL,NULL)) {
+        free(exe);
+        return NULL;
+    }
+    unsigned long pid=GetCurrentProcessId();
+#else
+#ifdef __APPLE__
+    char exe[4096];
+    uint32_t length=sizeof exe;
+    if (_NSGetExecutablePath(exe,&length)) return NULL;
+#else
+    const char *exe="/proc/self/exe";
+#endif
+    unsigned long pid=(unsigned long)getpid();
+#endif
+    if (hosted) snprintf(client,sizeof client,"--client %lu ",pid);
+    size_t cap=strlen(exe)+strlen(command)+96;
+    char *line=malloc(cap);
+    if (line) snprintf(line,cap,"\"%s\" %s--pipe %s-e %s",exe,client,diagnostic ? "--stderr " : "",command);
+#ifdef _WIN32
+    free(exe);
+#endif
+    return line;
+}
+
 static int hex_digit(unsigned char c)
 {
     if (c>='0' && c<='9') return c-'0';

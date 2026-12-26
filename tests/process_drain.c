@@ -58,17 +58,37 @@ bool observe_streams(pid_t *pid,const char *program,char *const *args,int in,int
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 int main(int argc,char **argv)
 {
-    if (argc>1) return !strcmp(argv[1],"blocked") ? 41 : 43;
+    if (argc>1) {
+        if (!strcmp(argv[1],"blocked")) { sleep_ms(150); return 41; }
+        if (!strcmp(argv[1],"delayed")) return 17;
+        return 43;
+    }
+    // The final poll must not block on a reader or EOF. Hold both write
+    // ends open outside the process group until after the final status.
+#ifdef _WIN32
+    pipe_job *silent=stream_start("process_drain_test.exe delayed",NULL);
+#else
+    pipe_job *silent=stream_start("./process_drain_test delayed",NULL);
+#endif
+    CHECK(silent);
+    for (int i=0;i<1000 && !process_exited(silent);i++) sleep_ms(2);
+    CHECK(process_exited(silent));
+    process_result final={0};
+    CHECK(process_poll(silent,&final) && final.done && final.code==17);
+    CHECK(!final.error && !final.out.size && !final.err.size);
+    for (int k=0;k<3;k++) drop(retained[k]);
+    process_close(silent);
     static unsigned char data[262144];
     memset(data,'*',sizeof data);
-    for (int blocked=0;blocked<=1;blocked++) {
+    for (int blocked=0;blocked<=2;blocked++) {
 #ifdef _WIN32
         const char *cmd=blocked ? "process_drain_test.exe blocked" : "process_drain_test.exe silent";
 #else
         const char *cmd=blocked ? "./process_drain_test blocked" : "./process_drain_test silent";
 #endif
-        pipe_job *job=process_start(cmd,data,blocked ? sizeof data : 0,NULL);
+        pipe_job *job=blocked==2 ? stream_start(cmd,NULL) : process_start(cmd,data,blocked ? sizeof data : 0,NULL);
         CHECK(job);
+        if (blocked==2) CHECK(stream_write(job,data,sizeof data,true)==1);
         if (blocked) {
             char first[4];
 #ifdef _WIN32
@@ -85,11 +105,17 @@ int main(int argc,char **argv)
         }
         process_result result={0};
         int i=0;
+        if (blocked==2) {
+            CHECK(process_poll(job,&result) && !result.done && !result.write_complete);
+            CHECK(result.out.size==6 && !memcmp(result.out.bytes,"done\r\n",6));
+        }
         while (!process_poll(job,&result) && ++i<500) sleep_ms(2);
+        CHECK(result.done && result.write_complete==(blocked==2));
         CHECK(i<500 && result.code==(blocked ? 41u : 43u) && !result.err.size);
         if (blocked) {
             CHECK(result.error && !strcmp(result.error,"WriteFailed"));
-            CHECK(result.out.size==6 && !memcmp(result.out.bytes,"done\r\n",6));
+            if (blocked==2) CHECK(!result.out.size && !process_poll(job,&result));
+            else CHECK(result.out.size==6 && !memcmp(result.out.bytes,"done\r\n",6));
         } else {
             CHECK(!result.error && result.out.size==10 && !memcmp(result.out.bytes,"head\0\xfftail",10));
         }

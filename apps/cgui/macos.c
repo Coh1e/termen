@@ -556,6 +556,7 @@ int main(int argc, char **argv)
                 options.config = next;
                 posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (update!=SCRIPT_SETTINGS) {
+                    script_transfer_streams(options.host,replacement);
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);

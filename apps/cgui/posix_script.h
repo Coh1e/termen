@@ -54,7 +54,7 @@ static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bel
     if (handle) handle(desktop,&batch,selected);
     bell_dispatch(bell,cfg,effects);
     script_shell_events(host,&batch,cols,rows);
-    const script_io io={v,script_snapshot,free,script_input,script_select};
+    const script_io io={v,script_snapshot,free,script_input,script_select,hosted_mode!=NULL};
     script_tick(host,&io);
     return effects;
 }
