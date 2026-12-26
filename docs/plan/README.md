@@ -80,6 +80,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
+`http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。
+
 Windows 的 windows_clink 在独立桌面和临时历史目录中启动真实 Clink，通过 C 视图向 ConPTY 发送 Ctrl+R，确认两次出现反向搜索及命中唯一命令。首次 Ctrl+G 取消后可正常输入，第二次回车仅执行一次。与 control_keys、keyboard 连续五轮通过，见 build/history/clink-target.log。未加载个人启动脚本。
 
 Windows 独立桌面 C 视图与 ConPTY 中，powershell.exe、pwsh.exe 的 PSReadLine 默认和显式 Ctrl+R 绑定均显示 bck-i-search，Clink 显示 reverse-i-search。验证唯一标记、取消（PSReadLine 用 Ctrl+C，Clink 用 Ctrl+G）、正常输入、再次命中和执行一次，五项连续三轮通过（build/history/ps-history.log）。Linux Xvfb 中 x11_readline 验证 Bash 的 Ctrl+G 取消、再次命中、逐行执行顺序和历史退出码，连续五轮通过（build/bash-history.log），另验 hosted-grid-preview/linux 解压包通过。x11_zsh_history 在检测到 Zsh 时执行。WSL Ubuntu 解包 Zsh 5.9 后，直接启动缺少系统目录下的 zle.so，单设 MODULE_PATH 无效。用 ZSH_PROGRAM 指向构建目录内启动器，在隔离的 ZDOTDIR 中用 .zshenv 设置 module_path 并加载 ZLE，选择 Emacs 键位。两种 Shell 连续五轮通过（build/zsh-history.xml），解压包另验 Zsh 通过。未修改系统默认 Shell，未覆盖个人启动脚本、Zsh vi 键位或纯 CMD 的 Ctrl+R。

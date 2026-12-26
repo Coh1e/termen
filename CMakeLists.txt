@@ -1115,6 +1115,10 @@ args=[4]
     find_program(TERMOLE_HISTORY_${shell} ${shell})
     if(TERMOLE_HISTORY_${shell})
       add_test(NAME windows_history_${shell} COMMAND windows_clink ${shell}.exe)
+      add_test(NAME windows_history_${shell}_exe COMMAND windows_clink --package ${shell}.exe)
+      add_test(NAME windows_history_${shell}_exe_bound COMMAND windows_clink --package ${shell}.exe bound)
+      set_tests_properties(windows_history_${shell}_exe windows_history_${shell}_exe_bound PROPERTIES
+        ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termole>" TIMEOUT 45 LABELS desktop)
       add_test(NAME windows_history_${shell}_bound COMMAND windows_clink ${shell}.exe bound)
       add_test(NAME windows_history_${shell}_queued COMMAND windows_clink --queued ${shell}.exe)
       add_test(NAME windows_history_${shell}_queued_bound COMMAND windows_clink --queued ${shell}.exe bound)
@@ -1124,6 +1128,9 @@ args=[4]
   endforeach()
   if(TERMOLE_CLINK)
     add_test(NAME windows_clink COMMAND windows_clink)
+    add_test(NAME windows_clink_exe COMMAND windows_clink --package)
+    set_tests_properties(windows_clink_exe PROPERTIES ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termole>"
+      TIMEOUT 35 LABELS desktop)
     add_test(NAME windows_clink_queued COMMAND windows_clink --queued)
     set_tests_properties(windows_clink windows_clink_queued PROPERTIES TIMEOUT 35 LABELS desktop)
   endif()

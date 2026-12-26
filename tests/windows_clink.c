@@ -7,9 +7,59 @@
 static termole_session *session;
 static termole_cview *view;
 static HWND child;
+static PROCESS_INFORMATION package;
+static int standalone;
+
+static BOOL CALLBACK locate_view(HWND window,LPARAM data)
+{
+    (void)data;
+    DWORD pid=0;
+    GetWindowThreadProcessId(window,&pid);
+    if (pid==package.dwProcessId) child=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    return !child;
+}
+
+static int launch_package(const wchar_t *program,const wchar_t *setup)
+{
+    wchar_t exe[4096],command[8192];
+    DWORD len=GetEnvironmentVariableW(L"TERMOLE_HISTORY_EXE",exe,ARRAYSIZE(exe));
+    if (!len || len>=ARRAYSIZE(exe)) return 0;
+    FILE *file=fopen("history.toml","wb");
+    if (!file) return 0;
+    fputs("[environment]\nPROMPT='$G'\n",file);
+    if (fclose(file)) return 0;
+    file=fopen("history.js","wb");
+    if (!file) return 0;
+    fputs("let last; setInterval(()=>{const s=termole.text(); if(s!==last){"
+          "termole.writeFile('./screen.txt',s);last=s;}},25);",file);
+    if (fclose(file)) return 0;
+    int n=swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c history.toml --script history.js -W 100x24 -e %ls %ls\"%ls\"",
+        exe,program,setup ? L"-NoLogo -NoProfile -NoExit -Command " : L"/d /q /k ",
+        setup ? setup : L"clink inject --quiet --profile . --scripts .");
+    if (n<0 || n>=(int)ARRAYSIZE(command)) return 0;
+    STARTUPINFOW si={0};
+    si.cb=sizeof si;
+    si.lpDesktop=desktop_name;
+    if (!CreateProcessW(exe,command,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&si,&package)) return 0;
+    CloseHandle(package.hThread);
+    for (int i=0;i<200 && !child;i++) {
+        EnumWindows(locate_view,0);
+        if (WaitForSingleObject(package.hProcess,10)!=WAIT_TIMEOUT) return 0;
+    }
+    return child!=NULL;
+}
 
 static int screen_has(const char *needle)
 {
+    if (standalone) {
+        char snapshot[32768]={0};
+        FILE *f=fopen("screen.txt","rb");
+        if (!f) return -1;
+        size_t n=fread(snapshot,1,sizeof snapshot-1,f);
+        fclose(f);
+        return n ? strstr(snapshot,needle)!=NULL : -1;
+    }
     char *text=NULL;
     size_t size=0;
     if (termole_session_get_text_at(session,0,&text,&size)!=TERMOLE_STATUS_OK) return 0;
@@ -37,6 +87,23 @@ static int control(unsigned key)
 {
     BYTE keys[256]={0};
     keys[VK_CONTROL]=keys[VK_LCONTROL]=0x80;
+    if (standalone) {
+        // Share key state solely with the target on our private desktop.
+        DWORD tid=GetWindowThreadProcessId(child,NULL);
+        if (!AttachThreadInput(GetCurrentThreadId(),tid,TRUE)) return 0;
+        int posted=SetKeyboardState(keys) && PostMessageW(child,WM_KEYDOWN,key,
+            1|(MapVirtualKeyW(key,MAPVK_VK_TO_VSC)<<16));
+        for (int i=0;posted && i<200;i++) {
+            int search=screen_has("reverse-i-search"),ps=screen_has("bck-i-search");
+            if (search>=0 && ps>=0 && (search || ps)==(key=='R')) break;
+            Sleep(15);
+        }
+        memset(keys,0,sizeof keys);
+        SetKeyboardState(keys);
+        PostMessageW(child,WM_KEYUP,key,0xc0000001u|(MapVirtualKeyW(key,MAPVK_VK_TO_VSC)<<16));
+        AttachThreadInput(GetCurrentThreadId(),tid,FALSE);
+        return posted;
+    }
     if (!SetKeyboardState(keys)) return 0;
     MSG msg={child,WM_KEYDOWN,key,1|(MapVirtualKeyW(key,MAPVK_VK_TO_VSC)<<16)};
     int intercepted=termole_cview_filter_key(view,&msg);
@@ -69,6 +136,8 @@ static int report(const char *want)
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); goto done; } } while (0)
 int main(int argc,char **argv)
 {
+    standalone=argc>1 && !strcmp(argv[1],"--package");
+    if (standalone) { --argc; ++argv; }
     int queued=argc>1 && !strcmp(argv[1],"--queued");
     if (queued) { --argc; ++argv; }
     int ps=argc>1;
@@ -104,6 +173,10 @@ int main(int argc,char **argv)
     int result=1;
     HWND parent=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,900,480,NULL,NULL,NULL,NULL);
     REQUIRE(parent);
+    if (standalone) {
+        REQUIRE(launch_package(program,ps ? setup : NULL));
+        goto ready;
+    }
     if (queued) {
         REQUIRE(termole_create_tray_session(&options,&session,0,(sixel_config){0},NULL)==TERMOLE_STATUS_OK);
     } else REQUIRE(termole_session_create(&options,&session)==TERMOLE_STATUS_OK);
@@ -112,6 +185,7 @@ int main(int argc,char **argv)
     window.rows=24;
     REQUIRE(termole_cview_create(parent,session,&window,&view)==TERMOLE_STATUS_OK);
     child=termole_cview_hwnd(view);
+ready:
     REQUIRE(wait_screen("HistoryReady>",1));
     char command[100],token[48];
     snprintf(token,sizeof token,"termole%lu",GetCurrentProcessId());
@@ -144,6 +218,14 @@ int main(int argc,char **argv)
            ps ? argv[1] : "Clink",argc>2 ? "explicit" : "default");
     result=0;
 done:
+    if (package.hProcess) {
+        if (child) PostMessageW(GetParent(child),WM_CLOSE,0,0);
+        if (WaitForSingleObject(package.hProcess,3000)==WAIT_TIMEOUT) {
+            TerminateProcess(package.hProcess,1);
+            result=1;
+        }
+        CloseHandle(package.hProcess);
+    }
     if (view) termole_cview_destroy(view);
     if (session) termole_session_destroy(session);
     if (parent) DestroyWindow(parent);
