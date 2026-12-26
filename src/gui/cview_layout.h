@@ -9,6 +9,9 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     termole_gdi_renderer **prepared, termole_cview **out);
 termole_status cview_scale_layout(termole_cview *view, const termole_cview_options *options,
     const grid_layout *layout, const termole_face_sizes *sizes, termole_zoom zoom, int keep_grid);
+typedef void (*cview_menu_fn)(void *,HWND,POINT,const char *,size_t);
+void cview_selection_menu(termole_cview *view,cview_menu_fn fn,void *context);
+bool cview_write_clipboard(HWND window,const char *text,size_t size);
 void cview_monitor_changed(termole_cview *view);
 void cview_sizing(termole_cview *view, bool active);
 bool cview_snap_rect(termole_cview *view, HWND parent, WPARAM edge, RECT *rect);

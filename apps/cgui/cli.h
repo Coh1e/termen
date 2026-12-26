@@ -328,6 +328,11 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
                !load_legacy_profile(path,profile,&options->profile,&options->config)) return 2;
     if (options->profile.active) {
         if (script || override_count || directory) goto invalid;
+        legacy_window *window=&options->profile.window;
+        if (options->legacy.opacity) window->opacity=options->legacy.opacity;
+        window->center|=options->legacy.center;
+        options->borderless|=window->borderless;
+        options->legacy=*window;
     } else
 #endif
     if (!config_prepare_options(path,script,directory,NULL,&options->config,NULL,

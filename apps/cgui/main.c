@@ -334,6 +334,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
 
     RECT client;
     GetClientRect(window, &client);
+    if (options->plugins) cview_selection_menu(g_view,plugins_menu,options->plugins);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
     cview_mouse_bindings(g_view,&options->config.mouse);
     termole_cview_set_selection_target(g_view, options->config.selection_target);
@@ -610,6 +611,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     options.host=&cli->host;
     options.legacy=cli->legacy;
     options.profile_active=cli->profile.active;
+    if (cli->profile.plugins.count) options.plugins=&cli->profile.plugins;
     if (cli->legacy.enabled) {
         options.width=(int)cli->legacy.width;
         options.height=(int)cli->legacy.height;
@@ -701,6 +703,7 @@ static int window_entry(int argc,wchar_t **argv)
         free(cli->owned_environment);
         script_close(cli->host);
     }
+    plugins_close(&cli->profile.plugins);
     free(cli);
     return status;
 }

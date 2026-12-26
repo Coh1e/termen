@@ -604,8 +604,8 @@ endif()
 target_link_libraries(termole_core PRIVATE termole_unicode_tables)
 target_link_libraries(termole_config PRIVATE termole_quickjs termole_core Threads::Threads)
 if(WIN32)
-  target_sources(termole_config PRIVATE apps/cgui/legacy_window.c)
-  target_link_libraries(termole_config PRIVATE bcrypt)
+  target_sources(termole_config PRIVATE apps/cgui/legacy_window.c apps/cgui/plugins.c apps/cgui/plugin_menu.c)
+  target_link_libraries(termole_config PRIVATE bcrypt termole_script)
 endif()
 
 # Keep the single-file executable self-contained, including license texts.
@@ -743,6 +743,19 @@ if(BUILD_TESTING AND WIN32)
   file(MAKE_DIRECTORY "${legacy_dir}")
   file(WRITE "${legacy_dir}/window.toml"
     "[window]\nwidth=1200\nheight=800\ncolumns=100\nrows=30\ntitle='Window Probe'\ncenter=true\ndecorations=false\nopacity=70\n")
+  configure_file(examples/markdown-quote.js "${legacy_dir}/markdown-quote.js" COPYONLY)
+  file(WRITE "${legacy_dir}/fail.js" [=[
+termole.registerCommand("Reject & preserve", () => {
+    termole.writeClipboard("partial");
+    throw Error("rollback");
+});
+]=])
+  file(WRITE "${legacy_dir}/plugins.toml" "plugins=['markdown-quote.js','fail.js']\n[window]\ncolumns=90\n")
+  file(WRITE "${legacy_dir}/plugin-profile.toml" "columns=31\n[profiles.demo]\nplugins=['markdown-quote.js']\n")
+  file(WRITE "${legacy_dir}/plugin-exe.toml" "columns=31\nplugins=['markdown-quote.js','x.exe']\n")
+  file(WRITE "${legacy_dir}/plugin-network.toml" "columns=31\nplugins=['//server/share/x.js']\n")
+  add_test(NAME windows_plugins COMMAND control_keys --plugins)
+  set_tests_properties(windows_plugins PROPERTIES TIMEOUT 15 WORKING_DIRECTORY "${legacy_dir}")
   file(WRITE "${legacy_dir}/invalid.toml" "[window]\nwidth=10\n")
   file(WRITE "${legacy_dir}/profiles.toml" [=[
 columns=90
@@ -764,6 +777,8 @@ args=[4]
   if(MINGW)
     target_link_options(legacy_window_test PRIVATE -municode)
   endif()
+  add_test(NAME windows_plugin_popup COMMAND legacy_window_test $<TARGET_FILE:termole> --popup)
+  set_tests_properties(windows_plugin_popup PROPERTIES TIMEOUT 15 WORKING_DIRECTORY "${legacy_dir}" LABELS desktop)
   add_test(NAME legacy_window COMMAND legacy_window_test $<TARGET_FILE:termole>)
   add_test(NAME cgui_product_smoke COMMAND termole --c-gui --smoke)
   add_test(NAME cgui_product_options COMMAND termole --c-gui --smoke --title=C-GUI-Probe --width=900 --height=600 --font-size=24 --theme=light)
@@ -832,7 +847,7 @@ args=[4]
     PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS desktop)
   foreach(probe IN ITEMS cview_test control_keys)
     add_executable(${probe} tests/${probe}.c)
-    target_link_libraries(${probe} PRIVATE termole_session termole_gdi imm32)
+    target_link_libraries(${probe} PRIVATE termole_session termole_gdi imm32 termole_config)
     add_test(NAME ${probe} COMMAND ${probe})
     set_tests_properties(${probe} PROPERTIES TIMEOUT 12)
     if(probe STREQUAL "cview_test")

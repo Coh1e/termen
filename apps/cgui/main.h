@@ -16,6 +16,7 @@ typedef struct termole_cgui_options {
     bool borderless, keep_failed;
     legacy_window legacy;
     bool profile_active;
+    selection_plugins *plugins;
     int width;
     int height;
     const wchar_t* title;

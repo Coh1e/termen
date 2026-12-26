@@ -2,6 +2,7 @@
 #define WINVER 0x0A00
 #include <windows.h>
 #include "legacy_window.h"
+#include "windows_input_desktop.h"
 #include <string.h>
 
 #define CHECK(x) do { if (!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1;} } while(0)
@@ -41,8 +42,49 @@ static bool rendered(HWND window)
     return ink>100;
 }
 
+// Exercise the installed GUI route without choosing an item on the shared clipboard.
+static int popup_probe(const wchar_t *exe)
+{
+    CHECK(isolate_test_desktop());
+    wchar_t line[]=L"termole --gui --config=plugins.toml -- cmd.exe /d /q /c \"echo PLUGIN-MENU-SELECTION-PROBE & ping -n 10 127.0.0.1 >nul\"";
+    STARTUPINFOW startup={.cb=sizeof startup,.lpDesktop=desktop_name};
+    PROCESS_INFORMATION process;
+    CHECK(CreateProcessW(exe,line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));
+    CloseHandle(process.hThread);
+    probe p={process.dwProcessId,NULL};
+    bool opened=false;
+    HWND view=NULL;
+    for (int i=0;i<80 && WaitForSingleObject(process.hProcess,50)==WAIT_TIMEOUT;++i) {
+        if (!p.window) EnumWindows(locate,(LPARAM)&p);
+        if (!p.window) continue;
+        view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+        if (!view) continue;
+        GUITHREADINFO info={.cbSize=sizeof info};
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(view,NULL),&info) &&
+            (info.flags&GUI_INMENUMODE) && info.hwndMenuOwner==view) {
+            opened=true;
+            PostMessageW(view,WM_CANCELMODE,0,0);
+            break;
+        }
+        if (i%6) continue;
+        PostMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(5,8));
+        PostMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(160,8));
+        PostMessageW(view,WM_LBUTTONUP,0,MAKELPARAM(160,8));
+        PostMessageW(view,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(40,8));
+        PostMessageW(view,WM_RBUTTONUP,0,MAKELPARAM(40,8));
+    }
+    if (view) PostMessageW(view,WM_CANCELMODE,0,0);
+    if (p.window) PostMessageW(p.window,WM_CLOSE,0,0);
+    bool closed=WaitForSingleObject(process.hProcess,3000)==WAIT_OBJECT_0;
+    if (!closed) TerminateProcess(process.hProcess,1);
+    CloseHandle(process.hProcess);
+    CHECK(p.window && view && opened && closed);
+    return 0;
+}
+
 int wmain(int argc,wchar_t **argv)
 {
+    if (argc==3 && !wcscmp(argv[2],L"--popup")) return popup_probe(argv[1]);
     CHECK(argc==2);
     CHECK(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
     static startup_config cfg;
@@ -56,6 +98,16 @@ int wmain(int argc,wchar_t **argv)
     CHECK(load_legacy_profile(L"profiles.toml",L"bad",&profile,&cfg));
     CHECK(profile.active && !profile.program[0] && !profile.count && !cfg.child_env_count && cfg.columns==80);
     CHECK(!termole_shortcut(&cfg.shortcuts,'J',5));
+    CHECK(!profile.plugins.count);
+    CHECK(load_legacy_profile(L"window.toml",NULL,&profile,&cfg));
+    CHECK(profile.active && profile.window.enabled && profile.window.width==1200 &&
+          profile.window.height==800 && profile.window.borderless && profile.window.center &&
+          profile.window.opacity==70 && cfg.rows==30 && cfg.columns==100 && !profile.plugins.count);
+    const wchar_t *invalid_plugins[]={L"plugin-profile.toml",L"plugin-exe.toml",L"plugin-network.toml"};
+    for (unsigned i=0;i<3;++i) {
+        CHECK(load_legacy_profile(invalid_plugins[i],NULL,&profile,&cfg));
+        CHECK(profile.active && cfg.columns==80 && !profile.plugins.count);
+    }
     legacy_window w;
     int first=0;
     wchar_t *args[]={argv[1],L"--c-gui",L"--config=window.toml"};

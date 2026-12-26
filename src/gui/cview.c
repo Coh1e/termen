@@ -58,6 +58,9 @@ struct termole_cview {
     int64_t unit_pivot;
     mouse_clicks clicks;
     mouse_bindings mouse;
+    cview_menu_fn menu;
+    void *menu_context;
+    bool menu_pending;
     int last_button;
     unsigned last_mods;
     mouse_capture held;
@@ -335,6 +338,12 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
     if (key == VK_PROCESSKEY) return 0;
+    if (!up && view->menu && view->selection_active &&
+        ((key==VK_APPS && !mods) || (key==VK_F10 && mods==KM_SHIFT))) {
+        if (identity) view->local_keys[identity]=1;
+        PostMessageW(view->window,WM_CONTEXTMENU,(WPARAM)view->window,-1);
+        return 1;
+    }
     if (view->links.snapshot) {
         if (!up && msg->message==WM_SYSKEYDOWN && key==VK_F4) return 0;
         if (!up) {
@@ -750,21 +759,33 @@ static void sync_document(termole_cview* view)
     }
 }
 
+void cview_selection_menu(termole_cview *view,cview_menu_fn fn,void *context)
+{
+    view->menu=fn;
+    view->menu_context=context;
+    view->menu_pending=false;
+}
+
 static bool write_clipboard(termole_cview* view,const char* text,size_t size)
+{
+    return cview_write_clipboard(view->window,text,size);
+}
+
+bool cview_write_clipboard(HWND window,const char *text,size_t size)
 {
     const int length = size && size <= INT_MAX ?
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size, NULL, 0) : 0;
-    if (length > 0) {
+    if (length > 0 || (text && !size)) {
         HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, ((size_t)length + 1) * sizeof(wchar_t));
         if (!memory) return false;
         wchar_t *target = GlobalLock(memory);
         if (target) {
-            int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size,
-                                                 target, length);
+            int converted = size ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)size,
+                                                        target, length) : 0;
             target[length] = L'\0';
             GlobalUnlock(memory);
             /* Keep the previous clipboard intact if conversion or allocation fails. */
-            if (converted == length && win_clipboard.open(view->window)) {
+            if (converted == length && win_clipboard.open(window)) {
                 if (win_clipboard.empty() && win_clipboard.set(CF_UNICODETEXT, memory)) memory = NULL;
                 win_clipboard.close();
             }
@@ -1201,8 +1222,20 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         EndPaint(window, &state);
         return 0;
     }
+    case WM_CONTEXTMENU:
+        if (view && view->menu) {
+            char *text=NULL;
+            size_t size=0;
+            POINT point={GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)};
+            if (termole_cview_get_selection_text(view,&text,&size)==TERMOLE_STATUS_OK && size)
+                view->menu(view->menu_context,window,point,text,size);
+            termole_free(text);
+            return 0;
+        }
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_CAPTURECHANGED:
         if (view) {
+            view->menu_pending=false;
             view->held.count = 0;
             stop_edge_scroll(view);
             view->selection_drag = 0;
@@ -1220,6 +1253,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         unsigned flag=b==0 ? MK_LBUTTON : b==1 ? MK_MBUTTON : b==2 ? MK_RBUTTON :
                       b==128 ? MK_XBUTTON1 : MK_XBUTTON2;
         if (!down) {
+            if (b==2 && view->menu_pending) {
+                view->menu_pending=false;
+                ReleaseCapture();
+                POINT p={GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)};
+                ClientToScreen(window,&p);
+                PostMessageW(window,WM_CONTEXTMENU,(WPARAM)window,MAKELPARAM(p.x,p.y));
+                return 0;
+            }
             if (mouse_release(&view->held,b)) send_mouse(view,b,TERMOLE_MOUSE_RELEASE,wparam,lparam);
             else if (view->selection_drag==flag) {
                 sync_document(view);
@@ -1243,6 +1284,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return b>=128;
         }
         if (view->held.count || view->selection_drag) return b>=128;
+        if (view->menu_pending) return 0;
+        if (view->menu && b==2 && !mods && view->selection_active) {
+            view->menu_pending=true;
+            SetCapture(window);
+            return 0;
+        }
         if (view->last_button!=b || view->last_mods!=mods) view->clicks.count=0;
         view->last_button=b;
         view->last_mods=mods;

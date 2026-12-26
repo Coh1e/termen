@@ -1,5 +1,6 @@
 #pragma once
 #include "config.h"
+#include "plugins.h"
 
 // The old Windows launcher used 96-DPI outer window dimensions, independently of PTY size.
 typedef struct {
@@ -10,6 +11,8 @@ typedef struct {
 
 typedef struct {
     bool active;
+    selection_plugins plugins;
+    legacy_window window;
     wchar_t program[4096], storage[32768];
     const wchar_t *args[256];
     unsigned count;

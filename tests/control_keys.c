@@ -3,6 +3,8 @@
 #include <imm.h>
 #include <wchar.h>
 #include "gui/win_clipboard.h"
+#include "gui/cview_layout.h"
+#include "legacy_window.h"
 
 static HGLOBAL block;
 static int opened, reads, writes, denied, invalid;
@@ -51,6 +53,60 @@ static int seed_clipboard(const wchar_t *value)
     memcpy(p,value,bytes);
     GlobalUnlock(block);
     return 1;
+}
+
+static int test_plugins,menu_count,menu_id;
+
+static BOOL WINAPI track_menu(HMENU menu,UINT flags,int x,int y,int reserved,HWND owner,const RECT *rect)
+{
+    (void)x; (void)y; (void)reserved; (void)rect;
+    wchar_t label[128];
+    if (!owner || !(flags&TPM_RETURNCMD) || GetMenuItemCount(menu)!=3 ||
+        !GetMenuStringW(menu,1,label,128,MF_BYCOMMAND) || wcscmp(label,L"Copy") ||
+        !GetMenuStringW(menu,2,label,128,MF_BYCOMMAND) || wcscmp(label,L"复制为 Markdown 引用") ||
+        !GetMenuStringW(menu,3,label,128,MF_BYCOMMAND) || wcscmp(label,L"Reject && preserve"))
+        invalid=1;
+    ++menu_count;
+    return menu_id;
+}
+
+static int check_plugins(termole_cview *view,HWND hwnd)
+{
+    static startup_config config;
+    static legacy_profile p;
+    if (!load_legacy_profile(L"plugins.toml",NULL,&p,&config) || p.plugins.count!=2 || config.columns!=90) return 0;
+    p.plugins.track=track_menu;
+    cview_selection_menu(view,plugins_menu,&p.plugins);
+    int before=writes;
+    menu_id=2;
+    SendMessageW(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
+    SendMessageW(hwnd,WM_RBUTTONUP,0,0);
+    MSG message;
+    if (PeekMessageW(&message,hwnd,WM_CONTEXTMENU,WM_CONTEXTMENU,PM_REMOVE)) DispatchMessageW(&message);
+    int ok=menu_count==1 && writes==before+1;
+    menu_id=3;
+    SendMessageW(hwnd,WM_CONTEXTMENU,(WPARAM)hwnd,-1);
+    menu_id=0;
+    MSG key={hwnd,WM_KEYDOWN,VK_APPS,1};
+    if (!termole_cview_filter_key(view,&key)) ok=0;
+    key.message=WM_KEYUP;
+    termole_cview_filter_key(view,&key);
+    if (PeekMessageW(&message,hwnd,WM_CONTEXTMENU,WM_CONTEXTMENU,PM_REMOVE)) DispatchMessageW(&message);
+    const wchar_t *value=block ? GlobalLock(block) : NULL;
+    if (!value || wcscmp(value,L"> X") || writes!=before+1 || menu_count!=3) ok=0;
+    if (value) GlobalUnlock(block);
+    menu_id=1;
+    SendMessageW(hwnd,WM_CONTEXTMENU,(WPARAM)hwnd,-1);
+    value=block ? GlobalLock(block) : NULL;
+    if (!value || wcscmp(value,L"X") || writes!=before+2) ok=0;
+    if (value) GlobalUnlock(block);
+    termole_cview_clear_selection(view);
+    SendMessageW(hwnd,WM_CONTEXTMENU,(WPARAM)hwnd,-1);
+    if (menu_count!=4) ok=0;
+    cview_selection_menu(view,NULL,NULL);
+    plugins_close(&p.plugins);
+    if (!ok) fprintf(stderr,"plugin selection menu count=%d writes=%d\n",menu_count,writes-before);
+    return ok;
 }
 
 static void drag_text(HWND hwnd,int x,int y,int w,int from,int to)
@@ -164,6 +220,7 @@ static int clipboard_probe(termole_cview *view,int w)
     if (!termole_cview_filter_key(view, &copy)) ok = 0;
     memset(keys,0,sizeof keys);
     SetKeyboardState(keys);
+    if (test_plugins && !check_plugins(view,hwnd)) ok=0;
     for (int target=0;target<=3;++target) for (int reverse=0;reverse<=1;++reverse) {
         termole_cview_set_selection_target(view,TERMOLE_SELECTION_PRIMARY);
         drag_text(hwnd,x,y,w,6,12);
@@ -303,6 +360,7 @@ static int child(void)
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
+    test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;

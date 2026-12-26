@@ -54,7 +54,9 @@ printf 'hello\n' | ./build/native/termole --pipe -e cat
 
 CMake 宿主可链接 `termole_script` 并包含 `<termole/script.h>`。使用 `TERMOLE_SCRIPT_OPTIONS_INIT` 初始化 ABI 1 选项，调用 `termole_script_create`、`termole_script_eval` 和 `termole_script_destroy`。每个上下文在同一线程串行使用，错误字符串用 `termole_free` 释放。每次求值的源码上限为 1 MiB，运行时内存上限为 16 MiB，执行约一秒后触发中断检查。该接口不提供宿主文件或进程 API。
 
-[Markdown 引用示例](examples/markdown-quote.js) 由内部插件测试加载。菜单集成和桌面剪贴板写入尚未在此路径验收。
+Windows 选区菜单支持[Markdown 引用示例](examples/markdown-quote.js)。将示例放到可信的 `profiles.toml` 旁，在首个表头之前写入 `plugins = ["markdown-quote.js"]`，用 `termole.exe --gui --config profiles.toml` 启动。选中文字后右键、按菜单键或 Shift+F10，选择“复制为 Markdown 引用”。程序接管鼠标时优先向程序发送鼠标事件。
+
+默认不加载插件。仅根表接受本地 `.js` 文件列表，每个文件最多 1 MiB，相对路径以 TOML 所在目录为准。命令同步返回后才提交剪贴板文本。异步命令或抛出异常的命令会丢弃暂存内容。
 
 ## 用内置 QuickJS 运行 TUI
 

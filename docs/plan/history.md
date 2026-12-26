@@ -62,7 +62,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
 | tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
 | tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window | 部分覆盖。宽高、行列、标题、居中、边框、透明度、CLI 优先级及越界拒绝通过。旧插件加载和校验未覆盖 |
+| tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window、windows_plugins、windows_plugin_popup | 当前 C 接口复测宽高、行列、标题、居中、边框、透明度、CLI 优先级和越界拒绝。根表插件默认关闭，拒绝档案、非 JS 和 UNC 路径。真实窗口右键菜单及隔离剪贴板回滚通过 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
 | tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
 | tests/CMakeLists.txt:638 | cgui_smoke | 通过 | cgui_smoke | 原 apps/cgui/main.c 和 ABI 1 头文件链接当前实现，计时关闭通过 |
@@ -71,7 +71,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:644 | cgui_product_program | 通过 | cgui_product_program | 原 cmd.exe 参数与退出码通过 |
 | tests/CMakeLists.txt:652 | cgui_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows 打包程序通过原 CLI 外框、绘制与关闭检查 |
 | tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows [window] 原配置、外框、像素及关闭通过，另测客户区深色文字和白底 |
-| tests/CMakeLists.txt:665 | script_abi_stub | 通过 | script_abi_stub、script_abi | Windows 使用原头文件、用例和 Markdown 示例通过，含超时恢复、异常诊断、选区和失败回滚。插件结果只暂存文本，未验证 GUI 菜单 |
+| tests/CMakeLists.txt:665 | script_abi_stub | 通过 | script_abi_stub、script_abi | Windows 使用原头文件、用例和 Markdown 示例通过，含超时恢复、异常诊断、选区和失败回滚。另由 windows_plugins 和 windows_plugin_popup 验证菜单与隔离剪贴板 |
 | tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | conventions_quickjs_size | 原 CheckSize.cmake 验证 Windows Release legacy_script.exe 为 1478956 字节，限额 8388608 字节 |
 | tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |
 | tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | 通过，待逐条复核 |

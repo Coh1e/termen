@@ -79,6 +79,25 @@ static const char *profile_pipes(startup_config *cfg,toml_datum_t table,int *lin
     return NULL;
 }
 
+static bool window_values(toml_datum_t table,legacy_window *w,startup_config *cfg)
+{
+    bool ok=table.type==TOML_TABLE;
+    for (int i=0;ok && i<table.u.tab.size;++i) {
+        const char *key=table.u.tab.key[i];
+        toml_datum_t value=table.u.tab.value[i];
+        if (strlen(key)!=(size_t)table.u.tab.len[i]) ok=false;
+        else if (value.type==TOML_INT64) ok=number(w,cfg,key,value.u.int64);
+        else if (value.type==TOML_STRING)
+            ok=strlen(value.u.s)==(size_t)value.u.str.len && text_option(cfg,key,value.u.s);
+        else if (value.type!=TOML_BOOLEAN) ok=false;
+        else if (!strcmp(key,"center")) w->center=value.u.boolean;
+        else if (!strcmp(key,"decorations")) w->borderless=!value.u.boolean;
+        else if (!strcmp(key,"borderless")) w->borderless=value.u.boolean;
+        else ok=false;
+    }
+    return ok;
+}
+
 static const char *profile_values(startup_config *cfg,legacy_profile *p,toml_datum_t table,bool root,int *line)
 {
     if (table.type!=TOML_TABLE) return "invalid profile";
@@ -87,8 +106,12 @@ static const char *profile_values(startup_config *cfg,legacy_profile *p,toml_dat
         toml_datum_t v=table.u.tab.value[i];
         *line=v.lineno;
         if (strlen(key)!=(size_t)table.u.tab.len[i]) return "invalid key";
-        if (root && !strcmp(key,"profiles")) continue;
-        if (!strcmp(key,"pipe")) {
+        if (root && (!strcmp(key,"profiles") || !strcmp(key,"plugins"))) continue;
+        if (root && !strcmp(key,"window")) {
+            if (!window_values(v,&p->window,cfg)) return "invalid window settings";
+            p->window.enabled=p->window.width || p->window.height;
+            cfg->has_size=!p->window.enabled;
+        } else if (!strcmp(key,"pipe")) {
             if (!root) return "pipe bindings are global";
             const char *error=profile_pipes(cfg,v,line);
             if (error) return error;
@@ -127,6 +150,34 @@ static const char *profile_values(startup_config *cfg,legacy_profile *p,toml_dat
     return NULL;
 }
 
+// Validate all plugin paths before running any code, including inactive profiles.
+static const char *profile_plugins(toml_datum_t root,const wchar_t *path,legacy_profile *profile,int *line)
+{
+    toml_datum_t profiles=toml_seek(root,"profiles");
+    if (profiles.type==TOML_TABLE) for (int i=0;i<profiles.u.tab.size;++i) {
+        toml_datum_t entry=profiles.u.tab.value[i];
+        if (entry.type!=TOML_TABLE) continue;
+        toml_datum_t nested=toml_seek(entry,"plugins");
+        if (nested.type!=TOML_UNKNOWN) {
+            *line=nested.lineno;
+            return "plugins must be global";
+        }
+    }
+    toml_datum_t paths=toml_seek(root,"plugins");
+    if (paths.type==TOML_UNKNOWN) return NULL;
+    *line=paths.lineno;
+    if (paths.type!=TOML_ARRAY) return "expected plugin array";
+    wchar_t resolved[4096];
+    for (int i=0;i<paths.u.arr.size;++i) {
+        toml_datum_t item=paths.u.arr.elem[i];
+        if (!plain(item) || !plugin_path(path,item.u.s,resolved,4096))
+            return "plugins require local .js paths";
+    }
+    for (int i=0;i<paths.u.arr.size;++i)
+        if (plugin_path(path,paths.u.arr.elem[i].u.s,resolved,4096)) plugins_add(&profile->plugins,resolved);
+    return NULL;
+}
+
 bool load_legacy_profile(const wchar_t *path,const wchar_t *name,legacy_profile *p,startup_config *cfg)
 {
     memset(p,0,sizeof *p);
@@ -136,6 +187,7 @@ bool load_legacy_profile(const wchar_t *path,const wchar_t *name,legacy_profile 
     fclose(f);
     toml_datum_t root=parsed.toptab;
     if (!name && parsed.ok && toml_seek(root,"profiles").type==TOML_UNKNOWN &&
+        toml_seek(root,"plugins").type==TOML_UNKNOWN && toml_seek(root,"window").type==TOML_UNKNOWN &&
         toml_seek(root,"pipe").type==TOML_UNKNOWN && toml_seek(root,"columns").type==TOML_UNKNOWN &&
         toml_seek(root,"rows").type==TOML_UNKNOWN && toml_seek(root,"font_size").type==TOML_UNKNOWN) {
         toml_free(parsed);
@@ -161,6 +213,7 @@ bool load_legacy_profile(const wchar_t *path,const wchar_t *name,legacy_profile 
             }
         }
     }
+    if (!error) error=profile_plugins(root,path,p,&line);
     if (error) {
         fprintf(stderr,"termole: configuration error %ls:%d: %s\n",path,line,error);
         memset(p,0,sizeof *p);
@@ -178,20 +231,7 @@ static bool load_window(const wchar_t *path,legacy_window *w,startup_config *cfg
     fclose(f);
     if (!parsed.ok) return false;
     toml_datum_t table=toml_seek(parsed.toptab,"window");
-    bool ok=parsed.toptab.u.tab.size==1 && table.type==TOML_TABLE;
-    for (int i=0;ok && i<table.u.tab.size;++i) {
-        const char *key=table.u.tab.key[i];
-        toml_datum_t value=table.u.tab.value[i];
-        if (strlen(key)!=(size_t)table.u.tab.len[i]) ok=false;
-        else if (value.type==TOML_INT64) ok=number(w,cfg,key,value.u.int64);
-        else if (value.type==TOML_STRING)
-            ok=strlen(value.u.s)==(size_t)value.u.str.len && text_option(cfg,key,value.u.s);
-        else if (value.type!=TOML_BOOLEAN) ok=false;
-        else if (!strcmp(key,"center")) w->center=value.u.boolean;
-        else if (!strcmp(key,"decorations")) w->borderless=!value.u.boolean;
-        else if (!strcmp(key,"borderless")) w->borderless=value.u.boolean;
-        else ok=false;
-    }
+    bool ok=parsed.toptab.u.tab.size==1 && window_values(table,w,cfg);
     toml_free(parsed);
     return ok;
 }
