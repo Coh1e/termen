@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "config.h"
+#include "gui/bitmap.h"
 #include "common/render_batch.h"
 #include "standalone_palette.h"
 #include "terminal_spawn.h"
@@ -12,6 +13,23 @@ int main(void)
 {
     startup_config cfg = {0};
     CHECK(config_read_text("",&cfg) && cfg.render_lower_ns==500000 && cfg.render_upper_ns==8333333);
+    CHECK(!cfg.face_sizes.workers_set && cfg.face_sizes.scaling_filter==FILTER_LANCZOS3);
+    CHECK(config_read_text("[main]\nworkers=0",&cfg) && cfg.face_sizes.workers_set && cfg.face_sizes.workers==0);
+    CHECK(config_read_text("[main]\nworkers=4",&cfg) && cfg.face_sizes.workers==4);
+    CHECK(config_read_text("[main]\nworkers=4294967295",&cfg) && cfg.face_sizes.workers==UINT32_MAX);
+    CHECK(!config_read_text("[main]\nworkers=-1",&cfg));
+    CHECK(!config_read_text("[main]\nworkers=2.5",&cfg));
+    CHECK(!config_read_text("[main]\nworkers=4294967296",&cfg));
+    CHECK(!config_read_text("[main]\nworkers=true",&cfg));
+    const char *filters[]={"lanczos3","none","nearest","bilinear","impulse","box","linear",
+                           "cubic","gaussian","lanczos2","lanczos3-stretched"};
+    for (unsigned i=0;i<FILTER_COUNT;++i) {
+        char option[128];
+        snprintf(option,sizeof option,"[tweak]\nscaling-filter='%s'",filters[i]);
+        CHECK(config_read_text(option,&cfg) && cfg.face_sizes.scaling_filter==i);
+    }
+    CHECK(!config_read_text("[tweak]\nscaling-filter='unknown'",&cfg));
+    CHECK(!config_read_text("[tweak]\nscaling-filter=1",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=-1",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=0.5",&cfg));
     CHECK(!config_read_text("[tweak]\ndelayed-render-lower=16666667",&cfg));

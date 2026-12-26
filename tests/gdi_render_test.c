@@ -151,6 +151,56 @@ static void label_suffixes(HDC dc)
     termole_gdi_destroy(r);
 }
 
+static bool strike_probe(void)
+{
+    HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,32,24);
+    HGDIOBJ previous=SelectObject(dc,bitmap);
+    COLORREF nearest[32*24]={0};
+    int changed=0;
+    bool ok=true;
+    for (int mode=0;mode<2;++mode) {
+        startup_config cfg;
+        if (!config_read_text(mode ? "[tweak]\nscaling-filter='lanczos3'" :
+                                    "[tweak]\nscaling-filter='nearest'",&cfg)) { ok=false; break; }
+        /* Exercise the glyph cache on both passes, not just retained rows. */
+        cfg.face_sizes.damage_whole_window=1;
+        termole_gdi_renderer *r=termole_gdi_create_sized(L"Calibri",10,0,&cfg.face_sizes,(termole_zoom){0},96);
+        if (!r) { ok=false; break; }
+        termole_gdi_colors(r,0xffffff,0x0000ff);
+        termole_cell cell={.width=2,.codepoint_count=1,.codepoints={'A'},.background=0x0000ff};
+        termole_cell cells[2]={cell,{.continuation=1}};
+        termole_frame frame={.columns=2,.rows=1,.cells=cells};
+        for (int i=0;i<7;++i) {
+            cells[0].foreground=i ? (256-i)<<8 : 0xff0000;
+            unsigned sum=0;
+            for (int pass=0;pass<2;++pass) {
+                cells[0].codepoints[0]='A';
+                termole_gdi_paint_client(r,dc,&frame,0,32,24);
+                cells[0].codepoints[0]='Z';
+                unsigned ink=0;
+                for (int y=0;y<24;++y) for (int x=0;x<32;++x) {
+                    COLORREF pixel=GetPixel(dc,x,y);
+                    if (!i && !pass) {
+                        if (mode) changed+=nearest[y*32+x]!=pixel;
+                        else nearest[y*32+x]=pixel;
+                    }
+                    if (i && GetRValue(pixel)) ok=false;
+                    ink+=i ? GetGValue(pixel) : GetRValue(pixel);
+                }
+                if (ink<=255 || (pass && ink!=sum) || GetPixel(dc,31,23)!=RGB(0,0,255)) ok=false;
+                sum=ink;
+            }
+        }
+        termole_gdi_destroy(r);
+    }
+    SelectObject(dc,previous);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(NULL,screen);
+    return ok && changed>0;
+}
+
 static void fractional_ink(void)
 {
     /* Hinting can snap adjacent em sizes to the same pixels. Compare each
@@ -223,6 +273,7 @@ int main(int argc, char **argv)
     variants();
     fractional_grid();
     fractional_ink();
+    check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");
     check(width_warning_probe(),"proportional font warning and opt-out");
     check(timer_probe(),"frame timer at the top right");
     check(gamma_probe(),"linear edge blending on black and white");

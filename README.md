@@ -99,6 +99,10 @@ strikeout-thickness = 1.5
 
 行高随字体缩放，间距和偏移保留指定单位。下划线偏移从基线向下计算。行高和线宽必须为正，字距和偏移可为负。网格宽度至少为 1 像素。过大的偏移会使文字在单元格边界被裁剪。
 
+在 `[main]` 中用 `workers` 限制位图缩小和闪屏混色的并发数。省略时按可用处理器数和工作量自动选择，`0` 或 `1` 只用调用线程，较大的值包含调用线程。小图像仍串行处理。
+
+`[tweak]` 的 `scaling-filter` 默认是 `"lanczos3"`，用于 Windows 单码点字形的内嵌位图缩小和 Linux 彩色位图字形缩小。可选 `none`、`nearest`、`bilinear`、`impulse`、`box`、`linear`、`cubic`、`gaussian`、`lanczos2`、`lanczos3` 和 `lanczos3-stretched`。`none` 让 Windows 使用常规字形路径，Linux 按原来的像素取样方式适配单元格。
+
 在 `[tweak]` 设置 `render-timer = "osd"` 可在右上角查看每帧绘制耗时（微秒）。`"log"` 只写警告日志，`"both"` 同时显示和记录，默认 `"none"` 关闭。计时不含绘制计时标签和窗口提交的时间。计时期间会重画整帧。关闭计时后也可以用 `damage-whole-window = true` 强制整帧重绘，默认值为 `false`。
 
 独立窗口可以在 `[tweak]` 中调整 PTY 连续输出的重绘时机。以下为默认值，单位为纳秒。

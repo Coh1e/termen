@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "ft_font.h"
 #include "gui/font_coverage.h"
+#include "gui/bitmap.h"
 #include "common/diagnostic.h"
 #include FT_SYNTHESIS_H
 #include <stdlib.h>
@@ -142,6 +143,22 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
     if (dh > h) { dw = (unsigned)((uint64_t)dw * h / dh); dh = h; }
     if (!dw || !dh) return NULL;
     memset(f->mask, 0, (size_t)stride * h * sizeof(*f->mask));
+    bitmap_filter filter=f->font.placement.scaling_filter;
+    if ((dw<b->width || dh<b->rows) && filter!=FILTER_NONE &&
+        b->width<=65535 && b->rows<=65535 && (size_t)b->width*b->rows<=16777216) {
+        uint32_t *source=malloc((size_t)b->width*b->rows*sizeof *source);
+        if (source) {
+            for (unsigned y=0;y<b->rows;++y) {
+                const unsigned char *p=b->buffer+(ptrdiff_t)y*b->pitch;
+                for (unsigned x=0;x<b->width;++x,p+=4)
+                    source[(size_t)y*b->width+x]=((uint32_t)p[3]<<24)|(p[2]<<16)|(p[1]<<8)|p[0];
+            }
+            bool ok=bitmap_shrink(filter,source,b->width,b->rows,b->width,
+                f->mask+((h-dh)/2)*stride+(w-dw)/2,dw,dh,stride,f->font.placement.workers);
+            free(source);
+            if (ok) return f->mask;
+        }
+    }
     for (unsigned y = 0; y < dh; ++y) {
         const unsigned char *row = b->buffer + (ptrdiff_t)((uint64_t)y * b->rows / dh) * b->pitch;
         uint32_t *out = f->mask + ((h-dh)/2 + y) * stride + (w-dw)/2;

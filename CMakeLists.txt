@@ -20,6 +20,8 @@ add_library(termole_core STATIC
   src/common/diagnostic.c
   src/gui/software.c
   src/gui/box.c
+  src/gui/bitmap.c
+  src/gui/render_rows.c
   src/gui/find.c
   src/gui/keyboard.c
   src/gui/mouse.c
@@ -33,7 +35,8 @@ add_library(termole_core STATIC
   src/core/notification.cpp
   src/core/utf8.cpp)
 target_include_directories(termole_core PUBLIC include PRIVATE src)
-target_link_libraries(termole_core PUBLIC termole_unicode)
+find_package(Threads REQUIRED)
+target_link_libraries(termole_core PUBLIC termole_unicode PRIVATE Threads::Threads)
 if(UNIX)
   target_link_libraries(termole_core PRIVATE m)
 endif()
@@ -73,6 +76,10 @@ if(BUILD_TESTING)
   target_include_directories(software_test PRIVATE src)
   target_link_libraries(software_test PRIVATE termole_core termole_config)
   add_test(NAME software COMMAND software_test)
+  add_executable(bitmap_test tests/bitmap_test.cpp)
+  target_include_directories(bitmap_test PRIVATE src)
+  target_link_libraries(bitmap_test PRIVATE termole_core Threads::Threads)
+  add_test(NAME bitmap COMMAND bitmap_test)
   add_executable(sized_text_test tests/sized_text.c)
   target_include_directories(sized_text_test PRIVATE src)
   target_link_libraries(sized_text_test PRIVATE termole_core)
@@ -116,7 +123,6 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-find_package(Threads REQUIRED)
 add_library(termole_pty STATIC src/platform/pty.cpp)
 if(WIN32)
   target_compile_features(termole_pty PUBLIC cxx_std_23)

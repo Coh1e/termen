@@ -121,7 +121,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 |---|---|---|---|---|
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
 | src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
-| src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | 待映射 | 未测 |
+| src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | bitmap | 2×2 到 1×1，十种滤镜逐一验证最近邻与面积采样的 alpha 和红色通道 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | config、login_shell | 默认关闭、布尔值开启、拒绝字符串和整数通过 |
 | src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
@@ -136,7 +136,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | config、config_include、windows_reload、x11_wheel_reload | 键鼠命令隔离、非法键盘动作、脚本和 CLI 覆盖及真实窗口侧键分派通过 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
-| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | software 已验 damage-whole-window 默认值、启用及拒绝整数，workers 仍待验 |
+| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | config、software | 默认自动、0/4/UINT32_MAX、越界、负数、小数和布尔值，另验 damage-whole-window |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | config、windows_grid_resize、x11_padding | 严格类型、零延迟和延迟提交 |
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | 待映射 | 未测 |
@@ -159,7 +159,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | software、gdi_render、ft_font、hosted_io | 四种模式、拒绝 stdout 和布尔值、右上角文字与底色、日志隔离和关闭后恢复局部绘制 |
-| src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | 待映射 | 未测 |
+| src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | config | 默认 lanczos3，十一种名称和错误类型、未知名称 |
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | 待映射 | 未测 |
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |
 | src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 通过 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
@@ -506,11 +506,11 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:1288 | box stroke follows DPI with room for both rails at extreme settings | 通过 | software | 96/192 DPI、超大系数、1×2 单元原四组断言及相邻双线无缝、奇数半格、三级点阵逐像素核对 |
 | src/window.zig:1549 | offscreen Direct2D gamma backdrop respects Sixel grid offsets, right overflow and cursor priority | 通过 | 待映射 | 未测 |
 | src/window.zig:1567 | linear light glyph coverage blends in sRGB | 通过 | 待映射 | software 已验 128 覆盖时正反向 188、187，半透明背景 source 待验 |
-| src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | 待映射 | 未测 |
-| src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | 待映射 | 未测 |
+| src/window.zig:2823 | offscreen Direct2D large bitmap resampling matches serial premultiplied output | 通过 | bitmap | 513×517 到 257×259，十种滤镜 0/4 线程输出逐像素相同，检查预乘通道和每行两个填充像素 |
+| src/window.zig:2843 | render workers bound simultaneous callbacks and process each row exactly once | 通过 | bitmap | 128 行、8 块，串行、2、4、自动、UINT32_MAX 逐行一次，峰值不超过线程限制，返回无活动回调 |
 | src/window.zig:2873 | offscreen Direct2D ten-bit worker batches preserve pixels and row padding | 通过 | 待映射 | 未测 |
 | src/window.zig:2897 | offscreen Direct2D OpenType features affect pixels and stay per face | 通过 | 待映射 | 未测 |
-| src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | 待映射 | 未测 |
+| src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | gdi_render | Calibri 10px 最近邻和 Lanczos3 区分、蓝底保留、换色及重绘像素通过。缓存仅存覆盖率，原按前景色轮换的内部槽位断言不适用 |
 | src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
 | src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 通过 | 待映射 | 未测 |
 | src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 通过 | 待映射 | 未测 |

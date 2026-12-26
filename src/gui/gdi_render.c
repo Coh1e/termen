@@ -5,6 +5,7 @@
 #include <shellscalingapi.h>
 #include "gui/color_font.h"
 #include "gui/software.h"
+#include "gui/bitmap.h"
 #include "gui/font_coverage.h"
 #include "common/diagnostic.h"
 
@@ -20,6 +21,8 @@ typedef struct {
     IDWriteFont *coverage;
     IDWriteFontFace *face;
     HFONT handle;
+    unsigned strike,first,last;
+    bool checked;
 } font_family;
 
 typedef struct {
@@ -27,7 +30,15 @@ typedef struct {
     unsigned count, configured;
 } font_list;
 
+typedef struct {
+    font_family *family;
+    UINT16 glyph;
+    uint32_t *mask;
+} strike_entry;
+
 struct termole_gdi_renderer {
+    strike_entry strikes[32][4];
+    unsigned next[32];
     termole_style style;
     IDWriteBitmapRenderTarget *target;
     IDWriteRenderingParams *params;
@@ -347,6 +358,8 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
             IDWriteFont_Release(list->families[i].coverage);
         }
     }
+    for (unsigned b=0;b<32;++b)
+        for (unsigned i=0;i<4;++i) free(renderer->strikes[b][i].mask);
     if (renderer->target) IDWriteBitmapRenderTarget_Release(renderer->target);
     if (renderer->params) IDWriteRenderingParams_Release(renderer->params);
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
@@ -454,12 +467,112 @@ static const uint32_t *color_glyph(void *context, const termole_cell *cell)
     return emoji ? color_font_draw(emoji_font(renderer,cell), text, length, cell->width == 2 ? 2 : 1) : NULL;
 }
 
+static unsigned be16(const BYTE *p) { return (unsigned)p[0]*256+p[1]; }
+static uint32_t be32(const BYTE *p) { return (be16(p)<<16)|be16(p+2); }
+
+/* CBLC and EBLC use 48-byte size records. sbix instead stores offsets to
+   its strikes. Only use the nearest strike if it exceeds the requested em. */
+static void choose_strike(font_family *family)
+{
+    const UINT32 tags[]={DWRITE_MAKE_OPENTYPE_TAG('C','B','L','C'),
+                         DWRITE_MAKE_OPENTYPE_TAG('E','B','L','C'),
+                         DWRITE_MAKE_OPENTYPE_TAG('s','b','i','x')};
+    family->checked=true;
+    for (unsigned table=0;table<3;++table) {
+        const void *data=NULL;
+        void *context=NULL;
+        UINT32 size=0;
+        BOOL exists=FALSE;
+        if (FAILED(IDWriteFontFace_TryGetFontTable(family->face,tags[table],&data,&size,&context,&exists)) || !exists)
+            continue;
+        if (data && size>=8) {
+            const BYTE *p=data;
+            unsigned stride=table==2 ? 4 : 48;
+            uint32_t count=be32(p+4);
+            if (count>(size-8)/stride) count=(size-8)/stride;
+            for (uint32_t i=0;i<count;++i) {
+                const BYTE *entry=p+8+i*stride;
+                unsigned em;
+                if (table==2) {
+                    uint32_t off=be32(entry);
+                    if (off>size-2) continue;
+                    em=be16(p+off);
+                } else em=entry[45];
+                if (!em || em>1024 || (family->strike &&
+                    fabs(em-family->em)>=fabs(family->strike-family->em))) continue;
+                family->strike=em;
+                family->first=table==2 ? 0 : be16(entry+40);
+                family->last=table==2 ? 65535 : be16(entry+42);
+            }
+        }
+        IDWriteFontFace_ReleaseFontTable(family->face,context);
+    }
+}
+
+static const uint32_t *strike_mask(termole_gdi_renderer *r,font_family *family,UINT16 index)
+{
+    if (r->placement.scaling_filter==FILTER_NONE) return NULL;
+    if (!family->checked) choose_strike(family);
+    if (family->strike<=family->em || index<family->first || index>family->last) return NULL;
+    double ratio=family->strike/family->em;
+    if (ratio>128) return NULL;
+    int w=2*(int)r->cell_width,h=(int)r->cell_height;
+    int sw=(int)ceil(w*ratio),sh=(int)ceil(h*ratio);
+    if (sw>65535 || sh>65535 || (size_t)sw*sh>4194304 || (size_t)w*h>65536) return NULL;
+    /* Cache coverage only, so selection, inverse and palette changes can
+       reuse it without retaining any caller-owned cell or foreground data. */
+    unsigned bucket=index%32;
+    for (unsigned i=0;i<4;++i) {
+        strike_entry *hit=&r->strikes[bucket][i];
+        if (hit->family==family && hit->glyph==index) return hit->mask;
+    }
+    IDWriteFactory *factory=NULL;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory))) return NULL;
+    FLOAT advance=(FLOAT)sw/2;
+    DWRITE_GLYPH_OFFSET offset={0};
+    DWRITE_GLYPH_RUN run={family->face,(FLOAT)family->strike,1,&index,&advance,&offset,FALSE,0};
+    IDWriteGlyphRunAnalysis *analysis=NULL;
+    HRESULT hr=IDWriteFactory_CreateGlyphRunAnalysis(factory,&run,1,NULL,DWRITE_RENDERING_MODE_ALIASED,
+        DWRITE_MEASURING_MODE_NATURAL,(FLOAT)(r->placement.dx*ratio),
+        (FLOAT)((r->ascent+r->placement.dy)*ratio),&analysis);
+    IDWriteFactory_Release(factory);
+    if (FAILED(hr)) return NULL;
+    RECT bounds={0,0,sw,sh};
+    uint32_t *src=malloc((size_t)sw*sh*sizeof *src);
+    BYTE *alpha=(BYTE *)src;
+    hr=src ? IDWriteGlyphRunAnalysis_CreateAlphaTexture(analysis,DWRITE_TEXTURE_ALIASED_1x1,
+        &bounds,alpha,sw*sh) : E_OUTOFMEMORY;
+    IDWriteGlyphRunAnalysis_Release(analysis);
+    if (FAILED(hr)) { free(src); return NULL; }
+    for (int i=sw*sh-1;i>=0;--i) src[i]=alpha[i]*0x01010101u;
+    uint32_t *mask=malloc((size_t)w*h*sizeof *mask);
+    bool ok=mask && bitmap_shrink(r->placement.scaling_filter,src,sw,sh,sw,mask,w,h,w,r->placement.workers);
+    free(src);
+    if (!ok) { free(mask); return NULL; }
+    strike_entry *slot=&r->strikes[bucket][r->next[bucket]++%4];
+    free(slot->mask);
+    *slot=(strike_entry){family,index,mask};
+    return mask;
+}
+
 static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family,UINT32 cp,uint32_t fg,uint32_t bg)
 {
     if (!r->ink || family->request.no_antialias) return NULL;
     if (!family->face && FAILED(IDWriteFont_CreateFontFace(family->coverage,&family->face))) return NULL;
     UINT16 index=0;
     if (FAILED(IDWriteFontFace_GetGlyphIndices(family->face,&cp,1,&index)) || !index) return NULL;
+    const uint32_t *mask=strike_mask(r,family,index);
+    if (mask) {
+        size_t count=2*(size_t)r->cell_width*(size_t)r->cell_height;
+        for (size_t i=0;i<count;++i) {
+            unsigned a=mask[i]>>24;
+            uint32_t pixel=0;
+            for (int shift=0;shift<24;shift+=8)
+                pixel|=((((fg>>shift)&255)*a+((bg>>shift)&255)*(255-a)+127)/255)<<shift;
+            r->ink[i]=pixel;
+        }
+        return r->ink;
+    }
     FLOAT advance=r->cell_width;
     DWRITE_GLYPH_OFFSET offset={0};
     DWRITE_GLYPH_RUN run={family->face,(FLOAT)family->em,1,&index,&advance,&offset,FALSE,0};

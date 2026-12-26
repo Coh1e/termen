@@ -5,6 +5,7 @@
 #include "common/render_batch.h"
 #include "common/diagnostic.h"
 #include "gui/box.h"
+#include "gui/render_rows.h"
 #include "gui/cursor.h"
 #include "gui/unicode_input.h"
 #include "gui/find.h"
@@ -378,6 +379,19 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
     return pixels;
 }
 
+typedef struct {
+    uint32_t *pixels;
+    size_t stride;
+    uint32_t color;
+} flash_job;
+
+static void flash_rows(void *data,size_t first,size_t end)
+{
+    flash_job *job=data;
+    for (size_t i=first*job->stride;i<end*job->stride;++i)
+        job->pixels[i]=blend(job->pixels[i],job->color,job->color>>24);
+}
+
 /* Draw after sampling so label formatting and glyph lookup do not count
    toward the measurement. Use the normal face and clip to the client. */
 static void timer_label(uint32_t *pixels,int width,int height,const termole_font *font,const char *label)
@@ -596,8 +610,8 @@ overlay:
         }
     }
     if (frame->flash_argb>>24) {
-        for (size_t i=0;i<count;++i)
-            surface[i]=blend(surface[i],frame->flash_argb,frame->flash_argb>>24);
+        flash_job job={surface,(size_t)stride,frame->flash_argb};
+        render_rows(flash_rows,&job,count/stride,count/65536,font->placement.workers);
     }
     return true;
 }

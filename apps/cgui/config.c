@@ -2,6 +2,7 @@
 #define _XOPEN_SOURCE 700
 #endif
 #include "common/diagnostic.h"
+#include "gui/bitmap.h"
 #include <limits.h>
 #include <float.h>
 #include "config.h"
@@ -940,6 +941,17 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         style->bold_bright = 2;
         return true;
     }
+    if (!strcmp(section,"tweak") && !strcmp(key,"scaling-filter")) {
+        static const char *const names[FILTER_COUNT]={
+            "lanczos3","none","nearest","bilinear","impulse","box","linear",
+            "cubic","gaussian","lanczos2","lanczos3-stretched"
+        };
+        for (unsigned i=0;i<FILTER_COUNT;++i) if (!strcmp(names[i],s)) {
+            c->face_sizes.scaling_filter=i;
+            return true;
+        }
+        return false;
+    }
     if (!strcmp(section,"tweak") && !strcmp(key,"render-timer")) {
         if (!strcmp(s,"none")) c->face_sizes.render_timer=0;
         else if (!strcmp(s,"osd")) c->face_sizes.render_timer=TERMOLE_TIMER_OSD;
@@ -1335,6 +1347,14 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if (!strcmp(section,"main") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
                     font_length(&next.face_sizes.layout,key,
                                 val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,false)) continue;
+                if (!strcmp(section,"main") && !strcmp(key,"workers")) {
+                    double n=val.type==TOML_INT64 ? (double)val.u.int64 :
+                             val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (!(n>=0 && n<=UINT32_MAX && n==(uint32_t)n)) return false;
+                    next.face_sizes.workers=(uint32_t)n;
+                    next.face_sizes.workers_set=1;
+                    continue;
+                }
                 if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
                     (val.type==TOML_INT64 || val.type==TOML_FP64) &&
                     config_font_step(&next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;

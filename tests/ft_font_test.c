@@ -1,4 +1,5 @@
 #include "ft_font.h"
+#include "gui/bitmap.h"
 #include "font_geometry_probe.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,6 +139,20 @@ int main(int argc, char **argv)
         }
         fprintf(stderr, "FreeType emoji yellow pixels: %d\n", yellow);
         if (yellow < 4) ok = 0;
+        if (pixels) {
+            size_t bytes=(size_t)2*w*h*sizeof(*pixels);
+            uint32_t *filtered=malloc(bytes);
+            if (!filtered) { release_font(&font); return 24; }
+            memcpy(filtered,pixels,bytes);
+            for (int i=0;i<w*2*h;++i) {
+                unsigned a=filtered[i]>>24;
+                if (((filtered[i]>>16)&255)>a || ((filtered[i]>>8)&255)>a || (filtered[i]&255)>a) ok=0;
+            }
+            font.font.placement.scaling_filter=FILTER_NEAREST;
+            pixels=font.font.color_glyph(&font,&cell);
+            if (!pixels || !memcmp(filtered,pixels,bytes)) ok=0;
+            free(filtered);
+        }
         cell.codepoints[1] = 0xfe0e;
         cell.codepoint_count = 2;
         if (font.font.color_glyph(&font, &cell)) ok = 0;
