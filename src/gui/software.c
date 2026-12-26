@@ -466,10 +466,6 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             size_t point_count=0;
             const uint32_t *points=sized || (draw && frame->extended && cell->codepoint_count==TERMOLE_CELL_MAX_CODEPOINTS) ?
                 termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
-            bool colored=false;
-            const uint32_t *image=draw && !sized ? draw_cluster(font,cell,points,point_count,&colored) : NULL;
-            if (dim && colored) image=NULL;
-            const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
             bool cursor = (focused || style->unfocused_cursor) && frame->cursor_visible && row == frame->cursor_row &&
                           col == frame->cursor_column;
             uint32_t cursor_color = style->has_cursor ? style->cursor_color : fg;
@@ -477,6 +473,21 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 fg = style->has_cursor ? style->cursor_text : bg;
                 bg = cursor_color;
             }
+            /* ClearType adjusts its coverage to ink polarity. For linear blending
+               request a high-contrast mask with the same polarity per channel. */
+            uint32_t ink=fg,paper=bg;
+            if (font->opaque && font->placement.gamma_correct) {
+                ink=0;
+                for (int shift=0;shift<=16;shift+=8)
+                    if (((fg>>shift)&255)>=((bg>>shift)&255)) ink|=255u<<shift;
+                paper=ink^0xffffff;
+            }
+            const uint32_t *opaque=draw && !sized && font->opaque ?
+                font->opaque(font->context,cell,ink,paper) : NULL;
+            bool colored=false;
+            const uint32_t *image=draw && !sized && !opaque ? draw_cluster(font,cell,points,point_count,&colored) : NULL;
+            if (dim && colored) image=NULL;
+            const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
             uint32_t line_color=fg;
             if (attrs & TERMOLE_CELL_UNDERLINE_INDEX) {
                 unsigned slot=cell->underline_red;
@@ -494,7 +505,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,bg,dim,points,point_count) : NULL;
             if (sized && !scaled) return false;
-            if (!scaled && !cursor && !mask && !color && !attrs && bg == font->background) continue;
+            if (!scaled && !opaque && !cursor && !mask && !color && !attrs && bg == font->background) continue;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
@@ -510,6 +521,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
                              underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement))
                         dst[x] = line_color;
+                    else if (opaque) {
+                        uint32_t sample=opaque[(size_t)y*cw*2+x]&0xffffff;
+                        dst[x]=font->placement.gamma_correct ? glyph_pixel(font,bg,fg,sample^paper) : sample;
+                    }
                     else if (scaled) {
                         uint32_t src=scaled[(size_t)y*span+x];
                         dst[x]=color_pixel(font,bg,src);

@@ -19,6 +19,8 @@ typedef struct {
     /* Set when glyph and monochrome cluster masks have separate RGB coverage. */
     bool rgb_coverage;
     glyph_placement placement;
+    /* Optional opaque RGB run with final cell colors and offsets already applied. */
+    const uint32_t *(*opaque)(void *,const termole_cell *,uint32_t fg,uint32_t bg);
 } termole_font;
 
 typedef struct {

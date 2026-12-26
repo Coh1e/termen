@@ -17,6 +17,7 @@ typedef struct {
     WCHAR name[LF_FACESIZE];
     termole_face request;
     IDWriteFont *coverage;
+    IDWriteFontFace *face;
     HFONT handle;
 } font_family;
 
@@ -27,6 +28,10 @@ typedef struct {
 
 struct termole_gdi_renderer {
     termole_style style;
+    IDWriteBitmapRenderTarget *target;
+    IDWriteRenderingParams *params;
+    uint32_t *ink;
+    bool bottom_up;
     HDC scratch;
     HBITMAP bitmap;
     HGDIOBJ previous;
@@ -179,6 +184,36 @@ const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned
     return r && style < 4 ? select_family(r, &cp, 1, style)->name : NULL;
 }
 
+/* Use the same fractional em and natural measuring mode as the DWrite
+   layout. The bitmap target owns its 32-bit DIB and memory DC. */
+static void init_ink(termole_gdi_renderer *r)
+{
+    IDWriteFactory *factory=NULL;
+    IDWriteGdiInterop *interop=NULL;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory))) return;
+    int w=2*(int)r->cell_width,h=(int)r->cell_height;
+    if (SUCCEEDED(IDWriteFactory_CreateRenderingParams(factory,&r->params)) &&
+        SUCCEEDED(IDWriteFactory_GetGdiInterop(factory,&interop)) &&
+        SUCCEEDED(IDWriteGdiInterop_CreateBitmapRenderTarget(interop,NULL,w,h,&r->target)) &&
+        SUCCEEDED(IDWriteBitmapRenderTarget_SetPixelsPerDip(r->target,1.0f))) {
+        HDC dc=IDWriteBitmapRenderTarget_GetMemoryDC(r->target);
+        DIBSECTION dib={0};
+        if (GetObjectW(GetCurrentObject(dc,OBJ_BITMAP),sizeof dib,&dib)==sizeof dib &&
+            dib.dsBm.bmHeight==h && dib.dsBm.bmBitsPixel==32 && dib.dsBm.bmWidthBytes==4*w &&
+            dib.dsBm.bmBits) {
+            /* GetObject returns a positive height even for top-down DIBs. */
+            uint32_t *bits=dib.dsBm.bmBits;
+            bits[0]=0;
+            if (SetPixelV(dc,0,0,RGB(255,255,255)) && GdiFlush()) {
+                r->bottom_up=!bits[0];
+                r->ink=bits;
+            }
+        }
+    }
+    if (interop) IDWriteGdiInterop_Release(interop);
+    IDWriteFactory_Release(factory);
+}
+
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme)
 {
     return termole_gdi_create_sized(font_family,em,theme,NULL,(termole_zoom){0},96);
@@ -261,6 +296,7 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
+    init_ink(renderer);
     return renderer;
 }
 
@@ -281,10 +317,13 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     for (unsigned s=0;s<4;++s) {
         font_list *list=&renderer->styles[s];
         for (unsigned i=0;i<list->count;++i) {
+            if (list->families[i].face) IDWriteFontFace_Release(list->families[i].face);
             DeleteObject(list->families[i].handle);
             IDWriteFont_Release(list->families[i].coverage);
         }
     }
+    if (renderer->target) IDWriteBitmapRenderTarget_Release(renderer->target);
+    if (renderer->params) IDWriteRenderingParams_Release(renderer->params);
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
@@ -360,7 +399,8 @@ static void append_codepoint(WCHAR* out, int* length, uint32_t codepoint)
 
 static color_font *emoji_font(termole_gdi_renderer *r,const termole_cell *cell)
 {
-    unsigned style=!!(cell->attributes&TERMOLE_CELL_BOLD) | (!!(cell->attributes&TERMOLE_CELL_ITALIC)<<1);
+    unsigned style=(cell->attributes&TERMOLE_CELL_BOLD ? 1u : 0u) |
+                   (cell->attributes&TERMOLE_CELL_ITALIC ? 2u : 0u);
     if (!r->color_checked[style]) {
         font_list *list=&r->styles[style];
         for (unsigned i=0;i<list->count;++i) {
@@ -389,6 +429,36 @@ static const uint32_t *color_glyph(void *context, const termole_cell *cell)
     return emoji ? color_font_draw(emoji_font(renderer,cell), text, length, cell->width == 2 ? 2 : 1) : NULL;
 }
 
+static const uint32_t *natural_glyph(termole_gdi_renderer *r,font_family *family,UINT32 cp,uint32_t fg,uint32_t bg)
+{
+    if (!r->ink || family->request.no_antialias) return NULL;
+    if (!family->face && FAILED(IDWriteFont_CreateFontFace(family->coverage,&family->face))) return NULL;
+    UINT16 index=0;
+    if (FAILED(IDWriteFontFace_GetGlyphIndices(family->face,&cp,1,&index)) || !index) return NULL;
+    FLOAT advance=r->cell_width;
+    DWRITE_GLYPH_OFFSET offset={0};
+    DWRITE_GLYPH_RUN run={family->face,(FLOAT)family->em,1,&index,&advance,&offset,FALSE,0};
+    size_t count=2*(size_t)r->cell_width*(size_t)r->cell_height;
+    for (size_t i=0;i<count;++i) r->ink[i]=bg;
+    HRESULT result=IDWriteBitmapRenderTarget_DrawGlyphRun(r->target,r->placement.dx,
+        r->ascent+r->placement.dy,DWRITE_MEASURING_MODE_NATURAL,&run,r->params,RGB(fg>>16,(fg>>8)&255,fg&255),NULL);
+    if (FAILED(result)) return NULL;
+    if (!r->bottom_up) return r->ink;
+    int stride=2*(int)r->cell_width,h=(int)r->cell_height;
+    for (int y=0;y<h;++y)
+        memcpy(r->mask+y*stride,r->ink+(h-1-y)*stride,stride*sizeof(*r->mask));
+    return r->mask;
+}
+
+static const uint32_t *opaque_glyph(void *context,const termole_cell *cell,uint32_t fg,uint32_t bg)
+{
+    if (cell->codepoint_count!=1 || cell->codepoints[0]>=0x1f000 || font_control(cell->codepoints[0])) return NULL;
+    unsigned style=(cell->attributes&TERMOLE_CELL_BOLD ? 1u : 0u) |
+                   (cell->attributes&TERMOLE_CELL_ITALIC ? 2u : 0u);
+    font_family *family=select_family(context,cell->codepoints,1,style);
+    return natural_glyph(context,family,cell->codepoints[0],fg,bg);
+}
+
 static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_cell *cell,
                                  const uint32_t *points, unsigned count, WCHAR *text, int length)
 {
@@ -396,6 +466,10 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
     bool italic = cell->attributes & TERMOLE_CELL_ITALIC;
     unsigned style = bold | (italic << 1);
     font_family *family = select_family(renderer, points, count, style);
+    if (count==1 && !font_control(points[0])) {
+        const uint32_t *ink=natural_glyph(renderer,family,points[0],0xffffff,0);
+        if (ink) return ink;
+    }
     HFONT font = family->handle;
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);
@@ -480,7 +554,7 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (!r || !dc || !frame || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

@@ -265,7 +265,7 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
                       -FT_MulFix(primary->underline_position,m.y_scale)/64.0,
                       FT_MulFix(primary->underline_thickness,m.y_scale)/64.0,&placement)) return false;
     f->ascent=placement.baseline;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster, false, placement};
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster, false, placement, NULL};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));
     return f->mask != NULL;
 }

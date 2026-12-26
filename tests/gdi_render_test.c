@@ -1,4 +1,6 @@
+#define COBJMACROS
 #include "gui/gdi_render.h"
+#include <dwrite.h>
 #include "core/links.h"
 #include "config.h"
 #include "font_geometry_probe.h"
@@ -149,10 +151,78 @@ static void label_suffixes(HDC dc)
     termole_gdi_destroy(r);
 }
 
+static void fractional_ink(void)
+{
+    /* Hinting can snap adjacent em sizes to the same pixels. Compare each
+       result against a direct natural glyph run at the requested size. */
+    termole_cell cell={.width=1,.codepoint_count=1,.codepoints={'S'},.foreground=0xe5c07b,.background=0x282c34};
+    termole_frame frame={.columns=1,.rows=1,.cells=&cell};
+    HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,64,64);
+    HGDIOBJ previous=SelectObject(dc,bitmap);
+    IDWriteFactory *factory=NULL;
+    IDWriteGdiInterop *interop=NULL;
+    IDWriteRenderingParams *params=NULL;
+    IDWriteBitmapRenderTarget *target=NULL;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown **)&factory)) ||
+        FAILED(IDWriteFactory_GetGdiInterop(factory,&interop)) ||
+        FAILED(IDWriteFactory_CreateRenderingParams(factory,&params)) ||
+        FAILED(IDWriteGdiInterop_CreateBitmapRenderTarget(interop,NULL,64,64,&target)) ||
+        FAILED(IDWriteBitmapRenderTarget_SetPixelsPerDip(target,1))) {
+        check(0,"DirectWrite reference target");
+        goto done;
+    }
+    for (int i=0;i<2;++i) {
+        FLOAT em=i ? 24.375f : 24;
+        termole_gdi_renderer *r=termole_gdi_create(L"Consolas",em,0);
+        check(r!=NULL,"fractional renderer");
+        if (!r) break;
+        termole_gdi_paint_client(r,dc,&frame,0,64,64);
+        int w=(int)termole_gdi_cell_width(r),h=(int)termole_gdi_cell_height(r);
+        HDC ref=IDWriteBitmapRenderTarget_GetMemoryDC(target);
+        RECT bounds={0,0,64,64};
+        HBRUSH paper=CreateSolidBrush(RGB(40,44,52));
+        FillRect(ref,&bounds,paper);
+        DeleteObject(paper);
+        GdiFlush();
+        IDWriteFontFace *face=NULL;
+        HGDIOBJ old=SelectObject(dc,termole_gdi_face(r,0,0,NULL,NULL));
+        HRESULT result=IDWriteGdiInterop_CreateFontFaceFromHdc(interop,dc,&face);
+        SelectObject(dc,old);
+        UINT16 index=0;
+        UINT32 cp='S';
+        FLOAT advance=(FLOAT)w;
+        DWRITE_GLYPH_OFFSET offset={0};
+        DWRITE_GLYPH_RUN run={face,em,1,&index,&advance,&offset,FALSE,0};
+        bool same=SUCCEEDED(result) && SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,&cp,1,&index)) &&
+            SUCCEEDED(IDWriteBitmapRenderTarget_DrawGlyphRun(target,0,termole_gdi_baseline(r),
+                DWRITE_MEASURING_MODE_NATURAL,&run,params,RGB(229,192,123),NULL));
+        int ink=0;
+        for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+            COLORREF pixel=GetPixel(dc,x,y);
+            ink+=pixel!=RGB(40,44,52);
+            if (pixel!=GetPixel(ref,x,y)) same=false;
+        }
+        check(same && ink,"colored edges match natural DirectWrite glyph run");
+        if (face) IDWriteFontFace_Release(face);
+        termole_gdi_destroy(r);
+    }
+done:
+    if (target) IDWriteBitmapRenderTarget_Release(target);
+    if (params) IDWriteRenderingParams_Release(params);
+    if (interop) IDWriteGdiInterop_Release(interop);
+    if (factory) IDWriteFactory_Release(factory);
+    SelectObject(dc,previous);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(NULL,screen);
+}
+
 int main(int argc, char **argv)
 {
     variants();
     fractional_grid();
+    fractional_ink();
     check(gamma_probe(),"linear edge blending on black and white");
     check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
     startup_config geometry;
