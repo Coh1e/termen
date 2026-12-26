@@ -850,7 +850,11 @@ static void paint(termole_cview* view, HDC hdc)
     if (view->find.active) find_event(view,FIND_REFRESH,NULL,0);
     else sync_document(view);
     termole_frame frame;
-    if (!termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame)) return;
+    int state = termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame);
+    if (state != PAINT_NEW) {
+        termole_gdi_replay(view->renderer, hdc, client.right, client.bottom);
+        return;
+    }
     uint16_t session_columns=frame.columns, session_rows=frame.rows;
     if (view->selection_active) {
         size_t history = frame.history_rows;
@@ -902,7 +906,6 @@ static void paint(termole_cview* view, HDC hdc)
     }
     paste_draw(&view->paste, &frame);
     termole_gdi_paint_client(view->renderer, hdc, &frame, focused, client.right, client.bottom);
-    ++view->paint_count;
 }
 
 static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi)
@@ -1099,7 +1102,14 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return 0;
     case WM_PRINTCLIENT:
-        if (view && wparam) paint(view, (HDC)wparam);
+        if (view && wparam) {
+            /* A pending WM_PAINT may contain new text or a new selection.
+               A hidden host can request a frame without ever painting. */
+            RECT area;
+            if (!IsWindowVisible(window) || !GetClientRect(window, &area) ||
+                !termole_gdi_replay(view->renderer, (HDC)wparam, area.right, area.bottom))
+                paint(view, (HDC)wparam);
+        }
         return 0;
     case WM_PAINT: {
         PAINTSTRUCT state;
@@ -1107,6 +1117,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) {
             termole_view_notify(view->session,window,VIEW_PAINT);
             paint(view, hdc);
+            ++view->paint_count;
         }
         EndPaint(window, &state);
         return 0;
@@ -1560,6 +1571,13 @@ termole_status termole_cview_get_selection_text(termole_cview* view, char** out_
     if (!view || !out_text || !out_size) return TERMOLE_STATUS_INVALID_ARGUMENT;
     sync_document(view);
     if (!view->selection_active) return TERMOLE_STATUS_INVALID_STATE;
+    if (!view->selection_block && view->selection_anchor_row >= (int)view->document.history) {
+        termole_status status = termole_painted_text(view->paint_cache, view->document.output_serial,
+            view->selection_anchor_row - (int)view->document.history, view->selection_anchor_column,
+            view->selection_focus_row - (int)view->document.history, view->selection_focus_column,
+            out_text, out_size);
+        if (status != TERMOLE_STATUS_EMPTY) return status;
+    }
     return (view->selection_block ? termole_session_get_block_text :
             termole_session_get_selection_text)(view->session, view->selection_anchor_row,
                                               view->selection_anchor_column,
@@ -1712,7 +1730,11 @@ termole_status TERMOLE_CALL termole_view_get_selection_text(termole_view *v,char
 termole_status TERMOLE_CALL termole_view_get_text(termole_view *v,char **out,size_t *size)
 {
     if (!v) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
-    return termole_session_get_text_at(v->child->session,termole_cview_scroll_offset(v->child),out,size);
+    int offset = termole_cview_scroll_offset(v->child);
+    termole_status status = termole_painted_text(v->child->paint_cache,
+        v->child->document.output_serial, -1,0,0,0,out,size);
+    if (status != TERMOLE_STATUS_EMPTY) return status;
+    return termole_session_get_text_at(v->child->session,offset,out,size);
 }
 
 termole_status TERMOLE_CALL termole_view_get_cell_metrics(termole_view *v,float *width,float *height)

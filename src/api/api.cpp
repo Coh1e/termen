@@ -488,14 +488,71 @@ termole_status TERMOLE_CALL termole_session_unit_range(termole_session* session,
             ? TERMOLE_STATUS_OK : TERMOLE_STATUS_INVALID_STATE;
     });
 }
-struct termole_paint_cache { termole::SessionFrame data; };
+struct termole_paint_cache {
+    termole::SessionFrame data{};
+    bool alternate = false;
+    ULONGLONG deadline = 0, limit = 0;
+    size_t remaining = 0;
+
+    // A TUI can hide its cursor, replace the header, then clear the tail
+    // in separate writes. Only actual removal of old glyphs buys more time.
+    bool retain(const termole::SessionFrame& next) {
+        if (!alternate || !data.cursor_visible || next.cursor_visible ||
+            next.columns != data.columns || next.rows != data.rows) return false;
+        const auto now = GetTickCount64();
+        if (deadline && now < deadline) return true;
+        if (deadline && now >= limit) return false;
+        size_t same = 0;
+        for (size_t i = 0; i < data.cells.size(); ++i) {
+            const auto& a = data.cells[i];
+            const auto& b = next.cells[i];
+            if (a.codepoint_count && a.codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
+                a.codepoints[0] > ' ' && a.codepoint_count == b.codepoint_count &&
+                !std::memcmp(a.codepoints, b.codepoints, a.codepoint_count * sizeof(uint32_t))) ++same;
+        }
+        if (!same || (deadline && same >= remaining)) return false;
+        if (!deadline) limit = now + 1600;
+        remaining = same;
+        deadline = std::min(limit, now + 320);
+        return true;
+    }
+};
+
+termole_status termole_painted_text(const termole_paint_cache *cache, uint64_t live_serial, int row, int col,
+                                    int end_row, int end_col, char **text, size_t *size)
+{
+    if (!cache || !cache->alternate || cache->data.output_serial == live_serial)
+        return TERMOLE_STATUS_EMPTY;
+    if (!text) return TERMOLE_STATUS_INVALID_ARGUMENT;
+    return guard([&]() -> termole_status {
+        const auto& data = cache->data;
+        termole::FrameSelection range;
+        if (row < 0) {
+            range.begin(0);
+            range.focus = data.cells.size() - 1;
+        } else {
+            if (row >= data.rows || end_row < 0 || end_row >= data.rows)
+                return TERMOLE_STATUS_EMPTY;
+            auto index = [&](int r, int c) {
+                return size_t(r) * data.columns + std::clamp(c, 0, int(data.columns) - 1);
+            };
+            range.begin(index(row, col));
+            range.focus = index(end_row, end_col);
+        }
+        return copy_string(range.text(data), text, size);
+    });
+}
 
 int termole_session_paint(termole_session *session,int offset,termole_paint_cache **cache,termole_frame *frame)
 try {
     if (!session || !session->implementation || !cache || !frame) return 0;
-    auto next=session->implementation->frame_after(0,offset,true);
+    bool alternate = false;
+    auto next=session->implementation->frame_after(0,offset,true,&alternate);
     if (!next) return 0;
     if (!*cache) *cache=new termole_paint_cache;
+    if (alternate && (*cache)->retain(*next)) return PAINT_RETAINED;
+    (*cache)->deadline = 0;
+    (*cache)->alternate = alternate;
     (*cache)->data=std::move(*next);
     *frame=(*cache)->data.view();
     return 1;

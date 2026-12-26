@@ -21,6 +21,8 @@ struct termole_gdi_renderer {
     HBITMAP bitmap;
     HGDIOBJ previous;
     uint32_t *mask;
+    uint32_t *pixels;
+    int width, height;
     font_family families[128];
     unsigned count;
     int ascent;
@@ -198,6 +200,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);
     color_font_destroy(renderer->color);
+    free(renderer->pixels);
     free(renderer);
 }
 
@@ -272,6 +275,19 @@ void termole_gdi_paint(termole_gdi_renderer *r, HDC dc, const termole_frame *fra
     termole_gdi_paint_client(r, dc, frame, focused, width, height);
 }
 
+int termole_gdi_replay(const termole_gdi_renderer *r, HDC dc, int width, int height)
+{
+    if (!r || !dc || !r->pixels || width != r->width || height != r->height) return 0;
+    BITMAPINFO info = {0};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    return SetDIBitsToDevice(dc, 0, 0, width, height, 0, 0, 0, height,
+                             r->pixels, &info, DIB_RGB_COLORS) != 0;
+}
+
 void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_frame *frame,
                               int focused, int width, int height)
 {
@@ -279,15 +295,16 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
                          r->default_foreground, r->default_background, r, glyph, r->style, color_glyph};
-    uint32_t *pixels = malloc((size_t)width * height * sizeof(*pixels));
-    if (termole_render(pixels, width, height, &font, frame, focused)) {
-        BITMAPINFO info = {0};
-        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = width;
-        info.bmiHeader.biHeight = -height;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        SetDIBitsToDevice(dc, 0, 0, width, height, 0, 0, 0, height, pixels, &info, DIB_RGB_COLORS);
+    if (width != r->width || height != r->height) {
+        uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
+        if (!pixels) return;
+        r->pixels = pixels;
     }
-    free(pixels);
+    if (!termole_render(r->pixels, width, height, &font, frame, focused)) {
+        r->width = r->height = 0;
+        return;
+    }
+    r->width = width;
+    r->height = height;
+    termole_gdi_replay(r, dc, width, height);
 }

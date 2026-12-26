@@ -29,8 +29,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:195 | t06_fzf | 通过 | t06_fzf | Windows 真实 fzf 0.75.0，80×20 候选、ban、Enter、banana、后续输入与退出码通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | visual_t21_latency | Windows 嵌入 20 帧、截图和工作集通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
-| tests/CMakeLists.txt:238 | visual_preview_redraw | 失败 | 待映射 | 未测 |
-| tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:238 | visual_preview_redraw | 失败 | visual_preview_redraw、cview_test | 部分通过。旧包装层 13/34 失败，换算 DIP 后 34/34 通过，未含 Direct2D 故障注入 |
+| tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | visual_test --mode alt-screen | 原始源码链接当前库通过，标记行 1286 个墨迹像素 |
 | tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | 待映射 | 未测 |
 | tests/CMakeLists.txt:272 | visual_input_standalone | 未测 | 待映射 | 未测 |
 | tests/CMakeLists.txt:287 | visual_fzf | 通过 | visual_fzf_interaction | Windows 实测候选行和 U+258C 指针像素，方向键移动高亮通过 |

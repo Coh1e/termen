@@ -29,6 +29,112 @@ static void pump(void)
     }
 }
 
+static void check_print(termole_cview *view)
+{
+    HWND window = termole_cview_hwnd(view);
+    RECT area;
+    GetClientRect(window, &area);
+    HDC screen = GetDC(window);
+    HDC copy = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, area.right, area.bottom);
+    HGDIOBJ old = SelectObject(copy, bitmap);
+    uint64_t before = termole_cview_paint_count(view);
+    SendMessageW(window, WM_PRINTCLIENT, (WPARAM)copy, PRF_CLIENT);
+    COLORREF original = GetPixel(copy, 1, 1);
+    termole_cview_set_selection(view, 0, 0, 23, 79);
+    PatBlt(copy, 0, 0, area.right, area.bottom, WHITENESS);
+    SendMessageW(window, WM_PRINTCLIENT, (WPARAM)copy, PRF_CLIENT);
+    check(original != CLR_INVALID && GetPixel(copy, 1, 1) == original,
+          "printing before WM_PAINT preserves the displayed selection");
+    check(before == termole_cview_paint_count(view), "printing does not advance paint count");
+    UpdateWindow(window);
+    SendMessageW(window, WM_PRINTCLIENT, (WPARAM)copy, PRF_CLIENT);
+    check(GetPixel(copy, 1, 1) != original, "printing reflects the newly painted selection");
+    SelectObject(copy, old);
+    DeleteObject(bitmap);
+    DeleteDC(copy);
+    ReleaseDC(window, screen);
+}
+
+static int feed(HANDLE writer, termole_session *session, const char *bytes, const char *marker)
+{
+    DWORD written;
+    if (!WriteFile(writer, bytes, (DWORD)strlen(bytes), &written, NULL) || written != strlen(bytes))
+        return 0;
+    ULONGLONG start = GetTickCount64();
+    do {
+        char *text = NULL;
+        termole_session_get_screen_text(session, &text, NULL);
+        int found = text && strstr(text, marker);
+        termole_free(text);
+        if (found) return 1;
+        Sleep(5);
+    } while (GetTickCount64() - start < 2000);
+    return 0;
+}
+
+static int reads_preview(termole_view *view, const char *word)
+{
+    char *text = NULL, *selection = NULL;
+    size_t size = 0;
+    int ok = !termole_view_get_text(view, &text, &size) && text && strstr(text, word) &&
+             !termole_view_get_selection_text(view, &selection, &size) &&
+             selection && !strcmp(selection, word);
+    termole_free(text);
+    termole_free(selection);
+    return ok;
+}
+
+static void preview(HWND parent)
+{
+    wchar_t exe[MAX_PATH];
+    const wchar_t *args[] = {L"stream"};
+    HANDLE reader, writer;
+    if (!GetModuleFileNameW(NULL, exe, MAX_PATH) || !CreatePipe(&reader, &writer, NULL, 0)) {
+        check(0, "preview child setup");
+        return;
+    }
+    termole_session_options options = TERMOLE_SESSION_OPTIONS_INIT;
+    options.program = exe;
+    options.arguments = args;
+    options.argument_count = 1;
+    options.stdin_handle = reader;
+    options.stdout_handle = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, NULL,
+                                        OPEN_EXISTING, 0, NULL);
+    termole_session *session = NULL;
+    termole_view *view = NULL;
+    termole_view_options style = TERMOLE_VIEW_OPTIONS_INIT;
+    check(!termole_session_create(&options, &session) &&
+          !termole_view_create(session, parent, &style, &view), "preview host");
+    CloseHandle(reader);
+    CloseHandle(options.stdout_handle);
+    if (view) {
+        HWND window = termole_view_hwnd(view);
+        pump();
+        check(feed(writer, session, "\033[?1049h\033[2J\033[2;1HOld\033[4;1HTail\033[?25h", "Tail"),
+              "initial preview parsed");
+        RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+        termole_view_set_selection(view, 1, 0, 1, 2);
+        check(feed(writer, session, "\033[?25l\033[2;1HNew", "New"), "partial header parsed");
+        RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+        check(reads_preview(view, "Old"), "partial update retains header and selection");
+        check(feed(writer, session, "\033[4;1H\033[2K\033[5;1HComplete\033[?25h", "Complete"),
+              "completed preview parsed");
+        RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+        check(reads_preview(view, "New"), "completed update publishes text and selection");
+        check(feed(writer, session, "\033[?25l\033[2;1HEnd", "End"), "hidden cursor parsed");
+        ULONGLONG start = GetTickCount64();
+        while (GetTickCount64() - start < 2500 && !reads_preview(view, "End")) {
+            pump();
+            Sleep(10);
+        }
+        check(reads_preview(view, "End"), "hidden cursor cannot stall output indefinitely");
+        termole_view_destroy(view);
+    }
+    CloseHandle(writer);
+    termole_session_destroy(session);
+}
+
 static void idle_paint(termole_session *session, termole_cview *view)
 {
     SetFocus(NULL);
@@ -59,6 +165,13 @@ static void idle_paint(termole_session *session, termole_cview *view)
 
 int main(int argc,char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "stream")) {
+        char buf[512];
+        DWORD n, sent;
+        while (ReadFile(GetStdHandle(STD_INPUT_HANDLE), buf, sizeof buf, &n, NULL) && n)
+            if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE), buf, n, &sent, NULL) || sent != n) return 2;
+        return 0;
+    }
     WNDCLASSEXW window_class;
     memset(&window_class, 0, sizeof(window_class));
     window_class.cbSize = sizeof(window_class);
@@ -73,6 +186,11 @@ int main(int argc,char **argv)
 
     ShowWindow(parent, SW_SHOWNA);
     UpdateWindow(parent);
+    if (argc == 2 && !strcmp(argv[1], "preview")) {
+        preview(parent);
+        DestroyWindow(parent);
+        return failures != 0;
+    }
     termole_session_options options = TERMOLE_SESSION_OPTIONS_INIT;
     options.program = L"cmd.exe";
     options.columns = 80;
@@ -116,7 +234,7 @@ int main(int argc,char **argv)
             ReleaseDC(termole_cview_hwnd(view), dc);
         }
         check(ink > 20, "C view draws text pixels");
-        termole_cview_set_selection(view, 0, 0, 23, 79);
+        check_print(view);
         char* selected = NULL;
         size_t selected_size = 0;
         check(termole_cview_get_selection_text(view, &selected, &selected_size) ==

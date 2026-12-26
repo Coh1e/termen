@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入 CLI、窗口和会话压力测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 44 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 63/63、Linux 63/63 通过，均无跳过，见 build/history/fresh-verified.xml 和 build/theme-linux.xml。
+加入备用屏和预览重绘测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 64/64、Linux 63/63 通过，均无跳过，见 build/history/fresh-verified.xml 和 build/theme-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -94,6 +94,8 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
+
+Windows 的 cview_test 复现 WM_PRINTCLIENT 提前绘制待处理的选区并增加绘制计数。改为复用可见窗口同尺寸的已绘像素后通过。visual_preview_redraw 用子进程分段发送备用屏内容，检查隐藏光标期间的标题、选区、提交和恢复。仅在备用屏光标由可见变为隐藏且仍有旧文字时短暂等待，每 320 ms 检查旧字是否继续减少，最长 1600 ms。旧版 visual_test 直接链接当前库，alt-screen 通过，preview-redraw 在 125% 下仍有 13/34 条失败。公开头文件规定单元格单位为 DIP，但 v0.1.1 实现返回像素，原探针用该值定位客户区。仅在临时 termole.hpp 中将宽高乘 GetDpiForWindow(hwnd())/96 后，原视觉断言 34/34 通过。日志见 build/history/current-{alt-screen,preview-redraw}.log 与 pixel-preview-redraw.log。旧 Direct2D 故障注入未在当前 GDI 路径执行，模拟 WM_DPICHANGED 也不能证明跨显示器 192 DPI 实测。旧版原程序仍在 09 阶段出现桌面采样与 WM_PRINTCLIENT 不符，见 fresh-visual.log。
 
 Windows 无显式尺寸时按 80×24 初始化，保留显式像素尺寸和 TOML、-W 字符网格。windows_default_grid 在隐藏窗口下只读到初始 PTY 尺寸，改为显示后在修复前返回 15，修复后通过。windows_large_grid 使用 36px 字体和 120×30 验证大网格。能放下时约束窗口到工作区，超出时贴齐对应工作区起点，保留指定列行数。此项测量窗口位置和控制台网格，不能代替全屏像素验收。
 

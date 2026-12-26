@@ -477,12 +477,16 @@ Snapshot NativeSession::snapshot(int scroll_offset) const
     return result;
 }
 
-std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision,int offset,bool force) const
+std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision,int offset,bool force,bool *alternate) const
 {
     std::lock_guard lock(mutex_);
     if (!vt_ || (!force && revision_ == revision) || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (frame_at(vt_,offset,&frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
+    if (alternate) {
+        termole_modes modes{};
+        *alternate = termole_vt_modes(vt_, &modes) == TERMOLE_CORE_OK && modes.alternate_screen;
+    }
     return SessionFrame::copy(revision_,*frame);
 }
 
