@@ -180,6 +180,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         return 0;
     case WM_TIMER:
         if (wparam == 1) {
+            if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) {
+                DestroyWindow(window);
+                return 0;
+            }
             int running = 1;
             if (termole_session_is_running(g_session, &running) == TERMOLE_STATUS_OK && !running) {
                 int32_t code = 0;
@@ -324,7 +328,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
     termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
     MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
-    if (!share_listen()) {
+    if ((!hosted_mode && !share_listen())) {
         termole_cview_destroy(g_view);
         g_view=NULL;
         termole_session_destroy(g_session);
@@ -624,7 +628,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     GetStartupInfoW(&startup);
     int show = startup.dwFlags & STARTF_USESHOWWINDOW ? startup.wShowWindow : SW_SHOWNORMAL;
     int result = termole_cgui_run(GetModuleHandleW(NULL), &options, show);
-    share_stop();
+    if (!hosted_mode) share_stop();
     if (shell_args) LocalFree(shell_args);
     return result;
 }
@@ -642,11 +646,11 @@ static int window_entry(int argc,wchar_t **argv)
 
 static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 {
-    hosted_mode=true;
+    hosted_mode=io;
     tui_set_host(io);
     int result=window_entry(argc,argv);
     tui_set_host(NULL);
-    hosted_mode=false;
+    hosted_mode=NULL;
     return result;
 }
 

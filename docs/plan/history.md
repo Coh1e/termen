@@ -101,7 +101,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:46 | test-vt | 通过 | 待映射 | 未测 |
 | build.zig:66 | test-session | 通过 | 待映射 | 未测 |
 | build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
-| build.zig:367 | test-hosted | 通过 | server_ready、share_metadata | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建和清理，尚缺托管 Client 与重定向集成。 |
+| build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录和环境覆盖。外部程序重定向及完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | 待映射 | 未测 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
 | build.zig:398 | test-tui-paste | 未测 | 待映射 | 未测 |

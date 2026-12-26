@@ -257,6 +257,8 @@ Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听�
 
 在仓库根目录运行 `termole --client PID --js examples/tui/hello.js`，将 PID 换成上一步的数字。Windows 和 Linux 的 Server 可以同时运行多个脚本窗口。需要标准流时，在 `--js` 前加 `--pipe`，再加 `--stderr` 可单独接收诊断。脚本参数写在文件名后的 `--` 之后。客户端等待脚本结束并返回退出码，断开客户端会关闭对应窗口。
 
-托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本。当前只支持托管 JS，尚未接入外部程序托管、屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
+外部程序用 `termole --client PID -D . -- PROGRAM ARG`。例如 Windows 使用 `termole --client PID -D . -- cmd.exe /d`，Linux 使用 `termole --client PID -D . -- /bin/bash`。显式指定的相对目录按客户端所在目录解析。子进程继承 Server 环境，可在 `--` 前重复传入 `--env NAME=VALUE`。客户端等待程序退出并返回其退出码。
+
+托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本和外部程序。外部程序托管暂不支持 `--pipe`、`-N` 和 `-E`。尚未接入屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
 
 [设计索引](docs/design/README.md) · [开发与验证规则](AGENTS.md) · [项目许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

@@ -71,7 +71,7 @@ static bool prepare_child_environment(cli_options *options)
 static int hosted_window(int argc,cli_char **argv,const hosted_io *io);
 void tui_set_host(const hosted_io *io);
 #endif
-static _Thread_local bool hosted_mode;
+static _Thread_local const hosted_io *hosted_mode;
 
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
@@ -144,6 +144,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole --server [--print-pid FILE|1|2]");
 #ifndef __APPLE__
+            puts("       termole --client PID [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
             puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
 #endif
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");

@@ -607,7 +607,6 @@ static int window_entry(int argc, char **argv)
                             XNClientWindow, win, NULL) : NULL;
     XMapWindow(d, win);
     XFlush(d);
-    setenv("TERM", "xterm-256color", 1);
     char *shell[] = {"/bin/sh", "-c", options.config.shell};
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     posix_view *v = posix_open(configured ? shell : argv + options.first,
@@ -639,11 +638,12 @@ static int window_entry(int argc, char **argv)
     desktop_state desktop={.view=v,.display=d,.window=win};
     bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
-    if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) goto done;
+    if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
+        if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) break;
         for (int i=0;i<transfer_count;++i)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
@@ -1225,7 +1225,7 @@ done:
     free(copied.data);
     selection_cancel(d, &request);
     paste_clear(&paste);
-    share_stop();
+    if (!hosted_mode) share_stop();
     posix_close(v);
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
@@ -1243,11 +1243,11 @@ cleanup:
 
 static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 {
-    hosted_mode=true;
+    hosted_mode=io;
     tui_set_host(io);
     int result=window_entry(argc,argv);
     tui_set_host(NULL);
-    hosted_mode=false;
+    hosted_mode=NULL;
     return result;
 }
 
@@ -1257,5 +1257,6 @@ int main(int argc,char **argv)
     saved_handler=XSetErrorHandler(selection_error);
     setlocale(LC_CTYPE,"");
     XSetLocaleModifiers("");
+    setenv("TERM", "xterm-256color", 1);
     return window_entry(argc,argv);
 }

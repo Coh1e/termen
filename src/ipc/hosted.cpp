@@ -92,19 +92,31 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
-size_t script_index(const std::vector<Text>& args,bool& pipe,bool& errors)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,bool resolve)
 {
+    auto path=[&](Text& value) {
+        if (value.empty()) return false;
+        if (resolve) value=std::filesystem::absolute(value).native();
+        return std::filesystem::path(value).is_absolute();
+    };
     for (size_t i=1;i<args.size();++i) {
         const auto& arg=args[i];
         if (arg==ARG("--pipe")) pipe=true;
         else if (arg==ARG("--stderr")) errors=true;
         else if (arg==ARG("--borderless")) continue;
+        else if (arg==ARG("--") || arg==ARG("-e"))
+            return !pipe && !errors && i+1<args.size() && !args[i+1].empty();
+        else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
+                 arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
+            if (++i==args.size() || !path(args[i])) return false;
+        }
+        else if (arg==ARG("--env")) ++i;
         else if (arg==ARG("-T") || arg==ARG("-W") || arg==ARG("-w")) ++i;
         else if (arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
-                 (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return i+1;
-        else return 0;
+                 (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
+        else return false;
     }
-    return 0;
+    return false;
 }
 
 int read_stdin(uint8_t *buffer)
@@ -179,8 +191,7 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         offset+=args.back().size()+1;
     }
     bool pipe=false,errors=false;
-    size_t index=script_index(args,pipe,errors);
-    if (!index || !std::filesystem::path(args[index]).is_absolute()) return;
+    if (!validate_window(args,pipe,errors,false)) return;
     std::vector<share_char*> argv;
     for (auto& arg:args) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -207,9 +218,7 @@ int launch(int argc,share_char **argv)
     }
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false;
-    size_t index=script_index(args,pipe,errors);
-    if (!pid || !index || argc>4096) return 2;
-    args[index]=std::filesystem::absolute(args[index]).native();
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,true)) return 2;
     Text payload;
     for (int i=1;i<argc;i++) {
         payload+=args[i];
@@ -221,7 +230,7 @@ int launch(int argc,share_char **argv)
     if (peer==invalid_handle) return 1;
     struct Owner { LocalHandle peer; ~Owner(){close_local(peer);} } owner{peer};
     if (!expected_peer(peer,pid) ||
-        !send_frame(peer,open_tui,payload.data(),payload.size()*sizeof(share_char))) return 1;
+        !send_frame(peer,open_window,payload.data(),payload.size()*sizeof(share_char))) return 1;
     return relay(peer,pipe,errors);
 }
 }

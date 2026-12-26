@@ -60,6 +60,15 @@ with tempfile.TemporaryDirectory() as directory:
                 time.sleep(.02)
             else:
                 raise AssertionError("missing hosted window")
+        work = root / "目录 space"
+        work.mkdir()
+        (work / "marker").touch()
+        external = sp.run([exe, "--client", str(server.pid), "-D", work.name,
+                           "--env", "HOSTED_TEST=value", "--", "/bin/sh", "-c",
+                           'test -f marker && test "$HOSTED_TEST" = value && '
+                           'test "$1" = "中文 space" && exit 19', "test", "中文 space"],
+                          env=env, cwd=root, timeout=5)
+        assert external.returncode == 19, external.returncode
         clients[2].kill()
         clients[2].wait()
         for _ in range(100):

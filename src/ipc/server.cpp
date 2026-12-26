@@ -100,7 +100,7 @@ void serve(termole::ipc::LocalHandle client,hosted_entry entry)
     termole_ipc_header request{};
     if (!read_bytes(client,bytes) || !termole_ipc_read_header(bytes.data(),&request) ||
         request.version!=TERMOLE_IPC_VERSION) return;
-    if (entry && request.type==open_tui) {
+    if (entry && request.type==open_window) {
         run_hosted(client,request.size,entry,stopping);
         return;
     }

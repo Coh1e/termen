@@ -47,6 +47,15 @@ try {
             Start-Sleep -Milliseconds 20
         }
     }
+    $work = New-Item -ItemType Directory -Path "$root/目录 space"
+    Set-Content "$work/marker" 'ok'
+    $external = Start-HostedProbe @('--client',"$($server.Id)",'-D','目录 space',
+        '--env','HOSTED_TEST=value','--','cmd.exe','/d','/c',
+        'if exist marker if "%HOSTED_TEST%"=="value" exit 19')
+    $clients += $external
+    if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19) {
+        throw "hosted cmd failed: $($external.ExitCode)"
+    }
     $clients[2].Kill()
     $clients[2].WaitForExit()
     for ($n=0; $n -lt 100 -and [HostedProbe]::Owner("TUI-$PID-2"); ++$n) {
