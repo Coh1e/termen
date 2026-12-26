@@ -6,6 +6,7 @@
 typedef struct {
     DWORD pid;
     wchar_t title[256];
+    int placed;
 } probe;
 
 static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
@@ -17,11 +18,30 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
     wchar_t cls[64];
     if (!GetClassNameW(hwnd, cls, 64) || wcscmp(cls, L"TermoleCGui")) return TRUE;
     GetWindowTextW(hwnd, p->title, 256);
+    RECT r;
+    MONITORINFO m = {0};
+    m.cbSize = sizeof m;
+    if (IsWindowVisible(hwnd) && GetWindowRect(hwnd, &r) &&
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &m)) {
+        RECT w = m.rcWork;
+        p->placed = r.left >= w.left && r.top >= w.top &&
+            (r.right <= w.right || r.left == w.left) &&
+            (r.bottom <= w.bottom || r.top == w.top);
+    }
     return FALSE;
 }
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && (!strcmp(argv[1],"verify-grid") || !strcmp(argv[1],"verify-large"))) {
+        int large = !strcmp(argv[1],"verify-large");
+        /* Let the host finish fitting the real client area after PTY creation. */
+        Sleep(500);
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) return 14;
+        return info.srWindow.Right - info.srWindow.Left == (large ? 119 : 79) &&
+               info.srWindow.Bottom - info.srWindow.Top == (large ? 29 : 23) ? 0 : 15;
+    }
     if (argc==2 && !strcmp(argv[1],"verify-cwd")) {
         wchar_t value[64];
         if (!GetEnvironmentVariableW(L"TERMOLE_ENV_TEST", value, ARRAYSIZE(value)) ||
@@ -48,17 +68,24 @@ int main(int argc, char **argv)
         if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
         swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
+    int large = !strcmp(argv[3], "large");
+    int grid = large || !strcmp(argv[3], "grid");
+    if (grid) swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
+    if (large) swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c \"%ls\" -W 120x30 -e \"%ls\" verify-large",exe,config,child);
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
+    /* Hidden windows never paint and would retain the initial PTY size. */
+    si.wShowWindow = grid ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
-    probe p = {pi.dwProcessId, L""};
+    probe p = {pi.dwProcessId, L"", 0};
     int samples = 0, changed = 0;
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
@@ -78,6 +105,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
     if (timer) return code || !samples || !changed;
+    if (grid) return code!=0 || !p.placed;
     if (directory) return code!=0;
     if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);

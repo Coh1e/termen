@@ -57,6 +57,24 @@ static int env_int(const wchar_t* name, int fallback)
     return buffer[0] ? (int)wcstol(buffer, NULL, 10) : fallback;
 }
 
+/* Preserve requested rows and columns. A grid larger than the work area
+   starts at its top left so the caption and first cells remain accessible. */
+static void place_initial_window(HWND window, HMONITOR monitor)
+{
+    MONITORINFO info = {0};
+    info.cbSize = sizeof info;
+    RECT rect;
+    if (!GetMonitorInfoW(monitor, &info) || !GetWindowRect(window, &rect)) return;
+    const RECT work = info.rcWork;
+    LONG x = rect.left, y = rect.top;
+    if (rect.right > work.right) x -= rect.right - work.right;
+    if (rect.bottom > work.bottom) y -= rect.bottom - work.bottom;
+    if (x < work.left) x = work.left;
+    if (y < work.top) y = work.top;
+    if (x != rect.left || y != rect.top)
+        SetWindowPos(window, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 static void update_pixels(HWND window)
 {
     RECT client;
@@ -154,8 +172,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t title[128];
     env_text(L"TERMOLE_CGUI_TITLE", title, sizeof(title) / sizeof(title[0]));
     if (!title[0]) wcscpy(title, L"Termole");
-    int width = options->width ? options->width : env_int(L"TERMOLE_CGUI_WIDTH", 1000);
-    int height = options->height ? options->height : env_int(L"TERMOLE_CGUI_HEIGHT", 640);
+    int width = options->width ? options->width : env_int(L"TERMOLE_CGUI_WIDTH", 0);
+    int height = options->height ? options->height : env_int(L"TERMOLE_CGUI_HEIGHT", 0);
+    bool use_grid = options->config.has_size || (!width && !height);
+    if (!width) width = 1000;
+    if (!height) height = 640;
     if (width < 200) width = 200;
     if (height < 120) height = 120;
     HWND window = CreateWindowExW(0, L"TermoleCGui", options->title ? options->title : title,
@@ -198,8 +219,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.tui = options->session.tui != NULL;
     view_options.theme = options->theme ? options->theme == TERMOLE_THEME_LIGHT :
         wcscmp(theme, L"light") == 0;
-    view_options.columns = options->config.has_size ? session_options.columns : 0;
-    view_options.rows = options->config.has_size ? session_options.rows : 0;
+    HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    view_options.columns = use_grid ? session_options.columns : 0;
+    view_options.rows = use_grid ? session_options.rows : 0;
     view_options.style = options->config.style;
     view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
@@ -227,6 +249,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         DestroyWindow(window);
         return 1;
     }
+    place_initial_window(window, monitor);
     update_pixels(window);
     ShowWindow(window, show);
     SetWindowLongPtrW(window, GWLP_USERDATA, options->keep_failed);

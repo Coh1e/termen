@@ -25,7 +25,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:166 | t18_helix | 通过 | editor_helix_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |
 | tests/CMakeLists.txt:170 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过 |
 | tests/CMakeLists.txt:176 | t18_helix_shell | 通过 | editor_helix_shell | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、返回 shell 和后续命令通过，旧版仅启用 Helix 分支单独复跑 |
-| tests/CMakeLists.txt:185 | t17_wsl | 跳过 | t17_wsl | 跳过，旧版和当前 Session 都返回 Wsl/E_ACCESSDENIED，未通过 |
+| tests/CMakeLists.txt:185 | t17_wsl | 通过 | t17_wsl | 独立构建通过，中文往返、调整尺寸与退出 7 均通过 |
 | tests/CMakeLists.txt:195 | t06_fzf | 通过 | t06_fzf | Windows 真实 fzf 0.75.0，80×20 候选、ban、Enter、banana、后续输入与退出码通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency | 通过 | visual_t21_latency | Windows 嵌入 20 帧、截图和工作集通过 |
 | tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
@@ -39,7 +39,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:340 | t17_cmd_target | 通过 | t17_cmd_target | Windows 80×24 的 CMD 回显结果行、Enter 和退出码 0 通过 |
 | tests/CMakeLists.txt:346 | t17_wrap | 通过 | t17_wrap | Windows 80×10 的物理行按 80、80、40 分布，后续回显与退出通过 |
 | tests/CMakeLists.txt:352 | t01_app_window | 通过 | termole_app_window_test | 旧探针通过，仅检查与工作区相交 |
-| tests/CMakeLists.txt:359 | t20_soak | 失败 | soak_test | 旧源码链接当前库，winget 退出码 0x8A150001，其他断言通过 |
+| tests/CMakeLists.txt:359 | t20_soak | 通过 | soak_test | 独立构建，旧源码链接当前库通过，含 winget --version 返回 0 |
 | tests/CMakeLists.txt:365 | t21_idle_paint | 通过 | t21_idle_paint | 旧版 idle_paint_test 链接当前库及当前探针均通过，Windows 5 秒空闲零重绘，输出唤醒通过 |
 | tests/CMakeLists.txt:369 | t02_cli_args | 通过 | run_cli_args.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:378 | t02_cli_help | 通过 | run_cli_help.cmake | Windows 旧脚本运行当前程序通过 |
