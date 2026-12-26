@@ -493,7 +493,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
-| src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | 待映射 | 未测 |
+| src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | gdi_render、windows_oversize_grid | 6 档 DPI × 5 档缩放，核对基线、109×31 和 80×24 往返、640×480 换算、零空间下限与超限拒绝。当前字号上限 96px。 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | 待映射 | 未测 |
 | src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | 待映射 | 未测 |

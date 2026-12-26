@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充固定窗口字体重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 202 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 76/76、Linux 74/74 通过，均无跳过，见 build/history/fresh-face-size.xml 和 build/face-size-linux.xml。
+补充窗口尺寸边界测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 201 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 77/77、Linux 74/74 通过，均无跳过，见 build/history/fresh-dpi.xml 和 build/dpi-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -110,6 +110,8 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
+
+Windows 启动前用实际字体计算客户区，超出 1 至 32767 像素时拒绝创建会话。windows_oversize_grid 用 80×1000 和 36px 字体核对退出码、诊断及子进程未运行。gdi_render 逐组验证 96、120、144、168、192、288 DPI 和 0.5、1、1.1、2、3 倍缩放的网格往返，详见 build/history/grid-dpi-matrix.log。使用注入的 DPI 和系统字体，未验证多台物理显示器切换。
 
 Windows 固定窗口的首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。子进程三轮均回报 48×32、43×30、53×37、60×42，临时标识跨重载保留，见 build/history/face-reload-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合未完成。
 

@@ -26,10 +26,6 @@
 #define TERMOLE_CVIEW_CLASS L"TermoleViewWindow"
 #define TERMOLE_CVIEW_TIMER 1
 #define TERMOLE_EDGE_TIMER 2
-#define TERMOLE_CVIEW_MIN_COLUMNS 1
-#define TERMOLE_CVIEW_MAX_COLUMNS 1000
-#define TERMOLE_CVIEW_MIN_ROWS 1
-#define TERMOLE_CVIEW_MAX_ROWS 1000
 
 struct termole_cview {
     HWND window;
@@ -819,12 +815,8 @@ static void resize_grid(termole_cview* view, int width, int height)
     termole_gdi_style(view->renderer, &view->style);
     width -= grid_horizontal(view->layout);
     height -= grid_vertical(view->layout);
-    int columns = (int)(width / termole_gdi_cell_width(view->renderer));
-    int rows = (int)(height / termole_gdi_cell_height(view->renderer));
-    if (columns < TERMOLE_CVIEW_MIN_COLUMNS) columns = TERMOLE_CVIEW_MIN_COLUMNS;
-    if (columns > TERMOLE_CVIEW_MAX_COLUMNS) columns = TERMOLE_CVIEW_MAX_COLUMNS;
-    if (rows < TERMOLE_CVIEW_MIN_ROWS) rows = TERMOLE_CVIEW_MIN_ROWS;
-    if (rows > TERMOLE_CVIEW_MAX_ROWS) rows = TERMOLE_CVIEW_MAX_ROWS;
+    int columns = grid_cells(width,(int)termole_gdi_cell_width(view->renderer));
+    int rows = grid_cells(height,(int)termole_gdi_cell_height(view->renderer));
     view->resize_pending = false;
     uint16_t cw=(uint16_t)termole_gdi_cell_width(view->renderer);
     uint16_t ch=(uint16_t)termole_gdi_cell_height(view->renderer);
@@ -933,7 +925,7 @@ static void paint(termole_cview* view, HDC hdc)
 }
 
 static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi,
-                        const grid_layout *layout,const termole_face_sizes *sizes)
+                        const grid_layout *layout,const termole_face_sizes *sizes,termole_gdi_renderer **prepared)
 {
     grid_layout logical = layout ? *layout : (grid_layout){
         options->style.pad_x, options->style.pad_y, options->style.pad_x, options->style.pad_y};
@@ -944,7 +936,9 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     int size = options->font_size > 0 ? options->font_size : 20;
     double base = options->font_points ? options->font_points*96.0/72 : size;
     double pixels = termole_font_pixels(view->zoom,base,dpi);
-    termole_gdi_renderer *next = termole_gdi_create_sized(family,pixels,options->theme,sizes,view->zoom,dpi);
+    termole_gdi_renderer *next = prepared && *prepared ? *prepared :
+        termole_gdi_create_sized(family,pixels,options->theme,sizes,view->zoom,dpi);
+    if (prepared) *prepared=NULL;
     if (!next) return false;
     view->face_sizes=sizes ? *sizes : (termole_face_sizes){0};
     view->logical = *options;
@@ -1105,7 +1099,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_DPICHANGED:
     case WM_DPICHANGED_AFTERPARENT: {
         UINT dpi = message == WM_DPICHANGED ? LOWORD(wparam) : GetDpiForWindow(window);
-        if (view && dpi && dpi != view->style.cursor_dpi && apply_style(view, &view->logical, dpi, &view->logical_layout, &view->face_sizes)) {
+        if (view && dpi && dpi != view->style.cursor_dpi && apply_style(view, &view->logical, dpi, &view->logical_layout, &view->face_sizes,NULL)) {
             RECT area;
             if (GetClientRect(window, &area)) resize_grid(view, area.right, area.bottom);
             InvalidateRect(window, NULL, FALSE);
@@ -1440,12 +1434,13 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view)
 {
-    return cview_create_layout(parent, session, options, NULL, NULL, out_view);
+    return cview_create_layout(parent, session, options, NULL, NULL, NULL, out_view);
 }
 
 termole_status cview_create_layout(HWND parent, termole_session *session,
                                     const termole_cview_options *options,
-                                    const grid_layout *layout, const termole_face_sizes *sizes, termole_cview **out_view)
+                                    const grid_layout *layout, const termole_face_sizes *sizes,
+                                    termole_gdi_renderer **prepared, termole_cview **out_view)
 {
     if (!parent || !session || !out_view) return TERMOLE_STATUS_INVALID_ARGUMENT;
     *out_view = NULL;
@@ -1477,7 +1472,7 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
     UINT dpi = GetDpiForWindow(parent);
-    if (!apply_style(view, options ? options : &defaults, dpi, layout, sizes)) {
+    if (!apply_style(view, options ? options : &defaults, dpi, layout, sizes,prepared)) {
         termole_release_view_session(view->session);
         free(view);
         return TERMOLE_STATUS_OUT_OF_MEMORY;
@@ -1701,7 +1696,7 @@ termole_status cview_scale_layout(termole_cview *view, const termole_cview_optio
     termole_zoom previous=view->zoom;
     view->zoom=zoom;
     UINT dpi=GetDpiForWindow(view->window);
-    if (!apply_style(view,options,dpi,layout,sizes)) {
+    if (!apply_style(view,options,dpi,layout,sizes,NULL)) {
         view->zoom=previous;
         return TERMOLE_STATUS_OUT_OF_MEMORY;
     }

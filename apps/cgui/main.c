@@ -254,46 +254,58 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.theme = options->theme ? options->theme == TERMOLE_THEME_LIGHT :
         wcscmp(theme, L"light") == 0;
     HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    if (options->config.client_width) {
+    termole_gdi_renderer *prepared=NULL;
+    if (use_grid || options->config.client_width) {
         const startup_config *cfg=&options->config;
         UINT dpi=GetDpiForWindow(window);
-        RECT area={0,0,MulDiv(cfg->client_width,dpi,96),MulDiv(cfg->client_height,dpi,96)};
+        bool pixels=cfg->client_width!=0;
+        double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
+        prepared=termole_gdi_create_sized(view_options.font_family,
+            termole_font_pixels(cfg->zoom,base,dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,dpi);
+        if (!prepared) { DestroyWindow(window); return 1; }
+        RECT area;
         grid_layout layout;
         if (!grid_scale(cfg->layout,dpi,&layout) ||
-            !AdjustWindowRectExForDpi(&area,(DWORD)GetWindowLongPtrW(window,GWL_STYLE),FALSE,
-                                      (DWORD)GetWindowLongPtrW(window,GWL_EXSTYLE),dpi) ||
-            !SetWindowPos(window,NULL,0,0,area.right-area.left,area.bottom-area.top,
-                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE) || !GetClientRect(window,&area)) {
+            !termole_gdi_client_rect(prepared,layout,dpi,pixels,
+                pixels ? cfg->client_width : session_options.columns,
+                pixels ? cfg->client_height : session_options.rows,&area)) {
+            fputs("termole: invalid initial client size (expected 1..32767 pixels per side)\n",stderr);
+            termole_gdi_destroy(prepared);
             DestroyWindow(window);
             return 1;
         }
-        double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
-        termole_gdi_renderer *metrics=termole_gdi_create_sized(view_options.font_family,
-            termole_font_pixels((termole_zoom){0},base,dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,dpi);
-        if (!metrics) { DestroyWindow(window); return 1; }
-        session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(metrics));
-        session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(metrics));
-        termole_gdi_destroy(metrics);
-        use_grid=false;
+        if (!AdjustWindowRectExForDpi(&area,(DWORD)GetWindowLongPtrW(window,GWL_STYLE),FALSE,
+                                      (DWORD)GetWindowLongPtrW(window,GWL_EXSTYLE),dpi) ||
+            !SetWindowPos(window,NULL,0,0,area.right-area.left,area.bottom-area.top,
+                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE) || !GetClientRect(window,&area)) {
+            termole_gdi_destroy(prepared);
+            DestroyWindow(window);
+            return 1;
+        }
+        if (pixels) {
+            session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(prepared));
+            session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(prepared));
+        }
     }
     if (termole_session_create(&session_options, &g_session) != TERMOLE_STATUS_OK) {
+        termole_gdi_destroy(prepared);
         fprintf(stderr, "termole: %s\n", termole_last_error());
         DestroyWindow(window);
         return 1;
     }
     if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
+        termole_gdi_destroy(prepared);
         termole_session_destroy(g_session);
         g_session=NULL;
         DestroyWindow(window);
         return 1;
     }
-    view_options.columns = use_grid ? session_options.columns : 0;
-    view_options.rows = use_grid ? session_options.rows : 0;
     view_options.style = options->config.style;
     view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
-    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &options->config.face_sizes, &g_view) != TERMOLE_STATUS_OK) {
+    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &options->config.face_sizes, &prepared, &g_view) != TERMOLE_STATUS_OK) {
+        termole_gdi_destroy(prepared);
         fputs("termole: cannot create window\n", stderr);
         termole_session_destroy(g_session);
         g_session=NULL;

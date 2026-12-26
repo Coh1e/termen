@@ -249,6 +249,28 @@ float termole_gdi_cell_width(const termole_gdi_renderer* renderer)
     return renderer ? renderer->cell_width : 0.0f;
 }
 
+int termole_gdi_baseline(const termole_gdi_renderer *renderer)
+{
+    return renderer ? renderer->ascent : 0;
+}
+
+bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout padding,
+                             unsigned dpi,bool pixels,unsigned width,unsigned height,RECT *out)
+{
+    if (!renderer || !out || !dpi || !width || !height) return false;
+    uint64_t w,h;
+    if (pixels) {
+        w=((uint64_t)width*dpi+48)/96;
+        h=((uint64_t)height*dpi+48)/96;
+    } else {
+        w=(uint64_t)width*(unsigned)renderer->cell_width+grid_horizontal(padding);
+        h=(uint64_t)height*(unsigned)renderer->cell_height+grid_vertical(padding);
+    }
+    if (!w || !h || w>INT16_MAX || h>INT16_MAX) return false;
+    *out=(RECT){0,0,(LONG)w,(LONG)h};
+    return true;
+}
+
 float termole_gdi_cell_height(const termole_gdi_renderer* renderer)
 {
     return renderer ? renderer->cell_height : 0.0f;

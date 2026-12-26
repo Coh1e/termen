@@ -24,8 +24,42 @@ static int CALLBACK installed(const LOGFONTW *font, const TEXTMETRICW *metric, D
     return 0;
 }
 
+static void fractional_grid(void)
+{
+    const unsigned dpis[]={96,120,144,168,192,288};
+    const double factors[]={0.5,1,1.1,2,3};
+    for (unsigned i=0;i<ARRAYSIZE(dpis);++i) for (unsigned j=0;j<ARRAYSIZE(factors);++j) {
+        unsigned dpi=dpis[i];
+        termole_zoom zoom={.factor=factors[j]};
+        double em=termole_font_pixels(zoom,16.37,dpi);
+        termole_gdi_renderer *font=termole_gdi_create(L"Consolas",em,0);
+        if (!font) { check(0,"fractional grid font"); return; }
+        int cw=(int)termole_gdi_cell_width(font),ch=(int)termole_gdi_cell_height(font);
+        int baseline=termole_gdi_baseline(font);
+        grid_layout pad;
+        RECT area;
+        int ok=baseline>0 && baseline<=ch && grid_scale((grid_layout){8,8,8,8},dpi,&pad) &&
+            termole_gdi_client_rect(font,pad,dpi,false,109,31,&area) &&
+            grid_cells(area.right-grid_horizontal(pad),cw)==109 &&
+            grid_cells(area.bottom-grid_vertical(pad),ch)==31 &&
+            termole_gdi_client_rect(font,pad,dpi,true,640,480,&area) &&
+            area.right==(LONG)(640*dpi/96) && area.bottom==(LONG)(480*dpi/96) &&
+            !termole_gdi_client_rect(font,pad,dpi,false,32767,30,&area) &&
+            termole_gdi_client_rect(font,pad,dpi,false,80,24,&area) &&
+            grid_cells(area.right-2*pad.left,cw)==80 && grid_cells(area.bottom-2*pad.top,ch)==24 &&
+            grid_cells(-grid_horizontal(pad),cw)==1 && grid_cells(-grid_vertical(pad),ch)==1 &&
+            termole_gdi_client_rect(font,pad,96,true,32767,32767,&area) &&
+            !termole_gdi_client_rect(font,pad,120,true,32767,1,&area) &&
+            !termole_gdi_client_rect(font,pad,96,true,0,1,&area);
+        fprintf(ok ? stdout : stderr,"dpi=%u zoom=%g em=%g cell=%dx%d baseline=%d\n",dpi,factors[j],em,cw,ch,baseline);
+        check(ok,"fractional DPI and zoom grid round trip");
+        termole_gdi_destroy(font);
+    }
+}
+
 int main(void)
 {
+    fractional_grid();
     termole_vt* vt = NULL;
     if (termole_vt_create(20, 4, &vt) != TERMOLE_CORE_OK || !vt) {
         fprintf(stderr, "FAIL: create terminal\n");

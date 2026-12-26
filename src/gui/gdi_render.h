@@ -4,6 +4,7 @@
 
 #include <termole/core.h>
 #include <termole/zoom.h>
+#include <termole/grid.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -23,6 +24,10 @@ const wchar_t *termole_gdi_cluster_family(termole_gdi_renderer *r, const termole
 const wchar_t *termole_gdi_family(termole_gdi_renderer *renderer, uint32_t codepoint, unsigned style);
 float termole_gdi_cell_width(const termole_gdi_renderer* renderer);
 float termole_gdi_cell_height(const termole_gdi_renderer* renderer);
+int termole_gdi_baseline(const termole_gdi_renderer *renderer);
+/* Padding is already scaled. Pixel requests specify the whole client at 96 DPI. */
+bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout padding,
+                             unsigned dpi,bool pixels,unsigned width,unsigned height,RECT *out);
 
 int termole_gdi_replay(const termole_gdi_renderer *renderer, HDC dc, int width, int height);
 void termole_gdi_paint_client(termole_gdi_renderer *renderer, HDC dc, const termole_frame *frame,

@@ -115,7 +115,7 @@ Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘�
 
 在 `[main]` 中，`initial-window-mode` 可设为 `"windowed"`（默认）、`"maximized"` 或 `"fullscreen"`。命令行 `-m`（`--maximized`）和 `-F`（`--fullscreen`）可覆盖启动模式。按 `Ctrl+Shift+F11` 切换全屏，也可在 `[key-bindings]` 中用 `fullscreen = "F9"` 改键。X11 通过窗口管理器处理这些请求。重载配置不会切换当前窗口模式。
 
-Windows 普通窗口启动时会保留 `initial-window-size-chars` 或 `-W` 指定的行列数。如果窗口大于显示器工作区，窗口会靠左或靠上，右侧或底部可能超出屏幕。可用 `-W 80x24` 临时缩小网格，无需修改 TOML。
+Windows 会在启动子进程前检查换算后的客户区大小，宽和高都必须在 1 至 32767 物理像素之间。Windows 普通窗口启动时会保留 `initial-window-size-chars` 或 `-W` 指定的行列数。如果窗口大于显示器工作区，窗口会靠左或靠上，右侧或底部可能超出屏幕。可用 `-W 80x24` 临时缩小网格，无需修改 TOML。
 
 在 `[main]` 中，`pad = "8x6"` 表示左右各 8、上下各 6。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
 

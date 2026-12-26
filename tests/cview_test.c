@@ -142,7 +142,7 @@ static void resize_probe(HWND parent, termole_session *session)
     opts.rows = 24;
     grid_layout layout = {.left=1, .top=3, .right=6, .bottom=8, .snap=true, .delay_ms=60000};
     termole_cview *view = NULL;
-    check(!cview_create_layout(parent, session, &opts, &layout, NULL, &view), "resize host");
+    check(!cview_create_layout(parent, session, &opts, &layout, NULL, NULL, &view), "resize host");
     if (!view) return;
     HWND child = termole_cview_hwnd(view);
     pump();
