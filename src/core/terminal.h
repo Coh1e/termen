@@ -135,6 +135,8 @@ public:
     }
     void set_light_theme(bool light);
     void focus(bool gained);
+    void visibility(bool visible);
+    void report_visibility();
     void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
     bool alternate_scroll(int lines);
     [[nodiscard]] bool bracketed_paste() const noexcept { return bracketed_paste_; }
@@ -228,6 +230,9 @@ private:
     std::map<unsigned,uint32_t> palette_overrides_;
     void palette_command(std::u32string_view payload, bool reset, bool bell);
     bool osc_overflow_ = false;
+    void reset_modes();
+    void reset_tabs();
+    void move_tabs(int direction,int count,bool fallback);
     void enter_alternate_screen();
     void leave_alternate_screen();
     void set_scroll_region(int top, int bottom);
@@ -295,6 +300,7 @@ private:
     bool alternate_scroll_ = true, scroll_default_ = true;
     bool light_theme_ = false, report_theme_ = false;
     bool report_focus_ = false;
+    bool visible_ = false, report_visibility_ = false;
     bool bell_enabled_ = true;
     bool bracketed_paste_ = false;
     bool application_cursor_ = false;
@@ -325,6 +331,8 @@ private:
     uint16_t cursor_column_ = 0;
     uint16_t cursor_row_ = 0;
     bool cursor_visible_ = true;
+    std::vector<uint8_t> tabs_;
+    bool reverse_wrap_ = true;
     bool auto_wrap_ = true;
     bool wrap_pending_ = false;
 
@@ -333,11 +341,17 @@ private:
     uint32_t background_ = kColorDefault;
     uint16_t attributes_ = 0;
 
+    struct Charsets {
+        std::array<char32_t,4> sets{U'B',U'B',U'B',U'B'};
+        unsigned active=0, single=0;
+    } charsets_,primary_charsets_;
+    char32_t intermediate_=0;
     struct SavedCursor {
         uint16_t column = 0, row = 0;
         uint32_t foreground = kColorDefault, background = kColorDefault;
         uint16_t attributes = 0;
         uint32_t underline_color = kColorDefault;
+        Charsets charsets;
     };
     SavedCursor saved_[2];
 

@@ -3,9 +3,74 @@
 #include <cstdio>
 #include <string>
 
+static int control_sequences()
+{
+    static const struct { std::string_view input,output; int x,y; } cases[]={
+        {"AB\bC","AC",2,0},
+        {"12345678A\b\bX","1234567XA",7,0},
+        {"\033[3g\033[5G\033H\r\tT","    T",5,0},
+        {"a\nb\013c\014d","a\n b\n  c\n   d",4,3},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[3;2H\nX","A\nC\n X\nD",2,2},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[3;2H\033DX","A\nC\n X\nD",2,2},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[3;2H\033EX","A\nC\nX\nD",1,2},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2;2H\033MX","A\n X\nB\nD",2,1},
+        {"\033(0q\033(Bq\033)0\016q\017q","─q─q",4,0},
+        {"\033*0\033Nqq\033+0\033Oxx","─q│x",4,0},
+        {"\033[2;3r\033[?6h\033[99B\033[99CX\033[99A\033[99DY","\nY\n       X",1,1},
+        {"\033[2;3r\033[?6h\033[2dX\033[?6lY","Y\n\nX",1,0},
+        {"\033[?7l123456789\033[?7hXY","1234567XY",1,1},
+        {"12345678\033[?7;25hX","1234567X",7,0},
+        {"12345678\033[?7sX","12345678X",1,1},
+        {"\033[?7s12345678\033[?7rX","1234567X",7,0},
+        {"\033[?7l12345678XY","1234567Y",7,0},
+        {"\033)0\016qq\033cq","q",1,0},
+        {"\033[B\033[CX\033[A\033[DY"," Y\n X",2,0},
+        {"\033[2d\033[3GX\033[e\033[2aY\033[2EJ\033[99FK","K\n  X\n     Y\nJ",1,0},
+        {"\033[99d\033[99`X\033[GZ","\n\n\nZ      X",1,3},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[S","A\nC\n\nD",0,0},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[T","A\n\nB\nD",0,0},
+        {"abcdef\033[3G\033[s\033[4;7H\033[uZ","abZdef",3,0},
+        {"abcdef\033[3G\033[K","ab",2,0},
+        {"abcdef\033[3G\033[1K","   def",2,0},
+        {"abcdef\033[3G\033[2K","",2,0},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2;1H\033[J","A",0,1},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2;1H\033[1J","\n\nC\nD",0,1},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2J","",0,0},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2;2H\033[L","A\n\nB\nD",0,1},
+        {"A\r\nB\r\nC\r\nD\033[2;3r\033[2;2H\033[M","A\nC\n\nD",0,1},
+        {"abcdef\033[3G\033[2P","abef",2,0},
+        {"abcdef\033[3G\033[2@","ab  cdef",2,0},
+        {"abcdef\033[3G\033[2X","ab  ef",2,0},
+        {"a中b\033[2G\033[2P","ab",1,0},
+        {"a中b\033[2G\033[@","a 中b",1,0},
+        {"a中b\033[2G\033[2X","a  b",1,0},
+        {"a\033[2b中\033[b","aaa中中",7,0},
+    };
+    int failures=0;
+    for (const auto& test : cases) for (bool split : {false,true}) {
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(8,4,&vt)) return 1;
+        if (split) {
+            for (char byte : test.input)
+                if (termole_vt_feed(vt,&byte,1)) ++failures;
+        } else if (termole_vt_feed(vt,test.input.data(),test.input.size())) ++failures;
+        char text[256]={};
+        const termole_frame *frame=nullptr;
+        if (termole_vt_text(vt,text,sizeof text,nullptr) || termole_vt_frame(vt,&frame) ||
+            test.output!=text || frame->cursor_column!=test.x || frame->cursor_row!=test.y) {
+            std::cerr<<"control case "<<(&test-cases)<<" split="<<split<<" got ("
+                     <<(frame ? frame->cursor_column : -1)<<","<<(frame ? frame->cursor_row : -1)
+                     <<") ["<<text<<"] expected ("<<test.x<<","<<test.y<<") ["<<test.output<<"]\n";
+            ++failures;
+        }
+        termole_vt_free(vt);
+    }
+    return failures;
+}
+
 int main()
 {
-    int failures = 0;
+    int failures = control_sequences();
     termole::Terminal t(40, 5);
     std::string replies;
     t.set_response_handler([&](std::string_view s) { replies += s; });
@@ -379,5 +444,92 @@ int main()
     reply("\033]17;rgb:abab/cdcd/efef\a\033]19;rgb:1212/4545/8989\033\\");
     feed("\033]11;[0]#ffffff\a\033c");
     check(!t.dynamic_colors().has_alpha && !t.dynamic_colors().mask,"RIS color reset");
+    t.resize(30,4);
+    feed("\033c\033[10I\033[6n\033[10Z\033[6n");
+    reply("\033[1;25R\033[1;1R");
+    feed("\033[3g\033[6G\033H\033[12G\033H\033H\r\033[5I\033[6n\033[9Z\033[6n");
+    reply("\033[1;12R\033[1;6R");
+    feed("\033[g\r\t\033[6n\033[3g\033[Z\033[6n\t\033[6n");
+    reply("\033[1;12R\033[1;12R\033[1;30R");
+    t.resize(32,4);
+    feed("\r\t\033[6n");
+    reply("\033[1;9R");
+    feed("\033[3g\033[7G\033H\033[!p\r\033[I\033[6n\r\t\033[6n");
+    reply("\033[1;7R\033[1;7R");
+    t.resize(32,6);
+    feed("\r\033[I\033[6n\r\t\033[6n");
+    reply("\033[1;9R\033[1;9R");
+    feed("\033[3g\033[2;");
+    t.resize(32,7);
+    feed("1H\t\033[6n\033[3g\033[?5W\033[I\033[6n\033[H");
+    reply("\033[2;9R\033[2;17R");
+    feed("\033[5G\033");
+    t.resize(32,8);
+    feed("H\r\033[I\033[6n\r\t\033[6n\033[2W\r\033[I\033[6n\033[5W\033[4G\033[W\r\033[2I\033[6n");
+    reply("\033[1;5R\033[1;5R\033[1;9R\033[1;4R");
+    feed("\033[3g\033c\033[999999999999I\033[6n");
+    reply("\033[1;25R");
+
+    t.resize(5,4);
+    for (auto reset : {"", "\033[!p", "\033c"}) {
+        feed(reset);
+        feed("\033[?45$p\033[?1035$p");
+        reply("\033[?45;1$y\033[?1035;1$y");
+        feed("\033[Habcdef\r\b");
+        cursor(4,0);
+        feed("\033[?45;1035l\033[2;1H\b");
+        cursor(0,1);
+    }
+    t.resize(20,8);
+    feed("\033ckeep\033]2;old\a\033[22;2t\033]4;5;#102030\a\033P7q#1~\033\\");
+    feed("\033[?1;1000;1004;2004h\033[?1034;1036;1042;737769l\033[>4;2m\033[>11u");
+    replies.clear();
+    feed("\033[!p\033[?4m\033[?u\033]4;5;?\a\a");
+    reply("\033[>4;1m\033[?0u\033]4;5;rgb:1010/2020/3030\a");
+    static termole_shell_batch events;
+    t.take_shell_events(events);
+    check(events.ring && t.ime_enabled() && !t.meta_mode(),"DECSTR bell, IME and Meta");
+    feed("\033[?1$p\033[?1000$p\033[?1004$p\033[?2004$p\033[23;2t");
+    reply("\033[?1;2$y\033[?1000;2$y\033[?1004;2$y\033[?2004;2$y");
+    check(t.title().empty() && t.text(0)=="keep","DECSTR title stack and content");
+    t.resize(4,3);
+    feed("\033c\033]8;;https://example.org\aabcd\033[!p!");
+    auto wrapped=t.snapshot();
+    check(t.text(0)=="abcd!" && wrapped.cells[3].link &&
+          wrapped.cells[3].link->uri=="https://example.org" && !wrapped.cells[4].link,
+          "DECSTR preserves wrap and ends OSC 8");
+    t.resize(20,8);
+    t.grapheme_default(false);
+    feed("\033cnormal\033[>3u\033[?1049hother\033[>7u\033[?2027h\033[?25l\033]22;pointer\a");
+    feed("\033[!\030p");
+    t.take_shell_events(events);
+    check(t.alternate_screen() && events.pointer_shape==TERMOLE_POINTER_HAND,"cancelled DECSTR");
+    feed("\033[!p\033[?u\033P$qr\033\\\033[?2027$p\033[?25$p");
+    reply("\033[?0u\033P1$r1;8r\033\\\033[?2027;2$y\033[?25;1$y");
+    t.take_shell_events(events);
+    check(!t.alternate_screen() && t.text(0)=="normal" && events.pointer_shape==TERMOLE_POINTER_TEXT,
+          "DECSTR returns to primary and restores pointer");
+    feed("\033cmain\033[?1049h\033[Halt\033[?1049;2004h");
+    check(t.alternate_screen() && t.bracketed_paste() && t.text(0)=="alt","repeated DECSET 1049");
+    feed("\033c\033[?998n\033[?998;1n\033[?998\030n");
+    reply("\033[?999;2n");
+    t.visibility(true);
+    reply("");
+    feed("\033[?2033;1042h\033[?998n");
+    reply("\033[?999;1n\033[?999;1n");
+    t.visibility(false);
+    t.visibility(false);
+    reply("\033[?999;2n");
+    feed("\033[?2033l");
+    t.visibility(true);
+    reply("");
+    feed("\033[?2033h");
+    reply("\033[?999;1n");
+    feed("\033c\033[?998n");
+    t.visibility(false);
+    reply("\033[?999;1n");
+    feed("\033[?2033h\033[!p\033[?2033$p");
+    t.visibility(true);
+    reply("\033[?999;2n\033[?2033;2$y");
     return failures != 0;
 }

@@ -958,8 +958,11 @@ int main(int argc, char **argv)
                 }
                 if (type) posix_mouse(v, type, (e.xbutton.x - f.font.style.pad_x) / f.font.width, (e.xbutton.y - f.font.style.pad_y) / f.font.height);
             }
-            if (e.type==MapNotify && e.xmap.window==win) mapped=true;
-            if (e.type==UnmapNotify && e.xunmap.window==win) mapped=false;
+            if ((e.type==MapNotify && e.xmap.window==win) ||
+                (e.type==UnmapNotify && e.xunmap.window==win)) {
+                mapped=e.type==MapNotify;
+                posix_visibility(v,mapped);
+            }
             if (e.type == FocusIn || e.type == FocusOut) {
                 if (e.xfocus.mode == NotifyGrab || e.xfocus.mode == NotifyUngrab ||
                     e.xfocus.detail == NotifyInferior) continue;

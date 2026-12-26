@@ -328,8 +328,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | 待映射 | 未测 |
 | src/vt.zig:6288 | fragmented emoji selectors and skin tone ZWJ sequences retain their cell boundaries | 通过 | vt_adapter、x11_keys、sized_text | 双端通过逐字节输入及各簇原文、起始列与宽度 |
 | src/vt.zig:6305 | grid retains a split joined emoji in one wide glyph | 通过 | vt_adapter、terminal_modes、sized_text | 双端通过逐字节连字、宽尾定位、DEC 2027、默认值及复位 |
-| src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | 待映射 | 未测 |
-| src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | terminal_modes | 双端通过自定义制表位、HT 和双向移动、重置、跨 CSI 与 ESC 调整大小 |
+| src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | terminal_modes | 双端通过 39 组整段和逐字节的可见文本及光标位置 |
 | src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | reflow | 双端整包及拆分通过 |
 | src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
@@ -352,7 +352,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | mouse | 双端通过 |
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6778 | DECRQM keeps ANSI, private, unknown and host mode reports ordered across splits | 通过 | terminal_modes | 通过 |
-| src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | 待映射 | 未测 |
+| src/vt.zig:6785 | reverse wrap and NumLock are enabled at startup and after both resets | 通过 | terminal_modes | 双端通过启动、DECSTR、RIS、反向换行及禁用 |
 | src/vt.zig:6799 | DEC 1042 gates BEL in stream order across input boundaries | 通过 | vt_adapter | 双端通过，DEC 1042 分片、查询和静音时仍接收 OSC 777 |
 | src/vt.zig:6825 | OSC 9 and 777 split only the first semicolon and ignore Windows commands | 通过 | vt_adapter | 双端通过，逐字节解析、首分号、纯数字标题和 Windows 子命令过滤 |
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
@@ -398,7 +398,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | vt_adapter、config、windows_reload、x11_wheel_reload | 双端核心通过，Xvfb 已验证闪烁和指针恢复 |
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端 URI 和传参通过，Linux 验证第二窗口 Shell 目录 |
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
-| src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
+| src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过查询、重复状态、关闭订阅及复位，Windows 隐藏窗口、X11 隐藏再显示回报通过 |
 | src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | search | 双端通过，新增输出保留旧命中，覆盖后清空 |
 | src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | search | 双端通过 14 万命中、缓存上限和双向循环，未直接检查内部槽位 |
 | src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | search | 双端通过覆盖、重排、主备屏及重置 |
@@ -424,7 +424,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | command_output | 双端通过 |
 | src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | command_output | 双端通过 |
 | src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
-| src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | 待映射 | 未测 |
+| src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | terminal_modes | 双端通过备屏文本及 2004，未验 Sixel |
 | src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | reflow | 双端通过 |
 | src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | terminal_modes | 通过 |
@@ -465,9 +465,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | 待映射 | 未测 |
 | src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | 待映射 | 未测 |
 | src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | 待映射 | 未测 |
-| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | 待映射 | 未测 |
-| src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | 待映射 | 未测 |
-| src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | 待映射 | 未测 |
+| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes | 双端通过输入模式、标题栈、响铃、IME 状态、文本及调色板，未验 Sixel 和 IME 事件 |
+| src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
+| src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
 | src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | 待映射 | 未测 |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |

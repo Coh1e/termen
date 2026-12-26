@@ -162,6 +162,11 @@ int termole_vt_alternate_scroll(termole_vt* vt, int lines) {
     return consumed;
 }
 
+termole_core_status termole_vt_visibility(termole_vt* vt, int visible) {
+    if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    return checked([&] { vt->screen.visibility(visible != 0); });
+}
+
 termole_core_status termole_vt_focus(termole_vt* vt, int gained) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] { vt->screen.focus(gained != 0); });

@@ -290,15 +290,17 @@ int main(int argc, char **argv)
     link_mode links={0};
     termole_unicode_input unicode_input={0};
     termole_find find={0};
-    bool focused = false;
+    bool focused = false, visible = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC,&now);
         unsigned shape;
+        bool shown=!SEND(BOOL)(window,SEL_OF("isMiniaturized"));
+        if (visible!=shown) posix_visibility(v,visible=shown);
         unsigned effects=posix_tick(options.host,v,grid_cols,grid_rows,&bell,&options.config,focused,
-                                    !SEND(BOOL)(window,SEL_OF("isMiniaturized")),
+                                    visible,
                                     (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL,&shape);
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);

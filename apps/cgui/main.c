@@ -87,6 +87,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                      target->bottom - target->top, SWP_NOZORDER | SWP_NOACTIVATE);
         return 0;
     }
+    case WM_WINDOWPOSCHANGED:
+        if (g_session) termole_session_visibility(g_session,IsWindowVisible(window) && !IsIconic(window));
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_SIZE:
         if (g_view) {
             RECT client;
@@ -155,6 +158,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
         termole_session_destroy(g_session);
+        g_session=NULL;
         DestroyWindow(window);
         return 1;
     }
@@ -179,6 +183,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (termole_cview_create(window, g_session, &view_options, &g_view) != TERMOLE_STATUS_OK) {
         fputs("termole: cannot create window\n", stderr);
         termole_session_destroy(g_session);
+        g_session=NULL;
         DestroyWindow(window);
         return 1;
     }
@@ -192,14 +197,18 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     MoveWindow(termole_cview_hwnd(g_view), 0, 0, client.right, client.bottom, TRUE);
     if (!share_listen()) {
         termole_cview_destroy(g_view);
+        g_view=NULL;
         termole_session_destroy(g_session);
+        g_session=NULL;
         DestroyWindow(window);
         return 1;
     }
     ShowWindow(window, show);
     if (!SetTimer(window, 1, 50, NULL)) {
         termole_cview_destroy(g_view);
+        g_view=NULL;
         termole_session_destroy(g_session);
+        g_session=NULL;
         DestroyWindow(window);
         return 1;
     }

@@ -74,6 +74,7 @@ public:
     char *selected_text(size_t *length) const;
     bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);
+    void visibility(bool visible);
     termole_modes modes() const;
     void set_width(termole_width_policy policy);
     bool running() const;

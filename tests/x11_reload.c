@@ -430,6 +430,17 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&page);
     XFlush(d);
     if (!expect_reply("J")) return 83;
+    fputs("\033[?998n\033[?2033h",stdout);
+    fflush(stdout);
+    if (!expect_reply("\033[?999;1n\033[?999;1n")) return 131;
+    XUnmapWindow(d,win);
+    XFlush(d);
+    if (!expect_reply("\033[?999;2n")) return 132;
+    XMapWindow(d,win);
+    XFlush(d);
+    if (!expect_reply("\033[?999;1n")) return 133;
+    fputs("\033[?2033l",stdout);
+    fflush(stdout);
     if (!sized_ink(d,win)) return 128;
     fputs("\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);

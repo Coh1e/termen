@@ -331,6 +331,12 @@ bool PosixSession::report_mouse(const termole_mouse_event* event)
     return termole_vt_report_mouse(vt_, event) != 0;
 }
 
+void PosixSession::visibility(bool visible)
+{
+    std::lock_guard lock(mutex_);
+    if (vt_) (void)termole_vt_visibility(vt_,visible);
+}
+
 void PosixSession::focus(bool gained)
 {
     std::lock_guard lock(mutex_);
@@ -585,6 +591,12 @@ int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd()
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
 int posix_wait(posix_view *v) { return v->app ? v->code : v->session->wait(); }
+void posix_visibility(posix_view *v, bool visible)
+try {
+    if (v->app) (void)termole_vt_visibility(v->vt,visible);
+    else v->session->visibility(visible);
+} catch (...) {}
+
 void posix_focus(posix_view *v, bool gained)
 try {
     if (!v->app) v->session->focus(gained);

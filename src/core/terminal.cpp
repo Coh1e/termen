@@ -50,6 +50,7 @@ Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
       cells_(static_cast<size_t>(columns_) * rows_, Cell{}), prompts_(rows_), wraps_(rows_), scroll_bottom_(rows_ - 1)
 {
+    reset_tabs();
     set_colors({nullptr,kDefaultForeground,kDefaultBackground});
     // Document rows use signed 32-bit coordinates, including the live grid.
     history_limit_ = std::min<uint32_t>(history_limit, INT32_MAX - kMaxRows);
@@ -72,19 +73,30 @@ const Cell& Terminal::at(uint16_t column, uint16_t row) const
     return cells_[static_cast<size_t>(row) * columns_ + column];
 }
 
-void Terminal::reset()
+void Terminal::reset_tabs()
 {
-    cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
-    ++generation_;
-    scrollback_.clear();
-    prompts_.assign(rows_, 0);
-    wraps_.assign(rows_, 0);
-    commands_[0] = commands_[1] = {};
-    primary_prompts_.clear();
-    primary_wraps_.clear();
-    primary_pending_ = false;
-    primary_cells_.clear();
-    alternate_ = false;
+    tabs_.assign(columns_,0);
+    for (size_t i=0;i<tabs_.size();i+=8) tabs_[i]=1;
+}
+
+void Terminal::move_tabs(int direction,int count,bool fallback)
+{
+    int target=cursor_column_;
+    for (int i=target+direction;i>=0 && i<columns_;i+=direction) {
+        if (!tabs_[i]) continue;
+        target=i;
+        if (!--count) break;
+    }
+    // HT falls back to the right margin. CHT and CBT only visit real stops.
+    if (target==cursor_column_ && !fallback) return;
+    cursor_column_=static_cast<uint16_t>(fallback && count ? columns_-1 : target);
+    wrap_pending_=false;
+}
+
+void Terminal::reset_modes()
+{
+    // DECSTR keeps the primary cursor, pending wrap, colors and tab stops.
+    leave_alternate_screen();
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
     origin_mode_ = false;
@@ -93,10 +105,9 @@ void Terminal::reset()
     alternate_scroll_ = scroll_default_;
     report_theme_ = false;
     report_focus_ = false;
+    report_visibility_ = false;
     bell_enabled_ = true;
-    directory_uri_.clear();
     pointer_shape_ = TERMOLE_POINTER_TEXT;
-    shell_ = {};
     reset_notifications();
     bracketed_paste_ = false;
     application_cursor_ = false;
@@ -111,12 +122,35 @@ void Terminal::reset()
     saved_modes_.clear();
     grapheme_ = grapheme_default_;
     join_next_ = false;
+    cursor_visible_=auto_wrap_=reverse_wrap_=true;
+    charsets_={};
+    link_.reset();
+    protected_=false;
+    title_stack_.clear();
+    change_title({});
+}
+
+void Terminal::reset()
+{
+    cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
+    ++generation_;
+    scrollback_.clear();
+    prompts_.assign(rows_, 0);
+    wraps_.assign(rows_, 0);
+    commands_[0] = commands_[1] = {};
+    primary_prompts_.clear();
+    primary_wraps_.clear();
+    primary_pending_ = false;
+    primary_cells_.clear();
+    alternate_ = false;
+    directory_uri_.clear();
+    shell_ = {};
+    reset_modes();
+    reset_tabs();
     cursor_column_ = 0;
     cursor_row_ = 0;
-    cursor_visible_ = true;
     cursor_override_ = 0;
     blink_mode_ = false;
-    auto_wrap_ = true;
     wrap_pending_ = false;
     foreground_ = kColorDefault;
     underline_color_ = kColorDefault;
@@ -126,9 +160,8 @@ void Terminal::reset()
     dynamic_ = {};
     palette_stack_.clear();
     palette_position_ = 0;
-    link_.reset();
     primary_link_.reset();
-    protected_ = primary_protected_ = false;
+    primary_protected_ = false;
     saved_[0] = saved_[1] = {};
     state_ = State::Ground;
     params_.clear();
@@ -143,8 +176,6 @@ void Terminal::reset()
     colon_after_ = 0;
     params_overflow_ = false;
     reset_osc();
-    title_stack_.clear();
-    change_title({});
     last_printed_ = U' ';
 }
 
@@ -285,6 +316,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     pending = cursor_pending;
     columns_ = columns;
     rows_ = rows;
+    reset_tabs();
     cursor_column_ = std::min(cursor_column_, static_cast<uint16_t>(columns_ - 1));
     cursor_row_ = std::min(cursor_row_, static_cast<uint16_t>(rows_ - 1));
     scroll_top_ = 0;
@@ -334,6 +366,15 @@ void Terminal::input(char32_t codepoint, bool malformed)
             execute_control(codepoint);
             return;
         }
+        if (codepoint>=0x21 && codepoint<=0x7e) {
+            const auto set=charsets_.sets[charsets_.single ? charsets_.single : charsets_.active];
+            charsets_.single=0;
+            if (set==U'0' && codepoint>=0x5f) {
+                static constexpr std::u32string_view graphics=U" ◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·";
+                static_assert(graphics.size()==32);
+                codepoint=graphics[codepoint-0x5f];
+            } else if (set==U'A' && codepoint==U'#') codepoint=U'£';
+        }
         print(codepoint);
         return;
 
@@ -342,6 +383,9 @@ void Terminal::input(char32_t codepoint, bool malformed)
         return;
 
     case State::EscapeIntermediate:
+        if (intermediate_>=U'(' && intermediate_<=U'+' &&
+            (codepoint==U'0' || codepoint==U'A' || codepoint==U'B'))
+            charsets_.sets[intermediate_-U'(']=codepoint;
         state_ = codepoint == 0x1B ? State::Escape : State::Ground;
         return;
 
@@ -485,12 +529,17 @@ void Terminal::handle_escape(char32_t codepoint)
     }
     if (codepoint == U'(' || codepoint == U')' || codepoint == U'*' || codepoint == U'+' ||
         codepoint == U'#' || codepoint == U'%' || codepoint == U' ') {
+        intermediate_=codepoint;
         state_ = State::EscapeIntermediate;
         return;
     }
 
     state_ = State::Ground;
     switch (codepoint) {
+    case U'N': charsets_.single=2; break;
+    case U'O': charsets_.single=3; break;
+    case U'n': charsets_.active=2; break;
+    case U'o': charsets_.active=3; break;
     case U'=': application_keypad_ = true; break;
     case U'>': application_keypad_ = false; break;
     case U'7':
@@ -498,6 +547,9 @@ void Terminal::handle_escape(char32_t codepoint)
         break;
     case U'8':
         restore_cursor();
+        break;
+    case U'H':
+        tabs_[cursor_column_]=1;
         break;
     case U'D':
         linefeed();
@@ -529,7 +581,7 @@ void Terminal::handle_csi(char32_t codepoint)
         return;
     }
     if (private_marker_ == U'!') {
-        if (codepoint == U'p') reset_notifications();
+        if (codepoint == U'p') reset_modes();
         state_ = codepoint >= 0x40 && codepoint <= 0x7e ? State::Ground : State::CsiIgnore;
         return;
     }
@@ -645,6 +697,7 @@ void Terminal::enter_alternate_screen()
     primary_cursor_column_ = cursor_column_;
     primary_cursor_row_ = cursor_row_;
     primary_cursor_visible_ = cursor_visible_;
+    primary_charsets_=charsets_;
     primary_link_ = std::move(link_);
     primary_protected_ = protected_;
     protected_ = false;
@@ -674,6 +727,7 @@ void Terminal::leave_alternate_screen()
     cursor_column_ = std::min(primary_cursor_column_, static_cast<uint16_t>(columns_ - 1));
     cursor_row_ = std::min(primary_cursor_row_, static_cast<uint16_t>(rows_ - 1));
     cursor_visible_ = primary_cursor_visible_;
+    charsets_=primary_charsets_;
     link_ = std::move(primary_link_);
     protected_ = primary_protected_;
     underline_color_ = primary_underline_color_;
@@ -723,6 +777,18 @@ void Terminal::set_light_theme(bool light)
     if (light_theme_ == light) return;
     light_theme_ = light;
     if (report_theme_) respond(light ? "\033[?997;2n" : "\033[?997;1n");
+}
+
+void Terminal::report_visibility()
+{
+    respond(visible_ ? "\033[?999;1n" : "\033[?999;2n");
+}
+
+void Terminal::visibility(bool visible)
+{
+    if (visible_==visible) return;
+    visible_=visible;
+    if (report_visibility_) report_visibility();
 }
 
 void Terminal::focus(bool gained)
@@ -840,7 +906,7 @@ void Terminal::dispatch_csi(char32_t final)
         cursor_column_ = 0;
         wrap_pending_ = false;
         break;
-    case U'G':
+    case U'G': case U'`':
         cursor_column_ = static_cast<uint16_t>(std::clamp(param(0, 1) - 1, 0, columns_ - 1));
         wrap_pending_ = false;
         break;
@@ -916,18 +982,30 @@ void Terminal::dispatch_csi(char32_t final)
             else if (!private_marker_ && mode == 4) insert_mode_ = final == U'h';
         }
         break;
-    case U'I':
-        for (int index = 0; index < std::max(1, param(0, 1)); ++index) {
-            const int next = (static_cast<int>(cursor_column_) / 8 + 1) * 8;
-            cursor_column_ = static_cast<uint16_t>(std::min(next, columns_ - 1));
+    case U'I': case U'Z':
+        if (!private_marker_) move_tabs(final==U'I' ? 1 : -1,std::max(1,param(0,1)),false);
+        break;
+    case U'g':
+        if (!private_marker_ && param(0,0)==0) tabs_[cursor_column_]=0;
+        else if (!private_marker_ && param(0,0)==3) std::fill(tabs_.begin(),tabs_.end(),0);
+        break;
+    case U'W':
+        if (private_marker_==U'?' && param(0,0)==5) reset_tabs();
+        else if (!private_marker_) {
+            switch (param(0,0)) {
+            case 0: tabs_[cursor_column_]=1; break;
+            case 2: tabs_[cursor_column_]=0; break;
+            case 5: std::fill(tabs_.begin(),tabs_.end(),0); break;
+            }
         }
-        wrap_pending_ = false;
         break;
     case U'm':
         apply_sgr();
         break;
     case U'n':
-        if (private_marker_ == U'?' && params_.size() == 1 && param(0,0) == 996) {
+        if (private_marker_ == U'?' && params_.size()==1 && param(0,0)==998) {
+            report_visibility();
+        } else if (private_marker_ == U'?' && params_.size() == 1 && param(0,0) == 996) {
             respond(light_theme_ ? "\033[?997;2n" : "\033[?997;1n");
         } else if (param(0, 0) == 5) {
             respond("\x1b[0n");
@@ -954,13 +1032,6 @@ void Terminal::dispatch_csi(char32_t final)
         break;
     case U'u':
         restore_cursor();
-        break;
-    case U'Z':
-        for (int index = 0; index < std::max(1, param(0, 1)); ++index) {
-            const int previous = ((static_cast<int>(cursor_column_) - 1) / 8) * 8;
-            cursor_column_ = static_cast<uint16_t>(std::max(0, previous));
-        }
-        wrap_pending_ = false;
         break;
     case U'r':
         set_scroll_region(param(0, 1) - 1, param(1, rows_) - 1);
@@ -1416,18 +1487,26 @@ void Terminal::execute_control(char32_t codepoint)
     case 0x08: // BS
         wrap_pending_ = false;
         if (cursor_column_ > 0) --cursor_column_;
+        else if (reverse_wrap_ && auto_wrap_ && cursor_row_>scroll_top_ && wraps_[cursor_row_-1]) {
+            --cursor_row_;
+            cursor_column_=columns_-1;
+        }
         break;
-    case 0x09: { // HT
-        wrap_pending_ = false;
-        const int next = (static_cast<int>(cursor_column_) / 8 + 1) * 8;
-        cursor_column_ = static_cast<uint16_t>(std::min(next, static_cast<int>(columns_) - 1));
+    case 0x09: // HT
+        move_tabs(1,1,true);
         break;
-    }
+    case 0x88: // HTS
+        tabs_[cursor_column_]=1;
+        break;
     case 0x0A: // LF
     case 0x0B: // VT
     case 0x0C: // FF
         linefeed();
         break;
+    case 0x0E: charsets_.active=1; break;
+    case 0x0F: charsets_.active=0; break;
+    case 0x8E: charsets_.single=2; break;
+    case 0x8F: charsets_.single=3; break;
     case 0x0D: // CR
         cursor_column_ = 0;
         wrap_pending_ = false;
@@ -1897,7 +1976,9 @@ void Terminal::erase_in_line(int mode)
 
 void Terminal::insert_lines(int count)
 {
-    if (count <= 0 || cursor_row_ > scroll_bottom_) return;
+    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_) return;
+    cursor_column_=0;
+    wrap_pending_=false;
     count = std::min<int>(count, static_cast<int>(scroll_bottom_) - cursor_row_ + 1);
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
@@ -1912,7 +1993,9 @@ void Terminal::insert_lines(int count)
 
 void Terminal::delete_lines(int count)
 {
-    if (count <= 0 || cursor_row_ > scroll_bottom_) return;
+    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_) return;
+    cursor_column_=0;
+    wrap_pending_=false;
     count = std::min<int>(count, static_cast<int>(scroll_bottom_) - cursor_row_ + 1);
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
@@ -2076,6 +2159,7 @@ int Terminal::private_status(int mode) const
     case 7: active = auto_wrap_; break;
     case 12: active = blink_mode_; break;
     case 25: active = cursor_visible_; break;
+    case 45: active = reverse_wrap_; break;
     case 66: active = application_keypad_; break;
     case 67: active = backspace_bs_; break;
     case 1034: active = meta_high_bit_; break;
@@ -2093,6 +2177,7 @@ int Terminal::private_status(int mode) const
     case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
     case 2031: active = report_theme_; break;
+    case 2033: active = report_visibility_; break;
     case 2027: active = grapheme_; break;
     case 737769: active = ime_enabled_; break;
     default: return 0;
@@ -2112,10 +2197,11 @@ void Terminal::set_private_mode(int mode, bool enabled)
         break;
     case 7:
         auto_wrap_ = enabled;
-        if (!enabled) wrap_pending_ = false;
+        wrap_pending_ = false;
         break;
     case 12: blink_mode_ = enabled; break;
     case 25: cursor_visible_ = enabled; break;
+    case 45: reverse_wrap_ = enabled; break;
     case 66: application_keypad_ = enabled; break;
     case 67: backspace_bs_ = enabled; break;
     case 1034: meta_high_bit_ = enabled; break;
@@ -2154,6 +2240,10 @@ void Terminal::set_private_mode(int mode, bool enabled)
         break;
     case 2004: bracketed_paste_ = enabled; break;
     case 2031: report_theme_ = enabled; break;
+    case 2033:
+        report_visibility_=enabled;
+        if (enabled) report_visibility();
+        break;
     case 2027: grapheme_ = enabled; join_next_ = false; break;
     case 737769: ime_enabled_ = enabled; break;
     }
@@ -2161,7 +2251,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
 
 void Terminal::save_cursor()
 {
-    saved_[alternate_] = {cursor_column_, cursor_row_, foreground_, background_, attributes_, underline_color_};
+    saved_[alternate_] = {cursor_column_, cursor_row_, foreground_, background_, attributes_, underline_color_, charsets_};
 }
 
 void Terminal::restore_cursor()
@@ -2173,6 +2263,7 @@ void Terminal::restore_cursor()
     background_ = cursor.background;
     attributes_ = cursor.attributes;
     underline_color_ = cursor.underline_color;
+    charsets_=cursor.charsets;
     wrap_pending_ = false;
 }
 

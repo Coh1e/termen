@@ -573,6 +573,12 @@ bool NativeSession::report_mouse(const termole_mouse_event* event)
     return termole_vt_report_mouse(vt_, event) != 0;
 }
 
+void NativeSession::visibility(bool visible)
+{
+    std::lock_guard lock(mutex_);
+    if (vt_) (void)termole_vt_visibility(vt_,visible);
+}
+
 void NativeSession::focus(bool gained)
 {
     std::lock_guard lock(mutex_);

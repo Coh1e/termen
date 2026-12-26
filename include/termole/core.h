@@ -230,6 +230,7 @@ void termole_vt_set_alternate_scroll(termole_vt* vt, int enabled);
    arrow keys via write_pty when mode 1007 is set. Negative lines scroll up. */
 int termole_vt_alternate_scroll(termole_vt* vt, int lines);
 /* Update host focus without scrolling. DEC 1004 reports use write_pty. */
+termole_core_status termole_vt_visibility(termole_vt* vt, int visible);
 termole_core_status termole_vt_focus(termole_vt* vt, int gained);
 termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out_modes);
 

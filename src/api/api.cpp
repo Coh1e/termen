@@ -328,6 +328,16 @@ int TERMOLE_CALL termole_session_alternate_scroll(termole_session* session, int 
     return session && session->implementation && session->implementation->alternate_scroll(lines);
 }
 
+termole_status TERMOLE_CALL termole_session_visibility(termole_session* session, int visible)
+{
+    return guard([&]() -> termole_status {
+        if (!session || !session->implementation)
+            return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "session is null");
+        session->implementation->visibility(visible != 0);
+        return TERMOLE_STATUS_OK;
+    });
+}
+
 termole_status TERMOLE_CALL termole_session_focus(termole_session* session, int gained)
 {
     return guard([&]() -> termole_status {

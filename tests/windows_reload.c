@@ -123,6 +123,12 @@ static int child(void)
         if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 34;
         if (memcmp(actual+used,expected+used,n)) return 35;
     }
+    const char visibility[]="\033[?998n\033[?2033h\033[?2033l";
+    if (!WriteFile(out,visibility,sizeof visibility-1,&n,NULL)) return 41;
+    for (const wchar_t *p=L"\033[?999;2n\033[?999;2n";*p;++p) {
+        wchar_t byte;
+        if (!ReadConsoleW(in,&byte,1,&n,NULL) || n!=1 || byte!=*p) return 42;
+    }
     const char notices[]="\033]777;notify;job;done\a\033]9;suppressed\a";
     wchar_t received;
     if (!WriteFile(out,notices,sizeof notices-1,&n,NULL) ||

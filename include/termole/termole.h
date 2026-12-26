@@ -271,6 +271,9 @@ TERMOLE_API termole_status TERMOLE_CALL
 termole_session_focus(termole_session* session, int gained);
 
 TERMOLE_API termole_status TERMOLE_CALL
+termole_session_visibility(termole_session* session, int visible);
+
+TERMOLE_API termole_status TERMOLE_CALL
 termole_session_document_state(termole_session* session, termole_document_state* out);
 
 TERMOLE_API termole_status TERMOLE_CALL
