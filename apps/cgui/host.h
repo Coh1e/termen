@@ -4,6 +4,12 @@
 #include <termole/core.h>
 
 typedef struct script_host script_host;
+/* A notification retained across reload may still be displayed, but its
+   eventual click belongs to the script that received the original event. */
+static inline bool script_owns_notification(const termole_shell_batch *batch,int index)
+{
+    return index>=batch->script_start && index<batch->notification_count;
+}
 enum script_text { SCRIPT_VISIBLE, SCRIPT_SCROLLBACK, SCRIPT_SELECTED, SCRIPT_OUTPUT };
 typedef struct {
     uint16_t cols,rows;

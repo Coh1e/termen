@@ -251,7 +251,7 @@ static void queue_notice(desktop_state *s,const termole_shell_batch *batch,int i
     notice_file_set(&s->file,image);
     free(image);
     s->notice=batch->notifications[index];
-    s->scripted=index>=batch->script_start;
+    s->scripted=script_owns_notification(batch,index);
     s->queued=true;
 }
 

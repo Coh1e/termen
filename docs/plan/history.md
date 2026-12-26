@@ -527,7 +527,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 通过 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | visual_preview_redraw、timer_script | 保留渲染器、网格与文本，检查 WARP 8/10/16 位、伽马和边框往返。脚本接受 10 位、拒绝 12 位并保留原值。 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 通过 | failed_transfer | 真实 Pipe 活跃时拒绝无上下文重载，旧 bell 回调可写入并设倍率 17。C 按单元格合成图像，使用 8452 右移分开验证已有和未完成 Sixel。 |
-| src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | 待映射 | 未测 |
+| src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | pending_alerts | 真实 VT 批次与脚本上下文切换，重载前事件仍触发桌面过滤和限速，模拟点击不进入新上下文。重载后四种回调各一次。 |
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 通过 | windows_grid_resize、windows_reload | 拖动延迟、缩放与字体重载，使用 GDI，未逐帧比对 Direct2D |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 通过 | software | 同一 VT 帧按旧版顺序重载 TOML 和触发 F6/F7/F8，检查 10 组共 40 个色块中心像素。使用实心字形掩码，字体栅格化另测。 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |

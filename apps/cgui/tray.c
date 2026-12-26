@@ -132,7 +132,7 @@ static void apply_event(void *context,enum tray_action action,unsigned index,
     switch (action) {
     case TRAY_SHOW:
         if (b->selected>=0 && index==(unsigned)b->selected) {
-            show(tray,&b->batch->notifications[index],index>=b->batch->script_start,index);
+            show(tray,&b->batch->notifications[index],script_owns_notification(b->batch,index),index);
             b->selected=-1;
         }
         break;
@@ -160,7 +160,7 @@ void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected)
     tray_batch events={tray,batch,selected};
     termole_dispatch_tray(tray->session,apply_event,&events);
     // A local bell notification has no corresponding VT event.
-    if (events.selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start,selected);
+    if (events.selected>=0) show(tray,&batch->notifications[selected],script_owns_notification(batch,selected),selected);
     if (tray->deadline && GetTickCount64()>=tray->deadline) tray_clear(tray,true);
     if (tray->helper.active) {
         int action=notice_poll(&tray->helper,tray->message.button_count);
