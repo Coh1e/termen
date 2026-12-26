@@ -21,7 +21,15 @@ extern "C" {
 bool share_prepare(bool enabled, bool pipe_io);
 bool share_listen(void);
 void share_stop(void);
-int server_run(const share_char *pid_target);
+typedef struct {
+    void *context;
+    int (*read)(void *,char *,size_t);
+    bool (*write)(void *,bool,const char *,size_t);
+    bool (*alive)(void *);
+} hosted_io;
+typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
+int server_run(const share_char *pid_target, hosted_entry entry);
+int server_client(int argc,share_char **argv);
 bool server_list(uint32_t pid);
 int share_cli(int argc, share_char **argv);
 

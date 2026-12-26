@@ -43,6 +43,22 @@ bool process_user_sid(HANDLE process, std::wstring& sid, std::string& error)
     return true;
 }
 
+bool integrity_level(HANDLE process, DWORD& level)
+{
+    HANDLE handle = nullptr;
+    if (!::OpenProcessToken(process, TOKEN_QUERY, &handle)) return false;
+    win::unique_handle token(handle);
+    DWORD size = 0;
+    ::GetTokenInformation(handle, TokenIntegrityLevel, nullptr, 0, &size);
+    std::vector<std::byte> data(size);
+    if (!size || !::GetTokenInformation(handle, TokenIntegrityLevel, data.data(), size, &size))
+        return false;
+    auto sid = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(data.data())->Label.Sid;
+    if (!::IsValidSid(sid) || !*::GetSidSubAuthorityCount(sid)) return false;
+    level = *::GetSidSubAuthority(sid, *::GetSidSubAuthorityCount(sid) - 1);
+    return true;
+}
+
 bool pipe_identity(std::string_view name, std::wstring& path, std::wstring& sid,
                    DWORD& login, std::string& error)
 {
@@ -121,9 +137,14 @@ LocalHandle connect_local(std::string_view name, std::string& error)
     std::wstring sid;
     DWORD login = 0;
     if (!pipe_identity(name, path, sid, login, error)) return invalid_handle;
-    win::unique_handle pipe(::CreateFileW(
+    auto open_pipe = [&] { return ::CreateFileW(
         path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-        FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr));
+        FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr); };
+    win::unique_handle pipe(open_pipe());
+    for (int i = 0; pipe.get() == INVALID_HANDLE_VALUE && i < 8; ++i) {
+        if (::GetLastError() != ERROR_PIPE_BUSY || !::WaitNamedPipeW(path.c_str(), 250)) break;
+        pipe.reset(open_pipe());
+    }
     if (pipe.get() == INVALID_HANDLE_VALUE) {
         error = win::system_error("connect to Termole", ::GetLastError()).message;
         return invalid_handle;
@@ -134,7 +155,7 @@ LocalHandle connect_local(std::string_view name, std::string& error)
 
 bool run_local_listener(std::string_view name, const ServeClient& serve,
                         const std::atomic_bool& stop, const std::function<void()>& ready,
-                        std::string& error)
+                        std::string& error, bool hand_off)
 {
     std::wstring path;
     std::wstring sid;
@@ -149,9 +170,13 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
     }
     std::unique_ptr<void, LocalMemory> descriptor(raw);
     SECURITY_ATTRIBUTES security{ sizeof(security), raw, FALSE };
-    win::unique_handle pipe(::CreateNamedPipeW(
-        path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
-        PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 65536, 65536, 0, &security));
+    auto make_pipe=[&](DWORD flags) {
+        return win::unique_handle(::CreateNamedPipeW(path.c_str(),
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | flags,
+            PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            hand_off ? PIPE_UNLIMITED_INSTANCES : 1,65536,65536,0,&security));
+    };
+    auto pipe=make_pipe(FILE_FLAG_FIRST_PIPE_INSTANCE);
     if (pipe.get() == INVALID_HANDLE_VALUE) {
         error = win::system_error("create Termole pipe", ::GetLastError()).message;
         return false;
@@ -177,6 +202,9 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
                     return true;
                 }
                 if (!GetOverlappedResult(pipe.get(), &operation, &transferred, TRUE)) return false;
+            } else if (code==ERROR_NO_DATA) {
+                ::DisconnectNamedPipe(pipe.get());
+                continue;
             } else if (code != ERROR_PIPE_CONNECTED) {
                 error = win::system_error("accept Termole connection", code).message;
                 return false;
@@ -185,6 +213,29 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
         ULONG client_login = 0;
         const bool same_login = ::GetNamedPipeClientSessionId(pipe.get(), &client_login) &&
             client_login == login;
+        if (same_login && hand_off) {
+            // Keep the name continuously owned while the worker owns the
+            // connected instance. Verify the client token as well as the ACL.
+            ULONG pid=0;
+            std::wstring peer_sid;
+            ::GetNamedPipeClientProcessId(pipe.get(),&pid);
+            win::unique_handle peer(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid));
+            DWORD local_level = 0, peer_level = 0;
+            if (!peer || !process_user_sid(peer.get(),peer_sid,error) || peer_sid!=sid ||
+                !integrity_level(::GetCurrentProcess(),local_level) ||
+                !integrity_level(peer.get(),peer_level) || peer_level!=local_level) {
+                ::DisconnectNamedPipe(pipe.get());
+                continue;
+            }
+            auto next=make_pipe(0);
+            if (next.get()==INVALID_HANDLE_VALUE) {
+                ::DisconnectNamedPipe(pipe.get());
+                continue;
+            }
+            if (!serve(pipe.release())) return true;
+            pipe=std::move(next);
+            continue;
+        }
         const bool keep = !same_login || serve(pipe.get());
         ::DisconnectNamedPipe(pipe.get());
         if (!keep) return true;

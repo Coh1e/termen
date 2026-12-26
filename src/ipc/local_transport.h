@@ -23,7 +23,7 @@ bool expected_peer(LocalHandle handle, uint32_t pid);
 LocalHandle connect_local(std::string_view name, std::string& error);
 bool run_local_listener(std::string_view name, const ServeClient& serve,
                         const std::atomic_bool& stop, const std::function<void()>& ready,
-                        std::string& error);
+                        std::string& error, bool hand_off=false);
 void close_local(LocalHandle handle);
 bool send_bytes(LocalHandle handle, std::span<const uint8_t> bytes);
 bool read_bytes(LocalHandle handle, std::span<uint8_t> bytes);

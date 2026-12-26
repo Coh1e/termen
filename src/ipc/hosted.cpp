@@ -1,0 +1,232 @@
+#include "ipc/hosted.h"
+#include "ipc/session_protocol.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <thread>
+#include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#else
+#include <poll.h>
+#include <unistd.h>
+#endif
+
+namespace termole::ipc {
+namespace {
+using Text=std::basic_string<share_char>;
+using Header=std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE>;
+constexpr size_t chunk=16384, max_request=1024*1024;
+enum : uint8_t { input=0x34, output, diagnostic, credit, result };
+
+bool send_frame(LocalHandle peer,uint8_t type,const void *data=nullptr,size_t size=0)
+{
+    Header h{};
+    termole_ipc_write_header(h.data(),{static_cast<uint32_t>(size),type,TERMOLE_IPC_VERSION});
+    return send_bytes(peer,h) && (!size || send_bytes(peer,{static_cast<const uint8_t*>(data),size}));
+}
+
+bool receive(LocalHandle peer,termole_ipc_header& frame)
+{
+    Header h{};
+    return read_bytes(peer,h) && termole_ipc_read_header(h.data(),&frame) &&
+           frame.version==TERMOLE_IPC_VERSION && frame.size<=chunk;
+}
+
+// Return -1 for disconnect, 0 for idle, 1 when the next frame is readable.
+int available(LocalHandle peer)
+{
+#ifdef _WIN32
+    DWORD bytes=0;
+    return PeekNamedPipe(peer,nullptr,0,nullptr,&bytes,nullptr) ? (bytes ? 1 : 0) : -1;
+#else
+    pollfd p{peer,POLLIN,0};
+    int n=poll(&p,1,0);
+    if (n<0) return errno==EINTR ? 0 : -1;
+    if (!n) return 0;
+    return (p.revents&(POLLERR|POLLNVAL|POLLHUP)) ? -1 : 1;
+#endif
+}
+
+struct Channel {
+    LocalHandle peer;
+    const std::atomic_bool& stopping;
+    bool failed=false;
+    static bool alive(void *ctx) {
+        auto& c=*static_cast<Channel*>(ctx);
+        return !c.failed && !c.stopping && available(c.peer)>=0;
+    }
+    static int read(void *ctx,char *dst,size_t capacity) {
+        auto& c=*static_cast<Channel*>(ctx);
+        if (c.failed || available(c.peer)!=1) return -1;
+        termole_ipc_header frame{};
+        if (!receive(c.peer,frame) || frame.type!=input || frame.size>capacity ||
+            (frame.size && (!read_bytes(c.peer,{reinterpret_cast<uint8_t*>(dst),frame.size}) ||
+                            !send_frame(c.peer,credit)))) {
+            c.failed=true;
+            return -1;
+        }
+        return static_cast<int>(frame.size);
+    }
+    static bool write(void *ctx,bool error,const char *data,size_t size) {
+        auto& c=*static_cast<Channel*>(ctx);
+        while (size && !c.failed) {
+            size_t n=std::min(size,chunk);
+            if (!send_frame(c.peer,error ? diagnostic : output,data,n)) c.failed=true;
+            size-=n;
+            data+=n;
+        }
+        return !c.failed;
+    }
+};
+
+#ifdef _WIN32
+#define ARG(x) L##x
+#else
+#define ARG(x) x
+#endif
+// Keep the hosted entry separate from process-global CLI actions. Validate
+// the entire option prefix on both sides before dispatching a window.
+size_t script_index(const std::vector<Text>& args,bool& pipe,bool& errors)
+{
+    for (size_t i=1;i<args.size();++i) {
+        const auto& arg=args[i];
+        if (arg==ARG("--pipe")) pipe=true;
+        else if (arg==ARG("--stderr")) errors=true;
+        else if (arg==ARG("--borderless")) continue;
+        else if (arg==ARG("-T") || arg==ARG("-W") || arg==ARG("-w")) ++i;
+        else if (arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
+                 (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return i+1;
+        else return 0;
+    }
+    return 0;
+}
+
+int read_stdin(uint8_t *buffer)
+{
+#ifdef _WIN32
+    HANDLE h=GetStdHandle(STD_INPUT_HANDLE);
+    DWORD n=0,limit=chunk;
+    if (GetFileType(h)==FILE_TYPE_CHAR) return 0;
+    if (GetFileType(h)==FILE_TYPE_PIPE) {
+        if (!PeekNamedPipe(h,nullptr,0,nullptr,&limit,nullptr)) return 0;
+        if (!limit) return -1;
+    }
+    return ReadFile(h,buffer,std::min<DWORD>(limit,chunk),&n,nullptr) ? static_cast<int>(n) : 0;
+#else
+    if (isatty(STDIN_FILENO)) return 0;
+    pollfd p{STDIN_FILENO,POLLIN,0};
+    if (poll(&p,1,0)<=0) return -1;
+    auto n=read(STDIN_FILENO,buffer,chunk);
+    return n<0 && errno!=EINTR && errno!=EAGAIN ? 0 : static_cast<int>(n);
+#endif
+}
+
+int relay(LocalHandle peer,bool pipe,bool errors)
+{
+#ifdef _WIN32
+    if (pipe) _setmode(_fileno(stdout),_O_BINARY);
+    if (errors) _setmode(_fileno(stderr),_O_BINARY);
+#endif
+    std::array<uint8_t,chunk> buffer{};
+    // At most one input chunk outstanding, leaving room for the exit ACK
+    // even if the application finishes without consuming stdin.
+    bool writable=pipe,eof=false;
+    for (;;) {
+        if (writable && !eof) {
+            int n=read_stdin(buffer.data());
+            if (n>=0) {
+                if (!send_frame(peer,input,buffer.data(),n)) return 1;
+                writable=false;
+                eof=n==0;
+            }
+        }
+        int state=available(peer);
+        if (state<0) return 1;
+        if (!state) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            continue;
+        }
+        termole_ipc_header frame{};
+        if (!receive(peer,frame) || !read_bytes(peer,{buffer.data(),frame.size})) return 1;
+        if (frame.type==credit && !frame.size) writable=true;
+        else if (frame.type==result && frame.size==4) {
+            send_frame(peer,TERMOLE_IPC_OK);
+            return static_cast<int>(termole_ipc_load_u32(buffer.data()));
+        } else {
+            if (!(frame.type==output && pipe) && !(frame.type==diagnostic && errors)) return 1;
+            FILE *stream=frame.type==output ? stdout : stderr;
+            if (fwrite(buffer.data(),1,frame.size,stream)!=frame.size || fflush(stream)) return 1;
+        }
+    }
+}
+}
+
+void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::atomic_bool& stopping)
+{
+    if (!size || size>max_request || size%sizeof(share_char)) return;
+    std::vector<share_char> data(size/sizeof(share_char));
+    if (!read_bytes(peer,{reinterpret_cast<uint8_t*>(data.data()),size}) || data.back()) return;
+    std::vector<Text> args{ARG("termole")};
+    for (size_t offset=0;offset<data.size();) {
+        if (args.size()>=4096) return;
+        args.emplace_back(data.data()+offset);
+        offset+=args.back().size()+1;
+    }
+    bool pipe=false,errors=false;
+    size_t index=script_index(args,pipe,errors);
+    if (!index || !std::filesystem::path(args[index]).is_absolute()) return;
+    std::vector<share_char*> argv;
+    for (auto& arg:args) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    Channel channel{peer,stopping};
+    const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive};
+    int status=entry(static_cast<int>(args.size()),argv.data(),&io);
+    uint8_t bytes[4];
+    termole_ipc_store_u32(bytes,static_cast<uint32_t>(status));
+    if (channel.failed || !send_frame(peer,result,bytes,4)) return;
+    termole_ipc_header ack{};
+    if (receive(peer,ack) && ack.type==input) {
+        std::array<uint8_t,chunk> rest{};
+        if (read_bytes(peer,{rest.data(),ack.size})) receive(peer,ack);
+    }
+}
+
+int launch(int argc,share_char **argv)
+{
+    if (argc<3) return 2;
+    uint32_t pid=0;
+    for (auto c:Text(argv[0])) {
+        if (c<'0' || c>'9' || pid>(UINT32_MAX-(c-'0'))/10) return 2;
+        pid=pid*10+c-'0';
+    }
+    std::vector<Text> args(argv,argv+argc);
+    bool pipe=false,errors=false;
+    size_t index=script_index(args,pipe,errors);
+    if (!pid || !index || argc>4096) return 2;
+    args[index]=std::filesystem::absolute(args[index]).native();
+    Text payload;
+    for (int i=1;i<argc;i++) {
+        payload+=args[i];
+        payload.push_back(0);
+        if (payload.size()>max_request/sizeof(share_char)) return 2;
+    }
+    std::string error;
+    auto peer=connect_local(host_endpoint(pid),error);
+    if (peer==invalid_handle) return 1;
+    struct Owner { LocalHandle peer; ~Owner(){close_local(peer);} } owner{peer};
+    if (!expected_peer(peer,pid) ||
+        !send_frame(peer,open_tui,payload.data(),payload.size()*sizeof(share_char))) return 1;
+    return relay(peer,pipe,errors);
+}
+}
+
+int server_client(int argc,share_char **argv)
+try {
+    return termole::ipc::launch(argc,argv);
+} catch (...) { return 1; }

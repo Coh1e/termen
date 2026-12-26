@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <termole/tui.h>
 #include "modules.h"
+#include "ipc/share.h"
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -29,7 +30,11 @@ typedef struct {
     uint32_t id, repeat;
 } timer_slot;
 
+static _Thread_local const hosted_io *channel;
+void tui_set_host(const hosted_io *io) { channel=io; }
+
 struct tui_program {
+    const hosted_io *host;
     JSContext *ctx;
     JSRuntime *runtime;
     JSValue events[EVENTS];
@@ -82,8 +87,12 @@ static JSValue output(JSContext *ctx, JSValueConst self, int argc, JSValueConst 
     JSValue result = JS_UNDEFINED;
     if (stream == 3) result = JS_NewInt32(ctx, termole_text_width(bytes, size));
     else if ((stream == OUTPUT && app->pipe_io) || (stream == DIAGNOSTIC && app->pipe_error)) {
-        FILE *file = stream == OUTPUT ? stdout : stderr;
-        ok = fwrite(bytes, 1, size, file) == size && !fflush(file);
+        if (app->host)
+            ok=app->host->write(app->host->context,stream==DIAGNOSTIC,bytes,size);
+        else {
+            FILE *file = stream == OUTPUT ? stdout : stderr;
+            ok = fwrite(bytes, 1, size, file) == size && !fflush(file);
+        }
     } else {
         ok = termole_vt_feed(app->vt, bytes, size) == TERMOLE_CORE_OK;
         ++app->revision;
@@ -293,13 +302,14 @@ tui_program *tui_open(const tui_options *opts, termole_vt *vt, int columns, int 
     app->cols = columns;
     app->rows = rows;
     app->vt = vt;
+    app->host=channel;
     app->pipe_io = opts->pipe_io;
     app->pipe_error = opts->pipe_error;
     app->revision = 1;
     for (int i = 0; i < EVENTS; ++i) app->events[i] = JS_UNDEFINED;
 #ifdef _WIN32
-    if (app->pipe_io) _setmode(_fileno(stdout), _O_BINARY);
-    if (app->pipe_error) _setmode(_fileno(stderr), _O_BINARY);
+    if (!app->host && app->pipe_io) _setmode(_fileno(stdout), _O_BINARY);
+    if (!app->host && app->pipe_error) _setmode(_fileno(stderr), _O_BINARY);
 #endif
     JS_SetContextOpaque(app->ctx, app);
     install(app, opts);
@@ -320,7 +330,10 @@ static bool read_input(tui_program *app)
 {
     int count = 0;
     char *dst = app->input + app->tail;
-    if (app->pipe_io) {
+    if (app->host && app->pipe_io) {
+        count=app->host->read(app->host->context,dst,16384);
+        if (count<0) return false;
+    } else if (app->pipe_io) {
 #ifdef _WIN32
         HANDLE file = GetStdHandle(STD_INPUT_HANDLE);
         DWORD type = GetFileType(file), available = 16384, n = 0;
@@ -370,6 +383,10 @@ static void drain_input(tui_program *app)
 
 bool tui_poll(tui_program *app, int *code)
 {
+    if (app->host && !app->host->alive(app->host->context)) {
+        *code=1;
+        return false;
+    }
     drain_input(app);
     uint64_t now = milliseconds();
     for (int i = 0; !app->done && i < MAX_TIMERS; ++i) {

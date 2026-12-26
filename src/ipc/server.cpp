@@ -1,5 +1,8 @@
 #include "ipc/share.h"
-#include "ipc/local_transport.h"
+#include "ipc/hosted.h"
+#include <algorithm>
+#include <future>
+#include <vector>
 #include "ipc/session_protocol.h"
 
 #include <array>
@@ -13,6 +16,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+
+std::string termole::ipc::host_endpoint(uint32_t pid) { return "host-"+std::to_string(pid); }
 
 namespace {
 using namespace termole::ipc;
@@ -86,27 +91,28 @@ struct Announcement {
     }
 };
 
-std::string endpoint(uint32_t pid) { return "host-"+std::to_string(pid); }
 constexpr uint8_t list_sessions=0x32;
 using Header=std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE>;
 
-bool serve(termole::ipc::LocalHandle client)
+void serve(termole::ipc::LocalHandle client,hosted_entry entry)
 {
     Header bytes{};
     termole_ipc_header request{};
     if (!read_bytes(client,bytes) || !termole_ipc_read_header(bytes.data(),&request) ||
-        request.version!=TERMOLE_IPC_VERSION || request.size || request.type!=list_sessions)
-        return true;
-    // No hosted sessions can be registered yet. An empty list is distinct
-    // from a missing server, and never exposes a standalone shared session.
+        request.version!=TERMOLE_IPC_VERSION) return;
+    if (entry && request.type==open_tui) {
+        run_hosted(client,request.size,entry,stopping);
+        return;
+    }
+    if (request.size || request.type!=list_sessions) return;
+    // Hosted sessions are private unless explicitly shared.
     termole_ipc_write_header(bytes.data(),{0,TERMOLE_IPC_OK,TERMOLE_IPC_VERSION});
     uint8_t ack;
     if (send_bytes(client,bytes)) read_bytes(client,{&ack,1});
-    return true;
 }
 }
 
-int server_run(const share_char *target)
+int server_run(const share_char *target,hosted_entry entry)
 try {
 #ifdef _WIN32
     uint32_t pid=GetCurrentProcessId();
@@ -126,7 +132,23 @@ try {
             stopping=true;
         }
     };
-    if (!termole::ipc::run_local_listener(endpoint(pid),serve,stopping,ready,error)) {
+    std::vector<std::future<void>> workers;
+    workers.reserve(32);
+    auto accept=[&](termole::ipc::LocalHandle client) {
+        std::erase_if(workers,[](auto& task) {
+            return task.wait_for(std::chrono::seconds(0))==std::future_status::ready;
+        });
+        if (workers.size()==32) close_local(client);
+        else try {
+            workers.emplace_back(std::async(std::launch::async,[client,entry] {
+                try { serve(client,entry); } catch (...) {}
+                close_local(client);
+            }));
+        } catch (...) { close_local(client); }
+        return true;
+    };
+    if (!termole::ipc::run_local_listener(termole::ipc::host_endpoint(pid),accept,stopping,ready,error,true)) {
+        stopping=true;
         std::fprintf(stderr,"termole: server: %s\n",error.c_str());
         return 1;
     }
@@ -137,7 +159,7 @@ bool server_list(uint32_t pid)
 try {
     using namespace termole::ipc;
     std::string error;
-    auto handle=connect_local(endpoint(pid),error);
+    auto handle=connect_local(host_endpoint(pid),error);
     if (handle==invalid_handle) return false;
     Header bytes{};
     termole_ipc_write_header(bytes.data(),{0,list_sessions,TERMOLE_IPC_VERSION});

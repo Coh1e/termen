@@ -122,12 +122,12 @@ typedef struct {
 
 /* An external requestor can disappear between SelectionRequest and the
    property write. Trap only errors for that window on this display thread. */
-static Window writing_window;
+static _Thread_local Window writing_window;
 static XErrorHandler saved_handler;
-static bool write_failed;
+static _Thread_local bool write_failed;
 static int selection_error(Display *d,XErrorEvent *error)
 {
-    if (error->error_code==BadWindow && error->resourceid==writing_window) {
+    if (writing_window && error->error_code==BadWindow && error->resourceid==writing_window) {
         write_failed=true;
         return 0;
     }
@@ -138,13 +138,12 @@ static void begin_write(Window target)
 {
     writing_window=target;
     write_failed=false;
-    saved_handler=XSetErrorHandler(selection_error);
 }
 
 static bool end_write(Display *d)
 {
     XSync(d,False);
-    XSetErrorHandler(saved_handler);
+    writing_window=None;
     return !write_failed;
 }
 
@@ -543,13 +542,11 @@ static unsigned font_dpi(Display *d,int screen,const startup_config *cfg)
     return termole_font_dpi(1,96,physical);
 }
 
-int main(int argc, char **argv)
+static int window_entry(int argc, char **argv)
 {
     cli_options options = {0};
     int status = parse_cli(argc, argv, &options);
     if (status >= 0) return status;
-    setlocale(LC_CTYPE, "");
-    XSetLocaleModifiers("");
     Display *d = XOpenDisplay(NULL);
     if (!d) { free(options.owned_environment); script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
     int screen = DefaultScreen(d), code = 1;
@@ -1242,4 +1239,23 @@ cleanup:
     release_font(&f);
     XCloseDisplay(d);
     return code;
+}
+
+static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
+{
+    hosted_mode=true;
+    tui_set_host(io);
+    int result=window_entry(argc,argv);
+    tui_set_host(NULL);
+    hosted_mode=false;
+    return result;
+}
+
+int main(int argc,char **argv)
+{
+    if (!XInitThreads()) return 1;
+    saved_handler=XSetErrorHandler(selection_error);
+    setlocale(LC_CTYPE,"");
+    XSetLocaleModifiers("");
+    return window_entry(argc,argv);
 }

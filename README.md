@@ -255,6 +255,8 @@ termole.on("ready", () => {
 
 Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听进程。监听就绪后它独占创建 PID 文件，已有文件会让启动失败。把文件名换成 `1` 或 `2` 可将 PID 写到标准输出或标准错误。用另一个终端执行 `termole cli list --server PID` 可检查连接，空服务返回 `[]`。Windows 在进程退出时清理 PID 文件，Linux 在收到 SIGINT 或 SIGTERM 后清理，强制终止可能留下文件。
 
-当前 Server 只提供就绪通知和空会话查询。尚未接入 `--client` 创建托管窗口、屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
+在仓库根目录运行 `termole --client PID --js examples/tui/hello.js`，将 PID 换成上一步的数字。Windows 和 Linux 的 Server 可以同时运行多个脚本窗口。需要标准流时，在 `--js` 前加 `--pipe`，再加 `--stderr` 可单独接收诊断。脚本参数写在文件名后的 `--` 之后。客户端等待脚本结束并返回退出码，断开客户端会关闭对应窗口。
+
+托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本。当前只支持托管 JS，尚未接入外部程序托管、屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
 
 [设计索引](docs/design/README.md) · [开发与验证规则](AGENTS.md) · [项目许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

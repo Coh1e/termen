@@ -67,6 +67,12 @@ static bool prepare_child_environment(cli_options *options)
     return true;
 }
 
+#ifndef __APPLE__
+static int hosted_window(int argc,cli_char **argv,const hosted_io *io);
+void tui_set_host(const hosted_io *io);
+#endif
+static _Thread_local bool hosted_mode;
+
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     bool serve=false, no_syslog=false;
@@ -91,8 +97,13 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             fputs("Usage: termole --server [--print-pid FILE|1|2]\n",stderr);
             return 2;
         }
-        return server_run(pid_target);
+#ifdef __APPLE__
+        return server_run(pid_target,NULL);
+#else
+        return server_run(pid_target,hosted_window);
+#endif
     }
+    if (argc>1 && CLI_EQ(argv[1],"--client")) return server_client(argc-2,argv+2);
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
@@ -131,7 +142,10 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         if (CLI_EQ(argv[i], "--help")) {
             fputs(usage, stdout);
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
-            puts("       termole --server [--print-pid FILE|1|2] (discovery only)");
+            puts("       termole --server [--print-pid FILE|1|2]");
+#ifndef __APPLE__
+            puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
+#endif
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       -a, --app-id, --class ID      set window application identity");
@@ -254,7 +268,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 #endif
     }
     if (check_config) return 0;
-    if (!prepare_child_environment(options) || !share_prepare(options->share, options->pipe_io)) {
+    if (!prepare_child_environment(options) || (!hosted_mode && !share_prepare(options->share, options->pipe_io))) {
         free(options->owned_environment);
         script_close(options->host);
         return 1;

@@ -16,8 +16,8 @@
 #include <string.h>
 #include <wchar.h>
 
-static termole_session* g_session;
-static termole_cview* g_view;
+static _Thread_local termole_session* g_session;
+static _Thread_local termole_cview* g_view;
 
 static char *script_snapshot(void *view,enum script_text source,size_t *size)
 {
@@ -210,7 +210,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursorW(NULL, IDC_IBEAM);
     window_class.lpszClassName = L"TermoleCGui";
-    if (!RegisterClassExW(&window_class)) return 1;
+    if (!RegisterClassExW(&window_class) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) return 1;
 
     wchar_t title[128];
     env_text(L"TERMOLE_CGUI_TITLE", title, sizeof(title) / sizeof(title[0]));
@@ -629,7 +629,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     return result;
 }
 
-int wmain(int argc,wchar_t **argv)
+static int window_entry(int argc,wchar_t **argv)
 {
     cli_options cli={0};
     int status=parse_cli(argc,argv,&cli);
@@ -638,4 +638,19 @@ int wmain(int argc,wchar_t **argv)
     free(cli.owned_environment);
     script_close(cli.host);
     return status;
+}
+
+static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
+{
+    hosted_mode=true;
+    tui_set_host(io);
+    int result=window_entry(argc,argv);
+    tui_set_host(NULL);
+    hosted_mode=false;
+    return result;
+}
+
+int wmain(int argc,wchar_t **argv)
+{
+    return window_entry(argc,argv);
 }

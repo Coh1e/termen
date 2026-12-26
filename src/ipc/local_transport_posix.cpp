@@ -90,7 +90,7 @@ int connect_local(std::string_view name, std::string& error)
 
 bool run_local_listener(std::string_view name, const ServeClient& serve,
                         const std::atomic_bool& stop, const std::function<void()>& ready,
-                        std::string& error)
+                        std::string& error, bool hand_off)
 {
     Endpoint endpoint;
     if (!open_endpoint(name, endpoint, error)) return false;
@@ -123,7 +123,19 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
             return false;
         }
         if (!restrict_socket(client.fd)) continue;
-        if (!serve(client.fd)) return true;
+#if defined(__linux__)
+        struct ucred peer{};
+        socklen_t size = sizeof(peer);
+        if (hand_off && (getsockopt(client.fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) ||
+                         peer.uid != geteuid())) continue;
+#elif defined(__APPLE__)
+        uid_t uid;
+        gid_t gid;
+        if (hand_off && (getpeereid(client.fd, &uid, &gid) || uid != geteuid())) continue;
+#endif
+        const bool keep=serve(client.fd);
+        if (hand_off) client.fd=-1;
+        if (!keep) return true;
     }
     return true;
 }
