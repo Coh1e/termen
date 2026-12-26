@@ -1,4 +1,5 @@
 #pragma once
+#include "core/sixel.h"
 #include "core/notice_icon.h"
 #include <termole/core.h>
 #include "gui/find.h"
@@ -11,7 +12,7 @@ extern "C" {
 typedef struct posix_view posix_view;
 posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell);
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, sixel_config graphics, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell);
 void posix_osc52_set(posix_view *,osc52_policy);
 void posix_osc52_take(posix_view *,osc52_batch *);
 bool posix_osc52_check(posix_view *,uint64_t,const char *,size_t);
@@ -24,7 +25,7 @@ bool posix_take_app_id(posix_view *v,char *id);
 notice_icon *posix_notice_icon(posix_view *,unsigned);
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch);
 bool posix_set_word_delimiters(posix_view *view,const char *text);
-void posix_set_colors(posix_view *view,termole_color_defaults colors);
+void posix_set_colors(posix_view *view,termole_color_defaults colors,sixel_config graphics);
 void posix_set_cursor_default(posix_view *view, uint8_t code);
 void posix_set_light_theme(posix_view *view, bool light);
 void posix_set_alternate_scroll(posix_view *view, bool enabled);

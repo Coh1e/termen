@@ -264,7 +264,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL,
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config),config_sixel(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL,
                                options.config.login_shell, configured ? options.config.shell : NULL);
     free(options.owned_environment);
     if (!v) { script_close(options.host); return 1; }
@@ -500,7 +500,7 @@ int main(int argc, char **argv)
                         } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
                         if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                             font.font.style = options.config.style;
-                            posix_set_colors(v,config_colors(&options.config));
+                            posix_set_colors(v,config_colors(&options.config),config_sixel(&options.config));
                             posix_set_light_theme(v, options.config.light);
                             font.font.foreground = options.config.foreground;
                             font.font.background = options.config.background;
@@ -549,7 +549,7 @@ int main(int argc, char **argv)
                 if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
                     app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
                 posix_set_cursor_default(v,config_cursor_code(&next));
-                posix_set_colors(v,config_colors(&next));
+                posix_set_colors(v,config_colors(&next),config_sixel(&next));
                 posix_set_light_theme(v,next.light);
                 if (options.config.hide_when_typing && !next.hide_when_typing)
                     SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),NO);

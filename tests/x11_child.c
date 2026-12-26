@@ -79,6 +79,20 @@ int main(int argc, char **argv)
         }
         return 23;
     }
+    if (argc==2 && !strcmp(argv[1],"sixel")) {
+        printf("\033[?25l\033[2J\033[H\033P7;1q#15!4~$#3@\033\\");
+        fflush(stdout);
+        for (int i=0;i<100;i++) {
+            nanosleep(&(struct timespec){0,20000000},NULL);
+            XImage *image=XGetImage(display,window,0,0,12,12,AllPlanes,ZPixmap);
+            if (!image) return 24;
+            int ok=XGetPixel(image,1,3)==0x33cc33 && XGetPixel(image,4,8)==0xab1256 &&
+                   XGetPixel(image,5,8)==0x123456 && XGetPixel(image,1,9)==0x123456;
+            XDestroyImage(image);
+            if (ok) { XCloseDisplay(display); return 0; }
+        }
+        return 25;
+    }
     if (pixels) {
         XSizeHints hints;
         XWindowAttributes attrs;

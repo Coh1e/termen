@@ -124,21 +124,21 @@ const char* TERMOLE_CALL termole_last_error(void)
     return last_error.c_str();
 }
 
-static termole_status create_session(const termole_session_options*,termole_session**,bool,bool);
+static termole_status create_session(const termole_session_options*,termole_session**,bool,bool,sixel_config);
 
-termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell)
+termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell,sixel_config graphics)
 {
-    return create_session(options,out,true,login_shell!=0);
+    return create_session(options,out,true,login_shell!=0,graphics);
 }
 
 termole_status TERMOLE_CALL termole_session_create(const termole_session_options* options,
                                                    termole_session** out_session)
 {
-    return create_session(options,out_session,false,false);
+    return create_session(options,out_session,false,false,{});
 }
 
 static termole_status create_session(const termole_session_options* options,
-                                     termole_session** out_session,bool tray,bool login_shell)
+                                     termole_session** out_session,bool tray,bool login_shell,sixel_config graphics)
 {
     return guard([&]() -> termole_status {
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
@@ -163,6 +163,7 @@ static termole_status create_session(const termole_session_options* options,
         internal.tray_controls = tray;
         internal.login_shell = login_shell;
         if (options->size >= sizeof(termole_session_options)) internal.shell_events = options->shell_events != 0;
+        internal.sixel=graphics;
         if (options->size >= offsetof(termole_session_options, shell_events) && options->colors) internal.colors = *options->colors;
         if (options->size >= offsetof(termole_session_options, cursor_default)) {
             if (options->scrollback_lines > UINT32_MAX)
@@ -330,6 +331,11 @@ termole_status TERMOLE_CALL termole_session_set_word_delimiters(termole_session*
         return session->implementation->set_word_delimiters(text) ? TERMOLE_STATUS_OK :
             fail(TERMOLE_STATUS_INVALID_STATE, "cannot set word delimiters");
     });
+}
+
+void termole_tray_colors(termole_session *session,termole_color_defaults colors,sixel_config graphics)
+{
+    if (session && session->implementation) session->implementation->set_colors(colors,&graphics);
 }
 
 void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_color_defaults colors)

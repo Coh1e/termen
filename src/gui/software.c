@@ -565,7 +565,13 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                bearing. Keep it under the next glyph, never over a selection,
                cursor or a change of background. Do not extend decorations. */
             bool under=spill_col==col && spill_bg==bg && !cursor && !cell->selected && !sized;
-            if (spill_col!=col && !box && !scaled && !opaque && !cursor && !mask &&
+            const uint32_t *tiles[7]={0};
+            unsigned tw[7],th[7];
+            if (frame->extended && !cell->selected && !(cursor && shape==3)) {
+                for (int i=0;i<columns;i++)
+                    tiles[i]=frame_tile(frame,(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
+            }
+            if (spill_col!=col && !tiles[0] && !box && !scaled && !opaque && !cursor && !mask &&
                 !color && !attrs && bg==font->background) continue;
             bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
                 !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
@@ -577,6 +583,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < (spill ? 2*cw : span) && col * cw + x < width; ++x) {
                     uint32_t base=under && x<cw ? dst[x] : bg;
+                    if (frame->extended && x<span) {
+                        int i=x/cw;
+                        unsigned u=x-i*cw;
+                        if (tiles[i] && u<tw[i] && (unsigned)y<th[i] && base==bg) {
+                            uint32_t sample=tiles[i][(size_t)y*tw[i]+u];
+                            if (sample>>24) base=sample&0xffffff;
+                        }
+                    }
                     uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
                                 shape == 2 ? y >= cursor_top && y < cursor_top+underline :
@@ -598,7 +612,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     }
                     else if (scaled) {
                         uint32_t src=scaled[(size_t)y*span+x];
-                        dst[x]=color_pixel(font,bg,src);
+                        dst[x]=color_pixel(font,base,src);
                     } else if (color) {
                         int sx=x-font->placement.dx,sy=y-font->placement.dy;
                         uint32_t src=sx>=0 && sx<(spill ? 2*cw : span) && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;

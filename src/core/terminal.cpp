@@ -8,6 +8,7 @@
 #include <algorithm>
 #include "core/palette.h"
 #include <cstdio>
+#include <cstdlib>
 #include <charconv>
 
 namespace termole {
@@ -51,6 +52,8 @@ Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
       cells_(static_cast<size_t>(columns_) * rows_, Cell{}), prompts_(rows_), wraps_(rows_), scroll_bottom_(rows_ - 1), right_(columns_ - 1)
 {
+    sixel_init(&graphics_);
+    configure_sixel(true);
     reset_tabs();
     set_colors({nullptr,kDefaultForeground,kDefaultBackground});
     // Document rows use signed 32-bit coordinates, including the live grid.
@@ -98,6 +101,7 @@ void Terminal::move_tabs(int direction,int count,bool fallback)
 
 void Terminal::reset_modes()
 {
+    reset_graphics();
     clipboard_policy(clipboard_policy_);
     // DECSTR keeps the primary cursor, pending wrap, colors and tab stops.
     leave_alternate_screen();
@@ -207,7 +211,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     auto& pending = alternate_ ? primary_pending_ : wrap_pending_;
     auto occupied = [](const Cell& c) {
         return c.character || c.continuation || c.background != kColorDefault ||
-               c.attributes || c.protected_cell || c.link;
+               c.attributes || c.protected_cell || c.link || c.tile;
     };
     int last = rows_ - 1;
     while (last > cy && !breaks[last-1] && !marks[last]) {
@@ -356,6 +360,8 @@ void Terminal::input(char32_t codepoint, bool malformed)
         if ((state_ == State::OscString || state_ == State::OscEscape) &&
             osc_payload_.starts_with(U"99;")) notice_ = {};
         state_ = State::Ground;
+        dcs_=false;
+        if (request_.capacity()>65536) std::string{}.swap(request_);
         reset_osc();
         return;
     }
@@ -454,7 +460,15 @@ void Terminal::input(char32_t codepoint, bool malformed)
         if (codepoint == 0x1B) state_ = State::IgnoreStringEscape;
         else if (codepoint == 0x9C) finish_string();
         else if (dcs_) {
-            if (request_.size() >= 4096) dcs_=false;
+            // Keep the short query limit for every non-graphics DCS.
+            if ((!sixel_enabled_ && request_.empty() &&
+                 (codepoint==U'q' || codepoint==U';' || (codepoint>=U'0' && codepoint<=U'9'))) ||
+                request_.size() >= 4u*1024*1024 ||
+                (request_.size()==4096 && (request_.find('q')==std::string::npos ||
+                 request_.find_first_not_of("0123456789;")!=request_.find('q')))) {
+                dcs_=false;
+                std::string{}.swap(request_);
+            }
             else request_.push_back(codepoint < 128 ? static_cast<char>(codepoint) : '?');
         }
         return;
@@ -524,10 +538,116 @@ void Terminal::query_capabilities(std::string_view names)
     if (!output.empty()) respond(output);
 }
 
+void Terminal::reset_graphics()
+{
+    sixel_init(&graphics_);
+    display_image_=right_image_=false;
+    private_colors_=true;
+    if (!tile_bytes_ || !tile_bytes_->load()) return;
+    for (auto& c:cells_) c.tile.reset();
+    for (auto& c:primary_cells_) c.tile.reset();
+    for (auto& row:scrollback_) for (auto& c:row.cells) c.tile.reset();
+}
+
+void Terminal::configure_sixel(bool enabled,const uint32_t *colors,uint32_t background)
+{
+    if (!colors) colors=sixel_defaults;
+    if (!std::equal(colors,colors+16,sixel_colors_)) graphics_.shared_valid=false;
+    std::copy_n(colors,16,sixel_colors_);
+    sixel_bg_=background;
+    sixel_enabled_=enabled;
+    if (!enabled) {
+        reset_graphics();
+        if (dcs_ && request_.find_first_of("0123456789;q")==0) {
+            dcs_=false;
+            std::string{}.swap(request_);
+        }
+    }
+}
+
+void Terminal::graphics_query()
+{
+    if (!sixel_enabled_ || params_.size()>4) return;
+    int item=param(0,0),action=param(1,0);
+    if (action<1 || action>4) return;
+    if (item==1) {
+        if (action==2 || action==3) {
+            graphics_.registers=action==2 ? SIXEL_REGISTERS : std::clamp(param(2,0),2,int(SIXEL_REGISTERS));
+            graphics_.shared_valid=false;
+        }
+        respond("\033[?1;0;"+std::to_string(action==4 ? unsigned(SIXEL_REGISTERS) : graphics_.registers)+"S");
+    } else if (item==2) {
+        if (action==2 || action==3) {
+            graphics_.width=action==2 ? SIXEL_LIMIT : std::clamp(param(2,0),0,int(SIXEL_LIMIT));
+            graphics_.height=action==2 ? SIXEL_LIMIT : std::clamp(param(3,0),0,int(SIXEL_LIMIT));
+        }
+        unsigned w=graphics_.width,h=graphics_.height;
+        if (action!=4) {
+            w=std::min(w,unsigned(columns_)*cell_width_);
+            h=std::min(h,unsigned(rows_)*cell_height_);
+        }
+        respond("\033[?2;0;"+std::to_string(w)+";"+std::to_string(h)+"S");
+    }
+}
+
+void Terminal::place_sixel()
+{
+    sixel_image image{};
+    if (!sixel_enabled_) return;
+    const uint32_t *bg=sixel_bg_==kColorDefault ? nullptr : &sixel_bg_;
+    if (sixel_decode(&graphics_,!private_colors_,sixel_colors_,bg,
+                     request_.data(),request_.size(),&image)!=SIXEL_OK) return;
+    std::unique_ptr<uint32_t,decltype(&std::free)> owner(image.pixels,std::free);
+    if (!tile_bytes_) tile_bytes_=std::make_shared<SixelTile::Budget>(0);
+    const unsigned cw=cell_width_ ? cell_width_ : 8,ch=cell_height_ ? cell_height_ : 16;
+    const unsigned start=display_image_ ? 0 : cursor_column_;
+    const unsigned across=std::min<unsigned>((image.width-1)/cw+1,columns_-start);
+    const unsigned down=(image.height-1)/ch;
+    const bool advance=!display_image_ && cell_width_ && cell_height_;
+    /* Bound tile metadata as well as pixel storage for tiny cell sizes. */
+    constexpr size_t limit=96u*1024*1024;
+    const size_t estimate=size_t(across)*(down+1)*SixelTile::cost(0,0)+
+                          size_t(image.width)*image.height*sizeof(uint32_t);
+    if (estimate>limit || tile_bytes_->load()>limit-estimate) return;
+    const unsigned top=display_image_ ? 0 : cursor_row_;
+    for (unsigned band=0;band<=down;band++) {
+        if (band && advance) linefeed();
+        unsigned row=advance ? cursor_row_ : top+band;
+        if (row>=rows_) break;
+        unsigned h=std::min(ch,image.height-band*ch);
+        for (unsigned col=0;col<across;col++) {
+            auto& previous=cells_[size_t(row)*columns_+start+col].tile;
+            unsigned w=std::min(cw,image.width-col*cw);
+            unsigned tw=previous ? std::max(w,std::min(cw,previous->width)) : w;
+            unsigned th=previous ? std::max(h,std::min(ch,previous->height)) : h;
+            size_t cost=SixelTile::cost(tw,th);
+            if (cost>limit || tile_bytes_->load()>limit-cost) return;
+            auto tile=std::make_shared<SixelTile>(tile_bytes_,tw,th);
+            if (previous) for (unsigned y=0;y<std::min(th,previous->height);y++)
+                std::copy_n(previous->pixels.data()+size_t(y)*previous->width,
+                            std::min(tw,previous->width),tile->pixels.data()+size_t(y)*tw);
+            for (unsigned y=0;y<h;y++) {
+                const auto *src=image.pixels+size_t(band*ch+y)*image.width+col*cw;
+                auto *dst=tile->pixels.data()+size_t(y)*tw;
+                for (unsigned x=0;x<w;x++) if (src[x]>>24) dst[x]=src[x];
+            }
+            previous=std::move(tile);
+        }
+    }
+    if (!advance) return;
+    unsigned up=down-(image.drawn ? (image.drawn-1)/ch : 0);
+    cursor_row_=std::max<int>(origin_mode_ ? scroll_top_ : 0,int(cursor_row_)-int(up));
+    if (right_image_) {
+        cursor_column_=std::min<unsigned>(columns_-1,start+across);
+        wrap_pending_=false;
+    }
+}
+
 void Terminal::finish_string()
 {
     state_ = State::Ground;
     if (!dcs_) return;
+    dcs_=false;
     if (request_ == "=1s" || request_ == "=2s") {
         set_private_mode(2026,request_[1]=='1');
         return;
@@ -536,7 +656,11 @@ void Terminal::finish_string()
         query_capabilities(std::string_view(request_).substr(2));
         return;
     }
-    if (!request_.starts_with("$q")) return;
+    if (!request_.starts_with("$q")) {
+        place_sixel();
+        if (request_.capacity()>65536) std::string{}.swap(request_);
+        return;
+    }
     std::string setting;
     if (request_ == "$q q") {
         int code = cursor_override_ ? cursor_override_ : cursor_default_;
@@ -943,6 +1067,7 @@ void Terminal::dispatch_csi(char32_t final)
         }
         return;
     }
+    if (private_marker_==U'?' && final==U'S') return graphics_query();
     if (private_marker_ == U'?' && final == U'm') {
         if (params_.size() == 1 && param(0, -1) >= 0 && param(0, -1) <= 2) {
             const int resource = param(0, 0);
@@ -1065,7 +1190,11 @@ void Terminal::dispatch_csi(char32_t final)
         break;
     case U'c':
         if (param(0, 0) != 0) break;
-        if (private_marker_ == 0) respond("\x1b[?1;2c");
+        if (private_marker_ == 0) {
+            bool copy=clipboard_policy_==ClipboardPolicy::Copy || clipboard_policy_==ClipboardPolicy::Enabled;
+            if (sixel_enabled_) respond(copy ? "\033[?62;4;22;28;52c" : "\033[?62;4;22;28c");
+            else respond(copy ? "\033[?62;22;28;52c" : "\033[?62;22;28c");
+        }
         else if (private_marker_ == U'>') {
             char buffer[40];
             std::snprintf(buffer, sizeof buffer, "\x1b[>1;%02d%02d%02d;0c",
@@ -2041,7 +2170,7 @@ void Terminal::scroll_up(int lines)
                 const auto& c = *(end - 1);
                 if (c.character || c.continuation || c.background != kColorDefault ||
                     c.foreground != kColorDefault || c.attributes || c.protected_cell ||
-                    c.link || !c.combining.empty() || c.underline_color != kColorDefault) break;
+                    c.link || c.tile || !c.combining.empty() || c.underline_color != kColorDefault) break;
                 --end;
             }
             scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row], prompts_[row]!=0});
@@ -2361,6 +2490,9 @@ int Terminal::private_status(int mode) const
     case 9: active = mouse_mode_ == 4; break;
     case 1005: case 1006: case 1015: case 1016: active = mouse_format_ == mode; break;
     case 2048: active = report_size_; break;
+    case 80: active=display_image_; break;
+    case 1070: active=private_colors_; break;
+    case 8452: active=right_image_; break;
     case 1042: active = bell_enabled_; break;
     case 1004: active = report_focus_; break;
     case 2004: active = bracketed_paste_; break;
@@ -2434,6 +2566,9 @@ void Terminal::set_private_mode(int mode, bool enabled)
         report_size_ = enabled;
         if (enabled) size_reply(48);
         break;
+    case 80: display_image_=enabled; break;
+    case 1070: private_colors_=enabled; break;
+    case 8452: right_image_=enabled; break;
     case 1042: bell_enabled_ = enabled; break;
     case 1004:
         report_focus_ = enabled;

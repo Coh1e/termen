@@ -409,6 +409,15 @@ int main(int argc, char **argv)
         Sleep(1000);
         return 0;
     }
+    if (argc==2 && !strcmp(argv[1],"verify-sixel")) {
+        HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode;
+        if (!GetConsoleMode(out,&mode) || !SetConsoleMode(out,mode|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 21;
+        printf("\033[?25l\033[2J\033[H\033P7;1q#15!4~$#3@\033\\");
+        fflush(stdout);
+        Sleep(1200);
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"verify-edges")) {
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD mode;
@@ -456,7 +465,9 @@ int main(int argc, char **argv)
         return 0;
     }
     int timer = argc==5 && !strcmp(argv[3],"timer");
-    if (!timer && argc!=4) return 2;
+    int console_sixel=argc==4 && !strcmp(argv[3],"console-sixel");
+    int sixel=console_sixel || (argc==5 && !strcmp(argv[3],"sixel"));
+    if (!timer && !sixel && argc!=4) return 2;
     wchar_t child[MAX_PATH], exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*4+64];
     if (!GetModuleFileNameW(NULL, child, MAX_PATH) ||
         !MultiByteToWideChar(CP_ACP, 0, argv[1], -1, exe, MAX_PATH) ||
@@ -465,10 +476,12 @@ int main(int argc, char **argv)
     int quoted = !strcmp(argv[3],"quotes");
     int locked = !strcmp(argv[3], "locked");
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
-    if (timer) {
+    if (console_sixel) wcscat(command,L" verify-sixel");
+    else if (timer || sixel) {
         wchar_t script[MAX_PATH];
         if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
-        swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
+        if (sixel) swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --js \"%ls\"",exe,config,script);
+        else swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
     }
     int mouse=!strcmp(argv[3],"mouse");
     if (mouse) {
@@ -479,7 +492,7 @@ int main(int argc, char **argv)
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
     int full=!strcmp(argv[3],"fullscreen"), maximized=!strcmp(argv[3],"maximized");
-    if (mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
@@ -499,7 +512,7 @@ int main(int argc, char **argv)
     si.dwFlags = STARTF_USESHOWWINDOW;
     /* Hidden windows never paint and would retain the initial PTY size. */
     if (mouse) si.lpDesktop=desktop_name;
-    si.wShowWindow = (mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
+    si.wShowWindow = (sixel || mouse || grid || full || maximized) ? SW_SHOWNOACTIVATE : SW_HIDE;
     PROCESS_INFORMATION pi = {0};
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
@@ -508,6 +521,25 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (sixel) {
+            if (!p.window || samples) continue;
+            HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+            if (!view) continue;
+            int pad=MulDiv(8,GetDpiForWindow(view),96);
+            HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
+            HBITMAP image=CreateCompatibleBitmap(dc,pad+6,pad+8);
+            HGDIOBJ old=SelectObject(copy,image);
+            samples=PrintWindow(view,copy,PW_CLIENTONLY) &&
+                GetPixel(copy,pad,pad)==RGB(51,204,51) &&
+                GetPixel(copy,pad+3,pad+5)==RGB(171,18,86) &&
+                GetPixel(copy,pad+4,pad+5)==RGB(40,44,52) &&
+                GetPixel(copy,pad,pad+6)==RGB(40,44,52);
+            SelectObject(copy,old);
+            DeleteObject(image);
+            DeleteDC(copy);
+            ReleaseDC(view,dc);
+            continue;
+        }
         if (mouse) {
             int phase;
             if (swscanf(p.title,L"Mouse%d",&phase)==1 && phase==samples+1 &&
@@ -584,6 +616,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (full || maximized) return code || samples!=2 || changed!=2;
+    if (sixel) return code || !samples;
     if (mouse) return code || samples!=9;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);

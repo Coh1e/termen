@@ -434,7 +434,7 @@ static void test_size_replies(void)
     termole_vt_set_callbacks(vt,&hooks);
     check(!termole_vt_resize_grid(vt,40,10,9,17),"set initial pixels");
     alert_bytes(vt,"\033[6n\033[c\033[?204");
-    check(!strcmp(output.buffer,"\033[1;1R\033[?1;2c"),"ordered CPR and device attributes");
+    check(!strcmp(output.buffer,"\033[1;1R\033[?62;4;22;28c"),"ordered CPR and device attributes");
     memset(&output,0,sizeof output);
     alert_bytes(vt,"8h\033[?1042$p\033[14t\033[16t\033[18t\033[19t");
     check(!strcmp(output.buffer,"\033[48;10;40;170;360t\033[?1042;1$y\033[4;170;360t"

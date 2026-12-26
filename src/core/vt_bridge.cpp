@@ -150,6 +150,14 @@ int termole_vt_report_mouse(termole_vt* vt, const termole_mouse_event* event) {
     return 1;
 }
 
+void vt_configure_sixel(termole_vt *vt,sixel_config config,uint32_t background)
+{
+    uint32_t palette[16];
+    for (unsigned i=0;i<16;i++)
+        palette[i]=(config.palette.mask&(1u<<i)) ? config.palette.rgb[i] : sixel_defaults[i];
+    if (vt) vt->screen.configure_sixel(!config.disabled,palette,background);
+}
+
 void termole_vt_set_colors(termole_vt* vt,termole_color_defaults colors) {
     if (vt) vt->screen.set_colors(colors);
 }
@@ -234,6 +242,17 @@ termole_links *termole_links_capture(const termole_vt *vt, int offset,
     }
 }
 
+const uint32_t *frame_tile(const termole_frame *frame,size_t index,unsigned *w,unsigned *h)
+{
+    if (!frame->extended) return nullptr;
+    const auto& tiles=frame->extended->tiles;
+    auto it=tiles.find(index);
+    if (it==tiles.end()) return nullptr;
+    *w=it->second->width;
+    *h=it->second->height;
+    return it->second->pixels.data();
+}
+
 uint32_t frame_overlay_color(const termole_frame *frame,const termole_style *style,unsigned slot)
 {
     if (slot>=16) return 0;
@@ -273,6 +292,7 @@ termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out
         auto s = vt->screen.snapshot(offset);
         const int64_t base = int64_t(history-offset) * s.columns;
         vt->extended.entries.clear();
+        vt->extended.tiles.clear();
         auto& ansi=vt->extended.ansi;
         ansi.mask=0;
         for (auto [slot,rgb]:vt->screen.palette_overrides()) {
@@ -284,6 +304,7 @@ termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out
         for (int i = 0; i < static_cast<int>(s.cells.size()); ++i) {
             vt->cells[i] = convert(s.cells[i],vt->screen);
             vt->extended.add(i,s.cells[i].character,s.cells[i].combining);
+            if (s.cells[i].tile) vt->extended.tiles.emplace(i,s.cells[i].tile);
             if (vt->block && vt->first >= 0) {
                 int col = i % s.columns;
                 int head = i;

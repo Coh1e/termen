@@ -684,6 +684,17 @@ int main(int count,char **args)
     CHECK(!config_read_text("[mouse]\nalternate-scroll-mode=1", &cfg) && cfg.disable_alternate_scroll);
     CHECK(config_read_text("[mouse]\nalternate-scroll-mode=true", &cfg) && !cfg.disable_alternate_scroll);
     CHECK(!cfg.face_sizes.clip_glyphs);
+    CHECK(config_read_text("[colors]\nsixel15='abcdef'\n[tweak]\nsixel=false",&cfg));
+    CHECK(cfg.disable_sixel && cfg.sixel.mask==0x8000 && cfg.sixel.rgb[15]==0xabcdef);
+    CHECK(!config_read_text("[tweak]\nsixel=1",&cfg));
+    CHECK(!config_read_text("[colors]\nsixel16='abcdef'",&cfg));
+    CHECK(!config_read_text("[colors]\nsixel='abcdef'",&cfg));
+    CHECK(config_read_text("[colors-dark]\nsixel0='000000'\n[colors-light]\nsixel1='ff0044'",&cfg));
+    CHECK(!cfg.disable_sixel && cfg.sixel.mask==1 && cfg.sixel.rgb[0]==0);
+    config_set_theme(&cfg,true);
+    CHECK(cfg.sixel.mask==2 && cfg.sixel.rgb[1]==0xff0044);
+    config_set_theme(&cfg,false);
+    CHECK(cfg.sixel.mask==1);
     CHECK(config_read_text("[tweak]\noverflowing-glyphs=false\ngrapheme-shaping=false",&cfg));
     CHECK(cfg.face_sizes.clip_glyphs && cfg.width_policy.disable_shaping);
     CHECK(!config_read_text("[tweak]\noverflowing-glyphs=1",&cfg) && cfg.face_sizes.clip_glyphs);

@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "host.h"
+#include "core/sixel.h"
 #include <termole/core.h>
 #include "core/clipboard.h"
 #include <termole/grid.h>
@@ -27,6 +28,7 @@ typedef struct {
     bool has_foreground, has_background;
     termole_style style;
     flash_colors flash;
+    sixel_palette sixel;
 } theme_colors;
 
 typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
@@ -62,6 +64,8 @@ typedef struct {
     termole_style style;
     theme_colors inactive;
     flash_colors flash;
+    sixel_palette sixel;
+    bool disable_sixel;
     bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
     bool disable_notifications, allow_focused_notifications;
     char bell_command[4096],url_launch[4096];
@@ -102,6 +106,11 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value);
 static inline const char *config_word_delimiters(const startup_config *cfg)
 {
     return cfg->has_word_delimiters ? cfg->word_delimiters : NULL;
+}
+
+static inline sixel_config config_sixel(const startup_config *cfg)
+{
+    return (sixel_config){cfg->sixel,cfg->disable_sixel};
 }
 
 static inline termole_color_defaults config_colors(const startup_config *cfg)

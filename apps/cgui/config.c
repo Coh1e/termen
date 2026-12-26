@@ -211,7 +211,8 @@ static bool dimension(const char **text, uint16_t *out)
 void config_set_theme(startup_config *c, bool light)
 {
     if (c->light == light) return;
-    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style, c->flash};
+    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style, c->flash, c->sixel};
+    c->sixel=c->inactive.sixel;
     c->flash = c->inactive.flash;
     c->foreground = c->inactive.foreground;
     c->background = c->inactive.background;
@@ -833,6 +834,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
     else if (!strcmp(key,"tweak.overflowing-glyphs")) cfg->face_sizes.clip_glyphs=!value;
     else if (!strcmp(key,"tweak.damage-whole-window")) cfg->face_sizes.damage_whole_window=value;
     else if (!strcmp(key,"tweak.font-monospace-warn")) cfg->face_sizes.suppress_width_warning=!value;
@@ -1119,6 +1121,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         if (!strcmp(key,"urls")) {
             style->url_color=rgb;
             style->has_url_color=1;
+            return true;
+        }
+        if (!strncmp(key,"sixel",5)) {
+            const char *digit=key+5;
+            uint16_t n;
+            if (!dimension(&digit,&n) || *digit || n>=16) return false;
+            c->sixel.rgb[n]=rgb;
+            c->sixel.mask|=1u<<n;
             return true;
         }
         if (!strcmp(key,"flash")) {

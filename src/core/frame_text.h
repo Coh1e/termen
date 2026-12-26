@@ -2,6 +2,7 @@
 #include <termole/core.h>
 #ifdef __cplusplus
 #include <map>
+#include "core/sixel_tile.h"
 #include <vector>
 #include <string_view>
 
@@ -12,7 +13,8 @@ struct FrameAnsi {
 
 struct termole_frame_text {
     FrameAnsi ansi;
-    bool empty() const { return entries.empty() && !ansi.mask; }
+    std::map<size_t,std::shared_ptr<const termole::SixelTile>> tiles;
+    bool empty() const { return entries.empty() && tiles.empty() && !ansi.mask; }
     std::map<size_t,std::vector<uint32_t>> entries;
 
     void add(size_t index,char32_t first,std::u32string_view rest) {
@@ -25,6 +27,10 @@ struct termole_frame_text {
 };
 
 termole_core_status frame_at(termole_vt *vt,int offset,const termole_frame **out);
+extern "C"
+#endif
+const uint32_t *frame_tile(const termole_frame *frame,size_t index,unsigned *w,unsigned *h);
+#ifdef __cplusplus
 extern "C"
 #endif
 uint32_t frame_overlay_color(const termole_frame *frame,const termole_style *style,unsigned slot);

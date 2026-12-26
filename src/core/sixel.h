@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <termole/core.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -9,6 +10,18 @@ extern "C" {
 
 enum { SIXEL_REGISTERS=1024, SIXEL_LIMIT=10000 };
 extern const uint32_t sixel_defaults[16];
+
+typedef struct {
+    uint32_t rgb[16];
+    uint16_t mask;
+} sixel_palette;
+
+typedef struct {
+    sixel_palette palette;
+    bool disabled;
+} sixel_config;
+
+void vt_configure_sixel(termole_vt *vt,sixel_config config,uint32_t background);
 
 typedef struct {
     unsigned width,height,drawn;

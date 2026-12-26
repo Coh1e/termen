@@ -5,3 +5,4 @@ pad = "8x8"
 
 [colors]
 background = "282c34"
+sixel15 = "ab1256"

@@ -114,6 +114,10 @@ if(BUILD_TESTING)
   target_include_directories(sixel_test PRIVATE src)
   target_link_libraries(sixel_test PRIVATE termole_core)
   add_test(NAME sixel COMMAND sixel_test)
+  add_executable(sixel_frame_test tests/sixel_frame_test.cpp)
+  target_include_directories(sixel_frame_test PRIVATE src)
+  target_link_libraries(sixel_frame_test PRIVATE termole_core)
+  add_test(NAME sixel_frame COMMAND sixel_frame_test)
   add_executable(rectangle_test tests/rectangle_test.cpp)
   target_include_directories(rectangle_test PRIVATE src)
   target_link_libraries(rectangle_test PRIVATE termole_core)
@@ -307,6 +311,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
     add_executable(x11_child tests/x11_child.c)
     target_link_libraries(x11_child PRIVATE X11::X11)
+    add_test(NAME x11_sixel COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> sixel)
+    set_tests_properties(x11_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> padding)
     add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -862,6 +869,11 @@ args=[4]
   add_test(NAME windows_depth_grid COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_BINARY_DIR}/depth-grid.toml" edges)
   set_tests_properties(windows_depth_grid PROPERTIES TIMEOUT 15 LABELS desktop)
+  add_test(NAME windows_sixel COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" sixel "${CMAKE_CURRENT_SOURCE_DIR}/tests/sixel-window.js")
+  add_test(NAME windows_console_sixel COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" console-sixel)
+  set_tests_properties(windows_sixel windows_console_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
   foreach(mode fullscreen maximized)

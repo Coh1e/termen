@@ -161,7 +161,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | software、gdi_render、ft_font、hosted_io | 四种模式、拒绝 stdout 和布尔值、右上角文字与底色、日志隔离和关闭后恢复局部绘制 |
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | config | 默认 lanczos3，十一种名称和错误类型、未知名称 |
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | config | auto、8-bit、10-bit、16-bit 均通过，拒绝 12-bit 和数值 8 |
-| src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |
+| src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | config | 开关和 sixel15 独立，拒绝整数开关、越界及缺失色号，分主题保留显式黑色 |
 | src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 通过 | config | 字素开关、宽度方法和 overflowing-glyphs 布尔值及错误类型通过 |
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | software、config、gdi_render、ft_font | 字体切换、0.08 线宽系数、点阵、非法类型和负数、混色布尔值。Arial 与 DejaVu Sans 实测等宽警告及关闭选项 |
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
@@ -269,20 +269,20 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 通过 | sixel | 双端通过宽高比、背景、非法重复、溢出、色号钳制及非图像 DCS |
 | src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 通过 | 待映射 | 未测 |
 | src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | reflow_test | 双端通过，网格回放保留第 24 行提示符与 26 行历史 |
-| src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | 待映射 | 未测 |
-| src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | 待映射 | 未测 |
-| src/vt.zig:71 | RIS releases Sixel storage and preserves configured colors and background | 通过 | 待映射 | 未测 |
-| src/vt.zig:84 | DEC 1070 defaults private and shared Sixel colors survive temporary private mode | 通过 | 待映射 | 未测 |
-| src/vt.zig:104 | Sixel cursor accounts for scaled repeats and trailing graphical newlines | 通过 | 待映射 | 未测 |
-| src/vt.zig:114 | Sixel scrolling, display mode and cursor-right work across split ST | 通过 | 待映射 | 未测 |
-| src/vt.zig:139 | transparent Sixel trims the final band before scrolling at the bottom margin | 通过 | 待映射 | 未测 |
-| src/vt.zig:152 | Sixel stays inside scrolling margins and returns to the last drawn row | 通过 | 待映射 | 未测 |
-| src/vt.zig:173 | Sixel snapshots across repeated cursor frames | 通过 | 待映射 | 未测 |
-| src/vt.zig:190 | Sixel frame stays readable across writer erase, reset and terminal teardown | 通过 | 待映射 | 未测 |
-| src/vt.zig:215 | sixel follows erase cells, screen switches, scrollback and reset | 通过 | 待映射 | 未测 |
-| src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | 待映射 | 未测 |
+| src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | sixel_frame | 逐字节核对色数、图像尺寸、上限、重置、越界丢弃及禁用时无回复 |
+| src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | sixel_frame | 逐切分点切换开关，DECRQSS、XTGETTCAP、2026 保持，半截图像丢弃 |
+| src/vt.zig:71 | RIS releases Sixel storage and preserves configured colors and background | 通过 | sixel_frame | RIS 后配置调色板与背景保留，旧像素释放按共享引用验证 |
+| src/vt.zig:84 | DEC 1070 defaults private and shared Sixel colors survive temporary private mode | 通过 | sixel_frame | 默认私有、切换保存还原、错误图像不提交共享色，按叠印后可见颜色核对 |
+| src/vt.zig:104 | Sixel cursor accounts for scaled repeats and trailing graphical newlines | 通过 | sixel_frame | 3×2 缩放、重复、两个图形换行与回车后的光标 |
+| src/vt.zig:114 | Sixel scrolling, display mode and cursor-right work across split ST | 通过 | sixel_frame | 逐字节含 ST、80/8452 保存恢复、越界滚动与最右列 |
+| src/vt.zig:139 | transparent Sixel trims the final band before scrolling at the bottom margin | 通过 | sixel_frame | 透明末行裁剪与不透明图像滚动和光标差异 |
+| src/vt.zig:152 | Sixel stays inside scrolling margins and returns to the last drawn row | 通过 | sixel_frame | 顶底文本、区域内滚动、显式高度与末行位置 |
+| src/vt.zig:173 | Sixel snapshots across repeated cursor frames | 通过 | sixel_frame | 1024² 图像连续 128 帧按块共享，共 1048576 像素，释放后无额外引用 |
+| src/vt.zig:190 | Sixel frame stays readable across writer erase, reset and terminal teardown | 通过 | sixel_frame | 右侧裁剪、并发擦除和重置，终端销毁后持有块像素及引用数，按块存储无原图步长 |
+| src/vt.zig:215 | sixel follows erase cells, screen switches, scrollback and reset | 通过 | sixel_frame（部分） | ECH、主备屏、历史、ED 2/3 和保留帧像素已测，未逐项核对原图序号 |
+| src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | sixel_frame（部分） | 1 MiB 分片中间 resize，ST 后恢复默认制表位并保留 24 像素，内部重置时机不同 |
 | src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | vt_adapter_test | 部分通过，双端核对通知、取消、UTF-8 与应答，待验证 Sixel 像素计数 |
-| src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | 待映射 | 未测 |
+| src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | sixel_frame（部分） | 逐字节、CAN、禁用丢弃及 DA 已测，取消后查询组合待补 |
 | src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | mouse | 双端通过 |
 | src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | mouse | 双端通过 |
 | src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | mouse | 双端通过 |
@@ -331,9 +331,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6334 | tab movement stops at the last configured stop in either direction | 通过 | terminal_modes | 双端通过自定义制表位、HT 和双向移动、重置、跨 CSI 与 ESC 调整大小 |
 | src/vt.zig:6363 | foot 1.28 control characters, charsets, cursor motion and editing across input boundaries | 通过 | terminal_modes | 双端通过 39 组整段和逐字节的可见文本及光标位置 |
 | src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | reflow | 双端整包及拆分通过 |
-| src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | 待映射 | 未测 |
+| src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | sixel_frame、vt_adapter、windows_pty_contract | Sixel 两种状态与 OSC 52 四策略的 DA，CSI c 与 CSI 0 c 逐字节，另测默认整包及 ConPTY |
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
-| src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | vt_adapter、x11_keys | 双端尺寸、顺序和重复上报通过，Linux 实测 PTY。DA 未声明 Sixel，回调接收端限长与 Zig 内部队列有差异 |
+| src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | vt_adapter、x11_keys | 双端尺寸、顺序和重复上报通过，Linux 实测 PTY。DA 已按图形开关声明 Sixel，回调接收端限长与 Zig 内部队列有差异 |
 | src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | rectangle | 双端边缘字符、样式及保存光标通过 |
 | src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | rectangle | 双端逐格、光标和软换行文本通过 |
 | src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | rectangle | 双端通过 |

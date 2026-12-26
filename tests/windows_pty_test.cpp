@@ -61,9 +61,7 @@ static void probe_focus()
             check(pty->wait() == 0,"focus probe child exit");
             pty->close();
             bool enabled = i == 0 || i == 3;
-            // The current VT does not yet implement Sixel or rectangular editing.
-            // Keep DA capability parity separate from the ordered focus/BEL check.
-            std::string expected = std::string("\033[?1;2c") + (i < 2 ? "\033[I" : "\033[O") +
+            std::string expected = std::string("\033[?62;4;22;28c") + (i < 2 ? "\033[I" : "\033[O") +
                                    (enabled ? "\033[?1042;1$y" : "\033[?1042;2$y");
             if (capture.replies != expected || capture.bells != enabled) {
                 fprintf(stderr,"action %d bell=%d replies=%s raw=%s\n",i,capture.bells,capture.replies.c_str(),raw.c_str());

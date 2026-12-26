@@ -82,6 +82,12 @@ printf 'one\n中文\n' | ./build/native/termole --pipe -W 60x15 --js examples/tu
 
 TUI 与启动配置使用独立的 JavaScript 环境。TUI 不提供宿主 `termole` 对象，也不加载其他模块。脚本可以读取进程环境，勿运行来源不明的脚本。
 
+## Sixel 图像
+
+Windows 和 Linux 默认解码终端程序发送的 Sixel 图像。可在 `[tweak]` 设置 `sixel = false` 关闭显示，在 `[colors]`、`[colors-dark]` 或 `[colors-light]` 设置 `sixel0` 到 `sixel15`，例如 `sixel15 = "ab1256"`。调色板修改用于后续图像。
+
+单个图像的 DCS 负载上限为 4 MiB，宽高各不超过 10000 像素，总面积不超过 16777216 像素。按单元格保存图像，擦除和滚动会带走对应的图块。更改字体或窗口大小时，已有图像可能按新网格裁剪或分开。
+
 ## 启动配置
 
 在 `[main]` 中可以单独调整字符网格和字形位置。裸数字按点计算，带 `px` 的字符串使用设备像素。下例将每行设为 32 像素，字距增加 3 像素，文字左移 1.5 点并下移 3 像素。

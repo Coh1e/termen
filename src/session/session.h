@@ -1,4 +1,5 @@
 #pragma once
+#include "core/sixel.h"
 #include "core/notice_icon.h"
 
 #include "common/error.h"
@@ -54,7 +55,7 @@ public:
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision, int offset=0, bool force=false, bool *alternate=nullptr) const;
     bool set_word_delimiters(const char* text);
-    void set_colors(termole_color_defaults colors);
+    void set_colors(termole_color_defaults colors,const sixel_config *graphics=nullptr);
     void set_osc52(osc52_policy policy);
     bool check_osc52(uint64_t epoch, std::string_view reply);
     notice_icon *get_icon(unsigned index);

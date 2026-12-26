@@ -1,5 +1,7 @@
 #pragma once
 #include "core/notice_icon.h"
+#include "core/sixel.h"
+#include "core/sixel_tile.h"
 
 #include <cstdint>
 #include <chrono>
@@ -57,6 +59,7 @@ struct Cell {
     std::shared_ptr<const Hyperlink> link;
     std::u32string combining;
     uint32_t underline_color = kColorDefault;
+    std::shared_ptr<const SixelTile> tile;
 };
 
 struct Snapshot {
@@ -164,6 +167,7 @@ public:
     }
     void set_light_theme(bool light);
     void focus(bool gained);
+    void configure_sixel(bool enabled,const uint32_t *colors=nullptr,uint32_t background=kColorDefault);
     void set_window_pixels(termole_window_pixels pixels) { window_pixels_ = pixels; }
     void visibility(bool visible);
     void report_visibility();
@@ -382,6 +386,14 @@ private:
     bool protected_ = false, primary_protected_ = false;
     bool cursor_param_ = false, blink_mode_ = false;
     uint8_t cursor_default_ = 2, cursor_override_ = 0;
+    void place_sixel();
+    void graphics_query();
+    bool sixel_enabled_=true;
+    uint32_t sixel_colors_[16]{},sixel_bg_=kColorDefault;
+    void reset_graphics();
+    sixel_state graphics_{};
+    bool display_image_=false,right_image_=false,private_colors_=true;
+    std::shared_ptr<SixelTile::Budget> tile_bytes_;
     bool dcs_ = false;
     std::string request_;
     std::string terminfo_name_ = "xterm-256color";
