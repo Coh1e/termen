@@ -410,8 +410,81 @@ static void test_size_replies(void)
     termole_vt_free(vt);
 }
 
+static void split_queries(const char *input,const char *expected,int titles)
+{
+    size_t length=strlen(input);
+    for (size_t split=0;split<=length;++split) {
+        termole_vt *vt=NULL;
+        check(termole_vt_create(20,3,&vt)==TERMOLE_CORE_OK,"split query terminal");
+        if (!vt) return;
+        callback_state output={0};
+        termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+        termole_vt_set_callbacks(vt,&hooks);
+        check(termole_vt_feed(vt,input,split)==TERMOLE_CORE_OK &&
+              termole_vt_feed(vt,input+split,length-split)==TERMOLE_CORE_OK,"split query input");
+        check(output.length==strlen(expected) && !memcmp(output.buffer,expected,output.length),
+              "interrupted CSI or DEL changed reply");
+        if (titles) {
+            char title[32];
+            check(termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK &&
+                  !strcmp(title,"outer"),"DEL preserves title stack");
+            alert_bytes(vt,"\033[2\1772\030t\033[2\1772\032t\033]2;last\a\033[23;2t");
+            check(termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK &&
+                  !strcmp(title,"last"),"CAN and SUB cancel title pushes");
+        }
+        termole_vt_free(vt);
+    }
+}
+
+static void interrupted_queries(void)
+{
+    const char *prefix[]={"\033[38:2:1:2","\033[5 ","\033[?1:2","\033[=","\033(","\033[?9999$"};
+    for (size_t i=0;i<sizeof prefix/sizeof *prefix;++i) {
+        char input[64];
+        snprintf(input,sizeof input,"%s\033[?1036l\033[?1036$p",prefix[i]);
+        split_queries(input,"\033[?1036;2$y",0);
+    }
+    split_queries("\033]2;outer\a\033\177[22;2t\033]2;inner\a\033[2\1773;2t"
+                  "\033[\177?1036l\033[?1036$\177p\033[1\1773t","\033[?1036;2$y\033[3;0;0t",1);
+    termole_vt *vt=NULL;
+    check(termole_vt_create(20,3,&vt)==TERMOLE_CORE_OK,"string interruption terminal");
+    if (!vt) return;
+    callback_state output={0};
+    termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(vt,&hooks);
+    alert_bytes(vt,"\033[38:2::1:2:3m\033(B\033[5 q\033[?9999$p");
+    check(!strcmp(output.buffer,"\033[?9999;0$y"),"CSI tails terminate before query");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\033[38:2:\033]2;[?1036l\a\033(\033Pignored[?1036l\033\\\033[?1036$p");
+    char title[32];
+    check(termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK &&
+          !strcmp(title,"[?1036l") && !strcmp(output.buffer,"\033[?1036;1$y"),
+          "OSC and DCS payloads do not change modes");
+    termole_vt_free(vt);
+}
+
+static void independent_screens(void)
+{
+    termole_vt *a=NULL,*b=NULL;
+    check(termole_vt_create(8,2,&a)==TERMOLE_CORE_OK && termole_vt_create(8,2,&b)==TERMOLE_CORE_OK,
+          "independent sessions");
+    char text[64];
+    if (a && b) {
+        alert_bytes(a,"primary\033[?1049h\033[Htui");
+        alert_bytes(b,"separate");
+        check(termole_vt_text_at(a,0,text,sizeof text,NULL)==TERMOLE_CORE_OK && !strcmp(text,"tui"),"alternate text");
+        alert_bytes(a,"\033[?1049l");
+        check(termole_vt_text_at(a,0,text,sizeof text,NULL)==TERMOLE_CORE_OK && !strcmp(text,"primary"),"primary text restored");
+        check(termole_vt_text_at(b,0,text,sizeof text,NULL)==TERMOLE_CORE_OK && !strcmp(text,"separate"),"unrelated terminal preserved");
+    }
+    termole_vt_free(a);
+    termole_vt_free(b);
+}
+
 int main(void)
 {
+    interrupted_queries();
+    independent_screens();
     test_window_reports();
     test_size_replies();
     test_resize_fragments();

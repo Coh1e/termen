@@ -342,6 +342,83 @@ static const uint32_t *solid_block(void *ctx, const termole_cell *cell)
     return cell->codepoints[0]==0x2588 ? coverage : NULL;
 }
 
+static int live_intensity(void)
+{
+    static const char colors[]="\033]4;1;rgb:64/28/14;9;rgb:f0/3c/1e\a";
+    static const char data[]="\033[2;31mA\033[91mB\033[38;2;100;40;20mC\033[38;2;80;120;160mD"
+        "\033[22;1;31mE\033[38;2;80;120;160mF\033[22mG\033[7;2;41mH";
+    static const uint32_t expected[]={0x2a1e0b,0x642814,0x2a1e0b,0x283c50,
+                                      0xf03c1e,0x5078a0,0x5078a0,0x2a1e0b};
+    termole_vt *vt=NULL;
+    CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_feed(vt,data,sizeof data-1)==TERMOLE_CORE_OK);
+    startup_config cfg;
+    CHECK(config_read_text("[main]\nbold-text-in-bright='palette-based'\n[colors]\n"
+        "regular1='642814'\nbright1='f03c1e'\ndim1='2a1e0b'\n[tweak]\ndim-amount=2\n",&cfg));
+    termole_font font={2,2,0xffffff,0,NULL,mask};
+    const termole_frame *frame;
+    uint32_t pixels[80*6];
+    for (int pass=0;pass<3;++pass) {
+        if (pass==1) {
+            cfg.style.palette[1]=0x010203;
+            cfg.style.palette[9]=0x040506;
+            for (size_t i=0;i<sizeof colors-1;++i)
+                CHECK(termole_vt_feed(vt,colors+i,1)==TERMOLE_CORE_OK);
+        }
+        if (pass==2) {
+            const char reset[]="\033]104\a";
+            CHECK(termole_vt_feed(vt,reset,sizeof reset-1)==TERMOLE_CORE_OK);
+        }
+        CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+        font.style=cfg.style;
+        CHECK(termole_render(pixels,80,6,&font,frame,false));
+        if (pass==2) {
+            CHECK(pixels[2]==0x010203 && pixels[4]==0x32140a && pixels[8]==0x040506);
+            break;
+        }
+        for (unsigned i=0;i<8;++i) {
+            if (pixels[2*i]!=expected[i])
+                fprintf(stderr,"intensity pass %d cell %u: %06x expected %06x\n",pass,i,pixels[2*i],expected[i]);
+            CHECK(pixels[2*i]==expected[i]);
+        }
+        CHECK((frame->cells[5].attributes&TERMOLE_CELL_BOLD) && !(frame->cells[6].attributes&TERMOLE_CELL_BOLD));
+        font.style.dim_mask=0;
+        font.style.dim_white=1;
+        font.style.bold_bright=1;
+        font.style.bold_amount=2;
+        CHECK(termole_render(pixels,80,6,&font,frame,false));
+        CHECK(pixels[6]==0xa7bbcf && pixels[10]==pixels[6] && pixels[12]==0x5078a0);
+    }
+    termole_vt_free(vt);
+    return 0;
+}
+
+static int grid_splits(void)
+{
+    const char input[]="\033[38:5:123m\033[48:2::18:52:86mA\033[38:2::18:52:86m\033[48:5:123mB";
+    const termole_frame *frame;
+    termole_vt *vt=NULL;
+    for (size_t i=0;i<sizeof input;++i) {
+        CHECK(termole_vt_create(12,2,&vt)==TERMOLE_CORE_OK);
+        CHECK(termole_vt_feed(vt,input,i)==TERMOLE_CORE_OK);
+        CHECK(termole_vt_feed(vt,input+i,sizeof input-1-i)==TERMOLE_CORE_OK);
+        CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+        CHECK(frame->cells[0].foreground==0x87ffff && frame->cells[0].background==0x123456);
+        CHECK(frame->cells[1].foreground==0x123456 && frame->cells[1].background==0x87ffff);
+        termole_vt_free(vt);
+    }
+    CHECK(termole_vt_create(12,2,&vt)==TERMOLE_CORE_OK);
+    const char stream[]="old\r\033[K\033[31m终端\033[0m";
+    for (size_t i=0;i<sizeof stream-1;++i) CHECK(termole_vt_feed(vt,stream+i,1)==TERMOLE_CORE_OK);
+    char text[64];
+    CHECK(termole_vt_text(vt,text,sizeof text,NULL)==TERMOLE_CORE_OK && !strcmp(text,"终端"));
+    CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK && frame->cursor_column==4 && !frame->cursor_row);
+    CHECK(termole_vt_feed(vt,"\033[?25l",6)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK && !frame->cursor_visible);
+    termole_vt_free(vt);
+    return 0;
+}
+
 static int recolor_blocks(void)
 {
     const char input[]="\033[?25l\033[31m█\033[1m█\033[38;2;16;32;48m█\033[38;2;1;3;5m█";
@@ -459,6 +536,8 @@ static int theme_defaults(void)
 
 int main(void)
 {
+    CHECK(!grid_splits());
+    CHECK(!live_intensity());
     CHECK(!recolor_blocks());
     CHECK(!reverse_and_cursor());
     CHECK(!theme_defaults());

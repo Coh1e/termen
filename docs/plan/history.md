@@ -308,10 +308,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，Windows control_keys 右击普通地址 |
 | src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
 | src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符、非法目标和逐格命中 |
-| src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | 待映射 | 未测 |
+| src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | software | 逐个切分位置核对索引 123 与直彩 123456 的前景和背景 |
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | sized_text | 双端通过样式、真彩色、反色像素、宽字尾格及重音原文 |
 | src/vt.zig:5884 | SGR blink follows viewport, reset and concealment | 通过 | reflow、software、x11_wheel_reload | 双端回归通过，X11 像素通过 |
-| src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | 待映射 | 未测 |
+| src/vt.zig:5913 | faint and bold use live RGB matches and re-render existing cells | 通过 | software | 同帧重绘八个单元格，覆盖反色、真彩匹配、OSC 4 动态调色板和 OSC 104 重置 |
 | src/vt.zig:5945 | selection reveals only the concealed glyphs it copies | 通过 | software、sized_text | 双端验证隐藏文字矩形复制、宽尾和五列组合的显示、下划线、上划线及清除 |
 | src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | sized_text | 双端逐格选中五列组合，检查两行强度 60/187、选区背景和相邻格 |
 | src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | sized_text | 双端像素验证宽字、Emoji 和四列组合的波浪线颜色、删除线、上划线及选中背景 |
@@ -384,10 +384,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
 | src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
 | src/vt.zig:7379 | OSC 66 natural and explicit widths advance the cursor | 通过 | sized_text | 双端逐字节验证自然宽度、显式宽度、无效参数与非法输入 |
-| src/vt.zig:7397 | ESC interrupts unfinished CSI parameters and intermediates across every split | 通过 | 待映射 | 未测 |
-| src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | 待映射 | 未测 |
+| src/vt.zig:7397 | ESC interrupts unfinished CSI parameters and intermediates across every split | 通过 | vt_adapter | 六种未结束前缀逐个切分位置验证 1036 模式回复 |
+| src/vt.zig:7411 | unobserved tails end at their own final byte and leave strings to Ghostty | 通过 | vt_adapter | 逐字节验证最终字节后可继续查询，OSC 和 DCS 正文不触发模式切换 |
 | src/vt.zig:7423 | reload splits pending script alerts without dropping native replies or a later bell | 通过 | vt_adapter | 双端通过，重载隔离原生与脚本通知、保留两次应答及后续 BEL |
-| src/vt.zig:7440 | DEL inside ESC and CSI preserves title, mode and query parsing across splits | 通过 | 待映射 | 未测 |
+| src/vt.zig:7440 | DEL inside ESC and CSI preserves title, mode and query parsing across splits | 通过 | vt_adapter | 每个切分位置验证标题栈、两个查询回复、CAN 和 SUB 取消后标题不被恢复 |
 | src/vt.zig:7455 | window title stack isolates nested programs and clears on RIS | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7471 | title stack preserves all 128 entries and ignores overflow and underflow | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7492 | split OSC titles are session local and remain owned across writes | 通过 | terminal_modes | 标题及复位通过，跨会话和命令输出待测 |
@@ -458,7 +458,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8887 | block selection normalizes all corners, preserves wrapped rows and includes wide glyphs | 通过 | reflow、windows_reload、x11_selection | 双端四角、11 格、软换行、宽字与越界保留通过 |
 | src/vt.zig:8917 | whole word dragging spans rows in either direction with wide cells | 通过 | reflow | 自定义斜杠、双向跨行及宽字符通过 |
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |
-| src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | 待映射 | 未测 |
+| src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | software | 逐字节擦除旧文本并写入中文，验证光标第 4 列和隐藏状态 |
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | 待映射 | 未测 |
 | src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
 | src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | 待映射 | 未测 |
@@ -480,7 +480,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9303 | window reports distinguish client grid and monitor across splits, moves and RIS | 通过 | vt_adapter、x11_keys | 双端通过整段与逐字节查询、切换显示器尺寸、RIS 和非法参数，Linux Xvfb 子进程实测显示器尺寸 |
 | src/vt.zig:9326 | alternate scroll configuration sets the initial and reset mode without locking it | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:9339 | alternate scrolling obeys mode 1007 and application cursor keys | 通过 | terminal_modes、control_keys、x11_keys | 双端核心通过，X11 实测应用光标滚轮，Windows 实测普通滚轮 |
-| src/vt.zig:9361 | alternate screen and independent sessions preserve primary text | 通过 | 待映射 | 未测 |
+| src/vt.zig:9361 | alternate screen and independent sessions preserve primary text | 通过 | vt_adapter | 两个实例并存，验证备用屏、恢复主屏和独立文本 |
 | src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
 | src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | terminal_modes | RIS 后 TN 和 name 都返回设置的会话名。 |

@@ -37,26 +37,21 @@ static uint32_t intensity(uint32_t rgb, bool white, float amount)
     return out;
 }
 
-static uint32_t palette(const termole_style *s, unsigned i)
-{
-    return s->palette_mask[0] & (1u<<i) ? s->palette[i] : kSystemPalette[i];
-}
-
-static uint32_t faint(const termole_style *s, uint32_t rgb)
+static uint32_t faint(const termole_style *s, const uint32_t ansi[16], uint32_t rgb)
 {
     for (unsigned i=0; i<8 && s->dim_mask; ++i) {
         if (!(s->dim_mask & (1u<<i))) continue;
-        if (rgb==palette(s,i)) return s->dim_palette[i];
-        if (rgb==palette(s,i+8)) return palette(s,i);
+        if (rgb==ansi[i]) return s->dim_palette[i];
+        if (rgb==ansi[i+8]) return ansi[i];
     }
     return intensity(rgb,s->dim_white,s->dim_amount);
 }
 
-static uint32_t bright(const termole_style *s, uint32_t rgb)
+static uint32_t bright(const termole_style *s, const uint32_t ansi[16], uint32_t rgb)
 {
     if (s->bold_bright==1) return intensity(rgb,true,s->bold_amount);
     if (s->bold_bright==2)
-        for (unsigned i=0;i<8;++i) if (rgb==palette(s,i)) return palette(s,i+8);
+        for (unsigned i=0;i<8;++i) if (rgb==ansi[i]) return ansi[i+8];
     return rgb;
 }
 
@@ -338,6 +333,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         font=&adjusted;
     }
     const termole_style *style = &font->style;
+    // Index colors and matching truecolor cells must use the same live OSC 4 palette.
+    uint32_t ansi[16];
+    if (style->dim_mask || style->bold_bright==2)
+        for (unsigned i=0;i<16;++i) ansi[i]=frame_overlay_color(frame,style,i);
     int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
     int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);
     unsigned shape = style->cursor_shape;
@@ -374,8 +373,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 bg = style->has_selection_bg ? style->selection_bg : 0x265b98;
                 fg = style->has_selection_fg ? style->selection_fg : 0xffffff;
             }
-            if (attrs & TERMOLE_CELL_FAINT) fg = faint(style,fg);
-            if (attrs & TERMOLE_CELL_BOLD) fg = bright(style,fg);
+            if (attrs & TERMOLE_CELL_FAINT) fg = faint(style,ansi,fg);
+            if (attrs & TERMOLE_CELL_BOLD) fg = bright(style,ansi,fg);
             bool dim = frame->text_dim && (attrs & TERMOLE_CELL_BLINK);
             if (dim) fg = intensity(fg,false,style->dim_amount);
             bool visible = cell->selected || !(attrs & TERMOLE_CELL_INVISIBLE);

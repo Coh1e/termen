@@ -117,7 +117,7 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 终端程序可用 `CSI ? 5 h` 交换默认前景色与背景色，用 `CSI ? 5 l` 恢复。显式设置的单元格背景色保持不变。
 
-独立窗口的默认 16 色沿用 v0.2.9 的配色。可在 `[colors-dark]` 和 `[colors-light]` 中分别用 `regular0` 至 `regular7`、`bright0` 至 `bright7` 覆盖单个颜色。应用程序用 OSC 104 重置颜色后，会恢复到当前主题的配色。嵌入式 C 接口未指定调色板时仍使用原有默认值。
+独立窗口的默认 16 色沿用 v0.2.9 的配色。可在 `[colors-dark]` 和 `[colors-light]` 中分别用 `regular0` 至 `regular7`、`bright0` 至 `bright7` 覆盖单个颜色。应用程序用 OSC 4 修改调色板后，淡色和按调色板提亮的粗体会按当前 RGB 重新匹配，已显示的文字也会更新。OSC 104 重置后恢复当前主题的配色。嵌入式 C 接口未指定调色板时仍使用原有默认值。
 
 `[url]` 支持 `label-letters`、`style` 和 `osc8-underline`。默认仅在标签模式下画点线，设置 `osc8-underline = "always"` 可常显 OSC 8 链接下划线。主题颜色中的 `urls` 设置线条颜色，`jump-labels = "282c34 f6c982"` 依次设置标签前景和背景。
 
