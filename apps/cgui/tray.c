@@ -1,4 +1,5 @@
 #include "tray.h"
+#include "session/tray_session.h"
 #include <string.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -49,29 +50,50 @@ static void show(tray_state *tray,const termole_notification *message,bool scrip
     termole_session_active_notification(tray->session,message);
 }
 
+typedef struct {
+    tray_state *tray;
+    const termole_shell_batch *batch;
+    int selected;
+} tray_batch;
+
+static void apply_event(void *context,enum tray_action action,unsigned index,
+                        const char *data,size_t length)
+{
+    tray_batch *b=context;
+    tray_state *tray=b->tray;
+    const char *active=*tray->message.id ? tray->message.id : "0";
+    switch (action) {
+    case TRAY_SHOW:
+        if (b->selected>=0 && index==(unsigned)b->selected) {
+            show(tray,&b->batch->notifications[index],index>=b->batch->script_start);
+            b->selected=-1;
+        }
+        break;
+    case TRAY_RESET:
+        tray_clear(tray,false);
+        break;
+    case TRAY_ALIVE: {
+        char reply[320];
+        int n=snprintf(reply,sizeof reply,"\033]99;i=%s:p=alive;%s\033\\",
+                       length ? data : "0",tray->shown ? active : "");
+        if (n>0 && (size_t)n<sizeof reply) termole_session_write(tray->session,reply,(size_t)n);
+        break;
+    }
+    case TRAY_CLOSE:
+        if (tray->shown && !strcmp(active,data)) tray_clear(tray,true);
+        break;
+    case TRAY_REPLY:
+        termole_session_write(tray->session,data,length);
+        break;
+    }
+}
+
 void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected)
 {
-    for (unsigned i=0;i<=batch->request_count;++i) {
-        if (batch->reset_before[i]) tray_clear(tray,false);
-        if (i==batch->request_count) break;
-        const termole_notice_request *request=&batch->requests[i];
-        if (request->action==TERMOLE_NOTICE_SHOW && request->offset==selected) {
-            show(tray,&batch->notifications[selected],selected>=batch->script_start);
-            selected=-1;
-        } else if (request->action==TERMOLE_NOTICE_ALIVE) {
-            const char *id=request->length ? batch->control_ids+request->offset : "0";
-            const char *active=!tray->shown ? "" : (*tray->message.id ? tray->message.id : "0");
-            char reply[320];
-            int n=snprintf(reply,sizeof reply,"\033]99;i=%.*s:p=alive;%s\033\\",
-                           request->length ? request->length : 1,id,active);
-            if (n>0 && (size_t)n<sizeof reply) termole_session_write(tray->session,reply,(size_t)n);
-        } else if (request->action==TERMOLE_NOTICE_CLOSE && tray->shown) {
-            const char *id=*tray->message.id ? tray->message.id : "0";
-            if (strlen(id)==request->length &&
-                !memcmp(id,batch->control_ids+request->offset,request->length)) tray_clear(tray,true);
-        }
-    }
-    if (selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start);
+    tray_batch events={tray,batch,selected};
+    termole_dispatch_tray(tray->session,apply_event,&events);
+    // A local bell notification has no corresponding VT event.
+    if (events.selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start);
     if (tray->deadline && GetTickCount64()>=tray->deadline) tray_clear(tray,true);
 }
 

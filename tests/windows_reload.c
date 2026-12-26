@@ -145,7 +145,7 @@ static int child(void)
     const char start[] = "\033]176;\a\033]7;file:///C:/\a\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
-    char queries[4096], expected[8192], actual[8192];
+    char queries[16384], expected[16384], actual[16384];
     int q=0, length=0;
     for (unsigned i=0;i<256;++i) {
         unsigned rgb=i==1 ? 0xe06c75 : standalone_color(i);
@@ -174,6 +174,21 @@ static int child(void)
     if (!WriteFile(out,probe,sizeof probe-1,&n,NULL)) return 37;
     for (const wchar_t *p=L"\033]99;i=probe:p=alive;0\033\\";*p;++p)
         if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 38;
+    // Exceed both 128 controls and 8192 total identifier bytes in one write.
+    q=length=0;
+    for (unsigned i=0;i<150;++i) {
+        q+=snprintf(queries+q,sizeof queries-q,"\033]99;i=%064u:p=alive;\a",i);
+        length+=snprintf(expected+length,sizeof expected-length,"\033]99;i=%064u:p=alive;0\033\\",i);
+        if (i%30==0) {
+            q+=snprintf(queries+q,sizeof queries-q,"\033[?996n");
+            length+=snprintf(expected+length,sizeof expected-length,"\033[?997;1n");
+        }
+    }
+    if (!WriteFile(out,queries,q,&n,NULL) || n!=(DWORD)q) return 81;
+    for (int used=0;used<length;used+=(int)n) {
+        if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 82;
+        if (memcmp(actual+used,expected+used,n)) return 83;
+    }
     const char missing[]="\033]2;PipeMissing\a";
     if (!WriteFile(out,missing,sizeof missing-1,&n,NULL) ||
         !ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!='k') return 46;

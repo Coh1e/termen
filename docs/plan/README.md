@@ -59,7 +59,9 @@ v0.2.9 源码表 473 项中 472 项原版通过。补齐 43 项的逐名证据�
 
 另计构建入口 `test-notification` 在工作区失败。`zig-notification-check.log` 报 112，同一原版程序直接复测 `zig-tray-direct.log` 为 0x00076270。按 `tests/hosted.zig` 的 expectModeReply 编码，首条回复从零计偏移 7 期待 before 的 b，实得 p。该入口独立于上述源码测试。
 
-Windows OSC 99 复核发现工作区打包文件继承 Low Mandatory Level。同一 SHA256 的发布文件在工作区返回 0x0016701B，在普通用户临时目录通过。保持原版 banner.toml 和 hosted-test.exe --tray-probe 不变，普通目录旧 Zig 与当前 C 均退出 0（tray-medium-check.log），前一版 C 在同条件下返回 0x0016701B，当前 C 退出 0（tray-medium-before-after.log）。Windows GUI 改由托盘按批内顺序回答 alive 和 close，避免同批显示还未处理就提前回复空 ID。windows_reload 新增同写入探针。嵌入 API 与 Linux 仍同步回复。Windows 81/81、Linux 78/78，见 build/history/fresh-tray.xml 和 build/tray-linux.xml。尚未核对 Windows 同批穿插 CSI 的回复顺序及控制队列饱和，低完整性工作区不能作为系统通知通过证据。
+Windows OSC 99 复核发现工作区打包文件继承 Low Mandatory Level。同一 SHA256 的发布文件在工作区返回 0x0016701B，在普通用户临时目录通过。保持原版 banner.toml 和 hosted-test.exe --tray-probe 不变，普通目录旧 Zig 与当前 C 均退出 0（tray-medium-check.log），前一版 C 在同条件下返回 0x0016701B，当前 C 退出 0（tray-medium-before-after.log）。Windows GUI 改由托盘按批内顺序回答 alive 和 close，避免同批显示还未处理就提前回复空 ID。windows_reload 新增同写入探针。嵌入 API 与 Linux 仍同步回复。Windows 81/81、Linux 78/78，见 build/history/fresh-tray.xml 和 build/tray-linux.xml。低完整性工作区不能作为系统通知通过证据。
+
+Windows GUI 混合回复复核。修复前 windows_reload 一次写入 150 条 OSC 99 alive 并穿插 5 条 CSI ?996n 时退出 83（回复字节不符，build/history/mix-first.log）。改为会话私有队列按解析顺序处理通知和后续回复，保留公开批结构。短 ID 复跑通过（mix-next.log），再用 64 字节 ID 共 9600 字节、相同查询数量逐字节复验通过。单次子进程写入可被 ConPTY 拆读，不作为单批大小证明。队列达到 64 KiB 时读取线程等待 GUI 消费，尚未单独强制触发该等待路径。Windows 81/81、Linux 78/78（build/history/fresh-mix.xml、build/mix-linux.xml）。打包后 Pipe 和默认网格通过，同一文件在普通用户临时目录运行旧 Zig --tray-probe 返回 0（build/history/mix-tray-direct.log）。
 
 v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log`、`zig-render-batch-names.log`、`zig-render-extra-names.log` 分别为 2/2、20/20、26/26。去重后共 45 项具名测试和一个共同入口 `main.test_0`。第二批压缩文本与 Sixel 用例出现忽略 C0 0x18 的警告，具名结果 OK，进程退出码 0。仅更新原版结果，当前实现的覆盖另见 [逐项表](history.md)。
 

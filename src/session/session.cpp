@@ -4,6 +4,7 @@
 #include "core/utf8.h"
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <string>
 #include <string_view>
@@ -62,7 +63,13 @@ void NativeSession::on_write_pty(void* userdata, const void* data, size_t size)
 {
     auto* session = static_cast<NativeSession*>(userdata);
     if (session && data && size) {
-        (void)session->write_raw(std::string_view(static_cast<const char*>(data), size));
+        const std::string_view bytes(static_cast<const char*>(data),size);
+        // The protocol callback already holds mutex_. Don't let CSI replies
+        // overtake a notification waiting for its actual tray state.
+        if (!session->tray_.pending.empty() || session->tray_.busy)
+            session->tray_.add(TRAY_REPLY,0,bytes);
+        else
+            (void)session->write_raw(bytes);
     }
 }
 
@@ -131,7 +138,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     termole_vt_set_colors(session->vt_,options.colors);
-    if (options.tray_controls) termole_vt_use_tray(session->vt_);
+    if (options.tray_controls) termole_vt_use_tray(session->vt_,&session->tray_);
     termole_vt_reset_shell_events(session->vt_, options.shell_events);
     termole_vt_set_cursor_default(session->vt_, options.cursor_default);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
@@ -189,8 +196,11 @@ void NativeSession::read_loop()
         }
         if (*read == 0) break;
         {
-            std::lock_guard lock(mutex_);
-            if (vt_) (void)termole_vt_feed(vt_, buffer.data(), *read);
+            std::unique_lock lock(mutex_);
+            // Bound queued work to the high water mark plus one PTY read.
+            while (tray_.bytes >= 65536 && !stopping_.load())
+                tray_space_.wait_for(lock,std::chrono::milliseconds(100));
+            if (vt_ && !stopping_.load()) (void)termole_vt_feed(vt_, buffer.data(), *read);
             ++revision_;
             // One wake-up per view until its next paint. Never synchronously
             // call a window procedure while holding the session lock.
@@ -305,6 +315,7 @@ Result<void> NativeSession::terminate()
 {
     std::lock_guard terminate_lock(terminate_mutex_);
     if (stopping_.exchange(true)) return {};
+    tray_space_.notify_all();
 
     const bool was_running = running_.exchange(false, std::memory_order_acq_rel);
     if (!pty_) return {};
@@ -554,6 +565,20 @@ void NativeSession::take_shell_events(termole_shell_batch& batch)
 {
     std::lock_guard lock(mutex_);
     termole_vt_take_shell_events(vt_, &batch);
+    tray_.take();
+    tray_space_.notify_one();
+}
+
+void NativeSession::dispatch_tray(tray_dispatch dispatch, void *context)
+{
+    // UI thread only. Calls into the shell and writes to ConPTY must run
+    // outside mutex_, while the reader continues into the next batch.
+    if (tray_.draining.empty()) return;
+    for (const auto& event : tray_.draining)
+        dispatch(context,event.action,event.index,event.data.c_str(),event.data.size());
+    tray_.draining.clear();
+    std::lock_guard lock(mutex_);
+    tray_.busy = false;
 }
 
 void NativeSession::set_cursor_default(uint8_t code)

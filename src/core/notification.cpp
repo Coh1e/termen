@@ -129,12 +129,14 @@ void Terminal::reset_notifications()
 {
     active_notification(nullptr);
     notice_ = {};
+    if (tray_) tray_->add(TRAY_RESET);
     shell_.reset = shell_.reset_before[shell_.request_count] = 1;
 }
 
 void Terminal::push_notification(const termole_notification& message)
 {
     if (shell_.notification_count == std::size(shell_.notifications)) return;
+    if (tray_) tray_->add(TRAY_SHOW,shell_.notification_count);
     shell_.requests[shell_.request_count++] = {TERMOLE_NOTICE_SHOW, shell_.notification_count, 0};
     shell_.notifications[shell_.notification_count++] = message;
     if (!shell_enabled_) shell_.script_start = shell_.notification_count;
@@ -144,6 +146,10 @@ void Terminal::notification_control(View id, bool close)
 {
     // The Windows tray must apply focus, rate limits and NIM_ADD before
     // answering a query in the same batch. Other hosts reply synchronously.
+    if (tray_) {
+        tray_->add(close ? TRAY_CLOSE : TRAY_ALIVE,0,id);
+        return;
+    }
     if (shell_.request_count - shell_.notification_count < 128 &&
         id.size() <= sizeof shell_.control_ids - shell_.ids_used) {
         shell_.requests[shell_.request_count++] = {
@@ -152,7 +158,6 @@ void Terminal::notification_control(View id, bool close)
         std::copy(id.begin(), id.end(), shell_.control_ids + shell_.ids_used);
         shell_.ids_used += static_cast<uint16_t>(id.size());
     }
-    if (tray_controls_) return;
     if (!close) {
         respond("\033]99;i=" + std::string(id.empty() ? "0" : id) +
                 ":p=alive;" + active_notice_id_.data() + "\033\\");

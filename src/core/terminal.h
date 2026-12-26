@@ -4,6 +4,7 @@
 #include <chrono>
 #include <array>
 #include <termole/core.h>
+#include "core/tray_queue.h"
 #include <deque>
 #include <map>
 #include <memory>
@@ -102,7 +103,7 @@ public:
     uint32_t resolve_palette(uint32_t color) const;
     [[nodiscard]] Snapshot snapshot(int scroll_offset = 0) const;
     [[nodiscard]] std::string text(int offset = 0) const;
-    void use_tray() { tray_controls_ = true; }
+    void use_tray(TrayQueue *queue) { tray_ = queue; }
     void active_notification(const termole_notification* message);
     void reset_shell_events(bool enable) {
         shell_enabled_ = enable;
@@ -209,7 +210,7 @@ private:
     };
     CommandRange commands_[2];
     bool shell_enabled_ = false;
-    bool tray_controls_ = false;
+    TrayQueue *tray_ = nullptr;
     std::string directory_uri_;
     termole_shell_batch shell_{};
     std::string app_id_;

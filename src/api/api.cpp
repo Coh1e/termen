@@ -347,6 +347,12 @@ bool termole_session_take_app_id(termole_session *session,char *id)
     return session && session->implementation && session->implementation->take_app_id(id);
 }
 
+void termole_dispatch_tray(termole_session* session,tray_dispatch dispatch,void* context)
+{
+    if (session && session->implementation && dispatch)
+        session->implementation->dispatch_tray(dispatch,context);
+}
+
 void TERMOLE_CALL termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch)
 {
     if (session && session->implementation && batch) session->implementation->take_shell_events(*batch);
