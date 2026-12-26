@@ -50,7 +50,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | 待映射 | 未测 |
@@ -244,7 +244,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | 待映射 | 未测 |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | 待映射 | 未测 |
 | src/session.zig:858 | invalid and missing commands | 通过 | 待映射 | 未测 |
-| src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | 待映射 | 未测 |
+| src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | pipe_stream | Windows、Linux 真实窗口，逐字节二进制输出、终端快照、诊断分流、EOF 尾字节与退出码 23 |
 | src/session.zig:959 | failed Terminal and Pipe launches release readers and preserve caller streams | 通过 | 待映射 | 未测 |
 | src/session.zig:985 | startup rejects either exited owner before resuming the command | 通过 | 待映射 | 未测 |
 | src/session.zig:1010 | caller exit wakes owner and closing the task kills only its process tree | 通过 | 待映射 | 未测 |

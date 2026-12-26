@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入窗口重排与配置重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 42 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 207 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 72/72、Linux 71/71 通过，均无跳过，见 build/history/fresh-mode.xml 和 build/history/linux-wm.xml。
+补充二进制管道测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 206 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 73/73、Linux 72/72 通过，均无跳过，见 build/history/fresh-pipe.xml 和 build/theme-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -189,6 +189,8 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 滚动指示器已接入共享渲染器。config、software 覆盖固定、相对、隐藏、百分比、行号、中文标签及颜色对。windows_reload、x11_wheel_reload 验证滚动定位和回底隐藏。实际 TOML 在 80×24 下显示 100 行输出时，#8898b3 色块从顶部 y=42 移至中途 y=404（49%），底部消失。截图位于本地 build/publish-030/scroll-indicator-{top,middle,bottom}.png。Windows 32/32、Linux 33/33。自定义标签暂限 255 个 UTF-8 字节，复杂字形与旧版 DPI 边距尚未逐像素对齐。
 
 ## CLI、PTY、Session 与 Pipe
+
+pipe_stream 在关闭输入前验证原始字节和诊断去向，关闭后检查尾字节与退出码。Windows 当前 Release 复跑旧 C t26_cli_pipelines 通过，临时脚本仅将 --stdio 替换为 --pipe -e，见 build/history/current-cli-pipelines.log。未覆盖旧别名和文本动作。Windows 首轮 session_contract 同步输出超时检查失败，见 build/history/pipe-sync-first.log。测试改用单调时钟确认等待满指定时长，保持 1000 ms 上限及模式查询断言，连续十次通过，见 build/history/sync-repeat.log。首次失败原因未独立证实。
 
 v0.1.1 的 run_cli_{args,help,error,cmd,ps,exit}.cmake 直接启动当前 Windows termole.exe 均通过，日志见 build/history/current-cli-*.log。显式 --gui 下子进程退出 7 保留窗口至手动关闭，添加 --close-on-exit 后立即退出，两者均传回 7。普通启动保持现有关闭策略。child_directory 在 Windows、Linux 对照含空格的中文工作目录与重复 --env 最终值“中文 a=b”。旧 app_window_test 仅验证相交，修复前窗口 (51,51)-(1617,945)，修复后 (0,18)-(1566,912)，工作区 (0,0)-(1536,912)。实际 TOML 与 -W 120x30 同时使用时子进程读到 120×30。保留指定宽度仍比工作区宽 30 个探针坐标单位，见 build/history/fresh-window.log。
 

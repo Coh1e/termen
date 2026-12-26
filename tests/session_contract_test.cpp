@@ -42,9 +42,17 @@ static bool synchronized_output()
         if (!send(start)) return false;
         auto ms=delay();
         if (!ms || ms>1000) return false;
-        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        // Windows timers can wake before the requested interval has elapsed.
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(ms);
+        while (std::chrono::steady_clock::now()<deadline)
+            std::this_thread::sleep_until(deadline);
         replies.clear();
-        if (delay() || !send("\033[?2026$p") || replies!="\033[?2026;2$y") return false;
+        const auto remaining=delay();
+        if (remaining || !send("\033[?2026$p") || replies!="\033[?2026;2$y") {
+            std::fprintf(stderr,"Sync timeout after %u ms: %u ms remaining, %zu reply bytes\n",
+                         unsigned(ms),unsigned(remaining),replies.size());
+            return false;
+        }
     }
     return send("\033[?2026h") && delay();
 }
