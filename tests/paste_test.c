@@ -39,15 +39,16 @@ int main(void)
     TEST("\xff",true,PASTE_ERROR,"");
     termole_vt_free(vt);
 
+    termole_style style={0};
     termole_cell cells[4*22] = {0};
     termole_frame f = {.columns=22,.rows=4,.cells=cells,.cursor_visible=1};
     paste_prompt p = {.text="中文\r\nb\nc",.size=sizeof("中文\r\nb\nc")-1};
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(!f.cursor_visible && !p.accept && p.next == p.size-1);
     CHECK(cells[24].width == 2 && cells[25].continuation);
     CHECK(paste_click(&p,3,3) == -1 && paste_click(&p,11,3) == 1 && !paste_click(&p,11,1));
     paste_page(&p,true);
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(cells[24].codepoints[0] == 'c' && p.next == p.size);
     paste_page(&p,false);
     CHECK(!p.page);
@@ -55,24 +56,24 @@ int main(void)
     f=(termole_frame){.cells=grid,.columns=120,.rows=30};
     char wide[]="short\n中文中文中文中文中文";
     p=(paste_prompt){.text=wide,.size=strlen(wide)};
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(p.width==24 && p.lines==2);
     f.columns=16; f.rows=5;
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(p.width==16 && p.lines==3 && p.row==4);
     f.columns=120; f.rows=30;
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(p.width==24 && p.lines==2);
     char raw[]="第1行\r\n第2行\rabc\033\u202e🙂";
     p=(paste_prompt){.text=raw,.size=strlen(raw)};
     f.columns=10; f.rows=2;
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(!p.button && !paste_click(&p,0,0));
     f.rows=12;
     for (int cols=7;cols<90;cols++) {
         f.columns=cols;
         memset(grid,0,sizeof grid);
-        paste_draw(&p,&f);
+        paste_draw(&p,&f,&style);
         CHECK(p.lines>=3 && p.next==p.size && p.width<=cols && p.row<12);
         int no=p.left,yes=no+p.button+1;
         CHECK(no>=0 && yes+p.button<=cols);
@@ -98,14 +99,29 @@ int main(void)
     }
     p=(paste_prompt){.text="a\nb\nc\nd\ne",.size=9};
     f.columns=22; f.rows=4;
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     paste_page(&p,true);
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(p.page==4);
     paste_page(&p,true);
-    paste_draw(&p,&f);
+    paste_draw(&p,&f,&style);
     CHECK(p.page==8);
     paste_page(&p,false);
     CHECK(p.page==4);
+    for (int i=0;i<2;i++) {
+        char *question=i ? "Send primary selection to the running program?" :
+                           "Send clipboard text to the running program?";
+        p=(paste_prompt){.text=question,.size=strlen(question),.osc52_target=i ? 'p' : 'c'};
+        f.columns=60; f.rows=1;
+        paste_draw(&p,&f,&style);
+        CHECK(p.width==60 && p.lines==0 && p.row==0 && !p.accept);
+        CHECK(!paste_pointer(&p,p.left+8,0,true));
+        f.columns=18; f.rows=8;
+        paste_draw(&p,&f,&style);
+        CHECK(p.width<=18 && p.lines>=3 && !paste_pointer(&p,p.left+8,p.row,false));
+        f.rows=1;
+        paste_draw(&p,&f,&style);
+        CHECK(!p.button && !paste_click(&p,10,0));
+    }
     return 0;
 }

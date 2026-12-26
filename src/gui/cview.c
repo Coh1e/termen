@@ -779,7 +779,7 @@ static void paste_key(termole_cview *view, WPARAM key)
     case VK_HOME: p->page=0; p->pressed=0; break;
     case VK_NEXT: case VK_PRIOR: paste_page(p, key == VK_NEXT); break;
     case VK_RETURN:
-        if (p->accept && p->button && view->rows >= 3) { finish_paste(view, true); return; }
+        if (p->accept && p->button && (view->rows >= 3 || p->osc52_target)) { finish_paste(view, true); return; }
         paste_clear(p);
         break;
     case VK_ESCAPE: paste_clear(p); break;
@@ -1121,7 +1121,7 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
         link_close(&view->links);
         sync_ime(view);
     }
-    paste_draw(&view->paste, &frame);
+    paste_draw(&view->paste, &frame, &view->style);
     termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
 }
 
@@ -1285,7 +1285,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 int hit = paste_pointer(&view->paste,
                     (GET_X_LPARAM(lparam) - view->style.pad_x) / termole_gdi_cell_width(view->renderer),
                     (GET_Y_LPARAM(lparam) - view->style.pad_y) / termole_gdi_cell_height(view->renderer),message==WM_LBUTTONDOWN);
-                if (hit > 0 && view->rows >= 3) finish_paste(view, true);
+                if (hit > 0 && (view->rows >= 3 || view->paste.osc52_target)) finish_paste(view, true);
                 else if (hit < 0) paste_key(view, VK_ESCAPE);
             }
             return 0;
@@ -1365,6 +1365,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
+        if (view && view->paste.text) {
+            view->paste.pressed=view->paste.button=0;
+            view->paste.accept=false;
+        }
         if (view && view->sizing) {
             view->resize_due = view->layout.delay_ms && !IsZoomed(GetParent(window)) ?
                 GetTickCount64() + view->layout.delay_ms : 0;

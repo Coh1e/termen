@@ -244,13 +244,12 @@ static int osc_prompt(Display *d,Window win,int shown)
     if (!XGetWindowAttributes(d,win,&a)) return 0;
     for (int i=0;i<120;++i) {
         delay();
-        /* The single-line question occupies seven rows including padding.
-           Sample the empty end of the inverse title, beyond either label. */
-        XImage *image=XGetImage(d,win,55*(a.width/93)+1,11*(a.height/27)+1,1,1,AllPlanes,ZPixmap);
+        /* Sample the configured indicator background between the question and buttons. */
+        XImage *image=XGetImage(d,win,55*(a.width/93)+1,26*(a.height/27)+1,1,1,AllPlanes,ZPixmap);
         if (!image) return 0;
         unsigned long pixel=XGetPixel(image,0,0);
         XDestroyImage(image);
-        if (pixel==(shown ? 0xdaeeff : 0x123456)) return 1;
+        if (pixel==(shown ? 0x0a821e : 0x123456)) return 1;
     }
     return 0;
 }

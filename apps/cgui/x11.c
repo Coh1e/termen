@@ -1323,6 +1323,8 @@ static int window_entry(int argc, char **argv)
             if (e.type == Expose) dirty = true;
             if (e.type == ConfigureNotify) {
                 if (w != e.xconfigure.width || h != e.xconfigure.height) {
+                    paste.pressed=paste.button=0;
+                    paste.accept=false;
                     uint32_t delay = fullscreen || maximized ? 0 : options.config.layout.delay_ms;
                     resize_due = monotonic_ms() + delay;
                 }
@@ -1395,7 +1397,7 @@ static int window_entry(int argc, char **argv)
                 if (!shown.cells) goto done;
                 memcpy(shown.cells, frame.cells, bytes);
                 shown.scroll_offset = 0;
-                paste_draw(&paste, &shown);
+                paste_draw(&paste, &shown, &f.font.style);
             }
             f.font.argb=cmap!=None;
             f.font.effect=options.config.effect;

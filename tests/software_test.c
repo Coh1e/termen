@@ -1,4 +1,5 @@
 #include "gui/software.h"
+#include "gui/paste.h"
 #include "gui/box.h"
 #include "common/diagnostic.h"
 #include "config.h"
@@ -924,8 +925,61 @@ static int client_border(void)
     return 0;
 }
 
+static int prompt_pixels(void)
+{
+    termole_vt *vt;
+    CHECK(termole_vt_create_with_history(56,12,100,&vt)==TERMOLE_CORE_OK);
+    const char input[]="history\r\nfirst\r\nsecond\r\nthird\r\nfourth\r\nfifth\r\nsixth\r\nseventh\r\neighth\r\nninth\r\ntenth\r\nlast\r\n";
+    CHECK(termole_vt_feed(vt,input,sizeof input-1)==TERMOLE_CORE_OK);
+    char before[256],after[256];
+    size_t n,m;
+    CHECK(termole_vt_history_text(vt,before,sizeof before,&n)==TERMOLE_CORE_OK && n>=7);
+    termole_font font={2,4,0xffffff,0,NULL,mask};
+    termole_style *s=&font.style;
+    s->has_indicator_colors=s->has_search_colors[0]=1;
+    s->indicator_fg=s->search_fg[0]=0xffffff;
+    s->indicator_bg=0x0a821e;
+    s->search_bg[0]=0xdc1428;
+    uint32_t pixels[112*48];
+    termole_cell cells[56*12];
+    for (int preview=0;preview<2;preview++) {
+        const termole_frame *live;
+        CHECK(termole_vt_frame(vt,&live)==TERMOLE_CORE_OK);
+        termole_frame frame=*live;
+        memcpy(cells,live->cells,sizeof cells);
+        frame.cells=cells;
+        char *msg=preview ? "first line\nsecond line" : "Send clipboard text to the running program?";
+        paste_prompt p={.text=msg,.size=strlen(msg),.osc52_target=preview ? 0 : 'c'};
+        paste_draw(&p,&frame,s);
+        CHECK(p.width==(preview ? 21 : 56) && p.row==(preview ? 8 : 11));
+        CHECK(termole_render(pixels,112,48,&font,&frame,false));
+        int top=preview ? 8 : 44,left=(56-p.width)/2*2;
+        CHECK(pixels[top*112+left]==s->indicator_bg);
+        CHECK(pixels[(p.row*4+3)*112+p.left*2]==s->search_bg[0]);
+        if (preview) {
+            for (int y=top;y<top+32;y++) {
+                CHECK(pixels[y*112+left]==s->indicator_bg);
+                CHECK(pixels[y*112+left+2*p.width-1]==s->indicator_bg);
+            }
+        }
+        int ink=0;
+        for (int x=left+2;x<left+20;x++)
+            ink+=pixels[(top+4*preview)*112+x]==s->indicator_fg;
+        CHECK(ink>0);
+        p.accept=true;
+        paste_draw(&p,&frame,s);
+        CHECK(termole_render(pixels,112,48,&font,&frame,false));
+        CHECK(pixels[(p.row*4+3)*112+(p.left+p.button+1)*2]==s->search_bg[0]);
+    }
+    CHECK(termole_vt_history_text(vt,after,sizeof after,&m)==TERMOLE_CORE_OK &&
+          n==m && !memcmp(before,after,n));
+    termole_vt_free(vt);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!prompt_pixels());
     CHECK(!caption_search());
     CHECK(!client_border());
     CHECK(!opacity());

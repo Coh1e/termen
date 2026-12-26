@@ -1,5 +1,6 @@
 #include "gui/paste.h"
 #include "core/unicode.h"
+#include "core/frame_text.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -104,7 +105,17 @@ static size_t preview_line(const paste_prompt *p,size_t start,int span,termole_c
     return p->size-left;
 }
 
-void paste_draw(paste_prompt *p, termole_frame *f)
+static void paint_strip(termole_cell *cells,int n,uint32_t fg,uint32_t bg)
+{
+    for (int i=0;i<n;i++) {
+        cells[i].foreground_is_default=cells[i].background_is_default=0;
+        cells[i].foreground=fg;
+        cells[i].background=bg;
+        cells[i].attributes=0;
+    }
+}
+
+void paste_draw(paste_prompt *p, termole_frame *f,const termole_style *style)
 {
     if (!p->text) return;
     f->cursor_visible=0;
@@ -115,9 +126,14 @@ void paste_draw(paste_prompt *p, termole_frame *f)
     if (limit>76) limit=76;
     int inset=limit<24 ? 1 : 2;
     int span=limit-2*inset;
+    const char *question=p->osc52_target=='c' ? "Share clipboard with this program?" :
+                                                  "Share primary with this program?";
+    bool bar=p->osc52_target && cols>=(int)strlen(question)+18;
+    if (bar) title=question;
+    else if (!p->osc52_target && span>=17) title="Paste this input?";
     int length=(int)strlen(title);
     int headers=span>0 ? (length+span-1)/span : 0;
-    if (cols<7 || rows<headers+2) {
+    if (!rows || cols<7 || (!bar && rows<headers+2)) {
         p->pressed=p->button=p->lines=p->width=0;
         p->accept=false;
         if (cols && rows) label(f->cells,cols,"Esc: cancel",true);
@@ -126,7 +142,8 @@ void paste_draw(paste_prompt *p, termole_frame *f)
     int visible=rows-headers-1;
     if (visible>12) visible=12;
     size_t at=p->page;
-    int count=0,widest=17;
+    int count=0,widest=length>17 ? length : 17;
+    if (bar) visible=0;
     while (count<visible && at<p->size) {
         int width;
         at=preview_line(p,at,span,NULL,&width);
@@ -139,9 +156,10 @@ void paste_draw(paste_prompt *p, termole_frame *f)
     int h=headers+count+1;
     int padding=rows>=h+4;
     h+=4*padding;
-    int x=(cols-w)/2,y=(rows-h)/2;
+    if (bar) { w=cols; h=1; padding=0; inset=1; headers=1; }
+    int x=(cols-w)/2,y=bar ? rows-1 : (rows-h)/2;
     int button=w>=15 ? 7 : (w-1)/2;
-    int left=x+(w-2*button-1)/2,row=y+h-1-padding;
+    int left=bar ? cols-16 : x+(w-2*button-1)/2,row=y+h-1-padding;
     if (p->left!=left || p->row!=row || p->button!=button) p->pressed=0;
     p->left=left;
     p->row=row;
@@ -167,7 +185,20 @@ void paste_draw(paste_prompt *p, termole_frame *f)
     termole_cell *buttons=f->cells+row*cols+left;
     label(buttons,button,button>=6 ? "Cancel" : "No",!p->accept);
     label(buttons+button+1,button,button<5 ? "Yes" : p->osc52_target ? "Allow" : "Paste",p->accept);
-    if (p->next<p->size) cell(top+(2*padding+headers+count-1)*cols+w-1,0x2193,1,false);
+    if (!bar && p->next<p->size) cell(top+(2*padding+headers+count-1)*cols+w-1,0x2193,1,false);
+    uint32_t fg=style->has_indicator_colors ? style->indicator_fg : frame_overlay_color(f,style,0);
+    uint32_t bg=style->has_indicator_colors ? style->indicator_bg : frame_overlay_color(f,style,12);
+    for (int r=0;r<h;r++) {
+        termole_cell *line=top+r*cols;
+        if (r<padding+headers || r>=h-padding || bar) paint_strip(line,w,fg,bg);
+        else {
+            paint_strip(line,1,fg,bg);
+            paint_strip(line+w-1,1,fg,bg);
+        }
+    }
+    paint_strip(buttons+(p->accept ? button+1 : 0),button,
+        style->has_search_colors[0] ? style->search_fg[0] : frame_overlay_color(f,style,0),
+        style->has_search_colors[0] ? style->search_bg[0] : frame_overlay_color(f,style,3));
 }
 
 int paste_click(paste_prompt *p,int x,int y)
@@ -191,7 +222,7 @@ void paste_page(paste_prompt *p,bool forward)
     p->pressed=0;
     if (forward) {
         if (p->next<p->size) p->page=p->next;
-    } else if (p->page && p->span>=2) {
+    } else if (p->page && p->span>=2 && p->visible>0) {
         size_t at=0,previous=0;
         while (at<p->page) {
             previous=at;

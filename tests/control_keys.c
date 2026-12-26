@@ -436,7 +436,12 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     SetFocus(hwnd);
     cview_osc52_policy(v,OSC52_ENABLED);
     HDC dc=GetDC(hwnd),mem=CreateCompatibleDC(dc);
-    HBITMAP bmp=CreateCompatibleBitmap(dc,800,600);
+    RECT area;
+    if (!GetClientRect(hwnd,&area)) return 1;
+    int px=MulDiv(7,GetDpiForWindow(hwnd),96);
+    int py=MulDiv(5,GetDpiForWindow(hwnd),96);
+    int cw=(area.right-2*px)/80,ch=(area.bottom-2*py)/24;
+    HBITMAP bmp=CreateCompatibleBitmap(dc,area.right,area.bottom);
     HGDIOBJ old=SelectObject(mem,bmp);
     int ok=1;
     for (int i=-2;i<=9 && ok;++i) {
@@ -457,6 +462,14 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
         if (!ready) { fprintf(stderr,"OSC52 timeout step %d reads=%d writes=%d\n",i,reads,writes); return 1; }
         if (marker) { ok=!termole_cview_paste_pending(v); continue; }
         SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)mem,PRF_CLIENT);
+        if (i==-2) {
+            int bottom=py+24*ch-1;
+            if (GetPixel(mem,px+50*cw,bottom)!=RGB(10,130,30) ||
+                GetPixel(mem,px+64*cw,bottom)!=RGB(64,80,96)) {
+                fprintf(stderr,"OSC52 authorization colors or position differ\n");
+                return 1;
+            }
+        }
         if (i==7) continue;
         if (i==2) { SetFocus(NULL); SetFocus(hwnd); }
         else {
@@ -535,6 +548,11 @@ int main(int argc, char **argv)
     options.rows = 24;
     options.background = 0x282c34;
     options.style.has_search_colors[0]=options.style.has_search_colors[1]=1;
+    if (test_osc) {
+        options.style.has_indicator_colors=1;
+        options.style.indicator_fg=0xffffff;
+        options.style.indicator_bg=0x0a821e;
+    }
     options.style.search_bg[0]=0x405060;
     options.style.search_bg[1]=0xab2345;
     options.style.url_letters=(termole_alphabet){{'S','A'},2};
@@ -875,6 +893,13 @@ int main(int argc, char **argv)
     if (!termole_cview_paste_pending(view)) valid=0;
     SendMessageW(hwnd,WM_LBUTTONUP,0,cancel_at);
     if (!termole_cview_paste_pending(view)) valid=0;
+    SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,paste_at);
+    SendMessageW(hwnd,WM_SIZE,SIZE_RESTORED,MAKELPARAM(area.right,area.bottom));
+    SendMessageW(hwnd,WM_LBUTTONUP,0,paste_at);
+    if (!termole_cview_paste_pending(view)) valid=0;
+    prompt_dc=GetDC(hwnd);
+    SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)prompt_dc,PRF_CLIENT);
+    ReleaseDC(hwnd,prompt_dc);
     SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,cancel_at);
     if (!termole_cview_paste_pending(view)) valid=0;
     SendMessageW(hwnd,WM_LBUTTONUP,0,cancel_at);
