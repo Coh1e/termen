@@ -142,7 +142,30 @@ static void regex_links(void) {
     termole_vt_free(vt);
 }
 
+static void toggle_detail(void)
+{
+    termole_alphabet a;
+    termole_vt *vt;
+    CHECK(termole_parse_alphabet("T1",&a));
+    CHECK(termole_vt_create(40,4,&vt)==TERMOLE_CORE_OK);
+    feed(vt,"\033]8;;https://a.org\aalias\033]8;;\a");
+    link_mode m={.snapshot=termole_links_capture(vt,-1,&a,true),.action=ACTION_URL_COPY};
+    termole_style style={0};
+    termole_frame frame={.columns=40,.rows=4};
+    CHECK(m.snapshot && termole_links_count(m.snapshot)==1);
+    const uint16_t *label=termole_links_suffix(m.snapshot,0);
+    CHECK(label && *label=='T' && !label[1]);
+    CHECK(link_press(&m,NULL,'T',0,'t',false,true)==LINK_WAIT && m.detail);
+    CHECK(link_draw(&m,&style,&frame));
+    const char *detail="T https://a.org";
+    for (size_t i=0;detail[i];i++) CHECK(frame.cells[i].codepoints[0]==(uint32_t)detail[i]);
+    CHECK(link_press(&m,NULL,'T',0,'t',false,true)==LINK_WAIT && !m.detail);
+    link_close(&m);
+    termole_vt_free(vt);
+}
+
 int main(void) {
+    toggle_detail();
     regex_links();
     plain_links();
     const char *letters[] = {"ZX", "ABC", "ASDFJKL", "09A", "äé!", "中Ä"};

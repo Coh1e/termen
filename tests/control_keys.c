@@ -532,7 +532,7 @@ static int regex_child(void)
 {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    char text[]="id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\033[?25l";
+    char text[]="id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\r\n\033]8;;https://a.org\aalias\033]8;;\a\033[?25l";
     char stop;
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
@@ -648,7 +648,31 @@ static int hint_window(termole_session *session,termole_cview *view,termole_cvie
     return code==42 ? 0 : (int)code+100;
 }
 
-static int regex_window(termole_session *session,termole_cview *view,const wchar_t *path)
+static int url_keys(termole_cview *view,termole_cview_options options)
+{
+    static startup_config cfg;
+    options.style.url_letters=(termole_alphabet){{'T','1'},2};
+    if (termole_cview_restyle(view,&options)!=TERMOLE_STATUS_OK ||
+        !config_read_text("[key-bindings]\nshow-urls-copy='F8'",&cfg) ||
+        !seed_clipboard(L"unchanged")) return 30;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    const unsigned cancel[]={VK_ESCAPE,'C','G','D'};
+    for (unsigned i=0;i<ARRAYSIZE(cancel);i++) {
+        if (!hint_key(view,VK_F8,0,0) || !hint_key(view,'T',0,0) || !hint_key(view,'T',0,0) ||
+            !hint_key(view,cancel[i],0,cancel[i]!=VK_ESCAPE) || !clip_equals(L"unchanged")) return 31+i;
+    }
+    if (!config_assign(&cfg,"url-bindings","toggle-url-visible","F9") ||
+        !config_assign(&cfg,"url-bindings","cancel","t") || !config_valid_settings(&cfg)) return 35;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    if (!hint_key(view,VK_F8,0,0) || !hint_key(view,VK_ESCAPE,0,0) || !hint_key(view,VK_F9,0,0) ||
+        !hint_key(view,'T',0,0) || !clip_equals(L"unchanged")) return 36;
+    if (!config_assign(&cfg,"url-bindings","cancel","Escape") || !config_valid_settings(&cfg)) return 37;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    if (!hint_key(view,VK_F8,0,0) || !hint_key(view,'T',0,0) || !clip_equals(L"https://a.org")) return 38;
+    return 0;
+}
+
+static int regex_window(termole_session *session,termole_cview *view,const wchar_t *path,termole_cview_options options)
 {
     static startup_config cfg;
     char toml[4096],exe[2048],name[96];
@@ -696,7 +720,9 @@ static int regex_window(termole_session *session,termole_cview *view,const wchar
     }
     int ok=WaitForSingleObject(event,3000)==WAIT_OBJECT_0 && writes==4 && !reads && !invalid;
     CloseHandle(event);
+    int url_rc=url_keys(view,options);
     if (block) GlobalFree(block);
+    if (url_rc) return url_rc;
     if (termole_session_write(session,".",1)!=TERMOLE_STATUS_OK) return 12;
     return ok?0:13;
 }
@@ -761,7 +787,7 @@ int main(int argc, char **argv)
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
     if (test_regex || test_hint) {
-        int rc=test_hint ? hint_window(s,view,options) : regex_window(s,view,path);
+        int rc=test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
         if (rc) fprintf(stderr,"Regex window step %d failed\n",rc);
         termole_cview_destroy(view);
         DestroyWindow(parent);
