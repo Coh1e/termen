@@ -4,6 +4,7 @@
 #include "core/clipboard.h"
 #include "core/app_id.h"
 #include "core/links.h"
+#include "core/legacy_selection.h"
 #include "core/search.h"
 #include "core/frame_text.h"
 #include "core/palette.h"
@@ -709,6 +710,11 @@ termole_core_status termole_vt_block_text(termole_vt* vt, int32_t r, int32_t c,
     return copy_text(vt, buffer, capacity, length, [&](auto& screen) {
         return screen.selection_text(r, c, end_r, end_c, true);
     });
+}
+
+std::string legacy_selection(termole_vt *vt, int row, int col, int end_row, int end_col)
+{
+    return vt->screen.selection_text(row, col, end_row, end_col, false, true);
 }
 
 termole_core_status termole_vt_selection_text(termole_vt* vt, int32_t r, int32_t c,

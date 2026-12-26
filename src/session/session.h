@@ -87,7 +87,7 @@ public:
     [[nodiscard]] std::pair<uint16_t, uint16_t> size() const;
     [[nodiscard]] std::string screen_text(int offset=0) const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
-                                             int end_column, bool block = false) const;
+                                             int end_column, bool block = false, bool pad = false) const;
     [[nodiscard]] std::string command_output() const;
     [[nodiscard]] std::string scrollback_text() const;
     bool unit_range(int64_t anchor, int64_t tip, int unit, int64_t* first, int64_t* last) const;

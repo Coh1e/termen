@@ -12,6 +12,18 @@ set_tests_properties(t13_cli_applet t14_cli_config PROPERTIES TIMEOUT 100 LABELS
 
 # Compile the old callers against their own headers and link today's implementation.
 set(old "${TERMOLE_LEGACY_TEST_ROOT}")
+add_executable(legacy_pipe_helper "${old}/tests/pipe_helper.cpp")
+add_executable(legacy_pipe_e2e "${old}/tests/pipe_e2e_test.cpp")
+target_include_directories(legacy_pipe_e2e BEFORE PRIVATE "${old}/include")
+target_link_libraries(legacy_pipe_e2e PRIVATE termole_session)
+if(MINGW)
+  target_link_options(legacy_pipe_helper PRIVATE -municode)
+  target_link_options(legacy_pipe_e2e PRIVATE -municode)
+endif()
+add_test(NAME t25_pipe_e2e COMMAND legacy_pipe_e2e $<TARGET_FILE:termole>
+  $<TARGET_FILE:legacy_pipe_helper> "${CMAKE_CURRENT_BINARY_DIR}/legacy-pipe-e2e")
+set_tests_properties(t25_pipe_e2e PROPERTIES TIMEOUT 120 LABELS desktop)
+
 add_executable(legacy_script "${old}/tests/script_stub_test.c")
 target_include_directories(legacy_script BEFORE PRIVATE "${old}/include" "${old}/src")
 target_compile_definitions(legacy_script PRIVATE TERMOLE_WITH_QUICKJS)

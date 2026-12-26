@@ -69,6 +69,7 @@ struct termole_cview {
     mouse_capture held;
     int tui;
     int shift_down;
+    unsigned sent_modifiers, sent_pipe_key;
     uint16_t high_surrogate;
     HIMC detached_ime;
     int composing;
@@ -1544,12 +1545,18 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             InvalidateRect(window, NULL, FALSE);
             view->composing = 0;
             view->shift_down = 0;
+            view->sent_modifiers = view->sent_pipe_key = 0;
             memset(view->local_keys, 0, sizeof view->local_keys);
             view->high_surrogate = 0;
         }
         return 0;
     case WM_KEYUP:
         if (view && wparam == VK_SHIFT) view->shift_down = 0;
+        if (view) {
+            if (wparam==VK_CONTROL) view->sent_modifiers&=~KM_CTRL;
+            if (wparam==VK_SHIFT) view->sent_modifiers&=~KM_SHIFT;
+            if (wparam==view->sent_pipe_key) view->sent_pipe_key=0;
+        }
         return 0;
     case WM_SYSKEYDOWN:
         if (!view || (wparam == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)))
@@ -1564,6 +1571,19 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
             unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),key_modifiers()) : 0;
+            /* Directly sent keys bypass the host message loop and do not
+               update GetKeyState. Keep these modifiers local to sent keys. */
+            if (InSendMessageEx(NULL)&ISMEX_SEND) {
+                if (wparam==VK_CONTROL) view->sent_modifiers|=KM_CTRL;
+                if (wparam==VK_SHIFT) view->sent_modifiers|=KM_SHIFT;
+                view->sent_pipe_key=0;
+                unsigned action=termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),
+                                                 key_modifiers()|view->sent_modifiers);
+                if (termole_pipe_action(action)) {
+                    shortcut=action;
+                    view->sent_pipe_key=(unsigned)wparam;
+                }
+            }
             termole_modes current={0};
             if (termole_history_action(shortcut) &&
                 termole_session_get_modes(view->session,&current)==TERMOLE_STATUS_OK && current.alternate_screen)
@@ -1615,6 +1635,12 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_CHAR:
         if (view) {
+            if (view->sent_pipe_key && (InSendMessageEx(NULL)&ISMEX_SEND)) {
+                unsigned key=view->sent_pipe_key;
+                view->sent_pipe_key=0;
+                if (wparam==key || (key>='A' && key<='Z' &&
+                    (wparam==key+32 || (view->sent_modifiers&KM_CTRL && wparam==key-'A'+1)))) return 0;
+            }
             if ((wparam==0x03 || wparam==0x16) && key_modifiers()==(KM_SHIFT|KM_CTRL)) {
                 send_codepoint(view,(uint32_t)wparam);
             } else if (wparam == 0x03) {
@@ -1842,6 +1868,15 @@ int termole_cview_scroll_offset(termole_cview* view)
     if (!view) return 0;
     sync_document(view);
     return view->scroll_offset;
+}
+
+termole_status cview_legacy_selection(termole_cview *view,char **text,size_t *size)
+{
+    sync_document(view);
+    if (!view->selection_active) return TERMOLE_STATUS_INVALID_STATE;
+    if (view->selection_block) return termole_cview_get_selection_text(view,text,size);
+    return session_legacy_selection(view->session,view->selection_anchor_row,view->selection_anchor_column,
+                                    view->selection_focus_row,view->selection_focus_column,text,size);
 }
 
 termole_status termole_cview_get_selection_text(termole_cview* view, char** out_text,

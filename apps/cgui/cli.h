@@ -318,6 +318,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->grid = grid;
     if (check_config && (i != argc || options->pipe_io || options->tui.path || options->share)) goto invalid;
 #ifdef _WIN32
+    /* v0.1.1 standalone callers pass grid dimensions without --gui.
+       This selects the window configuration, not failed-child retention. */
+    if ((cols || rows) && !options->pipe_io) gui=true;
     if ((profile || cols || rows || no_config || options->legacy.center || options->legacy.opacity) && (!gui || check_config || options->tui.path)) goto invalid;
     if (profile && (!path || no_config)) goto invalid;
     if (no_config) {

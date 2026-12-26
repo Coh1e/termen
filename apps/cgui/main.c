@@ -527,10 +527,27 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 unsigned source=termole_pipe_source(action);
                 if (source==1)
                     termole_session_get_scrollback_text(g_session,&data,&size);
+                else if (options->profile_active && source==SCRIPT_SELECTED)
+                    cview_legacy_selection(g_view,&data,&size);
                 else data=script_snapshot(g_view,(enum script_text)source,&size);
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                pipe_jobs_send(&bell.pipes,config_pipe_command(&current,action),data,size,&current,uri);
+                const char *command=config_pipe_command(&current,action);
+                char shell[TERMOLE_PIPE_BYTES+MAX_PATH*4+32];
+                if (options->profile_active && command) {
+                    /* v0.1.1 [pipe.*] commands use the Windows shell. */
+                    wchar_t dir[MAX_PATH];
+                    char system_dir[MAX_PATH*4];
+                    UINT n=GetSystemDirectoryW(dir,MAX_PATH);
+                    if (!n || n>=MAX_PATH ||
+                        !WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,dir,-1,system_dir,sizeof system_dir,NULL,NULL)) {
+                        termole_free(data);
+                        continue;
+                    }
+                    snprintf(shell,sizeof shell,"\"%s\\cmd.exe\" /d /s /c \"%s\"",system_dir,command);
+                    command=shell;
+                }
+                pipe_jobs_send(&bell.pipes,command,data,size,&current,uri);
                 termole_free(data);
                 continue;
             }
@@ -681,6 +698,8 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
         options.font = family;
     }
     options.font_size = cli->config.pixels;
+    if (cli->profile.active && !options.font_size && !cli->config.points)
+        options.font_size=16; /* Match the ABI 3 View's default DIP size. */
     if (cli->config.has_size || cli->legacy.enabled) {
         options.session.columns = cli->config.columns;
         options.session.rows = cli->config.rows;

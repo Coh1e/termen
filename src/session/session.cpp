@@ -1,6 +1,7 @@
 #include "session/session.h"
 #include "session/tray_session.h"
 #include "core/app_id.h"
+#include "core/legacy_selection.h"
 #include "core/utf8.h"
 
 #include <algorithm>
@@ -690,9 +691,10 @@ termole_modes NativeSession::modes() const
 }
 
 std::string NativeSession::selection_text(int start_row, int start_column, int end_row,
-                                          int end_column, bool block) const
+                                          int end_column, bool block, bool pad) const
 {
     std::lock_guard lock(mutex_);
+    if (pad && !block) return legacy_selection(vt_, start_row, start_column, end_row, end_column);
     return read_text([&](char* data, size_t capacity, size_t* size) {
         return (block ? termole_vt_block_text : termole_vt_selection_text)(vt_, start_row, start_column, end_row, end_column,
                                          data, capacity, size);
