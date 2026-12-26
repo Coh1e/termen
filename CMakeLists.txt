@@ -13,7 +13,7 @@ if(MSVC)
   add_compile_options(/utf-8)
 endif()
 
-add_library(termole_unicode STATIC src/core/unicode.c src/core/utf8_encode.c)
+add_library(termole_unicode STATIC src/core/unicode.c src/core/utf8_encode.c src/core/grapheme.c)
 target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 
 add_library(termole_core STATIC
@@ -43,6 +43,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(grapheme_test tests/grapheme_test.c)
+  target_include_directories(grapheme_test PRIVATE src)
+  target_link_libraries(grapheme_test PRIVATE termole_core)
+  add_test(NAME grapheme COMMAND grapheme_test)
   add_executable(unicode_test tests/unicode_test.c)
   target_include_directories(unicode_test PRIVATE src)
   target_link_libraries(unicode_test PRIVATE termole_unicode)
@@ -455,7 +459,7 @@ target_link_libraries(termole_config PRIVATE termole_quickjs termole_core)
 # Keep the single-file executable self-contained, including license texts.
 set(license_header "static const unsigned char termole_licenses[] = {\n")
 foreach(notice IN ITEMS LICENSE third_party/tomlc17/LICENSE third_party/conpty/1.25.261109001/LICENSE
-    third_party/quickjs/2026-06-04/LICENSE THIRD_PARTY_NOTICES.md)
+    third_party/quickjs/2026-06-04/LICENSE third_party/unicode/LICENSE THIRD_PARTY_NOTICES.md)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${notice}")
   file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${notice}" bytes HEX)
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," data "${bytes}")

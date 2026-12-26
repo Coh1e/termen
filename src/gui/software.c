@@ -169,34 +169,38 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
         if (count+3>cols) count=0;
         const char *p=find->query;
         size_t n=find->cursor;
-        termole_utf8_decoder decoder={0};
+        termole_cell cell;
         int before=0;
-        uint32_t cp;
-        while (termole_utf8_next(&decoder,&p,&n,&cp)) before+=cp=='\n' ? 1 : termole_codepoint_width(cp);
+        while (find_cluster(&p,&n,&cell)) before+=cell.width;
         int skip=before>cols-count-1 ? before-(cols-count-1) : 0;
         int x=left+margin;
         p=find->query;
         n=find->length;
-        decoder=(termole_utf8_decoder){0};
         for (int i=0;x<width-margin;++i) {
-            if (i<count) cp=(unsigned char)counter[i];
-            else {
+            if (i<count) {
+                cell=(termole_cell){.codepoints={(unsigned char)counter[i]},.codepoint_count=1,.width=1};
+            } else {
                 if (i==count) x-=skip*cw;
-                if (!termole_utf8_next(&decoder,&p,&n,&cp)) break;
-                if (cp=='\n') cp=0x21b5;
+                if (!find_cluster(&p,&n,&cell)) break;
+                if (cell.codepoints[0]=='\n') cell.codepoints[0]=0x21b5;
             }
-            int cells=termole_codepoint_width(cp);
-            if (!cells) continue;
-            if (x>=left+margin+(i<count ? 0 : count*cw) && x+cells*cw<=width-margin) {
-                termole_cell cell={.codepoints={cp},.codepoint_count=1,.width=(uint8_t)cells};
-                const uint32_t *mask=font->glyph(font->context,&cell);
-                if (mask) for (int y=0;y<ch && y+margin<h;++y) {
+            int advance=cell.width*cw;
+            if (!advance) continue;
+            if (x>=left+margin+(i<count ? 0 : count*cw) && x+advance<=width-margin) {
+                const uint32_t *color=font->color_glyph ? font->color_glyph(font->context,&cell) : NULL;
+                const uint32_t *mask=color ? NULL : font->glyph(font->context,&cell);
+                if (color || mask) for (int y=0;y<ch && y+margin<h;++y) {
                     uint32_t *line=pixels+(size_t)(top+margin+y)*stride+x;
-                    for (int k=0;k<cw*cells;++k)
-                        line[k]=blend(bg,fg,mask[(size_t)y*2*cw+k]&255);
+                    for (int k=0;k<advance;++k) {
+                        size_t index=(size_t)y*2*cw+k;
+                        if (color) {
+                            uint32_t src=color[index];
+                            line[k]=(src&0xffffff)+blend(bg,0,src>>24);
+                        } else line[k]=blend(bg,fg,mask[index]&255);
+                    }
                 }
             }
-            x+=cells*cw;
+            x+=advance;
         }
         int caret=left+margin+(count+before-skip)*cw;
         for (int y=0;y<ch && y+margin<h;++y)

@@ -4,6 +4,10 @@ The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), 
 
 Linux desktop notifications optionally load the system [libsystemd](https://github.com/systemd/systemd) sd-bus API at runtime (LGPL-2.1-or-later). No systemd source or binaries are bundled. The isolated Linux notification test uses the system Python installation with dbus-python and PyGObject.
 
+## Unicode Character Database
+
+The search editor and renderer use tables derived from the [Unicode 18.0.0 Character Database](https://www.unicode.org/Public/18.0.0/ucd/), © 2026 Unicode, Inc. The boundary tests use GraphemeBreakTest.txt from the same data set. See the [Unicode License v3](third_party/unicode/LICENSE). The generated files record the input hashes. To regenerate them from a matching extracted UCD directory, run `node scripts/grapheme-data.mjs <ucd-directory>` from the project root.
+
 ## tomlc17
 
 [tomlc17 R261116](https://github.com/cktan/tomlc17/tree/bfc5b9cd953daa07d095dc7e893954b2115ee8e0) by CK Tan parses TOML configuration. See its [MIT license](third_party/tomlc17/LICENSE).

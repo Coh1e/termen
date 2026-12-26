@@ -1,6 +1,7 @@
 #include "gui/software.h"
 #include "core/links.h"
 #include "gui/unicode_input.h"
+#include "gui/find.h"
 #include "gui/cursor.h"
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +31,44 @@ static const uint32_t *record(void *ctx, const termole_cell *cell)
     (void)ctx;
     if (glyph_count < 32) glyphs[glyph_count++] = cell->codepoints[0];
     return NULL;
+}
+
+static termole_cell clusters[16];
+static const uint32_t *query_glyph(void *ctx,const termole_cell *cell)
+{
+    (void)ctx;
+    if (glyph_count<16) clusters[glyph_count++]=*cell;
+    return NULL;
+}
+
+static int query_box_test(void)
+{
+    termole_find find={.active=true,.query="e\u0301👩🏽‍💻🇨🇳❤️"};
+    find.cursor=find.length=strlen(find.query);
+    termole_cell cells[48]={0};
+    termole_frame frame={.columns=24,.rows=2,.cells=cells,.find=&find};
+    termole_font font={2,4,0xffffff,0,NULL,query_glyph};
+    font.style.has_search_colors[1]=1;
+    font.style.search_fg[1]=0x102030;
+    font.style.search_bg[1]=0x405060;
+    uint32_t pixels[48*8];
+    glyph_count=0;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(glyph_count==8 && clusters[0].codepoints[0]=='0');
+    CHECK(clusters[4].width==1 && clusters[4].codepoint_count==2 && clusters[4].codepoints[1]==0x301);
+    CHECK(clusters[5].width==2 && clusters[5].codepoint_count==4 &&
+          clusters[5].codepoints[1]==0x1f3fd && clusters[5].codepoints[2]==0x200d &&
+          clusters[5].codepoints[3]==0x1f4bb);
+    CHECK(clusters[6].width==2 && clusters[6].codepoint_count==2 && clusters[6].codepoints[1]==0x1f1f3);
+    CHECK(clusters[7].width==2 && clusters[7].codepoint_count==2 && clusters[7].codepoints[1]==0xfe0f);
+    CHECK(pixels[3*48+23]==0x102030 && pixels[3*48+22]==0x405060);
+    find.cursor=3;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(pixels[3*48+11]==0x102030 && pixels[3*48+23]==0x405060);
+    font.color_glyph=color;
+    CHECK(termole_render(pixels,48,8,&font,&frame,true));
+    CHECK(pixels[3*48+12]==0x112233);
+    return 0;
 }
 
 static int unicode_input_test(void)
@@ -210,6 +249,7 @@ int main(void)
     }
     CHECK(decorations()==0);
     CHECK(unicode_input_test()==0);
+    CHECK(query_box_test()==0);
     CHECK(scroll_indicator()==0);
     cursor_timer timer={0};
     termole_frame sample={.cursor_visible=1,.cursor_code=5};

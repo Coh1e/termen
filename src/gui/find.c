@@ -27,27 +27,39 @@ static bool whitespace(uint32_t c)
         c==0x205f || c==0x3000;
 }
 
-/* Recompute cluster boundaries after insertion/deletion, including when
-   removing a separator makes two regional indicators into a flag. */
+bool find_cluster(const char **text,size_t *remaining,termole_cell *cell)
+{
+    termole_grapheme state={0};
+    termole_utf8_decoder decoder={0};
+    const char *next=*text;
+    size_t n=*remaining;
+    uint32_t cp;
+    *cell=(termole_cell){0};
+    while (termole_utf8_next(&decoder,&next,&n,&cp)) {
+        if (termole_grapheme_break(&state,cp) && cell->codepoint_count) break;
+        *text=next;
+        *remaining=n;
+
+        if (cell->codepoint_count<TERMOLE_CELL_MAX_CODEPOINTS)
+            cell->codepoints[cell->codepoint_count++]=cp;
+        int width=cp=='\n' ? 1 : termole_codepoint_width(cp);
+        if (cp==0xfe0f && termole_emoji_base(cell->codepoints[0])) width=2;
+        if (width>cell->width) cell->width=(uint8_t)width;
+    }
+    return cell->codepoint_count!=0;
+}
+
+/* Inserting or deleting text can join clusters on either side of the edit. */
 static size_t boundaries(termole_find *f,uint16_t *starts,bool *spaces)
 {
     const char *p=f->query;
     size_t n=f->length,count=0;
-    termole_utf8_decoder decoder={0};
-    uint32_t cp,prev=0;
-    unsigned regional=0;
+    termole_cell cell;
     while (n) {
         size_t pos=f->length-n;
-        if (!termole_utf8_next(&decoder,&p,&n,&cp)) break;
-        bool flag=cp>=0x1f1e6 && cp<=0x1f1ff;
-        bool join=(flag && regional%2) || (prev==0x200d && termole_emoji_base(cp)) ||
-            (cp>=32 && !termole_codepoint_width(cp)) || (prev=='\r' && cp=='\n');
-        if (!count || !join) {
-            starts[count]=(uint16_t)pos;
-            spaces[count++]=whitespace(cp);
-        }
-        regional=flag ? regional+1 : 0;
-        prev=cp;
+        if (!find_cluster(&p,&n,&cell)) break;
+        starts[count]=(uint16_t)pos;
+        spaces[count++]=whitespace(cell.codepoints[0]);
     }
     starts[count]=(uint16_t)f->length;
     size_t i=0;

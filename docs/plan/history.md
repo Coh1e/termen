@@ -553,7 +553,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 未测 | 待映射 | 未测 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 未测 | 待映射 | 未测 |
 | src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 未测 | 待映射 | 未测 |
-| src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | search | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，未验证完整 Unicode 分段 |
+| src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 未测 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | search | 双端通过 CRLF 归一、连续空格及 4096 字节容量 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | search | 双端通过中文空格、表情、按词移动及容量边界 |
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
