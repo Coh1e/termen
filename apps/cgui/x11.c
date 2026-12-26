@@ -652,7 +652,7 @@ int main(int argc, char **argv)
                         unsigned used;
                         XkbLookupKeySym(d,e.xkey.keycode,e.xkey.state,&used,&active);
                         if (key==TERMOLE_KEYPAD_BASE+13) key=13;
-                        enum link_result result=link_press(&links,key,mods,key_scalar(active),
+                        enum link_result result=link_press(&links,&options.config.shortcuts,key,mods,key_scalar(active),
                             (e.xkey.state&Mod5Mask)!=0,options.config.style.insert_uppercase);
                         if (result==LINK_COPY || result==LINK_INSERT) {
                             char *copy=strdup(links.target);

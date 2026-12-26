@@ -39,16 +39,17 @@ static inline bool link_action(unsigned action)
     return action==ACTION_URL_COPY || action==ACTION_URL_LAUNCH || action==ACTION_URL_PERSISTENT;
 }
 
-static inline enum link_result link_press(link_mode *mode,unsigned key,unsigned mods,
+static inline enum link_result link_press(link_mode *mode,const termole_shortcuts *keys,unsigned key,unsigned mods,
                                           uint32_t scalar,bool altgr,bool insert)
 {
-    if (key==27 || (mods==KM_CTRL && (key=='C' || key=='D' || key=='G'))) return LINK_CANCEL;
+    int op=termole_mode_lookup(keys,1,key,mods);
+    if (op==MODE_URL_CANCEL || (mode->target && key==27)) return LINK_CANCEL;
     if (mode->target) return key==13 && !mods && mode->ready ? LINK_OPEN : LINK_WAIT;
-    if ((mods & KM_SUPER) || (!altgr && (mods & (KM_CTRL|KM_ALT)))) return LINK_WAIT;
-    if (!mods && key=='T') {
+    if (op==MODE_URL_TOGGLE_URL_VISIBLE) {
         mode->detail=!mode->detail;
         return LINK_WAIT;
     }
+    if ((mods & KM_SUPER) || (!altgr && (mods & (KM_CTRL|KM_ALT)))) return LINK_WAIT;
     if (key==8) scalar=8;
     else if (key>=96 && key<=105) scalar='0'+key-96;
     else if (!scalar && ((key>='A' && key<='Z') || (key>='0' && key<='9'))) scalar=key;

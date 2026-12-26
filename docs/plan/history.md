@@ -131,8 +131,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
 | src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 未测 | 待映射 | 未测 |
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 未测 | 待映射 | 未测 |
-| src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | 待映射 | 未测 |
-| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | 待映射 | 未测 |
+| src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
+| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |

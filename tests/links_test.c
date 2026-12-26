@@ -178,9 +178,9 @@ int main(void) {
     for (int enabled=0;enabled<2;enabled++) for (int shift=0;shift<4;shift++) {
         link_mode mode={.snapshot=termole_links_capture(vt,-1,&a,true),.action=ACTION_URL_COPY};
         CHECK(mode.snapshot);
-        CHECK(link_press(&mode,96,shift&1,0,false,enabled)==LINK_WAIT);
+        CHECK(link_press(&mode,NULL,96,shift&1,0,false,enabled)==LINK_WAIT);
         CHECK(link_draw(&mode,&style,&frame) && frame.cells[0].codepoints[0]=='9');
-        enum link_result action=link_press(&mode,105,shift>>1,0,false,enabled);
+        enum link_result action=link_press(&mode,NULL,105,shift>>1,0,false,enabled);
         CHECK(action==((enabled && (shift&2)) ? LINK_INSERT : LINK_COPY));
         CHECK(!strcmp(mode.target,"https://a.org"));
         link_finish(&mode,action);
@@ -188,15 +188,21 @@ int main(void) {
     }
     link_mode mode={.snapshot=termole_links_capture(vt,-1,&a,false),.action=ACTION_URL_PERSISTENT};
     CHECK(mode.snapshot);
-    CHECK(link_press(&mode,'T',0,'t',false,true)==LINK_WAIT && mode.detail);
-    CHECK(link_press(&mode,'0',0,'0',false,true)==LINK_WAIT);
-    CHECK(link_press(&mode,'9',0,'9',false,true)==LINK_WAIT && mode.target);
-    CHECK(link_press(&mode,13,0,0,false,true)==LINK_WAIT);
+    termole_shortcuts custom={0};
+    custom.modes.replaced=UINT64_C(1)<<MODE_URL_TOGGLE_URL_VISIBLE;
+    custom.modes.bindings[0]=(termole_mode_binding){120,4,MODE_URL_TOGGLE_URL_VISIBLE};
+    custom.modes.count=1;
+    CHECK(link_press(&mode,&custom,120,4,0,false,true)==LINK_WAIT && mode.detail);
+    CHECK(link_press(&mode,&custom,120,4,0,false,true)==LINK_WAIT && !mode.detail);
+    CHECK(link_press(&mode,NULL,'T',0,'t',false,true)==LINK_WAIT && mode.detail);
+    CHECK(link_press(&mode,NULL,'0',0,'0',false,true)==LINK_WAIT);
+    CHECK(link_press(&mode,NULL,'9',0,'9',false,true)==LINK_WAIT && mode.target);
+    CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_WAIT);
     CHECK(link_draw(&mode,&style,&frame) && mode.ready);
-    CHECK(link_press(&mode,13,0,0,false,true)==LINK_OPEN);
+    CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_OPEN);
     link_finish(&mode,LINK_OPEN);
     CHECK(!mode.target && termole_links_suffix(mode.snapshot,2));
-    CHECK(link_press(&mode,'G',KM_CTRL,0,false,true)==LINK_CANCEL);
+    CHECK(link_press(&mode,NULL,'G',KM_CTRL,0,false,true)==LINK_CANCEL);
     link_close(&mode);
     termole_vt_free(vt);
     return 0;

@@ -6,6 +6,32 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(termole_shortcut(&cfg.shortcuts,'R',5)==ACTION_SEARCH_START);
+    CHECK(!termole_shortcut(&cfg.shortcuts,'R',4));
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,'R',4)==MODE_FIND_PREV);
+    CHECK(!config_read_text("[url-bindings]\ncancel='F9'\ntoggle-url-visible='F9'",&cfg));
+    CHECK(!config_read_text("[search-bindings]\ncursor-left='F9'\ncommit='F9'",&cfg));
+    CHECK(!config_read_text("[search-bindings]\nfind-prev='Control+ISO_Left_Tab'\nfind-next='Shift+Control+Tab'",&cfg));
+    CHECK(!config_read_text("[search-bindings]\ncommit='Control+r'",&cfg));
+    CHECK(config_read_text("[key-bindings]\nsearch-start='F9'\n[url-bindings]\ncancel='Escape'\n"
+        "toggle-url-visible='F9'\n[search-bindings]\nprimary-paste='none'\n"
+        "scrollback-up-half-page='F9'\nfind-prev='Control+ISO_Left_Tab'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,120,0)==ACTION_SEARCH_START);
+    CHECK(!termole_shortcut(&cfg.shortcuts,'R',5));
+    CHECK(termole_mode_lookup(&cfg.shortcuts,1,120,0)==MODE_URL_TOGGLE_URL_VISIBLE);
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,120,0)==MODE_SCROLLBACK_UP_HALF_PAGE);
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,'Y',4)==MODE_CLIPBOARD_PASTE);
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,9,5)==MODE_FIND_PREV);
+    CHECK(!termole_mode_lookup(&cfg.shortcuts,0,45,1));
+    CHECK(cfg.shortcuts.modes.replaced & (UINT64_C(1)<<MODE_PRIMARY_PASTE));
+    CHECK(!(cfg.shortcuts.modes.replaced & (UINT64_C(1)<<MODE_UNICODE_INPUT)));
+    CHECK(config_read_text("[key-bindings]\nsearch-start='none'\n[search-bindings]\n"
+          "cursor-left='F9'\ncommit='none'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,'R',5));
+    CHECK(!termole_mode_lookup(&cfg.shortcuts,0,13,0));
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,120,0)==MODE_CURSOR_LEFT);
+    CHECK(!config_read_text("[search-bindings]\nunknown='F8'",&cfg));
+    CHECK(!config_read_text("[url-bindings]\nfind-prev='F8'",&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'U',5)==ACTION_UNICODE_INPUT);
     CHECK(config_read_text("",&cfg) && cfg.style.url_style==4 && !cfg.style.osc8_always &&
           cfg.style.url_letters.count==14 && cfg.style.url_letters.letters[0]=='S');

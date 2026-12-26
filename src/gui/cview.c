@@ -263,7 +263,7 @@ static void link_key(termole_cview *view,const MSG *msg,unsigned mods)
     GetKeyboardState(state);
     bool altgr=(mods&KM_CTRL) && (state[VK_RMENU]&0x80);
     link_mode *mode=&view->links;
-    enum link_result result=link_press(mode,(unsigned)msg->wParam,mods,layout_char(msg,state),
+    enum link_result result=link_press(mode,&view->shortcuts,(unsigned)msg->wParam,mods,layout_char(msg,state),
                                        altgr,view->style.insert_uppercase);
     if (result==LINK_COPY || result==LINK_INSERT) {
         size_t length=strlen(mode->target);

@@ -355,6 +355,74 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
     return any;
 }
 
+static bool bind_mode(termole_shortcuts *keys,bool url,const char *key,const char *s)
+{
+    static const char *const names[]={NULL,
+        [MODE_CANCEL]="cancel",
+        [MODE_COMMIT]="commit",
+        [MODE_FIND_PREV]="find-prev",
+        [MODE_FIND_NEXT]="find-next",
+        [MODE_CURSOR_LEFT]="cursor-left",
+        [MODE_CURSOR_RIGHT]="cursor-right",
+        [MODE_CURSOR_HOME]="cursor-home",
+        [MODE_CURSOR_END]="cursor-end",
+        [MODE_CURSOR_LEFT_WORD]="cursor-left-word",
+        [MODE_CURSOR_RIGHT_WORD]="cursor-right-word",
+        [MODE_DELETE_PREV]="delete-prev",
+        [MODE_DELETE_NEXT]="delete-next",
+        [MODE_DELETE_PREV_WORD]="delete-prev-word",
+        [MODE_DELETE_NEXT_WORD]="delete-next-word",
+        [MODE_DELETE_TO_START]="delete-to-start",
+        [MODE_DELETE_TO_END]="delete-to-end",
+        [MODE_EXTEND_CHAR]="extend-char",
+        [MODE_EXTEND_BACKWARD_CHAR]="extend-backward-char",
+        [MODE_EXTEND_TO_WORD_BOUNDARY]="extend-to-word-boundary",
+        [MODE_EXTEND_BACKWARD_TO_WORD_BOUNDARY]="extend-backward-to-word-boundary",
+        [MODE_EXTEND_TO_NEXT_WHITESPACE]="extend-to-next-whitespace",
+        [MODE_EXTEND_BACKWARD_TO_NEXT_WHITESPACE]="extend-backward-to-next-whitespace",
+        [MODE_EXTEND_LINE_UP]="extend-line-up",
+        [MODE_EXTEND_LINE_DOWN]="extend-line-down",
+        [MODE_CLIPBOARD_PASTE]="clipboard-paste",
+        [MODE_PRIMARY_PASTE]="primary-paste",
+        [MODE_UNICODE_INPUT]="unicode-input",
+        [MODE_SCROLLBACK_UP_PAGE]="scrollback-up-page",
+        [MODE_SCROLLBACK_DOWN_PAGE]="scrollback-down-page",
+        [MODE_SCROLLBACK_UP_HALF_PAGE]="scrollback-up-half-page",
+        [MODE_SCROLLBACK_DOWN_HALF_PAGE]="scrollback-down-half-page",
+        [MODE_SCROLLBACK_UP_LINE]="scrollback-up-line",
+        [MODE_SCROLLBACK_DOWN_LINE]="scrollback-down-line",
+        [MODE_SCROLLBACK_HOME]="scrollback-home",
+        [MODE_SCROLLBACK_END]="scrollback-end",
+        [MODE_URL_CANCEL]="cancel",
+        [MODE_URL_TOGGLE_URL_VISIBLE]="toggle-url-visible",
+    };
+    unsigned op=url ? MODE_URL_CANCEL : 1;
+    const unsigned end=url ? sizeof names/sizeof *names : MODE_URL_CANCEL;
+    while (op<end && strcmp(key,names[op])) ++op;
+    if (op==end) return false;
+    termole_mode_keys next=keys->modes;
+    next.replaced|=UINT64_C(1)<<op;
+    next.count=0;
+    for (unsigned i=0;i<keys->modes.count;++i)
+        if (keys->modes.bindings[i].op!=op) next.bindings[next.count++]=keys->modes.bindings[i];
+    if (strcmp(s,"none")) {
+        const unsigned before=next.count;
+        while (*s) {
+            s+=strspn(s," \t");
+            if (!*s) break;
+            size_t len=strcspn(s," \t");
+            unsigned code,mods;
+            if (next.count>=sizeof next.bindings/sizeof *next.bindings ||
+                !config_chord(s,len,&code,&mods)) return false;
+            next.bindings[next.count++]=(termole_mode_binding){code,mods,op};
+            s+=len;
+        }
+        if (next.count==before) return false;
+    }
+    keys->modes=next;
+    return true;
+}
+
 bool config_valid_shortcuts(const startup_config *cfg)
 {
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
@@ -366,6 +434,13 @@ bool config_valid_shortcuts(const startup_config *cfg)
         }
     }
     const termole_shortcuts *keys=&cfg->shortcuts;
+    for (unsigned i=0;i<keys->modes.count;++i) {
+        const termole_mode_binding *b=&keys->modes.bindings[i];
+        if (termole_mode_lookup(keys,b->op>=MODE_URL_CANCEL,b->key,b->mods)<0) {
+            fputs("termole: conflicting modal key bindings\n",stderr);
+            return false;
+        }
+    }
     for (unsigned i=0;i<keys->count;++i) {
         const termole_text_binding *b=&keys->text[i];
         if (termole_bound_action(keys,b->key,b->mods) ||
@@ -385,7 +460,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
         {"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
         {"show-urls-launch",ACTION_URL_LAUNCH},{"show-urls-copy",ACTION_URL_COPY},
-        {"show-urls-persistent",ACTION_URL_PERSISTENT},
+        {"show-urls-persistent",ACTION_URL_PERSISTENT},{"search-start",ACTION_SEARCH_START},
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
         {"scrollback-up-page",ACTION_SCROLL_UP_PAGE},
         {"scrollback-down-page",ACTION_SCROLL_DOWN_PAGE},
@@ -447,6 +522,8 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         return true;
     }
     if (!strcmp(section,"text-bindings")) return bind_shortcuts(&c->shortcuts,0,s,key);
+    if (!strcmp(section,"search-bindings")) return bind_mode(&c->shortcuts,false,key,s);
+    if (!strcmp(section,"url-bindings")) return bind_mode(&c->shortcuts,true,key,s);
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section,"url")) {
@@ -797,6 +874,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
+             strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings"))) {
             fprintf(stderr, "termole: unsupported configuration section '%s'\n", section);
             ok = false;

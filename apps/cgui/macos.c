@@ -379,7 +379,7 @@ int main(int argc, char **argv)
                         SEND(unsigned short,unsigned long)(chars,SEL_OF("characterAtIndex:"),0) : 0;
                     unsigned key=code==53 ? 27 : code==51 ? 8 : code==36 || code==76 ? 13 :
                         scalar>='a' && scalar<='z' ? scalar-32 : scalar;
-                    enum link_result result=link_press(&links,key,mods,scalar,false,options.config.style.insert_uppercase);
+                    enum link_result result=link_press(&links,&options.config.shortcuts,key,mods,scalar,false,options.config.style.insert_uppercase);
                     if (result==LINK_OPEN || result==LINK_COPY || result==LINK_INSERT) {
                         id str=SEND(id,const char *)(CLASS("NSString"),SEL_OF("stringWithUTF8String:"),links.target);
                         if (str && result==LINK_OPEN) {
