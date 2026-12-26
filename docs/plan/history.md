@@ -550,7 +550,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 常规与粗体彩色字形暗相隐藏且保留下划线，Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度，伽马开关与资源恢复待测 |
 | src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 8/10/16 位 WARP 纹理格式、首末像素与缩放已测，含 Sixel 的组合画面待验 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | gdi_render | WARP 保留旧纹理从 160×84 调整至 180×96，10/16 位新交换链格式、首末像素读回通过 |
-| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | 待映射 | 已验证 8 位旧纹理阻塞缩放后释放链与上传缓冲，软件透明度往返待验 |
+| src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | gdi_render | 持有 WARP 后缓冲触发缩放失败，检查资源释放与新帧边角。修复透明度切换清空回退标志后，三次软件缩放及闪屏通过。 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | 待映射 | 未测 |
 | src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 通过 | 待映射 | 未测 |
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 通过 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |

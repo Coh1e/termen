@@ -858,9 +858,15 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     termole_gdi_present(r,NULL,dc,frame,focused,width,height);
 }
 
+win_surface *termole_gdi_surface(termole_gdi_renderer *r)
+{
+    return &r->surface;
+}
+
 void termole_gdi_effect(termole_gdi_renderer *r,const background_effect *effect)
 {
-    if (effect && !r->argb) win_surface_close(&r->surface);
+    /* A failed chain is already released. Keep software fallback across opacity changes. */
+    if (effect && !r->argb && !r->surface.failed) win_surface_close(&r->surface);
     r->argb=effect!=NULL;
     if (effect) r->effect=*effect;
 }

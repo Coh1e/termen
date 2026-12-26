@@ -190,6 +190,76 @@ static bool read_surface(win_surface *s,unsigned depth)
     return ok;
 }
 
+static void recovery_probe(void)
+{
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"recovery",WS_POPUP,
+                                0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=320,.biHeight=-126,
+                                       .biPlanes=1,.biBitCount=32};
+    uint32_t *pixels=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    HGDIOBJ previous=bitmap ? SelectObject(dc,bitmap) : NULL;
+    termole_face_sizes sizes={.surface_depth=8};
+    termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",16,0,&sizes,(termole_zoom){0},96);
+    ID3D11Texture2D *held=NULL;
+    check(window && previous && r,"offscreen recovery setup");
+    if (!window || !previous || !r) goto done;
+    termole_gdi_colors(r,0xffffff,0x102040);
+    termole_cell cells[48]={0};
+    for (int i=0;i<48;i++) {
+        cells[i].width=1;
+        cells[i].background_is_default=1;
+        cells[i].foreground=0xff0000;
+    }
+    cells[13].codepoint_count=1;
+    cells[13].codepoints[0]='A';
+    termole_frame frame={.columns=12,.rows=4,.cells=cells};
+    win_surface *surface=termole_gdi_surface(r);
+    if (!win_surface_draw(surface,window,pixels,160,84,8,1,D3D_DRIVER_TYPE_WARP)) {
+        check(0,"prime WARP recovery chain");
+        goto done;
+    }
+    IDXGISwapChain *chain=surface->chain;
+    termole_gdi_present(r,window,dc,&frame,1,160,84);
+    check(surface->chain==chain && termole_gdi_replay(r,dc,160,84) &&
+          GetPixel(dc,0,0)==RGB(16,32,64),"WARP base frame can be replayed");
+    if (surface->chain!=chain || FAILED(IDXGISwapChain_GetBuffer(chain,0,&IID_ID3D11Texture2D,(void **)&held))) {
+        check(0,"retain current back buffer");
+        goto done;
+    }
+    SetWindowPos(window,NULL,0,0,240,126,SWP_NOZORDER|SWP_NOACTIVATE);
+    termole_gdi_present(r,window,dc,&frame,1,240,126);
+    check(surface->failed && !surface->chain && !surface->upload && !surface->device &&
+          !surface->context && GetPixel(dc,239,125)==RGB(16,32,64),"resize failure replays the new full frame");
+    ID3D11Texture2D_Release(held);
+    held=NULL;
+    background_effect half={.specified=true,.alpha=0.5f};
+    int widths[]={180,320,160};
+    for (int i=0;i<3;i++) {
+        int width=widths[i];
+        SetWindowPos(window,NULL,0,0,width,96,SWP_NOZORDER|SWP_NOACTIVATE);
+        termole_gdi_effect(r,i ? NULL : &half);
+        frame.flash_argb=0;
+        termole_gdi_present(r,window,dc,&frame,1,width,96);
+        COLORREF paper=i ? RGB(16,32,64) : RGB(8,16,32);
+        check(GetPixel(dc,0,0)==paper && GetPixel(dc,width-1,95)==paper,
+              "software resize covers both corners with current opacity");
+        frame.flash_argb=0xff405020;
+        termole_gdi_present(r,window,dc,&frame,1,width,96);
+        check(surface->failed && !surface->chain && GetPixel(dc,0,0)==RGB(64,80,32),
+              "software flash survives transparency and resize");
+    }
+done:
+    if (held) ID3D11Texture2D_Release(held);
+    if (r) termole_gdi_destroy(r);
+    if (previous) SelectObject(dc,previous);
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    if (window) DestroyWindow(window);
+}
+
 static void surface_probe(void)
 {
     HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"depth",WS_POPUP,0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
@@ -513,6 +583,7 @@ int main(int argc, char **argv)
     fractional_grid();
     fractional_ink();
     surface_probe();
+    recovery_probe();
     check(feature_probe(true),"Aliased OpenType figures");
     check(feature_probe(false),"OpenType old-style figures and per-face features");
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");
