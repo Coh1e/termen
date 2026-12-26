@@ -17,6 +17,7 @@ static HWND window;
 
 /* The test window is hidden. Simulate only the desktop pointer APIs. */
 static int pointer_x=5,pointer_visible=1;
+static HCURSOR last_cursor;
 bool probe_pointer_position(HWND view,POINT *screen)
 {
     *screen=(POINT){pointer_x,5};
@@ -24,6 +25,7 @@ bool probe_pointer_position(HWND view,POINT *screen)
 }
 void probe_set_pointer(HCURSOR cursor)
 {
+    last_cursor=cursor;
     pointer_visible=cursor!=NULL;
 }
 static const struct {
@@ -105,7 +107,7 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
+    const char start[] = "\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
     char queries[4096], expected[8192], actual[8192];
@@ -375,7 +377,13 @@ static int focus_probe(HWND view, HDC copy, int x)
     ULONGLONG elapsed=GetTickCount64()-start;
     fprintf(stderr,"blink hidden=%d after %llu ms\n",visible==0,(unsigned long long)elapsed);
     if (visible!=0 || elapsed<250) return 0;
-    if (!pointer_visible) return 0;
+    if (!pointer_visible || last_cursor!=LoadCursorW(NULL,IDC_HAND)) return 0;
+    termole_cview *cv=(termole_cview*)GetWindowLongPtrW(view,GWLP_USERDATA);
+    for (unsigned shape=0;shape<TERMOLE_POINTER_COUNT;shape++) {
+        termole_cview_set_pointer(cv,shape);
+        if (!last_cursor) return 0;
+    }
+    termole_cview_set_pointer(cv,TERMOLE_POINTER_HAND);
     SendMessageW(view,WM_CHAR,'?',1);
     if (pointer_visible) return 0;
     SendMessageW(view,WM_SETCURSOR,(WPARAM)view,MAKELPARAM(HTCLIENT,WM_MOUSEMOVE));
@@ -383,7 +391,7 @@ static int focus_probe(HWND view, HDC copy, int x)
     if (pointer_visible) return 0;
     ++pointer_x;
     SendMessageW(view,WM_MOUSEMOVE,0,MAKELPARAM(pointer_x,5));
-    if (!pointer_visible) return 0;
+    if (!pointer_visible || last_cursor!=LoadCursorW(NULL,IDC_HAND)) return 0;
     start=GetTickCount64();
     do {
         Sleep(10);

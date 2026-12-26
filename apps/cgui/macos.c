@@ -285,13 +285,15 @@ int main(int argc, char **argv)
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
     bool focused = false;
+    unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC,&now);
+        unsigned shape;
         unsigned effects=posix_tick(options.host,v,grid_cols,grid_rows,&bell,&options.config,focused,
                                     !SEND(BOOL)(window,SEL_OF("isMiniaturized")),
-                                    (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL);
+                                    (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL,&shape);
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
         id until = SEND(id, double)(CLASS("NSDate"), SEL_OF("dateWithTimeIntervalSinceNow:"),
@@ -304,6 +306,13 @@ int main(int argc, char **argv)
         if (event) {
             unsigned long flags = SEND(unsigned long)(event, SEL_OF("modifierFlags"));
             unsigned long kind = SEND(unsigned long)(event, SEL_OF("type"));
+            if (focused && (kind==5 || pointer_shape!=shape)) {
+                static const char *names[]={"IBeamCursor","arrowCursor","pointingHandCursor","arrowCursor",
+                    "arrowCursor","arrowCursor","crosshairCursor","openHandCursor","operationNotAllowedCursor",
+                    "resizeLeftRightCursor","resizeUpDownCursor","arrowCursor","arrowCursor"};
+                SEND(void)(GET(CLASS("NSCursor"),names[shape]),SEL_OF("set"));
+                pointer_shape=shape;
+            }
             if (kind == 22 && !options.tui.path && !posix_modes(v).mouse_tracking) {
                 double dy = SEND(double)(event, SEL_OF("scrollingDeltaY"));
                 if (dy) {

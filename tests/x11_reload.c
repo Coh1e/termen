@@ -46,6 +46,15 @@ static int reload(Display *d,Window win,KeySym key)
 }
 
 #ifdef TEST_CURSOR_IMAGE
+static unsigned long cursor_serial(Display *d)
+{
+    XFixesCursorImage *image=XFixesGetCursorImage(d);
+    if (!image) return 0;
+    unsigned long serial=image->cursor_serial;
+    XFree(image);
+    return serial;
+}
+
 static int await_pointer(Display *d,int visible)
 {
     for (int retry=0;retry<60;retry++) {
@@ -233,17 +242,23 @@ static int wheel_probe(Display *d, Window win)
         nanosleep(&(struct timespec){0,10000000},NULL);
     }
     if (!ready) return 17;
-    int flashed=0;
-    for (int i=0;i<100;++i) {
-        XImage *sample=XGetImage(d,win,1,1,1,1,AllPlanes,ZPixmap);
-        if (!sample) return 85;
-        int orange=XGetPixel(sample,0,0)==0xff8800;
-        XDestroyImage(sample);
-        if (orange) flashed=1;
-        else if (flashed) break;
-        nanosleep(&(struct timespec){0,5000000},NULL);
+    for (int pass=0;pass<2;pass++) {
+        if (pass) {
+            printf("\033[?1042l\033]555;\033\\\033[?1042h");
+            fflush(stdout);
+        }
+        int flashed=0;
+        for (int i=0;i<100;++i) {
+            XImage *sample=XGetImage(d,win,1,1,1,1,AllPlanes,ZPixmap);
+            if (!sample) return 85;
+            int orange=XGetPixel(sample,0,0)==0xff8800;
+            XDestroyImage(sample);
+            if (orange) flashed=1;
+            else if (flashed) { flashed=2; break; }
+            nanosleep(&(struct timespec){0,5000000},NULL);
+        }
+        if (flashed!=2) return 86+pass;
     }
-    if (!flashed) return 86;
     if (!await_beam(d,win,1,100)) return 41;
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
     XSync(d,False);
@@ -299,13 +314,24 @@ static int wheel_probe(Display *d, Window win)
     XWarpPointer(d,None,win,0,0,0,0,20,20);
     XSync(d,False);
     if (!await_pointer(d,1)) return 101;
+    unsigned long text=cursor_serial(d);
+    printf("\033]22;pointer\a");
+    fflush(stdout);
+    unsigned long hand=text;
+    for (int retry=0;retry<60 && hand==text;retry++) {
+        nanosleep(&(struct timespec){0,10000000},NULL);
+        hand=cursor_serial(d);
+    }
+    if (!hand || hand==text || !await_pointer(d,1)) return 104;
     if (!send_chord(d,win,XK_k,0) || !expect_reply("k")) return 102;
     if (!await_pointer(d,0)) return 103;
     XWarpPointer(d,None,win,0,0,0,0,30,20);
-    if (!await_pointer(d,1) || !send_chord(d,win,XK_k,0) || !expect_reply("k") ||
+    if (!await_pointer(d,1) || cursor_serial(d)!=hand || !send_chord(d,win,XK_k,0) || !expect_reply("k") ||
         !await_pointer(d,0)) return 88;
     XSetInputFocus(d,None,RevertToPointerRoot,CurrentTime);
-    if (!await_pointer(d,1)) return 89;
+    if (!await_pointer(d,1) || cursor_serial(d)!=hand) return 89;
+    printf("\033]22;\a");
+    fflush(stdout);
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
 #endif
     page.xkey.state=ControlMask|ShiftMask;

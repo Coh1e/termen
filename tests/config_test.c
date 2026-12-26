@@ -81,6 +81,10 @@ int main(void)
     cfg.allow_focused_notifications=false;
     cfg.disable_notifications=false;
     bell=(bell_state){0};
+    termole_shell_batch flash_only={.flash=1};
+    bell_state independent={0};
+    CHECK(alert_update(&independent,&cfg,&flash_only,false,100)==BELL_REDRAW);
+    CHECK(independent.flash_until==150 && !independent.next && !independent.next_command);
     termole_shell_batch batch={.ring=1,.script_ring=1};
     unsigned effects=bell_update(&bell,&cfg,true,true,100);
     bell_filter(&bell,&cfg,&batch,effects,true,true,100);

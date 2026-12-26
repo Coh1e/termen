@@ -94,6 +94,7 @@ void Terminal::reset()
     report_theme_ = false;
     report_focus_ = false;
     bell_enabled_ = true;
+    pointer_shape_ = TERMOLE_POINTER_TEXT;
     shell_ = {};
     reset_notifications();
     bracketed_paste_ = false;
@@ -1277,13 +1278,36 @@ void Terminal::simple_notification(std::u32string_view payload, bool growl)
     push_notification(entry);
 }
 
+static uint8_t pointer_shape(std::u32string_view name)
+{
+    if (name.empty() || name==U"text" || name==U"vertical-text") return TERMOLE_POINTER_TEXT;
+    if (name==U"pointer" || name==U"grab" || name==U"grabbing") return TERMOLE_POINTER_HAND;
+    if (name==U"help") return TERMOLE_POINTER_HELP;
+    if (name==U"progress") return TERMOLE_POINTER_PROGRESS;
+    if (name==U"wait") return TERMOLE_POINTER_WAIT;
+    if (name==U"cell" || name==U"crosshair") return TERMOLE_POINTER_CROSS;
+    if (name==U"move" || name==U"all-scroll") return TERMOLE_POINTER_MOVE;
+    if (name==U"no-drop" || name==U"not-allowed") return TERMOLE_POINTER_FORBIDDEN;
+    if (name==U"col-resize" || name==U"ew-resize" || name==U"e-resize" || name==U"w-resize")
+        return TERMOLE_POINTER_HORIZONTAL;
+    if (name==U"row-resize" || name==U"ns-resize" || name==U"n-resize" || name==U"s-resize")
+        return TERMOLE_POINTER_VERTICAL;
+    if (name==U"nwse-resize" || name==U"nw-resize" || name==U"se-resize") return TERMOLE_POINTER_NWSE;
+    if (name==U"nesw-resize" || name==U"ne-resize" || name==U"sw-resize") return TERMOLE_POINTER_NESW;
+    return TERMOLE_POINTER_ARROW;
+}
+
 void Terminal::dispatch_osc(bool bell)
 {
     if (!osc_overflow_ && dynamic_command(osc_payload_,bell)) {
         reset_osc();
         return;
     }
-    if (osc_payload_.starts_with(U"99;")) {
+    if (osc_payload_==U"555" || osc_payload_.starts_with(U"555;")) {
+        shell_.flash=1;
+    } else if (!osc_overflow_ && osc_payload_.starts_with(U"22;")) {
+        pointer_shape_=pointer_shape(std::u32string_view(osc_payload_).substr(3));
+    } else if (osc_payload_.starts_with(U"99;")) {
         if (osc_overflow_ || !notification_packet(std::u32string_view(osc_payload_).substr(3), bell)) notice_ = {};
     } else if (!osc_overflow_ && osc_payload_.starts_with(U"9;")) {
         simple_notification(std::u32string_view(osc_payload_).substr(2), true);

@@ -395,7 +395,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7547 | cursor defaults, application override and DECSCUSR reset | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | vt_adapter、control_keys、x11_layout | 双端通过，逐格核对历史视口和焦点字节 |
 | src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
-| src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | 待映射 | 未测 |
+| src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | vt_adapter、config、windows_reload、x11_wheel_reload | 双端核心通过，Xvfb 已验证闪烁和指针恢复 |
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
@@ -563,7 +563,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |
-| src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 未测 | 待映射 | 未测 |
+| src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 未测 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 未测 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 未测 | 待映射 | 未测 |

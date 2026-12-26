@@ -101,14 +101,15 @@ public:
         shell_.script_start = shell_.notification_count;
     }
     void take_shell_events(termole_shell_batch& out) {
-        if (shell_.count || shell_.ring || shell_.reset || shell_.request_count) {
+        if (shell_.count || shell_.ring || shell_.flash || shell_.reset || shell_.request_count) {
             out = shell_;
             shell_ = {};
         } else {
-            out.count = out.used = out.ring = out.script_ring = 0;
+            out.count = out.used = out.ring = out.script_ring = out.flash = 0;
             out.notification_count = out.script_start = out.reset = 0;
             out.request_count = out.ids_used = out.reset_before[0] = 0;
         }
+        out.pointer_shape = pointer_shape_;
     }
     [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
     [[nodiscard]] std::string scrollback_text() const;
@@ -187,6 +188,7 @@ private:
     CommandRange commands_[2];
     bool shell_enabled_ = false;
     termole_shell_batch shell_{};
+    uint8_t pointer_shape_ = TERMOLE_POINTER_TEXT;
     struct PendingNotification {
         termole_notification message{};
         std::string title, body;

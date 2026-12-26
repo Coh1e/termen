@@ -230,7 +230,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_session_take_shell_events(g_session,&batch);
             bool active=GetFocus()==termole_cview_hwnd(g_view);
             uint64_t now=GetTickCount64();
-            unsigned effects=bell_update(&bell,&current,batch.ring,active,now);
+            termole_cview_set_pointer(g_view,batch.pointer_shape);
+            unsigned effects=alert_update(&bell,&current,&batch,active,now);
             bool visible=IsWindowVisible(window) && !IsIconic(window);
             if (tray.shown && (current.disable_notifications ||
                 !termole_notification_allowed(&tray.message,!current.allow_focused_notifications,active,visible)))

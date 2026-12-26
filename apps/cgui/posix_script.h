@@ -23,11 +23,12 @@ static bool script_select(void *v,const int *coords,bool block)
 typedef void (*notice_handler)(void *,const termole_shell_batch *,int);
 static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bell_state *bell,
                            const startup_config *cfg,bool focused,bool visible,uint64_t now,
-                           notice_handler handle,void *desktop)
+                           notice_handler handle,void *desktop,unsigned *pointer_shape)
 {
     termole_shell_batch batch;
     posix_take_shell_events(v,&batch);
-    unsigned effects=bell_update(bell,cfg,batch.ring,focused,now);
+    *pointer_shape=batch.pointer_shape;
+    unsigned effects=alert_update(bell,cfg,&batch,focused,now);
     int selected=bell_filter(bell,cfg,&batch,effects,focused,visible,now);
     if (handle) handle(desktop,&batch,selected);
     bell_dispatch(bell,cfg,effects);

@@ -39,3 +39,14 @@ static inline unsigned bell_update(bell_state *state,const startup_config *cfg,
     }
     return effects;
 }
+
+static inline unsigned alert_update(bell_state *state,const startup_config *cfg,
+                                    const termole_shell_batch *batch,bool focused,uint64_t now)
+{
+    unsigned effects=0;
+    if (batch->flash && (config_flash(cfg)>>24)) {
+        state->flash_until=now+50;
+        effects|=BELL_REDRAW;
+    }
+    return effects|bell_update(state,cfg,batch->ring,focused,now);
+}

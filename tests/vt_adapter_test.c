@@ -215,6 +215,27 @@ static void test_alerts(void)
           termole_vt_create(40,4,&two)==TERMOLE_CORE_OK,"alert terminals");
     if (!one || !two) return;
     termole_shell_batch batch;
+    alert_bytes(one,"\033[?1042l\033]22;point");
+    alert_bytes(one,"er\a\033]55");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.pointer_shape==TERMOLE_POINTER_HAND && !batch.flash && !batch.ring,"fragmented OSC 22");
+    alert_bytes(one,"5;\033\\");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.flash && !batch.ring && !batch.script_ring && !batch.notification_count &&
+          batch.pointer_shape==TERMOLE_POINTER_HAND,"OSC 555 bypasses disabled BEL without ringing");
+    termole_vt_take_shell_events(one,&batch);
+    check(!batch.flash && batch.pointer_shape==TERMOLE_POINTER_HAND,"flash drains once and pointer persists");
+    termole_vt_take_shell_events(two,&batch);
+    check(!batch.flash && batch.pointer_shape==TERMOLE_POINTER_TEXT,"pointer and flash are local");
+    alert_bytes(one,"\033]555;\030\033]5550;\a\033]22;ne-resize\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(!batch.flash && batch.pointer_shape==TERMOLE_POINTER_NESW,"cancel and reject unrelated OSC");
+    alert_bytes(one,"\033]22;\a\033]555\a");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.flash && batch.pointer_shape==TERMOLE_POINTER_TEXT,"empty shape and bare flash");
+    alert_bytes(one,"\033]555;ignoredignoredignoredignoredignoredmore\a\033[?1042h");
+    termole_vt_take_shell_events(one,&batch);
+    check(batch.flash && !batch.ring,"ignore flash payload");
     alert_bytes(one,"\033]9;4;1;75\a\033]9;12;abc\a\033]777;other;ignored\a\033]9;unfinished\030");
     termole_vt_take_shell_events(one,&batch);
     check(!batch.ring && !batch.notification_count,"suppress Windows commands and canceled notifications");

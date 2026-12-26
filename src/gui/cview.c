@@ -39,6 +39,7 @@ struct termole_cview {
     wheel_state wheel;
     float scroll_multiplier;
     bool hide_when_typing,pointer_hidden;
+    unsigned pointer_shape;
     POINT pointer_origin;
     int scroll_offset;
     termole_shortcuts shortcuts;
@@ -108,12 +109,27 @@ static void hide_pointer(termole_cview *view)
     set_pointer(NULL);
 }
 
+static HCURSOR pointer_cursor(unsigned shape)
+{
+    static const unsigned ids[]={32513,32512,32649,32651,32650,32514,32515,32646,32648,32644,32645,32642,32643};
+    _Static_assert(ARRAYSIZE(ids)==TERMOLE_POINTER_COUNT,"missing system pointer");
+    return LoadCursorW(NULL,MAKEINTRESOURCEW(ids[shape]));
+}
+
+void termole_cview_set_pointer(termole_cview *view,unsigned shape)
+{
+    if (!view || shape>=TERMOLE_POINTER_COUNT || view->pointer_shape==shape) return;
+    view->pointer_shape=shape;
+    POINT p;
+    if (!view->pointer_hidden && client_pointer(view,&p)) set_pointer(pointer_cursor(shape));
+}
+
 static void restore_pointer(termole_cview *view)
 {
     if (!view->pointer_hidden) return;
     view->pointer_hidden=false;
     POINT screen;
-    if (client_pointer(view,&screen)) set_pointer(LoadCursorW(NULL,IDC_IBEAM));
+    if (client_pointer(view,&screen)) set_pointer(pointer_cursor(view->pointer_shape));
 }
 
 void termole_cview_hide_when_typing(termole_cview *view,int enabled)
@@ -831,6 +847,10 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             }
         } else if (message==WM_KILLFOCUS || message==WM_NCDESTROY ||
                    (message>=WM_LBUTTONDOWN && message<=WM_MOUSELAST)) restore_pointer(view);
+    }
+    if (view && message==WM_SETCURSOR && LOWORD(lparam)==HTCLIENT) {
+        set_pointer(pointer_cursor(view->pointer_shape));
+        return TRUE;
     }
     const bool double_click=message==WM_LBUTTONDBLCLK;
     if (double_click) message=WM_LBUTTONDOWN;

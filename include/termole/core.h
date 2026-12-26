@@ -274,6 +274,13 @@ typedef struct termole_notice_request {
     uint8_t length;
 } termole_notice_request;
 
+enum termole_pointer_shape {
+    TERMOLE_POINTER_TEXT, TERMOLE_POINTER_ARROW, TERMOLE_POINTER_HAND, TERMOLE_POINTER_HELP,
+    TERMOLE_POINTER_PROGRESS, TERMOLE_POINTER_WAIT, TERMOLE_POINTER_CROSS, TERMOLE_POINTER_MOVE,
+    TERMOLE_POINTER_FORBIDDEN, TERMOLE_POINTER_HORIZONTAL, TERMOLE_POINTER_VERTICAL,
+    TERMOLE_POINTER_NWSE, TERMOLE_POINTER_NESW, TERMOLE_POINTER_COUNT
+};
+
 typedef struct termole_shell_batch {
     termole_shell_event items[32];
     char bytes[4096];
@@ -284,6 +291,8 @@ typedef struct termole_shell_batch {
     char control_ids[8192];
     uint16_t request_count, ids_used;
     uint8_t reset_before[137]; /* Includes a possible reset after the last request. */
+    uint8_t flash; /* One-shot OSC 555 request, independent of BEL. */
+    uint8_t pointer_shape; /* Current OSC 22 shape, including on empty polls. */
 } termole_shell_batch;
 
 /* Call after the desktop backend confirms display or dismissal. NULL clears the active notice. */

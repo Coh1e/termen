@@ -13,6 +13,7 @@
 #include "core/utf8_encode.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/cursorfont.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
@@ -424,6 +425,15 @@ static bool keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
     return n>0;
 }
 
+static Cursor shape_cursor(Display *d,unsigned shape)
+{
+    static const unsigned ids[]={XC_xterm,XC_left_ptr,XC_hand2,XC_question_arrow,XC_watch,XC_watch,
+        XC_crosshair,XC_fleur,XC_X_cursor,XC_sb_h_double_arrow,XC_sb_v_double_arrow,
+        XC_top_left_corner,XC_top_right_corner};
+    _Static_assert(sizeof ids/sizeof *ids==TERMOLE_POINTER_COUNT,"missing X11 pointer");
+    return XCreateFontCursor(d,ids[shape]);
+}
+
 static Cursor blank_cursor(Display *d, Window win)
 {
     Pixmap mask=XCreateBitmapFromData(d,win,"",1,1);
@@ -468,7 +478,9 @@ int main(int argc, char **argv)
     int cols = options.config.columns, rows = options.config.rows;
     int w = cols * f.font.width + 2 * f.font.style.pad_x, h = rows * f.font.height + 2 * f.font.style.pad_y;
     Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, f.font.background);
-    Cursor blank=None;
+    unsigned pointer_shape=TERMOLE_POINTER_TEXT;
+    Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
+    XDefineCursor(d,win,shown_pointer);
     bool pointer_hidden=false;
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
@@ -539,8 +551,16 @@ int main(int argc, char **argv)
         desktop.cols=cols;
         desktop.rows=rows;
         desktop.now=monotonic_ms();
+        unsigned shape;
         unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,
-                                    desktop.now,desktop_update,&desktop);
+                                    desktop.now,desktop_update,&desktop,&shape);
+        if (pointer_shape!=shape) {
+            Cursor next_pointer=shape_cursor(d,shape);
+            if (!pointer_hidden) XDefineCursor(d,win,next_pointer);
+            if (shown_pointer) XFreeCursor(d,shown_pointer);
+            shown_pointer=next_pointer;
+            pointer_shape=shape;
+        }
         desktop_poll(&desktop,&options.config,focused,mapped);
         if (effects&BELL_SOUND) XBell(d,0);
         if (effects&BELL_REDRAW) dirty=true;
@@ -566,7 +586,7 @@ int main(int argc, char **argv)
                 XNextEvent(d, &e);
                 if (pointer_hidden && (e.type==MotionNotify || e.type==ButtonPress ||
                     e.type==LeaveNotify || e.type==FocusOut || e.type==UnmapNotify)) {
-                    XUndefineCursor(d,win);
+                    XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
                 if (!ime_disabled && XFilterEvent(&e, None)) continue;
@@ -781,7 +801,7 @@ int main(int argc, char **argv)
                 posix_set_colors(v,config_colors(&next));
                 posix_set_light_theme(v,next.light);
                 if (pointer_hidden && !next.hide_when_typing) {
-                    XUndefineCursor(d,win);
+                    XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
                 options.config = next;
@@ -940,6 +960,7 @@ done:
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
     if (im) XCloseIM(im);
+    if (shown_pointer) XFreeCursor(d,shown_pointer);
     if (blank) XFreeCursor(d,blank);
     XDestroyWindow(d, win);
 cleanup:

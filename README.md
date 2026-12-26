@@ -75,6 +75,8 @@ Windows 和 Linux 下，双击按词选择，Ctrl 加双击只按空白分词。
 
 运行 `termole --check-config -c FILE` 时，`inactive option` 后面会列出已识别但尚未生效的配置项。目前深浅主题中的 `jump-labels`、`search-box-match` 和 `search-box-no-match` 仍未接入对应界面。仅出现这些提示时退出码为 0。
 
+终端程序可用 OSC 22 更改指针形状，例如 `ESC ] 22 ; pointer BEL` 请求手形，空名称恢复文本指针。OSC 555 请求 50 毫秒视觉闪烁，使用当前主题的闪烁颜色和透明度，不会触发响铃声音、命令或通知。
+
 在 `[mouse]` 设置 `hide-when-typing = true` 后，输入时隐藏终端内的鼠标指针，移动鼠标或切换焦点时恢复。默认关闭。这个选项不影响文本光标的闪烁。
 
 在 `[main]` 设置 `selection-target` 可指定松开鼠标时的复制目标。默认值 `"primary"` 使用主选区，Windows 将它保存在当前视图中，Linux 使用 X11 PRIMARY。中键和 Shift+Insert 粘贴主选区，Ctrl+Shift+V 粘贴系统剪贴板。设为 `"clipboard"` 只更新系统剪贴板，`"both"` 同时更新两者，`"none"` 关闭自动复制。手动按 Ctrl+Shift+C 仍可复制选中文本。
