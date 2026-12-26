@@ -7,6 +7,7 @@
 #include "common/render_batch.h"
 #include "common/limits.h"
 #include "common/win.h"
+#include "common/win_pipe_writer.h"
 #include "core/frame.h"
 #include "core/terminal.h"
 #include "platform/windows_pty.h"
@@ -142,6 +143,7 @@ private:
     uint64_t revision_ = 1;
 
     std::unique_ptr<platform::WindowsPty> pty_;
+    std::unique_ptr<pipe_writer,decltype(&pipe_writer_finish)> input_{nullptr,pipe_writer_finish};
     win::unique_handle data_event_;
     std::thread reader_;
     std::thread exit_thread_;

@@ -56,6 +56,8 @@ public:
     Result<void> resize_console(uint16_t columns, uint16_t rows);
     int32_t wait_for_exit() const;
     Result<void> terminate_process(bool was_running);
+    // Borrowed by the standalone window writer until close_input().
+    HANDLE input_handle() const { return input_write_.get(); }
     void close_input();
     // A session reader must keep draining output until the console closes.
     void close_console();

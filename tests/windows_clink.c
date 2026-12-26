@@ -1,4 +1,5 @@
 #include <termole/cview.h>
+#include "session/tray_session.h"
 #include "windows_input_desktop.h"
 #include <string.h>
 #include <stdlib.h>
@@ -68,6 +69,8 @@ static int report(const char *want)
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); goto done; } } while (0)
 int main(int argc,char **argv)
 {
+    int queued=argc>1 && !strcmp(argv[1],"--queued");
+    if (queued) { --argc; ++argv; }
     int ps=argc>1;
     const char *search=ps ? "bck-i-search" : "reverse-i-search";
     const wchar_t *program=!ps ? L"cmd.exe" :
@@ -101,7 +104,9 @@ int main(int argc,char **argv)
     int result=1;
     HWND parent=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,900,480,NULL,NULL,NULL,NULL);
     REQUIRE(parent);
-    REQUIRE(termole_session_create(&options,&session)==TERMOLE_STATUS_OK);
+    if (queued) {
+        REQUIRE(termole_create_tray_session(&options,&session,0,(sixel_config){0},NULL)==TERMOLE_STATUS_OK);
+    } else REQUIRE(termole_session_create(&options,&session)==TERMOLE_STATUS_OK);
     termole_cview_options window=TERMOLE_CVIEW_OPTIONS_INIT;
     window.columns=100;
     window.rows=24;

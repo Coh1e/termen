@@ -1,7 +1,10 @@
 /* Exercise shell I/O through the public C Session ABI. */
 #include <termole/termole.h>
+#include "session/tray_session.h"
+#include "common/win_pipe_writer.h"
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 
@@ -175,13 +178,21 @@ int wmain(int argc,wchar_t **argv)
         writer=NULL;
         REQUIRE(!PeekNamedPipe(reader,NULL,0,NULL,&count,NULL) &&
                 GetLastError()==ERROR_BROKEN_PIPE);
-    } else if (!wcscmp(argv[1],L"interactive")) {
+    } else if (!wcscmp(argv[1],L"interactive") || !wcscmp(argv[1],L"window-input")) {
         const wchar_t *args[]={L"/d",L"/q",L"/v:on",L"/c",
             L"set /p n=number: & set /a result=n*456 >nul & echo !result! & echo diagnostic 1>&2 & exit 37"};
         options.program=L"cmd.exe";
         options.arguments=args;
         options.argument_count=ARRAYSIZE(args);
-        REQUIRE(!termole_session_create(&options,&s));
+        bool window=!wcscmp(argv[1],L"window-input");
+        if (window) {
+            REQUIRE(!termole_create_tray_session(&options,&s,0,(sixel_config){0},NULL));
+            void *large=calloc(INPUT_PIPE_CAPACITY+1,1);
+            REQUIRE(large);
+            termole_status status=termole_session_write(s,large,INPUT_PIPE_CAPACITY+1);
+            free(large);
+            REQUIRE(status==TERMOLE_STATUS_INVALID_STATE);
+        } else REQUIRE(!termole_session_create(&options,&s));
         int running=0;
         int32_t code=0;
         REQUIRE(!termole_session_is_running(s,&running) && running);
@@ -192,7 +203,14 @@ int wmain(int argc,wchar_t **argv)
         termole_document_state doc;
         REQUIRE(!termole_session_document_state(s,&doc) && doc.columns==81 && doc.rows==24);
         ULONGLONG start=GetTickCount64();
-        REQUIRE(!termole_session_write(s,"123\r",4));
+        if (window) {
+            char digits[]="12";
+            REQUIRE(!termole_session_write(s,digits,2));
+            memset(digits,'9',2);
+            REQUIRE(!termole_session_write(s,NULL,0));
+            REQUIRE(!termole_session_write(s,"3",1));
+            REQUIRE(!termole_session_send_key(s,TERMOLE_KEY_ENTER));
+        } else REQUIRE(!termole_session_write(s,"123\r",4));
         REQUIRE(exited(s,37) && GetTickCount64()-start<=5000);
         REQUIRE(wait_screen(s,"56088") && wait_screen(s,"diagnostic"));
         REQUIRE(termole_session_write(s,"late",4)==TERMOLE_STATUS_INVALID_STATE);

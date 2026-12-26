@@ -152,6 +152,13 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     auto pty = platform::WindowsPty::spawn_native(options);
     if (!pty) return std::unexpected(std::move(pty.error()));
     session->pty_ = std::move(*pty);
+    // Only standalone windows have a GUI-owned session. SDK callers retain
+    // synchronous WriteFile completion and error reporting.
+    if (options.tray_controls) {
+        session->input_.reset(pipe_writer_start(session->pty_->input_handle(),false));
+        if (!session->input_)
+            return std::unexpected(make_error(TERMOLE_STATUS_SYSTEM_ERROR,"cannot start input writer"));
+    }
 
     // The reader holds a raw pointer, not a shared_ptr: the NativeSession's
     // destructor joins this thread, and a shared_ptr cycle here would keep the
@@ -247,6 +254,7 @@ void NativeSession::read_loop()
 void NativeSession::exit_loop()
 {
     (void)pty_->wait_for_exit();
+    pipe_writer_stop(input_.get());
     // A descendant can inherit the PTY output writer as stderr. Waiting
     // for EOF before terminating the job would then block session exit.
     // The root has already exited, so its status is immutable.
@@ -349,6 +357,7 @@ Result<void> NativeSession::terminate()
 
     const bool was_running = running_.exchange(false, std::memory_order_acq_rel);
     if (!pty_) return {};
+    pipe_writer_stop(input_.get());
     auto terminated = pty_->terminate_process(was_running);
     pty_->close_input();
     // Keep the reader draining while the pseudoconsole closes.
@@ -378,6 +387,11 @@ Result<void> NativeSession::write_raw(std::string_view bytes)
     }
     if (tui_) {
         tui_key(tui_, bytes.data(), bytes.size());
+        return {};
+    }
+    if (input_) {
+        if (!pipe_writer_enqueue(input_.get(),bytes.data(),bytes.size()))
+            return std::unexpected(make_error(TERMOLE_STATUS_INVALID_STATE,"window input closed or queue full"));
         return {};
     }
     return pty_->write_input(bytes);

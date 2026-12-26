@@ -11,9 +11,9 @@
 
 static _Thread_local bool colorize;
 #ifdef _WIN32
-#include "win_log_pipe.h"
+#include "win_pipe_writer.h"
 static _Thread_local HANDLE console,redirected;
-static _Thread_local log_pipe *writer;
+static _Thread_local pipe_writer *writer;
 
 void app_log_begin_pipe(void)
 {
@@ -24,16 +24,16 @@ void app_log_begin_pipe(void)
 bool app_log_pipe_record(const void *bytes,size_t size)
 {
     if (!redirected) return false;
-    if (!writer) writer=log_pipe_start(redirected);
+    if (!writer) writer=pipe_writer_start(redirected,true);
     // A full or broken diagnostic stream drops a whole record. Never fall
     // back to a blocking write on the window thread.
-    log_pipe_enqueue(writer,bytes,size);
+    pipe_writer_enqueue(writer,bytes,size);
     return true;
 }
 
 void app_log_finish_pipe(void)
 {
-    log_pipe_finish(writer);
+    pipe_writer_finish(writer);
     writer=NULL;
     redirected=NULL;
 }
