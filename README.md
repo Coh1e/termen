@@ -253,6 +253,8 @@ termole.on("ready", () => {
 
 独立窗口默认不共享。启动时加 `--share` 后，同一用户可用 `termole cli list --server PID` 查询该窗口的会话编号和管道模式，再用 `termole cli info --server PID --id ID` 核对。PID 是 Termole 窗口进程号。窗口内的子进程也可运行 `termole cli info --current`，它会用环境变量 `TERMOLE_SESSION_ID` 定位并向宿主核实。窗口关闭后查询失效。
 
-当前仅支持上述元数据查询，未接入 Server 模式、屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
+Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听进程。监听就绪后它独占创建 PID 文件，已有文件会让启动失败。把文件名换成 `1` 或 `2` 可将 PID 写到标准输出或标准错误。用另一个终端执行 `termole cli list --server PID` 可检查连接，空服务返回 `[]`。Windows 在进程退出时清理 PID 文件，Linux 在收到 SIGINT 或 SIGTERM 后清理，强制终止可能留下文件。
+
+当前 Server 只提供就绪通知和空会话查询。尚未接入 `--client` 创建托管窗口、屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
 
 [设计索引](docs/design/README.md) · [开发与验证规则](AGENTS.md) · [项目许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

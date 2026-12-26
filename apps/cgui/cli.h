@@ -69,6 +69,30 @@ static bool prepare_child_environment(cli_options *options)
 
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
+    bool serve=false, no_syslog=false;
+    const cli_char *pid_target=NULL;
+    int next=1;
+    for (;next<argc;next++) {
+        const cli_char *arg=argv[next];
+        if (CLI_EQ(arg,"--server") || CLI_EQ(arg,"-s")) {
+            if (serve) return 2;
+            serve=true;
+        } else if (CLI_EQ(arg,"-S") || CLI_EQ(arg,"--log-no-syslog")) {
+            no_syslog=true;
+        } else if (CLI_EQ(arg,"-p") || CLI_EQ(arg,"--print-pid") || CLI_PREFIX(arg,"--print-pid=")) {
+            if (pid_target) return 2;
+            if (CLI_PREFIX(arg,"--print-pid=")) pid_target=arg+sizeof("--print-pid=")-1;
+            else if (++next<argc) pid_target=argv[next];
+            if (!pid_target || !*pid_target) return 2;
+        } else break;
+    }
+    if (serve || pid_target || no_syslog) {
+        if (!serve || next!=argc) {
+            fputs("Usage: termole --server [--print-pid FILE|1|2]\n",stderr);
+            return 2;
+        }
+        return server_run(pid_target);
+    }
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
@@ -107,6 +131,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         if (CLI_EQ(argv[i], "--help")) {
             fputs(usage, stdout);
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
+            puts("       termole --server [--print-pid FILE|1|2] (discovery only)");
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
             puts("       termole -C | --check-config [-c FILE] [--script FILE]");
             puts("       -a, --app-id, --class ID      set window application identity");

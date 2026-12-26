@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 13 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 84/84、Linux 78/78 通过，均无跳过，见 build/history/fresh-tab-final.xml 和 build/pressure-linux.xml。后续仅改动 Windows 路径，Linux 沿用上轮结果。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 PTY 环境与旧版分发检查后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 32 条待映射，Zig 的 15 个构建入口还有 12 个待映射，473 个源码用例还有 181 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 85/85、Linux 79/79 通过，均无跳过，见 build/history/fresh-server.xml 和 build/server-linux.xml。首轮 windows_maximized 未采到有效画面（fresh-tab-input.log），独立复跑三次和全套复跑通过（max-tab-retest.log），偶发原因未确定。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -247,7 +247,7 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## QuickJS 和 TUI
 
-v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，停在未实现的 --server（build/history/tui-new-recheck.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），仍需 Server 实现后完整跑通原脚本。
+v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，早期停在 --server 启动（build/history/tui-new-recheck.log）。加入监听后通过 ready.pid 等待，因 --client 未实现停在 tests/tui.ps1 第 154 行 hosted result mismatch（build/history/tui-server-ready.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），仍需 Server 实现后完整跑通原脚本。
 
 - [ ] 清点 JS API，验证配置和运行时、模块缓存与路径、定时器、事件、独立和管道 TUI、termole.run、超时异常与释放、重载监听器、确认交互及全部示例，复用外部 JS 和 PowerShell 用例。
 
@@ -275,6 +275,8 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 - Linux X11 已接入可选的系统 libsystemd sd-bus。Windows 41/41、WSL Linux 46/46，见 `build/theme-win.log` 和 `build/theme-linux.log`。`x11_notification` 在 dbus-run-session 与 Xvfb 内启动模拟通知服务和真实 Termole、PTY 子进程，核对中文、正文转义、按钮、过期编号、点击与关闭顺序、超时、取消后迟到的服务应答。服务收到 3 条通知和对 17、19 的关闭请求，见 `build/desktop.log`。另由 `x11_wheel_reload` 禁用会话总线验证脚本独立工作。WSL 本机 libsystemd0 259.5-0ubuntu3.4。真实桌面服务的显示、焦点及人工点击仍未验收。
 
 ## Server 与 IPC
+
+Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定独立的 host-PID 端点后才发布 PID。cli list 先验证对端 PID，再区分空服务与已退出进程。验证三种输出目标、重复查询、同名文件拒绝、退出后查询失效，Windows 另验重定向 EOF、强制停止清理和无效参数，Linux 另验 SIGTERM 与同路径替换文件保留。Linux 非正常强杀可能遗留文件。当前只验证服务就绪与发现，--client、窗口托管及读写授权均未完成。
 
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 

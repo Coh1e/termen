@@ -19,6 +19,7 @@ inline constexpr LocalHandle invalid_handle = -1;
 
 using ServeClient = std::function<bool(LocalHandle)>;
 
+bool expected_peer(LocalHandle handle, uint32_t pid);
 LocalHandle connect_local(std::string_view name, std::string& error);
 bool run_local_listener(std::string_view name, const ServeClient& serve,
                         const std::atomic_bool& stop, const std::function<void()>& ready,

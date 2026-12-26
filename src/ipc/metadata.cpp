@@ -26,7 +26,9 @@ std::string endpoint(uint32_t pid)
     return "meta-" + std::to_string(pid);
 }
 
-bool expected_peer(termole::ipc::LocalHandle handle, uint32_t pid)
+} // namespace
+
+bool termole::ipc::expected_peer(LocalHandle handle, uint32_t pid)
 {
 #ifdef _WIN32
     ULONG owner = 0;
@@ -44,6 +46,7 @@ bool expected_peer(termole::ipc::LocalHandle handle, uint32_t pid)
 #endif
 }
 
+namespace {
 // This endpoint only emits fixed-size discovery metadata. No screen or input
 // operations are exposed through the old IPC protocol.
 using Packet = std::array<uint8_t, TERMOLE_IPC_HEADER_SIZE + 13>;

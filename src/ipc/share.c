@@ -95,6 +95,7 @@ int share_cli(int argc, share_char **argv)
     }
     if (!server || list == (id[0] != 0)) goto invalid;
     share_identity found;
+    if (list && server_list(server)) return 0;
     if (!metadata_query(server, &found)) {
         fputs("termole: shared host unavailable\n", stderr);
         return 1;
