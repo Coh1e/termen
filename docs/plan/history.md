@@ -203,9 +203,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2222 | HTTP transport failure wakes the pending callback with no partial body | 通过 | 待映射 | 未测 |
 | src/script.zig:2226 | HTTP worker completes independently after script replacement | 通过 | 待映射 | 未测 |
 | src/script.zig:2230 | failed script evaluation and validation preserve a pending HTTP callback and live shortcut | 通过 | 待映射 | 未测 |
-| src/script.zig:2365 | external callbacks collect binary streams independently and respect cancellation | 通过 | 待映射 | 未测 |
-| src/script.zig:2419 | external stdin snapshots typed views and drains stderr before the child reads | 通过 | 待映射 | 未测 |
-| src/script.zig:2480 | discarding a script context terminates its unfinished external process | 通过 | 待映射 | 未测 |
+| src/script.zig:2365 | external callbacks collect binary streams independently and respect cancellation | 通过 | process_script | 双端验证环境覆盖、独立 192 KiB 二进制流、退出 37、定时器和取消 |
+| src/script.zig:2419 | external stdin snapshots typed views and drains stderr before the child reads | 通过 | process_script | 双端覆盖先写 128 KiB stderr、视图快照、字符串内嵌 NUL、空输入、非法输入和提前退出 |
+| src/script.zig:2480 | discarding a script context terminates its unfinished external process | 通过 | process_script | 双端关闭脚本前核实进程存活，关闭后核实进程及后代退出 |
 | src/script.zig:2507 | invalid cancellation IDs cannot alias live listeners or timers | 通过 | timer_script | 双端非法编号不误取消监听器和定时器，使用 focus 触发监听器 |
 | src/script.zig:2530 | reload listeners fit as a group and see commit-time grid dimensions | 通过 | command_script、windows_reload、x11_wheel_reload | 双端通过，1024 个监听器整组入队并读取重载尺寸，窗口另测单监听器 |
 | src/script.zig:2558 | event bursts preserve whole listener groups and refresh pending resize at capacity | 通过 | command_script | 双端通过，事件整组入队、队满更新尺寸及按键限流 |
@@ -256,10 +256,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1526 | stream input applies backpressure and cancellation releases blocked writers | 通过 | 待映射 | 未测 |
 | src/session.zig:1540 | failed external launch releases a prestarted writer larger than the pipe | 通过 | pipe_job | Windows 通过，1 MiB 写入前启动失败与空命令分别报告，限时退出 |
 | src/session.zig:1548 | external poll returns before a delayed reader starts its final drain | 通过 | 待映射 | 未测 |
-| src/session.zig:1589 | external exit drains buffered bytes without waiting for unrelated output writers | 通过 | 待映射 | 未测 |
-| src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | 未测 |
-| src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | 待映射 | 未测 |
-| src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | 待映射 | 未测 |
+| src/session.zig:1589 | external exit drains buffered bytes without waiting for unrelated output writers | 通过 | process_drain | 双端宿主保留两个写端，验证退出 43、二进制尾部、空 stderr 及无 EOF 时返回 |
+| src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | process_drain 双端已验宿主保留读端、阻塞写取消、退出 41 和 WriteFailed。交互模式完成通知未验 |
+| src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | process_script | 双端 1 MiB 输入未完成时退出 27 并返回 WriteFailed |
+| src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | process_script | 双端验证输出超限终止及脚本销毁清理进程树 |
 | src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |
 | src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
 | src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | sixel | 双端通过透明叠印、重复列、RGB 和 DEC 蓝色起点 |

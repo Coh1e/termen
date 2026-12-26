@@ -1,0 +1,63 @@
+termole.on("focus", () => {
+  termole.run("./process_script_test@CMAKE_EXECUTABLE_SUFFIX@ tree",new Uint8Array(1048576),()=>{});
+});
+termole.on("ready", () => {
+  const cmd = "./process_script_test@CMAKE_EXECUTABLE_SUFFIX@ ";
+  function check(value, msg) { if (!value) throw Error(msg); }
+  const unexpected = () => termole.set("scrollback.multiplier", 99);
+  let rejected = 0;
+  for (const invalid of ["", "cmd\0bad", "termole-missing-42.exe"]) {
+    try { termole.run(invalid, unexpected); } catch { ++rejected; }
+  }
+  for (const invalid of [null, 42, {}, new ArrayBuffer(4194305), "\ud800", "a\udfff"]) {
+    try { termole.run(cmd+"copy", invalid, unexpected); } catch { ++rejected; }
+  }
+  check(rejected === 9, "invalid command or input accepted");
+  const view = new Uint8Array(262146).subarray(1,-1);
+  view[0]=255; view[view.length-1]=128;
+  const canceled=termole.run(cmd+"wait",view,unexpected);
+  for (const bad of [canceled+0.25,0,NaN,Infinity,"1",4294967296+canceled]) {
+    try { termole.cancelProcess(bad); throw Error("invalid process ID accepted"); }
+    catch (e) { if (!(e instanceof RangeError)) throw e; }
+  }
+  check(termole.cancelProcess(canceled) && !termole.cancelProcess(canceled), "cancel");
+  termole.set("environment.TERMOLE_RUN_TEST","81");
+  let active=false, pending=8;
+  setTimeout(() => {active=true;},1);
+  function finish() { if (--pending===0) termole.set("scrollback.multiplier",9); }
+  const id=termole.run(cmd+"both", r => {
+    check(active && r.done && r.code===37 && r.error===null, "result or timer");
+    for (const [data,first] of [[r.stdout,128],[r.stderr,255]]) {
+      const bytes=new Uint8Array(data);
+      check(bytes.length===196608 && bytes[0]===first && bytes[196607]===0,"binary streams");
+    }
+    finish();
+  });
+  clearTimeout(id);
+  termole.run(cmd+"exit",new Uint8Array(1048576).fill(42),r => {
+    check(r.done && r.error==="WriteFailed" && r.code===27, "blocked writer");
+    finish();
+  });
+  termole.run(cmd+"early",view,r => {
+    check(r.done && r.error==="WriteFailed" && r.code===41 && !r.stderr.byteLength &&
+          String.fromCharCode(...new Uint8Array(r.stdout))==="done\r\n","early exit");
+    finish();
+  });
+  termole.run(cmd+"overflow",r => {
+    check(r.error==="OutputTooLarge" && r.stdout.byteLength<=4194304,"output limit");
+    finish();
+  });
+  function copy(input,size,expected) {
+    termole.run(cmd+"copy",input,r => {
+      check(!r.error && r.code===23 && r.stderr.byteLength===131072 && r.stdout.byteLength===size,"copy");
+      const bytes=new Uint8Array(r.stdout);
+      for (const [i,v] of expected) check(bytes[i]===v,"snapshot");
+      finish();
+    });
+  }
+  copy(view,262144,[[0,255],[1,0],[262143,128]]);
+  view.fill(1);
+  copy(new Uint8Array([0,255,10]).buffer,3,[[0,0],[1,255],[2,10]]);
+  copy("中\0",4,[[0,228],[1,184],[2,173],[3,0]]);
+  copy(new ArrayBuffer(0),0,[]);
+});

@@ -5,6 +5,19 @@
 #include <stdint.h>
 
 typedef struct pipe_job pipe_job;
+typedef struct {
+    unsigned char *bytes;
+    size_t size,capacity;
+} process_buffer;
+typedef struct {
+    process_buffer out,err;
+    const char *error;
+    uint32_t code;
+} process_result;
+
+pipe_job *process_start(const char *command,const void *input,size_t size,const startup_config *cfg);
+bool process_poll(pipe_job *job,process_result *result);
+void process_close(pipe_job *job);
 void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size,
                     const startup_config *cfg,const char *uri);
 void pipe_jobs_reap(pipe_job **jobs,bool closing);

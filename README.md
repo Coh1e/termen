@@ -299,6 +299,9 @@ termole.set("colors.background", "101820");
 
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
+- `termole.run(command, callback)` 在后台启动进程，返回任务编号。也可以用 `termole.run(command, input, callback)` 传入字符串、ArrayBuffer 或 TypedArray，启动时复制输入，写完关闭标准输入。命令需要显式指定可执行程序。需要 Shell 语法时请显式调用 Shell。
+- 进程结束后，回调收到 `{done, code, error, stdout, stderr}`。输出是两个独立的 ArrayBuffer。正常传输时 `error` 为 `null`，退出状态看 `code`。单个脚本最多同时运行 16 个任务，输入、标准输出和标准错误各限 4 MiB。输出超限会终止任务并报告 `OutputTooLarge`。子进程提前退出可能同时返回 `WriteFailed` 和退出码。
+- `termole.cancelProcess(id)` 终止尚在运行的任务及其子进程，取消成功返回 `true`，不再调用回调。脚本被替换或关闭时，未完成的后台任务也会终止。当前版本尚未提供 `{pipe: true}` 交互模式。
 - `termole.send(data)` 向当前程序写入字符串、ArrayBuffer 或 TypedArray。字符串按 UTF-8 编码，保留内嵌的空字节。二进制视图只发送视图范围内的数据。
 
 下面的脚本在窗口失焦时保存一份视口文本，回到窗口时注销监听器。

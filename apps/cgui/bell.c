@@ -58,7 +58,7 @@ static wchar_t *child_environment(const startup_config *cfg)
     return block;
 }
 
-static bool spawn_hidden(const char *command,HANDLE input,HANDLE output,HANDLE *child,const startup_config *cfg,const wchar_t *cwd)
+bool gui_spawn_streams(const char *command,HANDLE input,HANDLE output,HANDLE err,HANDLE job,HANDLE *child,const startup_config *cfg,const wchar_t *cwd)
 {
     wchar_t line[32767];
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,command,-1,line,32767)) return false;
@@ -79,19 +79,20 @@ static bool spawn_hidden(const char *command,HANDLE input,HANDLE output,HANDLE *
         HANDLE nul=CreateFileW(L"NUL",GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
                                &security,OPEN_EXISTING,0,NULL);
         if (nul!=INVALID_HANDLE_VALUE) {
-            HANDLE handles[]={nul,input ? input : output};
+            HANDLE handles[]={job ? input : nul,job ? output : input ? input : output,err};
             startup.StartupInfo.hStdInput=input ? input : nul;
             startup.StartupInfo.hStdOutput=output ? output : nul;
-            startup.StartupInfo.hStdError=nul;
+            startup.StartupInfo.hStdError=err ? err : nul;
             PROCESS_INFORMATION process={0};
             if (UpdateProcThreadAttribute(startup.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                          handles,(input || output) ? sizeof handles : sizeof nul,NULL,NULL) &&
-                CreateProcessW(NULL,line,NULL,NULL,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT,
+                                          handles,job ? sizeof handles : (input || output) ? 2*sizeof nul : sizeof nul,NULL,NULL) &&
+                CreateProcessW(NULL,line,NULL,NULL,TRUE,(job ? CREATE_SUSPENDED : 0)|CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT,
                                env,cwd,&startup.StartupInfo,&process)) {
+                ok=!job || (AssignProcessToJobObject(job,process.hProcess) && ResumeThread(process.hThread)!=MAXDWORD);
+                if (!ok) TerminateProcess(process.hProcess,1);
                 CloseHandle(process.hThread);
-                if (child) *child=process.hProcess;
-                else CloseHandle(process.hProcess);
-                ok=true;
+                if (!ok || !child) CloseHandle(process.hProcess);
+                else *child=process.hProcess;
             }
             CloseHandle(nul);
         }
@@ -104,7 +105,7 @@ static bool spawn_hidden(const char *command,HANDLE input,HANDLE output,HANDLE *
 
 bool gui_spawn_hidden(const char *command,HANDLE input,HANDLE *child,const startup_config *cfg,const wchar_t *cwd)
 {
-    return spawn_hidden(command,input,NULL,child,cfg,cwd);
+    return gui_spawn_streams(command,input,NULL,NULL,NULL,child,cfg,cwd);
 }
 
 static bool launch(bell_state *state,const char *command)
@@ -179,7 +180,7 @@ static char **child_environment(const startup_config *cfg)
     return entries;
 }
 
-static bool spawn_redirected(pid_t *pid,const char *program,char *const *args,int input,int output,
+bool gui_spawn_streams(pid_t *pid,const char *program,char *const *args,int input,int output,int err,
                           const startup_config *cfg,const char *cwd)
 {
     posix_spawn_file_actions_t actions;
@@ -194,15 +195,19 @@ static bool spawn_redirected(pid_t *pid,const char *program,char *const *args,in
     if (cwd) error=posix_spawn_file_actions_addchdir_np(&actions,cwd);
     if (!error && input>=0) error=posix_spawn_file_actions_adddup2(&actions,input,0);
     if (!error && output>=0) error=posix_spawn_file_actions_adddup2(&actions,output,1);
+    if (!error && err>=0) error=posix_spawn_file_actions_adddup2(&actions,err,2);
+    if (!error && err>=0) error=posix_spawnattr_setpgroup(&attributes,0);
+    short flags=err>=0 ? POSIX_SPAWN_SETPGROUP : 0;
     for (int fd=input>=0 ? 1 : 0;fd<3 && !error;++fd)
-        if (fd!=1 || output<0) error=posix_spawn_file_actions_addopen(&actions,fd,"/dev/null",fd ? O_WRONLY : O_RDONLY,0);
+        if ((fd!=1 || output<0) && (fd!=2 || err<0)) error=posix_spawn_file_actions_addopen(&actions,fd,"/dev/null",fd ? O_WRONLY : O_RDONLY,0);
 #ifdef __APPLE__
-    if (!error) error=posix_spawnattr_setflags(&attributes,POSIX_SPAWN_CLOEXEC_DEFAULT);
+    flags|=POSIX_SPAWN_CLOEXEC_DEFAULT;
 #elif defined(__GLIBC__)
 #if __GLIBC_PREREQ(2,34)
     if (!error) error=posix_spawn_file_actions_addclosefrom_np(&actions,3);
 #endif
 #endif
+    if (!error) error=posix_spawnattr_setflags(&attributes,flags);
     char **env=NULL;
     if (!error && cfg && cfg->child_env_count && !(env=child_environment(cfg))) error=ENOMEM;
     if (!error) error=posix_spawnp(pid,program,&actions,&attributes,args,env ? env : BELL_ENV);
@@ -215,7 +220,7 @@ static bool spawn_redirected(pid_t *pid,const char *program,char *const *args,in
 bool gui_spawn_redirected(pid_t *pid,const char *program,char *const *args,int input,
                           const startup_config *cfg,const char *cwd)
 {
-    return spawn_redirected(pid,program,args,input,-1,cfg,cwd);
+    return gui_spawn_streams(pid,program,args,input,-1,-1,cfg,cwd);
 }
 
 bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
@@ -269,7 +274,7 @@ bool notice_start(notice_helper *h,const startup_config *cfg,const termole_notif
     HANDLE writer;
     if (CreatePipe(&h->reader,&writer,&sa,0)) {
         h->active=SetHandleInformation(h->reader,HANDLE_FLAG_INHERIT,0) &&
-            spawn_hidden(cmd.line,NULL,writer,&h->process,cfg,cwd);
+            gui_spawn_streams(cmd.line,NULL,writer,NULL,NULL,&h->process,cfg,cwd);
         CloseHandle(writer);
         if (!h->active) CloseHandle(h->reader);
     }
@@ -278,7 +283,7 @@ bool notice_start(notice_helper *h,const startup_config *cfg,const termole_notif
     if (!pipe(fd)) {
         if (fcntl(fd[0],F_SETFD,FD_CLOEXEC)==0 && fcntl(fd[1],F_SETFD,FD_CLOEXEC)==0 &&
             fcntl(fd[0],F_SETFL,O_NONBLOCK)==0 &&
-            spawn_redirected(&h->process,cmd.argv[0],cmd.argv,-1,fd[1],cfg,cwd)) {
+            gui_spawn_streams(&h->process,cmd.argv[0],cmd.argv,-1,fd[1],-1,cfg,cwd)) {
             h->reader=fd[0];
             h->active=true;
         } else close(fd[0]);
