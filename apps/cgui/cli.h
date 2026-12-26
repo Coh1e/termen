@@ -11,9 +11,11 @@
 #include <wchar.h>
 #include <windows.h>
 typedef wchar_t cli_char;
+#define CLI_PREFIX(arg, literal) (wcsncmp(arg,L##literal,sizeof(literal)-1)==0)
 #define CLI_EQ(arg, literal) (wcscmp(arg, L##literal) == 0)
 #else
 typedef char cli_char;
+#define CLI_PREFIX(arg, literal) (strncmp(arg,literal,sizeof(literal)-1)==0)
 #define CLI_EQ(arg, literal) (strcmp(arg, literal) == 0)
 #endif
 
@@ -21,6 +23,7 @@ typedef struct {
     startup_config config;
     script_host *host;
     const cli_char *path, *script, *directory, *grid;
+    bool grid_pixels;
     tui_options tui;
     bool borderless, share, keep_failed;
     bool pipe_io;
@@ -66,7 +69,7 @@ static bool prepare_child_environment(cli_options *options)
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termole [--share] [-T TITLE] [-W COLSxROWS | -w WIDTHxHEIGHT] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false;
     int i = 1;
@@ -133,9 +136,15 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         } else if (CLI_EQ(argv[i], "-T") || CLI_EQ(argv[i], "--title")) {
             if (++i == argc) goto invalid;
             title = argv[i];
-        } else if (CLI_EQ(argv[i], "-W")) {
-            if (++i == argc) goto invalid;
+        } else if (CLI_EQ(argv[i], "-W") || CLI_EQ(argv[i], "-w") ||
+                   CLI_EQ(argv[i],"--window-size-chars") || CLI_EQ(argv[i],"--window-size-pixels")) {
+            options->grid_pixels = CLI_EQ(argv[i], "-w") || CLI_EQ(argv[i],"--window-size-pixels");
+            if (grid || ++i == argc) goto invalid;
             grid = argv[i];
+        } else if (CLI_PREFIX(argv[i],"--window-size-chars=") || CLI_PREFIX(argv[i],"--window-size-pixels=")) {
+            if (grid) goto invalid;
+            options->grid_pixels=CLI_PREFIX(argv[i],"--window-size-pixels=");
+            grid=argv[i]+(options->grid_pixels ? sizeof("--window-size-pixels=")-1 : sizeof("--window-size-chars=")-1);
         } else if (CLI_EQ(argv[i], "--js")) {
             if (++i >= argc || !argv[i][0]) goto invalid;
             options->tui.path = argv[i++];
@@ -181,7 +190,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             ++n;
         }
         text[n] = 0;
-        if (!config_assign(&options->config, "main", "initial-window-size-chars", text)) goto invalid;
+        if (!config_assign(&options->config, "main", options->grid_pixels ? "initial-window-size-pixels" : "initial-window-size-chars", text)) goto invalid;
     }
     if (title) {
 #ifdef _WIN32

@@ -107,6 +107,10 @@ primary-paste = "F9"
 
 Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘的加、减和 0 也可配合 Ctrl 使用。可在 `[key-bindings]` 中重设 `font-increase`、`font-decrease` 和 `font-reset`。
 
+在 `[main]` 中，可用 `initial-window-size-pixels = "720x400"` 指定包含内边距的客户区大小。Windows 按 96 DPI 换算，125% 缩放时对应 900×500 物理像素。X11 直接使用 720×400 像素。行列数按扣除边距后能容纳的整格计算，最少一行一列，窗口尺寸还受系统限制。
+
+同一 TOML 文件只能指定 `initial-window-size-chars` 或 `initial-window-size-pixels` 之一。启动脚本可以改用另一种单位。命令行优先，可选 `-W 80x24`（`--window-size-chars`）或 `-w 720x400`（`--window-size-pixels`），只能指定一次。
+
 Windows 启动时会保留 `initial-window-size-chars` 或 `-W` 指定的行列数。如果窗口大于显示器工作区，窗口会靠左或靠上，右侧或底部可能超出屏幕。可用 `-W 80x24` 临时缩小网格，无需修改 TOML。
 
 在 `[main]` 中，`pad = "8x6"` 表示左右各 8、上下各 6。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
@@ -223,7 +227,7 @@ termole.on("ready", () => {
 
 启动脚本可通过 `import "./theme.js"` 或 `await import("../theme.js")` 加载可信本地模块。路径相对于发起导入的文件。每个文件上限 1 MiB。每次启动或重载都会创建新的脚本环境，同一次加载中的相同模块只执行一次。
 
-默认按 `Ctrl+Shift+F5` 重新读取 TOML、显式指定的启动脚本和依赖文件。成功后更新标题、字体和配色，继续使用原有窗口与子进程。`initial-window-size-chars` 只在启动时设置窗口大小。解析或脚本执行失败时保留上一次生效的配置，诊断写入标准错误。Windows 和 Linux 已通过窗口消息和 X11 事件注入验证默认重载键及重绑，macOS 暂未验证。
+默认按 `Ctrl+Shift+F5` 重新读取 TOML、显式指定的启动脚本和依赖文件。成功后更新标题、字体和配色，继续使用原有窗口与子进程。字符和像素两种初始尺寸只在启动时设置窗口大小。解析或脚本执行失败时保留上一次生效的配置，诊断写入标准错误。Windows 和 Linux 已通过窗口消息和 X11 事件注入验证默认重载键及重绑，macOS 暂未验证。
 
 ## 迁移范围
 

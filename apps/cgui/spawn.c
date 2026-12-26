@@ -95,7 +95,7 @@ static bool append_path(wchar_t *line,const wchar_t *flag,const wchar_t *path)
 #endif
 
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
-                    const config_char *config,const config_char *script,const config_char *grid)
+                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels)
 {
     const config_char *directory=cfg->has_directory ? cfg->directory : NULL;
     config_char path[4096];
@@ -112,7 +112,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     DWORD n=GetModuleFileNameW(NULL,exe,ARRAYSIZE(exe));
     if (!n || n>=ARRAYSIZE(exe) || !append_path(line,L"--config",config) ||
         !append_path(line,L"--script",script) || !append_path(line,L"-D",directory) ||
-        !append_path(line,L"-W",grid)) return false;
+        !append_path(line,grid_pixels ? L"-w" : L"-W",grid)) return false;
     STARTUPINFOW startup={.cb=sizeof startup};
     PROCESS_INFORMATION child={0};
     if (!CreateProcessW(exe,line,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&startup,&child)) return false;
@@ -136,7 +136,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     if (config) { args[n++]="--config"; args[n++]=(char *)config; }
     if (script) { args[n++]="--script"; args[n++]=(char *)script; }
     if (directory) { args[n++]="-D"; args[n++]=(char *)directory; }
-    if (grid) { args[n++]="-W"; args[n++]=(char *)grid; }
+    if (grid) { args[n++]=grid_pixels ? "-w" : "-W"; args[n++]=(char *)grid; }
     args[n]=NULL;
     return gui_spawn_process(children,exe,args);
 #endif

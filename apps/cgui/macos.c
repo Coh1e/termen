@@ -278,6 +278,11 @@ int main(int argc, char **argv)
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
     CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + grid_horizontal(options.config.layout),
                              options.config.rows * font.font.height + grid_vertical(options.config.layout));
+    if (options.config.client_width) {
+        rect.size=CGSizeMake(options.config.client_width,options.config.client_height);
+        options.config.columns=grid_cells(options.config.client_width-grid_horizontal(options.config.layout),font.font.width);
+        options.config.rows=grid_cells(options.config.client_height-grid_vertical(options.config.layout),font.font.height);
+    }
     id window = SEND(id, CGRect, unsigned long, unsigned long, BOOL)(GET(CLASS("NSWindow"), "alloc"),
         SEL_OF("initWithContentRect:styleMask:backing:defer:"), rect, options.borderless ? 0 : 15, 2, NO);
     if (!window) goto cleanup;

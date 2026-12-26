@@ -26,7 +26,9 @@ int main(int argc, char **argv)
 {
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return 1;
     struct winsize size;
-    if (ioctl(STDIN_FILENO, TIOCGWINSZ, &size) || size.ws_col != 93 || size.ws_row != 27) return 7;
+    int pixels=argc==2 && !strcmp(argv[1],"client");
+    if (ioctl(STDIN_FILENO, TIOCGWINSZ, &size) ||
+        (!pixels && (size.ws_col != 93 || size.ws_row != 27))) return 7;
     Display *display = XOpenDisplay(NULL);
     if (!display) return 2;
     const int timer = argc==2 && !strcmp(argv[1],"timer");
@@ -42,6 +44,17 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (pixels) {
+        XSizeHints hints;
+        XWindowAttributes attrs;
+        long supplied;
+        int ok=XGetWMNormalHints(display,window,&hints,&supplied) &&
+            (hints.flags & PResizeInc) && hints.width_inc>0 && hints.height_inc>0 &&
+            XGetWindowAttributes(display,window,&attrs) && attrs.width==720 && attrs.height==400 &&
+            size.ws_col==713/hints.width_inc && size.ws_row==389/hints.height_inc;
+        XCloseDisplay(display);
+        return ok ? 0 : 19;
+    }
     if (argc == 2 && !strcmp(argv[1], "padding")) {
         XSizeHints hints;
         XWindowAttributes attrs;

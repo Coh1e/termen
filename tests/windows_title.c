@@ -1,6 +1,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <stdio.h>
+#include "gui/gdi_render.h"
 #include <wchar.h>
 #include <string.h>
 
@@ -64,6 +65,16 @@ static int check_edges(HWND window)
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"verify-client")) {
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info)) return 22;
+        wchar_t title[64];
+        swprintf(title,64,L"Client %dx%d",info.srWindow.Right-info.srWindow.Left+1,
+                 info.srWindow.Bottom-info.srWindow.Top+1);
+        if (!SetConsoleTitleW(title)) return 23;
+        Sleep(1000);
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"verify-edges")) {
         Sleep(350);
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
@@ -123,12 +134,15 @@ int main(int argc, char **argv)
     }
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
-    if (edges) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    int grid = edges || large || !strcmp(argv[3], "grid");
+    int pixels=!strcmp(argv[3],"client");
+    if (pixels || edges) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-grid",exe,config,child);
     if (large) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -W 120x30 -e \"%ls\" verify-large",exe,config,child);
+    if (pixels) swprintf(command,ARRAYSIZE(command),
+        L"\"%ls\" -c \"%ls\" -w 720x400 -e \"%ls\" verify-client",exe,config,child);
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
     if (directory) swprintf(command,ARRAYSIZE(command),
@@ -147,6 +161,19 @@ int main(int argc, char **argv)
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
+        if (pixels && !samples && p.placed && !wcsncmp(p.title,L"Client ",7)) {
+            RECT r;
+            int dpi=GetDpiForWindow(p.window), pad=MulDiv(8,dpi,96);
+            termole_gdi_renderer *font=termole_gdi_create(L"Cascadia Mono, Microsoft YaHei, Segoe UI Emoji",16.0*dpi/72,0);
+            if (font && GetClientRect(p.window,&r) && r.right==MulDiv(720,dpi,96) && r.bottom==MulDiv(400,dpi,96)) {
+                wchar_t expected[64];
+                swprintf(expected,64,L"Client %dx%d",(r.right-2*pad)/(int)termole_gdi_cell_width(font),
+                         (r.bottom-2*pad)/(int)termole_gdi_cell_height(font));
+                if (!wcscmp(expected,p.title)) ++samples;
+            }
+            termole_gdi_destroy(font);
+            continue;
+        }
         if (edges) {
             if (!samples && p.placed && check_edges(p.window)) ++samples;
             continue;
@@ -166,7 +193,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d\n", code, samples, changed);
     if (timer) return code || !samples || !changed;
-    if (grid) return code!=0 || !p.placed || (edges && !samples);
+    if (grid) return code!=0 || !p.placed || ((edges || pixels) && !samples);
     if (directory) return code!=0;
     if (quoted) return code != 37;
     return code || (locked ? samples < 5 || changed != 0 : changed < 5);

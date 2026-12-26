@@ -3,6 +3,7 @@
 #include "tray.h"
 #include "cli.h"
 #include "gui/cview_layout.h"
+#include "gui/gdi_render.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -203,17 +204,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         session_options.columns = (uint16_t)env_int(L"TERMOLE_CGUI_COLUMNS", 80);
     if (!session_options.rows)
         session_options.rows = (uint16_t)env_int(L"TERMOLE_CGUI_ROWS", 24);
-    if (termole_session_create(&session_options, &g_session) != TERMOLE_STATUS_OK) {
-        fprintf(stderr, "termole: %s\n", termole_last_error());
-        DestroyWindow(window);
-        return 1;
-    }
-    if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
-        termole_session_destroy(g_session);
-        g_session=NULL;
-        DestroyWindow(window);
-        return 1;
-    }
     termole_cview_options view_options = TERMOLE_CVIEW_OPTIONS_INIT;
     wchar_t font[64];
     env_text(L"TERMOLE_CGUI_FONT", font, sizeof(font) / sizeof(font[0]));
@@ -227,6 +217,39 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.theme = options->theme ? options->theme == TERMOLE_THEME_LIGHT :
         wcscmp(theme, L"light") == 0;
     HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if (options->config.client_width) {
+        const startup_config *cfg=&options->config;
+        UINT dpi=GetDpiForWindow(window);
+        RECT area={0,0,MulDiv(cfg->client_width,dpi,96),MulDiv(cfg->client_height,dpi,96)};
+        grid_layout layout;
+        if (!grid_scale(cfg->layout,dpi,&layout) ||
+            !AdjustWindowRectExForDpi(&area,(DWORD)GetWindowLongPtrW(window,GWL_STYLE),FALSE,
+                                      (DWORD)GetWindowLongPtrW(window,GWL_EXSTYLE),dpi) ||
+            !SetWindowPos(window,NULL,0,0,area.right-area.left,area.bottom-area.top,
+                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE) || !GetClientRect(window,&area)) {
+            DestroyWindow(window);
+            return 1;
+        }
+        double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
+        termole_gdi_renderer *metrics=termole_gdi_create(view_options.font_family,
+            termole_font_pixels((termole_zoom){0},base,dpi),view_options.theme);
+        if (!metrics) { DestroyWindow(window); return 1; }
+        session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(metrics));
+        session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(metrics));
+        termole_gdi_destroy(metrics);
+        use_grid=false;
+    }
+    if (termole_session_create(&session_options, &g_session) != TERMOLE_STATUS_OK) {
+        fprintf(stderr, "termole: %s\n", termole_last_error());
+        DestroyWindow(window);
+        return 1;
+    }
+    if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
+        termole_session_destroy(g_session);
+        g_session=NULL;
+        DestroyWindow(window);
+        return 1;
+    }
     view_options.columns = use_grid ? session_options.columns : 0;
     view_options.rows = use_grid ? session_options.rows : 0;
     view_options.style = options->config.style;
@@ -363,7 +386,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid))
+                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels))
                     fputs("termole: cannot open new terminal\n",stderr);
                 continue;
             }
@@ -462,6 +485,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     options.script = cli.script;
     options.directory = cli.directory;
     options.grid = cli.grid;
+    options.grid_pixels = cli.grid_pixels;
     wchar_t title[1024], family[256];
     if (cli.config.has_title) {
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;

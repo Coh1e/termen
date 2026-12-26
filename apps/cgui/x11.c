@@ -547,6 +547,12 @@ int main(int argc, char **argv)
     }
     int cols = options.config.columns, rows = options.config.rows;
     int w = cols * f.font.width + grid_horizontal(options.config.layout), h = rows * f.font.height + grid_vertical(options.config.layout);
+    if (options.config.client_width) {
+        w=options.config.client_width;
+        h=options.config.client_height;
+        cols=grid_cells(w-grid_horizontal(options.config.layout),f.font.width);
+        rows=grid_cells(h-grid_vertical(options.config.layout),f.font.height);
+    }
     if (w > 65535 || h > 65535) {
         fputs("termole: initial grid exceeds X11 window dimensions\n", stderr);
         goto cleanup;

@@ -471,6 +471,17 @@ int main(void)
     CHECK(config_read_text("", &cfg));
     CHECK(!cfg.style.palette_mask[0] && !cfg.style.pad_x && !cfg.style.blink);
     CHECK(cfg.columns == 80 && cfg.rows == 24 && !cfg.has_size);
+    CHECK(config_read_text("[main]\ninitial-window-size-pixels='1920x1080'",&cfg));
+    CHECK(cfg.has_size && cfg.client_width==1920 && cfg.client_height==1080);
+    const char *bad_sizes[]={"","80","0x24","4x-1","1x","1x2x3","65536x1","1_2x3"," 1x2","32768x1"};
+    for (size_t i=0;i<sizeof bad_sizes/sizeof *bad_sizes;i++) {
+        CHECK(!config_assign(&cfg,"main","initial-window-size-pixels",bad_sizes[i]));
+        CHECK(!config_assign(&cfg,"main","initial-window-size-chars",bad_sizes[i]));
+        CHECK(cfg.client_width==1920 && cfg.client_height==1080);
+    }
+    CHECK(!config_read_text("[main]\ninitial-window-size-chars='80x24'\ninitial-window-size-pixels='720x400'",&cfg));
+    CHECK(config_assign(&cfg,"main","initial-window-size-chars","93x27"));
+    CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==93 && cfg.rows==27);
     CHECK(config_read_text("[main]\ntitle='中文'\ninitial-window-size-chars='93x27'\n"
                     "font='Test Font:size=15'\n[colors]\nforeground='#abcdef'\nbackground='000000'", &cfg));
     CHECK(cfg.has_size && cfg.columns == 93 && cfg.rows == 27);

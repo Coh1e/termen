@@ -29,18 +29,23 @@ static const startup_config defaults = {
     .foreground = 0xcccccc, .background = 0x0c0c0c
 };
 
-static bool number(const char **text, unsigned *out)
+static bool positive_number(const char **text, unsigned *out, unsigned limit)
 {
     const char *p = *text;
     unsigned n = 0;
     while (*p >= '0' && *p <= '9') {
         n = n * 10 + (unsigned)(*p++ - '0');
-        if (n > 1000) return false;
+        if (n > limit) return false;
     }
     if (!n) return false;
     *text = p;
     *out = n;
     return true;
+}
+
+static bool number(const char **text, unsigned *out)
+{
+    return positive_number(text,out,1000);
 }
 
 static bool parse_font(startup_config *c, const char *text)
@@ -785,11 +790,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         c->has_title = true;
         return true;
     }
-    if (!strcmp(key, "initial-window-size-chars")) {
-        unsigned w, h;
-        if (!number(&s, &w) || *s++ != 'x' || !number(&s, &h) || *s) return false;
-        c->columns = (uint16_t)w;
-        c->rows = (uint16_t)h;
+    bool pixels = !strcmp(key,"initial-window-size-pixels");
+    if (pixels || !strcmp(key, "initial-window-size-chars")) {
+        unsigned w, h, limit=pixels ? 32767 : 1000;
+        if (!positive_number(&s,&w,limit) || *s++ != 'x' || !positive_number(&s,&h,limit) || *s) return false;
+        c->client_width = pixels ? (uint16_t)w : 0;
+        c->client_height = pixels ? (uint16_t)h : 0;
+        c->columns = pixels ? 80 : (uint16_t)w;
+        c->rows = pixels ? 24 : (uint16_t)h;
         c->has_size = true;
         return true;
     }
@@ -877,6 +885,12 @@ static bool collect(config_loader *loader, const char *bytes, size_t length, uns
     toml_result_t result = toml_parse(bytes, (int)length);
     if (!result.ok) {
         fprintf(stderr, "termole: TOML: %s\n", result.errmsg);
+        toml_free(result);
+        return false;
+    }
+    if (toml_seek(result.toptab,"main.initial-window-size-chars").type!=TOML_UNKNOWN &&
+        toml_seek(result.toptab,"main.initial-window-size-pixels").type!=TOML_UNKNOWN) {
+        fputs("termole: conflicting initial window sizes\n",stderr);
         toml_free(result);
         return false;
     }

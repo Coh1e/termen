@@ -38,6 +38,7 @@ typedef struct {
     size_t child_env_used, child_env_count;
     bool has_directory,directory_pending;
     uint16_t columns, rows;
+    uint16_t client_width, client_height;
     char families[256];
     unsigned pixels, points;
     termole_zoom zoom;

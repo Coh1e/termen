@@ -263,7 +263,10 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(x11_child PRIVATE X11::X11)
     add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> padding)
-    set_tests_properties(x11_padding PROPERTIES TIMEOUT 10 LABELS desktop)
+    add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-pixels.js"
+      -e $<TARGET_FILE:x11_child> client)
+    set_tests_properties(x11_padding x11_client_size PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -386,7 +389,10 @@ if(BUILD_TESTING)
   set_tests_properties(config_cli_inactive PROPERTIES TIMEOUT 5
     FAIL_REGULAR_EXPRESSION "inactive option|invalid or unsupported")
   add_test(NAME config_cli_invalid COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js")
-  set_tests_properties(config_cli_invalid PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME config_cli_pixels COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-pixels=1280x720)
+  add_test(NAME config_cli_chars COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-chars=80x24)
+  add_test(NAME config_cli_size_conflict COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -w 720x400 -W 80x24)
+  set_tests_properties(config_cli_invalid config_cli_size_conflict PROPERTIES WILL_FAIL TRUE)
   set_tests_properties(config_cli config_cli_invalid PROPERTIES TIMEOUT 5)
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config termole_core)
@@ -566,10 +572,12 @@ if(BUILD_TESTING AND WIN32)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml" "[main]\nfont='Consolas:pixelsize=36'\n")
   add_test(NAME windows_large_grid COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml" large)
-  target_link_libraries(windows_title PRIVATE gdi32)
+  target_link_libraries(windows_title PRIVATE termole_gdi)
+  add_test(NAME windows_client_size COMMAND windows_title $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" client)
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
-  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges PROPERTIES TIMEOUT 10 LABELS desktop)
+  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
