@@ -1,6 +1,7 @@
 #pragma once
 #include "config.h"
 #include "notice_command.h"
+#include "notice_file.h"
 #include "platform/posix_view.h"
 #include <X11/Xlib.h>
 
@@ -9,6 +10,7 @@ typedef struct {
     const char *title;
     bell_state *children;
     notice_helper helper;
+    notice_file file;
     uint32_t replace;
     posix_view *view;
     Display *display;

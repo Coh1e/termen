@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 
 static bool valid_identifier(std::string_view id)
 {
@@ -125,19 +126,67 @@ void Terminal::active_notification(const termole_notification* message)
     active_report_close_ = message->report_close;
 }
 
+notice_icon *Terminal::get_icon(unsigned index) const
+{
+    if (index >= delivered_icons_.size() || !delivered_icons_[index]) return nullptr;
+    for (const auto& icon : icons_) {
+        if (icon.serial != delivered_icons_[index]) continue;
+        auto *copy = static_cast<notice_icon *>(std::malloc(sizeof(notice_icon) + icon.png.size()));
+        if (!copy) return nullptr;
+        *copy = {icon.serial, {}, icon.png.size(), reinterpret_cast<unsigned char *>(copy + 1)};
+        std::copy(icon.symbol.begin(), icon.symbol.end(), copy->symbol);
+        std::memcpy(copy + 1, icon.png.data(), icon.png.size());
+        return copy;
+    }
+    return nullptr;
+}
+
+uint64_t Terminal::resolve_icon()
+{
+    auto& upload = notice_.icon;
+    auto *slot = &icons_[next_icon_];
+    if (!upload.key.empty()) {
+        for (auto& icon : icons_) {
+            if (icon.key != upload.key) continue;
+            if (upload.png.empty() && upload.symbol.empty()) return icon.serial;
+            slot = &icon;
+            break;
+        }
+    }
+    View png = upload.png;
+    if (png.empty()) {
+        if (upload.symbol.empty()) return 0;
+    } else {
+        if (png.size() < 45 || !png.starts_with(View("\x89PNG\r\n\x1a\n\0\0\0\rIHDR",16)) ||
+            !png.ends_with(View("\0\0\0\0IEND\xae\x42\x60\x82",12))) return 0;
+        for (size_t offset : {16,20}) {
+            uint32_t dim = 0;
+            for (unsigned char byte : png.substr(offset,4)) dim = (dim << 8) | byte;
+            if (!dim || dim > 512) return 0;
+        }
+    }
+    if (slot == &icons_[next_icon_]) next_icon_ = (next_icon_ + 1) % icons_.size();
+    if (!++icon_serial_) ++icon_serial_;
+    *slot = std::move(upload);
+    return slot->serial = icon_serial_;
+}
+
 void Terminal::reset_notifications()
 {
     active_notification(nullptr);
+    icons_ = {};
+    next_icon_ = 0;
     notice_ = {};
     if (tray_) tray_->add(TRAY_RESET);
     shell_.reset = shell_.reset_before[shell_.request_count] = 1;
 }
 
-void Terminal::push_notification(const termole_notification& message)
+void Terminal::push_notification(const termole_notification& message, uint64_t serial)
 {
     if (shell_.notification_count == std::size(shell_.notifications)) return;
     if (tray_) tray_->add(TRAY_SHOW,shell_.notification_count);
     shell_.requests[shell_.request_count++] = {TERMOLE_NOTICE_SHOW, shell_.notification_count, 0};
+    pending_icons_[shell_.notification_count] = serial;
     shell_.notifications[shell_.notification_count++] = message;
     if (!shell_enabled_) shell_.script_start = shell_.notification_count;
 }
@@ -197,7 +246,7 @@ bool Terminal::notification_packet(std::u32string_view packet, bool bell)
     auto& msg = notice_.message;
     if (part == "?") {
         respond("\033]99;i=" + std::string(id.empty() ? "0" : id) +
-                ":p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1" + (bell ? "\a" : "\033\\"));
+                ":p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question" + (bell ? "\a" : "\033\\"));
         return true;
     }
     if (part == "close" || part == "alive") {
@@ -216,6 +265,20 @@ bool Terminal::notification_packet(std::u32string_view packet, bool bell)
         if (field.size() < 2 || field[1] != '=') continue;
         auto v = field.substr(2);
         switch (field.front()) {
+        case 'g':
+            if (v.size() > 128 || v.find('\0') != View::npos) return false;
+            notice_.icon.key = v;
+            break;
+        case 'n': {
+            std::string name;
+            if (!notice_.icon.symbol.empty() || v.size() > 24 || !decode64(v,name)) break;
+            if (name == "dialog-information") name = "info";
+            else if (name == "system-help") name = "help";
+            else if (name.starts_with("dialog-")) name.erase(0,7);
+            if (name == "error" || name == "warn" || name == "warning" ||
+                name == "help" || name == "question" || name == "info") notice_.icon.symbol = name;
+            break;
+        }
         case 's': case 't': case 'f': metadata(msg, field.front(), v); break;
         case 'c': msg.report_close = v == "1"; break;
         case 'a':
@@ -253,7 +316,10 @@ bool Terminal::notification_packet(std::u32string_view packet, bool bell)
         if (!decode64(payload, decoded)) return false;
         payload = decoded;
     }
-    if (part == "buttons") {
+    if (part == "icon") {
+        if (payload.size() > 256 * 1024 - notice_.icon.png.size()) return false;
+        notice_.icon.png += payload;
+    } else if (part == "buttons") {
         while (!payload.empty()) {
             const auto label = take(payload, "\xe2\x80\xa8");
             if (label.empty()) continue;
@@ -275,7 +341,8 @@ bool Terminal::notification_packet(std::u32string_view packet, bool bell)
     size_t title_units = 0, body_units = 0;
     if (!copy_text(notice_.title, msg.title, 64, title_units, true) ||
         !copy_text(notice_.body, msg.body, 256, body_units, true)) return false;
-    if (msg.title[0] || msg.body[0]) push_notification(msg);
+    const auto serial = resolve_icon();
+    if (msg.title[0] || msg.body[0]) push_notification(msg, serial);
     notice_ = {};
     return true;
 }

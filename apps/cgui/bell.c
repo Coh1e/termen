@@ -258,10 +258,10 @@ bool notice_same_backend(const startup_config *a,const startup_config *b)
 }
 
 bool notice_start(notice_helper *h,const startup_config *cfg,const termole_notification *m,
-                  const char *window,uint32_t replace)
+                  const char *window,const char *icon,uint32_t replace)
 {
     launch_command cmd;
-    if (h->active || !notice_expand(&cmd,cfg,m,window,"",replace,false)) return false;
+    if (h->active || !notice_expand(&cmd,cfg,m,window,icon,replace,false)) return false;
     const config_char *cwd=cfg->has_directory ? cfg->directory : NULL;
     *h=(notice_helper){0};
 #ifdef _WIN32

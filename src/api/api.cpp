@@ -342,6 +342,11 @@ void session_osc52_set(termole_session *s,osc52_policy policy)
     if (s && s->implementation) s->implementation->set_osc52(policy);
 }
 
+notice_icon *session_notice_icon(termole_session *s,unsigned index)
+{
+    return s && s->implementation ? s->implementation->get_icon(index) : nullptr;
+}
+
 void session_osc52_take(termole_session *s,osc52_batch *batch)
 {
     if (s && s->implementation) s->implementation->take_osc52(batch);

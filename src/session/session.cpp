@@ -560,6 +560,12 @@ bool NativeSession::check_osc52(uint64_t epoch, std::string_view reply)
     return reply.empty() || write_raw(reply).has_value();
 }
 
+notice_icon *NativeSession::get_icon(unsigned index)
+{
+    std::lock_guard lock(mutex_);
+    return vt_notice_icon(vt_,index);
+}
+
 void NativeSession::take_osc52(osc52_batch *batch)
 {
     std::lock_guard lock(mutex_);

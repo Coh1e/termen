@@ -171,7 +171,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | config | 默认绑定、连击回退、保留修饰键、别名与冲突拒绝通过 |
 | src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | notice_command、notice_helper | 双端分块、溢出、超长行、无换行结尾和动作回传通过 |
-| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | notice_command、notice_helper | 双端拒绝程序名插值、元数据原样传参和关闭命令通过，icon 仍为空 |
+| src/notify.zig:75 | notification templates reject executable interpolation and keep metadata literal | 通过 | notice_command、notice_helper | 双端拒绝程序名插值、元数据原样传参和关闭命令通过，助手读取 PNG 并验证关闭后文件已删除 |
 | src/regex.zig:475 | URL labels choose longest alternatives without inventing end anchors | 通过 | 待映射 | 未测 |
 | src/regex.zig:497 | URL labels avoid repartitioning nested character runs on rejected suffixes | 通过 | 待映射 | 未测 |
 | src/regex.zig:514 | GNU ERE backreferences require participating closed groups | 通过 | 待映射 | 未测 |
@@ -358,12 +358,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
 | src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | vt_adapter | 双端通过，跨包元数据、无效字段、255 字节边界和完成后清空 |
 | src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端通过，逐字节标题及 Base64 正文、窗口脚本读取中文 |
-| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | vt_adapter | 双端查询不破坏分包、标识与终端隔离通过，能力列表缺图标、动作、声音及焦点策略 |
+| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | vt_adapter | 双端查询不破坏分包、标识与终端隔离通过，默认能力列表含图标、动作、声音，允许聚焦通知时尚未追加 always |
 | src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | vt_adapter | 双端通过，8 个显示槽、128 个控制槽、8192 字节标识上限分别验证 |
 | src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | vt_adapter | 双端通过，跨分片交错查询按字节核对，直接回写 PTY |
 | src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | vt_adapter | 双端核心通过，活动标识由测试后端确认，匹配关闭、点击先于关闭、分包动作与取消均验证 |
 | src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | vt_adapter | 双端核心通过，Unicode 按钮、从 1 开始编号、无效标签及数量与长度上限 |
-| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，实际桌面策略和能力列表仍待验证 |
+| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，默认能力应答通过，聚焦配置对应的 always 声明待补 |
 | src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | vt_adapter | 双端通过，两次软重置分别位于两个控制请求之间及末尾，取出后清空 |
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
@@ -561,8 +561,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 通过 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 通过 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 通过 | windows_reload、notice_command | 同配置保留 ID，关闭命令、环境变更和清除丢弃旧 ID 通过 |
-| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | 待映射 | 未测 |
-| src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | 待映射 | 未测 |
+| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | vt_adapter、windows_reload、notice_helper | 双端分包、替换、淘汰、会话隔离、重置、助手读取和清理通过。Windows 模拟托盘收到同一 HICON，实际绘制中心为红色。助手启动失败清理未单测 |
+| src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | windows_reload | 核对八种名称、无效字段、助手映射和 Windows 提示音类型，未实际播放 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |

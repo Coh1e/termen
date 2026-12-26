@@ -1,4 +1,5 @@
 #pragma once
+#include "core/notice_icon.h"
 
 #include <cstdint>
 #include <chrono>
@@ -126,7 +127,10 @@ public:
         app_id_pending_=false;
         return true;
     }
+    notice_icon *get_icon(unsigned index) const;
     void take_shell_events(termole_shell_batch& out) {
+        delivered_icons_ = pending_icons_;
+        pending_icons_.fill(0);
         if (shell_.count || shell_.ring || shell_.flash || shell_.reset || shell_.request_count) {
             out = shell_;
             shell_ = {};
@@ -225,7 +229,17 @@ private:
     std::string app_id_;
     bool app_id_pending_ = false;
     uint8_t pointer_shape_ = TERMOLE_POINTER_TEXT;
+    struct Icon {
+        std::string key, symbol, png;
+        uint64_t serial = 0;
+    };
+    std::array<Icon,8> icons_{};
+    std::array<uint64_t,8> pending_icons_{}, delivered_icons_{};
+    size_t next_icon_ = 0;
+    uint64_t icon_serial_ = 0;
+    uint64_t resolve_icon();
     struct PendingNotification {
+        Icon icon;
         termole_notification message{};
         std::string title, body;
         size_t label_bytes = 0, label_units = 0;
@@ -237,7 +251,7 @@ private:
     std::array<char,129> active_notice_id_{};
     bool active_report_close_ = false;
     void reset_notifications();
-    void push_notification(const termole_notification& message);
+    void push_notification(const termole_notification& message, uint64_t serial = 0);
     void notification_control(std::string_view id, bool close);
     bool notification_packet(std::u32string_view packet, bool bell);
     void simple_notification(std::u32string_view payload, bool growl);

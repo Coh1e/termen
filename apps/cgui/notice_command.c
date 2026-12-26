@@ -121,7 +121,7 @@ bool notice_validate(const char *pattern,enum notice_template kind)
     return true;
 }
 
-static const char *sound(const char *name)
+const char *notice_sound(const char *name)
 {
     if (!strcmp(name,"silent") || !strcmp(name,"system")) return "";
     if (!strcmp(name,"error")) return "dialog-error";
@@ -149,7 +149,7 @@ bool notice_expand(launch_command *out,const startup_config *cfg,const termole_n
         *m->app_name ? m->app_name : *cfg->app_id ? cfg->app_id : "Termole",window,m->title,m->body,
         m->category,m->urgency==2 ? "critical" : m->urgency ? "normal" : "low",
         !*m->sound_name || !strcmp(m->sound_name,"silent") ? "true" : "false",
-        sound(m->sound_name),icon,timeout,number,NULL,NULL,number}};
+        notice_sound(m->sound_name),icon,timeout,number,NULL,NULL,number}};
     for (size_t i=0;command.argv[i];++i) {
         if (strcmp(command.argv[i],"${action-argument}")) {
             if (!expand_arg(&e,kind,command.argv[i])) goto done;

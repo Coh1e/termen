@@ -8,6 +8,8 @@
 #endif
 #include <stdlib.h>
 #include "notice_command.h"
+#include "notice_png.h"
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -33,7 +35,7 @@ static int client(void)
 #else
     unsigned id=(unsigned)getpid();
 #endif
-    printf("\033]99;i=job:d=0:a=-focus,report:c=1;Test title %u\a"
+    printf(RED_UPLOAD "\033]99;i=job:g=red:d=0:a=-focus,report:c=1;Test title %u\a"
           "\033]99;i=job:p=body:d=0;body ${title}\a"
           "\033]99;i=job:p=buttons;First\u2028Second\a",id);
     fflush(stdout);
@@ -73,14 +75,27 @@ int main(int argc,char **argv)
         CHECK(sscanf(argv[2],"%u",&id)==1);
         char path[80];
         snprintf(path,sizeof path,"termole-notice-%u.done",id);
+        char saved[80],icon[1024];
+        snprintf(saved,sizeof saved,"termole-notice-%u.path",id);
+        FILE *record=fopen(saved,"r");
+        CHECK(record && fgets(icon,sizeof icon,record) && !fclose(record) && !remove(saved));
+        CHECK(!fopen(icon,"rb") && errno==ENOENT);
         FILE *file=fopen(path,"wx");
         CHECK(file && fputc('!',file)=='!' && !fclose(file));
         return 0;
     }
     if (argc>1 && !strcmp(argv[1],"--show")) {
-        CHECK(argc==8 && !strncmp(argv[2],"Test title ",11) && !strcmp(argv[3],"body ${title}") &&
+        CHECK(argc==9 && !strncmp(argv[2],"Test title ",11) && !strcmp(argv[3],"body ${title}") &&
               !strcmp(argv[4],"0") && !strcmp(argv[5],"default:Activate") &&
               !strcmp(argv[6],"1:First") && !strcmp(argv[7],"2:Second"));
+        FILE *png=fopen(argv[8],"rb");
+        unsigned char bytes[128];
+        CHECK(png && fread(bytes,1,sizeof bytes,png)==86 && !fclose(png));
+        CHECK(!memcmp(bytes,"\x89PNG\r\n\x1a\n",8) && !memcmp(bytes+78,"IEND",4));
+        char path[80];
+        snprintf(path,sizeof path,"termole-notice-%s.path",argv[2]+11);
+        FILE *record=fopen(path,"wx");
+        CHECK(record && fputs(argv[8],record)>=0 && !fclose(record));
         CHECK(getenv("TERMOLE_HELPER_ENV") && !strcmp(getenv("TERMOLE_HELPER_ENV"),"test"));
         printf("id=%s\naction=",argv[2]+11);
         fflush(stdout);

@@ -7,6 +7,8 @@
  */
 #include <termole/core.h>
 #include "core/app_id.h"
+#include "notice_png.h"
+#include <stdlib.h>
 #include <termole/shortcuts.h>
 
 #include <stdio.h>
@@ -56,6 +58,49 @@ static void alert_bytes(termole_vt *vt,const char *data)
     for (; *data; ++data) check(termole_vt_feed(vt,data,1)==TERMOLE_CORE_OK,"alert fragment");
 }
 
+static void test_notice_icons(termole_vt *vt,termole_vt *peer)
+{
+    termole_shell_batch batch;
+    alert_bytes(vt,RED_UPLOAD);
+    termole_vt_take_shell_events(vt,&batch);
+    check(!batch.notification_count,"icon upload does not notify");
+    alert_bytes(peer,"\033]99;g=red;other\a");
+    termole_vt_take_shell_events(peer,&batch);
+    check(!vt_notice_icon(peer,0),"icon cache is session local");
+    alert_bytes(vt,"\033]99;;plain\a\033]99;g=red;title\a");
+    termole_vt_take_shell_events(vt,&batch);
+    notice_icon *first=vt_notice_icon(vt,1);
+    check(!vt_notice_icon(vt,0) && first && first->serial && first->size==86,"batch icon index");
+    alert_bytes(vt,RED_UPLOAD);
+    check(!vt_notice_icon(vt,1),"replacement invalidates serial");
+    alert_bytes(vt,"\033]99;g=red;updated\a");
+    termole_vt_take_shell_events(vt,&batch);
+    notice_icon *second=vt_notice_icon(vt,0);
+    check(first && second && first->serial!=second->serial && first->size==second->size &&
+          !memcmp(first->png,second->png,first->size),"owned icon survives replacement");
+    free(first);
+    free(second);
+    for (int i=0;i<8;++i) alert_bytes(vt,"\033]99;n=aW5mbw==;\a");
+    alert_bytes(vt,"\033]99;g=red;evicted\a\033]99;p=icon:d=0;invalid\a\033]99;;fallback\a");
+    termole_vt_take_shell_events(vt,&batch);
+    check(batch.notification_count==2 && !vt_notice_icon(vt,0) && !vt_notice_icon(vt,1) &&
+          !strcmp(batch.notifications[1].title,"fallback"),"evicted and invalid icon fallback");
+    for (int i=0;i<2;++i) {
+        alert_bytes(vt,"\033]99;g=alert:n=!!!:n=d2FybmluZw==:n=aW5mbw==;warning\a"
+                       "\033]99;g=alert;repeat\a");
+        termole_vt_take_shell_events(vt,&batch);
+        first=vt_notice_icon(vt,0);
+        second=vt_notice_icon(vt,1);
+        check(first && second && !strcmp(first->symbol,"warning") && first->serial==second->serial,
+              "first valid symbol and repeat lookup");
+        free(first);
+        free(second);
+        alert_bytes(vt,i ? "\033c" : "\033[!p");
+        check(!vt_notice_icon(vt,1),"reset invalidates icon");
+        termole_vt_take_shell_events(vt,&batch);
+    }
+}
+
 static void test_notice_controls(termole_vt *vt,termole_vt *peer)
 {
     callback_state output={0};
@@ -89,11 +134,11 @@ static void test_notice_controls(termole_vt *vt,termole_vt *peer)
     alert_bytes(vt,"\033]99;i=job:d=0;build\a\033]2;window\a\033]99;i=a:p=?;\a\033]99;i=one:p=alive;\033");
     alert_bytes(vt,"\\\033]99;i=b:p=?;\a\033]99;i=two:p=close;\a\033]99;i=three:p=alive;\a\033]99;i=c:p=?;\033\\");
     termole_vt_take_shell_events(vt,&batch);
-    const char ordered[]="\033]99;i=a:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\a"
+    const char ordered[]="\033]99;i=a:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question\a"
                          "\033]99;i=one:p=alive;\033\\"
-                         "\033]99;i=b:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\a"
+                         "\033]99;i=b:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question\a"
                          "\033]99;i=three:p=alive;\033\\"
-                         "\033]99;i=c:p=?;p=title,body,?,close,alive,buttons:u=0,1,2:w=1\033\\";
+                         "\033]99;i=c:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question\033\\";
     check(batch.request_count==3 && output.length==sizeof ordered-1 &&
           !memcmp(output.buffer,ordered,output.length),"interleaved query and control replies");
     alert_bytes(peer,"\033]99;i=job:p=body;other\a");
@@ -312,6 +357,7 @@ static void test_alerts(void)
     termole_vt_take_shell_events(one,&batch);
     check(!batch.script_start && batch.notification_count==8,"new batch starts at zero and caps displays");
     test_osc99(one);
+    test_notice_icons(one,two);
     test_notice_controls(one,two);
     termole_vt_free(one);
     termole_vt_free(two);

@@ -74,6 +74,7 @@ static void close_id(desktop_state *s,const char *owner,uint32_t id)
 static void finish(desktop_state *s,bool close_remote,bool report,bool clicked)
 {
     s->queued=false;
+    notice_file_clear(&s->file);
     if (s->pending) s->cancelled=true;
     if (s->helper.active) notice_stop(&s->helper,s->children,s->config,close_remote);
     else if (!s->id) return;
@@ -168,7 +169,10 @@ static int accepted(message *m,void *userdata,bus_error *error)
     s->pending=false;
     const char *owner=api.message_get_sender(m);
     uint32_t id;
-    if (!owner || strlen(owner)>=sizeof s->owner || api.message_read(m,"u",&id)<=0 || !id) return 0;
+    if (!owner || strlen(owner)>=sizeof s->owner || api.message_read(m,"u",&id)<=0 || !id) {
+        if (!s->cancelled) notice_file_clear(&s->file);
+        return 0;
+    }
     if (s->cancelled) {
         close_id(s,owner,id);
         return 0;
@@ -194,16 +198,19 @@ static void submit(desktop_state *s)
 {
     s->queued=false;
     if (*s->config->notice_command) {
-        if (!notice_start(&s->helper,s->config,&s->notice,s->title,s->replace)) return;
+        if (!notice_start(&s->helper,s->config,&s->notice,s->title,s->file.name,s->replace)) {
+            notice_file_clear(&s->file);
+            return;
+        }
         int timeout=s->notice.timeout_ms;
         s->deadline=timeout ? s->now+(timeout<0 ? 30000 : timeout) : 0;
         posix_active_notification(s->view,&s->notice);
         return;
     }
-    if (!connect_bus(s)) return;
+    if (!connect_bus(s)) { notice_file_clear(&s->file); return; }
     const termole_notification *n=&s->notice;
     message *m=NULL;
-    if (api.message_new_method_call(s->bus,&m,SERVICE,OBJECT,SERVICE,"Notify")<0) return;
+    if (api.message_new_method_call(s->bus,&m,SERVICE,OBJECT,SERVICE,"Notify")<0) { notice_file_clear(&s->file); return; }
     // Escape markup interpreted by notification daemons.
     char body[sizeof n->body*5+1];
     size_t used=0;
@@ -213,7 +220,7 @@ static void submit(desktop_state *s)
         else body[used++]=*p;
     }
     body[used]=0;
-    if (api.message_append(m,"susss",*n->app_name?n->app_name:"Termole",0u,"utilities-terminal",
+    if (api.message_append(m,"susss",*n->app_name?n->app_name:"Termole",0u,*s->file.name?s->file.name:"utilities-terminal",
                            *n->title?n->title:"Termole",body)<0 ||
         api.message_open_container(m,'a',"s")<0 || api.message_append(m,"ss","default","Open")<0) goto done;
     for (unsigned i=0;i<n->button_count;++i) {
@@ -231,6 +238,7 @@ static void submit(desktop_state *s)
     s->cancelled=false;
     s->pending=api.call_async(s->bus,NULL,m,accepted,s,3000000)>=0;
 done:
+    if (!s->pending) notice_file_clear(&s->file);
     api.message_unref(m);
 }
 
@@ -239,6 +247,9 @@ static void queue_notice(desktop_state *s,const termole_shell_batch *batch,int i
     bool same=s->helper.active && *s->notice.id && !strcmp(s->notice.id,batch->notifications[index].id);
     s->replace=same ? s->helper.reply.id : 0;
     finish(s,!same,true,false);
+    notice_icon *image=posix_notice_icon(s->view,index);
+    notice_file_set(&s->file,image);
+    free(image);
     s->notice=batch->notifications[index];
     s->scripted=index>=batch->script_start;
     s->queued=true;

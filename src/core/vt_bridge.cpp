@@ -749,6 +749,10 @@ bool termole_vt_take_app_id(termole_vt *vt,char *id) {
     return vt && id && vt->screen.take_app_id(id);
 }
 
+notice_icon *vt_notice_icon(termole_vt *vt,unsigned index) {
+    return vt ? vt->screen.get_icon(index) : nullptr;
+}
+
 void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch) {
     if (vt && batch) vt->screen.take_shell_events(*batch);
 }

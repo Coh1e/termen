@@ -231,6 +231,12 @@ bool PosixSession::check_osc52(uint64_t epoch,std::string_view reply)
     return reply.empty() || write(reply,error);
 }
 
+notice_icon *PosixSession::get_icon(unsigned index)
+{
+    std::lock_guard lock(mutex_);
+    return vt_notice_icon(vt_,index);
+}
+
 void PosixSession::take_osc52(osc52_batch *batch)
 {
     std::lock_guard lock(mutex_);
@@ -626,6 +632,12 @@ bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity)
 bool posix_take_app_id(posix_view *v,char *id)
 {
     return v->app ? termole_vt_take_app_id(v->vt,id) : v->session->take_app_id(id);
+}
+
+notice_icon *posix_notice_icon(posix_view *v,unsigned index)
+{
+    if (!v) return nullptr;
+    return v->app ? vt_notice_icon(v->vt,index) : v->session->get_icon(index);
 }
 
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch)

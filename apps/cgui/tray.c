@@ -2,6 +2,7 @@
 #include "session/tray_session.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
 
 static void wide(wchar_t *dest,int count,const char *text)
@@ -20,6 +21,9 @@ static void dismiss(tray_state *tray,bool report,bool clicked,bool close_remote)
     NOTIFYICONDATAW icon={.cbSize=sizeof icon,.hWnd=tray->window,.uID=tray->id};
     if (tray->helper.active) notice_stop(&tray->helper,NULL,tray->config,close_remote);
     else tray->notify(NIM_DELETE,&icon);
+    notice_file_clear(&tray->file);
+    if (tray->custom) DestroyIcon(tray->custom);
+    tray->custom=NULL;
     if (report) {
         char response[320];
         size_t length=termole_notification_response(&tray->message,clicked,tray->message.button,response);
@@ -38,7 +42,29 @@ void tray_reconfigure(tray_state *tray,const startup_config *next)
     if (tray->helper.active && !notice_same_backend(tray->config,next)) tray_clear(tray,true);
 }
 
-static void show(tray_state *tray,const termole_notification *message,bool scripted)
+UINT tray_cue(const char *name)
+{
+    const char *sound=notice_sound(name);
+    if (!strcmp(sound,"dialog-error")) return MB_ICONERROR;
+    if (!strcmp(sound,"dialog-warning")) return MB_ICONWARNING;
+    if (!strcmp(sound,"dialog-information")) return MB_ICONINFORMATION;
+    if (!strcmp(sound,"dialog-question")) return MB_ICONQUESTION;
+    return 0;
+}
+
+HICON tray_icon(const notice_icon *image)
+{
+    if (!image) return NULL;
+    if (image->size)
+        return CreateIconFromResourceEx((PBYTE)image->png,(DWORD)image->size,TRUE,0x30000,32,32,LR_DEFAULTCOLOR);
+    LPCWSTR id=IDI_INFORMATION;
+    if (!strcmp(image->symbol,"error")) id=IDI_ERROR;
+    else if (!strcmp(image->symbol,"warn") || !strcmp(image->symbol,"warning")) id=IDI_WARNING;
+    else if (!strcmp(image->symbol,"question") || !strcmp(image->symbol,"help")) id=IDI_QUESTION;
+    return CopyIcon(LoadIconW(NULL,id));
+}
+
+static void show(tray_state *tray,const termole_notification *message,bool scripted,unsigned index)
 {
     bool replacing=tray->helper.active && *message->id && !strcmp(message->id,tray->message.id);
     uint32_t previous=replacing ? tray->helper.reply.id : 0;
@@ -50,15 +76,39 @@ static void show(tray_state *tray,const termole_notification *message,bool scrip
     wcscpy(icon.szTip,L"Termole");
     wide(icon.szInfoTitle,ARRAYSIZE(icon.szInfoTitle),*message->body && *message->title ? message->title : "Termole");
     wide(icon.szInfo,ARRAYSIZE(icon.szInfo),*message->body ? message->body : message->title);
-    icon.dwInfoFlags=message->urgency==2 ? NIIF_ERROR : NIIF_INFO;
-    if (!*message->sound_name || !strcmp(message->sound_name,"silent")) icon.dwInfoFlags|=NIIF_NOSOUND;
+    UINT cue=tray_cue(message->sound_name);
+    icon.dwInfoFlags=NIIF_RESPECT_QUIET_TIME |
+        (message->urgency==2 ? NIIF_ERROR : message->urgency ? NIIF_INFO : NIIF_NONE);
+    if (cue || !*message->sound_name || !strcmp(message->sound_name,"silent")) icon.dwInfoFlags|=NIIF_NOSOUND;
+    notice_icon *image=session_notice_icon(tray->session,index);
     if (tray->config && *tray->config->notice_command) {
+        notice_file_set(&tray->file,image);
+        free(image);
         wchar_t title[2049]={0};
         char window[8193]={0};
         GetWindowTextW(tray->window,title,2049);
         WideCharToMultiByte(CP_UTF8,0,title,-1,window,sizeof window,NULL,NULL);
-        if (!notice_start(&tray->helper,tray->config,message,window,previous)) return;
-    } else if (!tray->notify(NIM_ADD,&icon)) return;
+        if (!notice_start(&tray->helper,tray->config,message,window,tray->file.name,previous)) {
+            notice_file_clear(&tray->file);
+            return;
+        }
+    } else {
+        tray->custom=tray_icon(image);
+        free(image);
+        if (tray->custom) {
+            icon.hIcon=icon.hBalloonIcon=tray->custom;
+            icon.dwInfoFlags=(icon.dwInfoFlags&~NIIF_ICON_MASK)|NIIF_USER|NIIF_LARGE_ICON;
+        }
+        if (!tray->notify(NIM_ADD,&icon)) {
+            if (tray->custom) DestroyIcon(tray->custom);
+            tray->custom=NULL;
+            return;
+        }
+        QUERY_USER_NOTIFICATION_STATE state;
+        if (cue && tray->notify==Shell_NotifyIconW &&
+            SHQueryUserNotificationState(&state)==S_OK && state==QUNS_ACCEPTS_NOTIFICATIONS)
+            MessageBeep(cue);
+    }
     tray->message=*message;
     tray->shown=true;
     uint64_t delay=message->timeout_ms<0 ? 30000 : (uint64_t)message->timeout_ms;
@@ -82,7 +132,7 @@ static void apply_event(void *context,enum tray_action action,unsigned index,
     switch (action) {
     case TRAY_SHOW:
         if (b->selected>=0 && index==(unsigned)b->selected) {
-            show(tray,&b->batch->notifications[index],index>=b->batch->script_start);
+            show(tray,&b->batch->notifications[index],index>=b->batch->script_start,index);
             b->selected=-1;
         }
         break;
@@ -110,7 +160,7 @@ void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected)
     tray_batch events={tray,batch,selected};
     termole_dispatch_tray(tray->session,apply_event,&events);
     // A local bell notification has no corresponding VT event.
-    if (events.selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start);
+    if (events.selected>=0) show(tray,&batch->notifications[selected],selected>=batch->script_start,selected);
     if (tray->deadline && GetTickCount64()>=tray->deadline) tray_clear(tray,true);
     if (tray->helper.active) {
         int action=notice_poll(&tray->helper,tray->message.button_count);

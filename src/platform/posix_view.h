@@ -1,4 +1,5 @@
 #pragma once
+#include "core/notice_icon.h"
 #include <termole/core.h>
 #include "gui/find.h"
 #include "core/clipboard.h"
@@ -20,6 +21,7 @@ bool posix_find(posix_view *,termole_find *,int,const char *,size_t);
 termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy);
 bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity);
 bool posix_take_app_id(posix_view *v,char *id);
+notice_icon *posix_notice_icon(posix_view *,unsigned);
 void posix_take_shell_events(posix_view *v, termole_shell_batch *batch);
 bool posix_set_word_delimiters(posix_view *view,const char *text);
 void posix_set_colors(posix_view *view,termole_color_defaults colors);

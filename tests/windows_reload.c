@@ -3,6 +3,7 @@
 #include "gui/gdi_render.h"
 #include <shellscalingapi.h>
 #include "tray.h"
+#include "notice_png.h"
 #include "window_app_id.h"
 #include <termole/cview.h>
 #include "selection_gestures.h"
@@ -57,8 +58,74 @@ static const struct {
 
 static BOOL WINAPI probe_icon(DWORD action,PNOTIFYICONDATAW icon)
 {
-    return action==NIM_DELETE || (action==NIM_ADD && icon->hIcon && icon->dwInfoFlags==NIIF_ERROR &&
+    return action==NIM_DELETE || (action==NIM_ADD && icon->hIcon && icon->dwInfoFlags==(NIIF_ERROR|NIIF_NOSOUND|NIIF_RESPECT_QUIET_TIME) &&
         !wcscmp(icon->szInfoTitle,L"Termole") && !wcscmp(icon->szInfo,L"long title 标题"));
+}
+
+static int red_center(HICON red)
+{
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=32,.biHeight=32,
+                                 .biPlanes=1,.biBitCount=32}};
+    void *bits=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,NULL,0);
+    HGDIOBJ old=SelectObject(dc,bitmap);
+    int ok=red && old && PatBlt(dc,0,0,32,32,BLACKNESS) && DrawIconEx(dc,0,0,red,32,32,0,NULL,DI_NORMAL);
+    COLORREF center=GetPixel(dc,16,16);
+    SelectObject(dc,old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    return ok && center>=0xfd && center<=0xff;
+}
+
+static int tray_pixels(void)
+{
+    termole_vt *vt=NULL;
+    if (termole_vt_create(40,4,&vt)!=TERMOLE_CORE_OK) return 0;
+    const char data[]=RED_UPLOAD "\033]99;g=red;title\a\033]99;n=d2FybmluZw==;warning\a";
+    termole_vt_feed(vt,data,sizeof data-1);
+    termole_shell_batch batch;
+    termole_vt_take_shell_events(vt,&batch);
+    notice_icon *image=vt_notice_icon(vt,0),*symbol=vt_notice_icon(vt,1);
+    termole_vt_free(vt);
+    HICON red=tray_icon(image),warning=tray_icon(symbol);
+    notice_file file={0};
+    notice_file_set(&file,symbol);
+    free(image);
+    free(symbol);
+    int ok=warning && !file.temporary && !strcmp(file.name,"warning") && red_center(red);
+    if (red) DestroyIcon(red);
+    if (warning) DestroyIcon(warning);
+    return ok;
+}
+
+static int tray_sounds(void)
+{
+    static const struct { const char *encoded,*name,*helper; UINT cue; } cases[]={
+        {"ZXJyb3I","error","dialog-error",MB_ICONERROR},
+        {"d2Fybg","warn","dialog-warning",MB_ICONWARNING},
+        {"d2FybmluZw","warning","dialog-warning",MB_ICONWARNING},
+        {"aW5mbw","info","dialog-information",MB_ICONINFORMATION},
+        {"cXVlc3Rpb24","question","dialog-question",MB_ICONQUESTION},
+        {"c3lzdGVt","system","",0},{"c2lsZW50","silent","",0},
+        {"Y3VzdG9tLWNoaW1l","custom-chime","custom-chime",0}
+    };
+    termole_vt *vt=NULL;
+    if (termole_vt_create(40,4,&vt)!=TERMOLE_CORE_OK) return 0;
+    int ok=1;
+    for (size_t i=0;i<ARRAYSIZE(cases);++i) {
+        char packet[256];
+        int n=snprintf(packet,sizeof packet,"\033]99;s=c2lsZW50:s=%s:d=0;title\a"
+                       "\033]99;s=AA==:s=!!!:s=Cg==:p=body;text\a",cases[i].encoded);
+        termole_shell_batch batch;
+        ok=ok && termole_vt_feed(vt,packet,n)==TERMOLE_CORE_OK;
+        termole_vt_take_shell_events(vt,&batch);
+        const char *name=batch.notifications[0].sound_name;
+        ok=ok && batch.notification_count==1 && !strcmp(name,cases[i].name) &&
+            !strcmp(notice_sound(name),cases[i].helper) && tray_cue(name)==cases[i].cue;
+    }
+    termole_vt_free(vt);
+    return ok;
 }
 
 static int tray_lifetime(void)
@@ -113,6 +180,8 @@ static BOOL WINAPI tray_probe(DWORD action,PNOTIFYICONDATAW icon)
     if (action!=NIM_ADD || !icon->hIcon || !(icon->dwInfoFlags&NIIF_NOSOUND)) return FALSE;
     ++adds;
     if (adds==1) return !wcscmp(icon->szInfoTitle,L"job") && !wcscmp(icon->szInfo,L"done");
+    if (icon->hIcon!=icon->hBalloonIcon || (icon->dwInfoFlags&NIIF_ICON_MASK)!=NIIF_USER ||
+        !red_center(icon->hIcon)) return FALSE;
     if (adds!=2 || wcscmp(icon->szInfoTitle,L"build") || wcscmp(icon->szInfo,L"中文")) return FALSE;
     PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID-1,NIN_BALLOONUSERCLICK);
     PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID,NIN_BALLOONSHOW);
@@ -242,7 +311,7 @@ static int child(void)
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]99;i=n:a=-focus,report:c=1:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a" RED_UPLOAD "\033]99;i=n:g=red:a=-focus,report:c=1:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
                 const wchar_t clicked[]=L"\033]99;i=n;\033\\\033]99;i=n:p=close;\033\\";
                 for (size_t j=0;j<ARRAYSIZE(clicked)-1;++j)
@@ -1002,7 +1071,7 @@ int main(int argc, char **argv)
         GetMenuStringW(menu,1,text,ARRAYSIZE(text),MF_BYCOMMAND)!=4 || wcscmp(text,L"A&&B")) return 92;
     DestroyMenu(menu);
     if (!independent_app_ids()) return 94;
-    if (!tray_lifetime()) return 93;
+    if (!tray_pixels() || !tray_sounds() || !tray_lifetime()) return 93;
     options.notify_icon=tray_probe;
     options.path=path;
     options.session.program=exe;

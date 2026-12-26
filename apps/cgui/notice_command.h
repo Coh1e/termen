@@ -19,9 +19,10 @@ typedef struct {
 #endif
 } notice_helper;
 
+const char *notice_sound(const char *name);
 bool notice_same_backend(const startup_config *before,const startup_config *after);
 bool notice_start(notice_helper *h,const startup_config *cfg,const termole_notification *m,
-                  const char *window,uint32_t replace);
+                  const char *window,const char *icon,uint32_t replace);
 void notice_stop(notice_helper *h,bell_state *children,const startup_config *cfg,bool close_remote);
 /* -2 is failure or completion without a persistent notification ID. */
 int notice_poll(notice_helper *h,unsigned buttons);

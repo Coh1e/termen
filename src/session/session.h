@@ -1,4 +1,5 @@
 #pragma once
+#include "core/notice_icon.h"
 
 #include "common/error.h"
 #include "session/view_notify.h"
@@ -56,6 +57,7 @@ public:
     void set_colors(termole_color_defaults colors);
     void set_osc52(osc52_policy policy);
     bool check_osc52(uint64_t epoch, std::string_view reply);
+    notice_icon *get_icon(unsigned index);
     void take_osc52(osc52_batch *batch);
     void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);
