@@ -50,6 +50,13 @@ int main(void)
     check(chain != NULL, "create fallback chain");
     if (!chain) return 1;
     for (unsigned s = 0; s < 4; ++s) {
+        termole_cell cluster = {.codepoints={'e',0x301,0x200c,0x200d,0xfe0f,0xe0061,0xe0100},.codepoint_count=7};
+        check(!wcscmp(termole_gdi_cluster_family(chain,&cluster,s),L"Consolas"),"combining marks and controls");
+        cluster.codepoints[0]='1';
+        cluster.codepoints[1]=0x1f600;
+        check(!wcscmp(termole_gdi_cluster_family(chain,&cluster,s),L"Segoe UI Emoji"),"full cluster coverage");
+        cluster.codepoints[1]=0x10ffff;
+        check(!wcscmp(termole_gdi_cluster_family(chain,&cluster,s),L"Consolas"),"base fallback");
         check(!wcscmp(termole_gdi_family(chain, 'A', s), L"Consolas"), "first installed font");
         check(!wcscmp(termole_gdi_family(chain, 0x1f600, s), L"Segoe UI Emoji"), "emoji fallback");
     }

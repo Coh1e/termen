@@ -1,10 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 #include "ft_font.h"
+#include "gui/font_coverage.h"
 #include FT_SYNTHESIS_H
 #include <stdlib.h>
 #include <string.h>
 
-static FT_Face find_face(typeface *f, uint32_t cp, bool color)
+static FT_Face find_face(typeface *f, uint32_t cp, bool color, const termole_cell *cluster)
 {
     for (int i = 0; i < f->matches->nfont; ++i) {
         FcPattern *p = f->matches->fonts[i];
@@ -28,14 +29,23 @@ static FT_Face find_face(typeface *f, uint32_t cp, bool color)
             }
             f->faces[i] = face;
         }
-        if (FT_Get_Char_Index(f->faces[i], cp)) return f->faces[i];
+        if (!FT_Get_Char_Index(f->faces[i], cp)) continue;
+        if (cluster) {
+            int j = 1;
+            for (; j < cluster->codepoint_count; ++j) {
+                uint32_t next = cluster->codepoints[j];
+                if (!font_control(next) && !FT_Get_Char_Index(f->faces[i], next)) break;
+            }
+            if (j < cluster->codepoint_count) continue;
+        }
+        return f->faces[i];
     }
     return NULL;
 }
 
 FT_Face face_for(typeface *f, uint32_t cp)
 {
-    return find_face(f, cp, false);
+    return find_face(f, cp, false, NULL);
 }
 
 static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
@@ -48,7 +58,7 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
         if (cell->codepoints[i] == 0xfe0f) emoji = true;
     }
     if (!emoji) return NULL;
-    FT_Face face = find_face(f, cp, true);
+    FT_Face face = find_face(f, cp, true, NULL);
     if (!face || FT_Load_Char(face, cp, FT_LOAD_COLOR | FT_LOAD_RENDER)) return NULL;
     FT_Bitmap *b = &face->glyph->bitmap;
     if (b->pixel_mode != FT_PIXEL_MODE_BGRA || !b->width || !b->rows) return NULL;
@@ -70,15 +80,21 @@ static const uint32_t *color_glyph(void *ctx, const termole_cell *cell)
     return f->mask;
 }
 
+FT_Face cluster_face(typeface *f, const termole_cell *cell)
+{
+    return find_face(f, cell->codepoints[0], false, cell);
+}
+
 static const uint32_t *glyph(void *ctx, const termole_cell *cell)
 {
     typeface *f = ctx;
     int width = f->font.width * 2, height = f->font.height;
     memset(f->mask, 0, (size_t)width * height * sizeof(*f->mask));
+    FT_Face shared = cell->codepoint_count > 1 ? cluster_face(f, cell) : NULL;
     for (int i = 0; i < cell->codepoint_count; ++i) {
         uint32_t cp = cell->codepoints[i];
-        if (cp == 0x200d || cp == 0xfe0e || cp == 0xfe0f) continue;
-        FT_Face face = face_for(f, cp);
+        if (font_control(cp)) continue;
+        FT_Face face = shared ? shared : face_for(f, cp);
         if (!face) face = face_for(f, 'M');
         if (!face || FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP)) continue;
         FT_GlyphSlot slot = face->glyph;

@@ -4,6 +4,7 @@
 #include <dwrite_2.h>
 #include "gui/color_font.h"
 #include "gui/software.h"
+#include "gui/font_coverage.h"
 
 #include <stdlib.h>
 #include <wchar.h>
@@ -97,19 +98,33 @@ static void load_families(termole_gdi_renderer *r, const WCHAR *list, int size)
     IDWriteFactory_Release(factory);
 }
 
-static font_family *select_family(termole_gdi_renderer *r, uint32_t cp, unsigned style)
+static font_family *select_family(termole_gdi_renderer *r, const uint32_t *text, unsigned count, unsigned style)
 {
+    font_family *fallback = NULL;
     for (unsigned i = 0; i < r->count; ++i) {
-        BOOL supported = FALSE;
-        if (SUCCEEDED(IDWriteFont_HasCharacter(r->families[i].coverage[style], cp, &supported))
-            && supported) return &r->families[i];
+        font_family *face = &r->families[i];
+        unsigned j = 0;
+        for (; j < count; ++j) {
+            if (font_control(text[j])) continue;
+            BOOL supported = FALSE;
+            if (FAILED(IDWriteFont_HasCharacter(face->coverage[style], text[j], &supported)) || !supported)
+                break;
+            if (!fallback) fallback = face;
+        }
+        if (j == count) return face;
     }
-    return &r->families[0];
+    return fallback ? fallback : &r->families[0];
+}
+
+const wchar_t *termole_gdi_cluster_family(termole_gdi_renderer *r, const termole_cell *cell, unsigned style)
+{
+    return r && cell && cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS && style < 4 ?
+        select_family(r, cell->codepoints, cell->codepoint_count, style)->name : NULL;
 }
 
 const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned style)
 {
-    return r && style < 4 ? select_family(r, cp, style)->name : NULL;
+    return r && style < 4 ? select_family(r, &cp, 1, style)->name : NULL;
 }
 
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_size, int theme)
@@ -251,7 +266,7 @@ static const uint32_t *glyph(void *context, const termole_cell *cell)
     bool bold = cell->attributes & TERMOLE_CELL_BOLD;
     bool italic = cell->attributes & TERMOLE_CELL_ITALIC;
     unsigned style = bold | (italic << 1);
-    font_family *family = select_family(renderer, cell->codepoints[0], style);
+    font_family *family = select_family(renderer, cell->codepoints, cell->codepoint_count, style);
     HFONT font = family->handles[style];
     HDC dc = renderer->scratch;
     HGDIOBJ previous = SelectObject(dc, font);

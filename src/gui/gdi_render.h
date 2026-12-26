@@ -16,6 +16,7 @@ void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg
 void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style);
 void termole_gdi_destroy(termole_gdi_renderer* renderer);
 
+const wchar_t *termole_gdi_cluster_family(termole_gdi_renderer *r, const termole_cell *cell, unsigned style);
 const wchar_t *termole_gdi_family(termole_gdi_renderer *renderer, uint32_t codepoint, unsigned style);
 float termole_gdi_cell_width(const termole_gdi_renderer* renderer);
 float termole_gdi_cell_height(const termole_gdi_renderer* renderer);

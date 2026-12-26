@@ -82,6 +82,8 @@ Windows、Linux 的 config 核对 8x6、8 个无效边距与失败保留，以�
 
 Windows 和 Linux 单独复跑 software 通过。使用真实 VT 帧验证主题恢复后全帧像素一致，显式背景 #164258 即使与默认背景同色，擦除到行尾后也不跟随默认背景变化。该用例使用固定字形掩码，未验证系统字体。
 
+旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。当前普通单元格绘制仍限内联的 8 个码点，未验证更长的簇、独立粗斜体配置和真实桌面合成效果。
+
 旧 Zig 窗口筛选测试 5/5（含入口，build/history/zig-resize-names.log）。当前 config 覆盖四边边距和居中模式。windows_reload、windows_grid_resize 验证按拖动边吸附、延迟与即时重排、松手提交、重载字体时保留网格或固定窗口。x11_padding 在 Xvfb 验证尺寸提示、绘制原点和 PTY 从 93×27 到 94×28 的变化。尚未验证真实桌面全屏往返与跨渲染器视觉一致性。
 
 Windows 45/45、WSL Ubuntu 50/50 通过。config 检查 [url] 的字符集、下划线策略、线型以及主题独立的 urls、jump-labels，非法字符集不覆盖旧值。software 在同一帧写入 OSC 8 和普通地址，按六种线型、两种策略、模式开关检查像素，另核对中文标签、宽尾和目标展开。实际 TOML 的 --check-config 退出码为 0。接入窗口后复查实际配置，退出码 0，无 inactive option 提示。

@@ -18,7 +18,13 @@ int main(int argc, char **argv)
     }
     int w = font.font.width, h = font.font.height;
     termole_cell cell = { .codepoints = {0x1f600}, .codepoint_count = 1, .width = 2 };
-    int ok = 1;
+    termole_cell cluster = {.codepoints={'e',0x301,0x200c,0x200d,0xfe0f,0xe0061,0xe0100},.codepoint_count=7};
+    int ok = cluster_face(&font,&cluster)==latin;
+    cluster.codepoints[0]='A';
+    cluster.codepoints[1]=0x1f600;
+    if (cluster_face(&font,&cluster)!=emoji) ok=0;
+    cluster.codepoints[1]=0x10ffff;
+    if (cluster_face(&font,&cluster)) ok=0;
     for (int style = 0; style < 4; ++style) {
         cell.attributes = ((style & 1) ? TERMOLE_CELL_BOLD : 0) |
                           ((style & 2) ? TERMOLE_CELL_ITALIC : 0);

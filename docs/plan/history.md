@@ -494,12 +494,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，未测桌面全屏往返 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
-| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 未测 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
+| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
 | src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 未测 | 待映射 | 未测 |
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 未测 | 待映射 | 未测 |
 | src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 未测 | 待映射 | 未测 |
-| src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 未测 | 待映射 | 未测 |
+| src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | 待映射 | gdi_render、ft_font 已检查组合字符覆盖，独立样式字体配置仍缺失 |
 | src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | software | 双端通过 |
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
 | src/window.zig:914 | render timer is one-shot and disabling a pending batch restores immediate updates | 未测 | 待映射 | 未测 |
