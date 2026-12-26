@@ -63,6 +63,7 @@ typedef struct script_runtime {
 
 struct script_host {
     JSContext *ctx;
+    char *entry;
     script_runtime *runtime;
     startup_config *config;
     const startup_config *current;
@@ -323,6 +324,20 @@ static bool valid_string(const char *bytes,size_t length)
     for (size_t i=0;i+2<length;++i)
         if ((unsigned char)bytes[i]==0xed && (unsigned char)bytes[i+1]>=0xa0) return false;
     return true;
+}
+
+static JSValue read_file(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int text)
+{
+    (void)self;
+    if (argc!=1 || !JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"expected a file path");
+    script_host *host=JS_GetContextOpaque(ctx);
+    size_t length;
+    const char *path=JS_ToCStringLen(ctx,&length,argv[0]);
+    if (!path) return JS_EXCEPTION;
+    JSValue value=length && length==strlen(path) && valid_string(path,length) ?
+        script_read_file(ctx,host->entry,path,text!=0) : JS_ThrowTypeError(ctx,"invalid file path");
+    JS_FreeCString(ctx,path);
+    return value;
 }
 
 static bool taken(const startup_config *cfg,unsigned key,unsigned mods)
@@ -688,6 +703,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"sharedSet",JS_NewCFunctionMagic(ctx,shared_value,"sharedSet",2,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"reload",JS_NewCFunction(ctx,request_reload,"reload",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"off",JS_NewCFunction(ctx,unlisten,"off",1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"readTextFile",JS_NewCFunctionMagic(ctx,read_file,"readTextFile",1,JS_CFUNC_generic_magic,1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"selectBlock",JS_NewCFunctionMagic(ctx,select_text,"selectBlock",4,JS_CFUNC_generic_magic,1))>=0 &&
@@ -696,7 +713,7 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     else JS_FreeValue(ctx, api);
     JS_FreeValue(ctx, global);
     if (!ok) return false;
-    JSValue result = JS_Eval(ctx, source, length, name, JS_EVAL_TYPE_MODULE);
+    JSValue result = script_evaluate_module(ctx,source,length,name);
     int pending = 0;
     if (!JS_IsException(result)) {
         while ((pending = termole_context_job(ctx,0)) > 0) {
@@ -753,6 +770,7 @@ void script_close(script_host *host)
         JS_FreeContext(ctx);
         JS_RunGC(rt);
     }
+    free(host->entry);
     free(host);
 }
 
@@ -1027,12 +1045,14 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
     bool ok=false;
     if (host) {
         host->ctx=ctx;
+        host->entry=name;
+        name=NULL;
         *next=*out;
         host->config=next;
         host->runtime=runtime;
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
-        ok=evaluate(ctx,source,length,name) && validate_script_keys(host,next);
+        ok=evaluate(ctx,source,length,host->entry) && validate_script_keys(host,next);
         if (!check_rejections(host,ok)) ok=false;
         host->config=NULL;
         if (ok && keep) *keep=host;

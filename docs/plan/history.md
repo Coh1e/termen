@@ -229,8 +229,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3248 | unhandled microtask failures reject a candidate and cancel only the failed turn | 通过 | timer_script | 双端候选拒绝、失败回调取消和后续定时器通过 |
 | src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | timer_script | 双端失败回调放弃标题与倍率，失败候选释放定时器，main.term 待测 |
 | src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | script_diagnostics | 两种动态导入均抛 ReferenceError 且未执行有效前缀，随后正常导入通过。静态导入返回 230 和原诊断 |
-| src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | 待映射 | 未测 |
-| src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | 待映射 | 未测 |
+| src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | module_imports | 双端 URL 编解码、非法转义和 UTF-8 拒绝通过，Windows 另测驱动器、UNC 与扩展路径，不访问网络 |
+| src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | module_imports | 嵌套导入、import.meta、路径别名、资源、三类失败后重新加载及旧上下文保持通过。Windows 包另测原始入口脚本 |
 | src/server.zig:166 | client environment validates the full Windows block before decoding | 通过 | 待映射 | 未测 |
 | src/session.zig:322 | login command resolves the image before prefixing only argv zero | 通过 | login_shell | 双端真实子进程逐字检查登录程序名、中文、空参数、引号与尾反斜杠，管道例外和错误命令通过。Windows 另测带和不带扩展名的命令，Linux 另测 SHELL |
 | src/session.zig:552 | a broken input pipe rejects further sends and still joins | 通过 | 待映射 | 未测 |

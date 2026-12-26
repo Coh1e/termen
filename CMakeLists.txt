@@ -387,7 +387,7 @@ if(APPLE)
 endif()
 
 
-add_library(termole_config STATIC apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/modules.c third_party/tomlc17/src/tomlc17.c)
+add_library(termole_config STATIC apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
 target_include_directories(termole_config PUBLIC apps/cgui include src PRIVATE third_party/tomlc17/src)
 target_link_libraries(termole PRIVATE termole_config)
 if(BUILD_TESTING)
@@ -466,6 +466,20 @@ if(BUILD_TESTING)
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config termole_core)
   add_test(NAME config COMMAND config_test)
+  set(module_fixture "${CMAKE_CURRENT_BINARY_DIR}/module-test/entry")
+  file(MAKE_DIRECTORY "${module_fixture}/lib")
+  configure_file(tests/module_entry.js "${module_fixture}/init.js" COPYONLY)
+  file(WRITE "${module_fixture}/lib/配色.txt" "blue")
+  file(WRITE "${module_fixture}/lib/first load.js" "export {n as value} from '../value.js';")
+  file(WRITE "${module_fixture}/lib/theme.js"
+    "if(import.meta.main!==false||!import.meta.url.endsWith('/lib/theme.js'))throw Error('nested');export {n} from '../value.js';")
+  file(WRITE "${module_fixture}/lib/色 #%.js"
+    "if(termole.readTextFile(import.meta.dirname+'/配色.txt')!=='blue')throw Error('resource');export const location=import.meta;")
+  add_executable(module_test tests/module_test.c)
+  target_link_libraries(module_test PRIVATE termole_config)
+  add_test(NAME module_imports COMMAND module_test)
+  set_tests_properties(module_imports PROPERTIES TIMEOUT 12
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module-test")
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-diagnostics")
   add_test(NAME script_diagnostics COMMAND "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE:termole>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/script_diagnostics.cmake")
