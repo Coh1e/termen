@@ -342,6 +342,56 @@ static const uint32_t *solid_block(void *ctx, const termole_cell *cell)
     return cell->codepoints[0]==0x2588 ? coverage : NULL;
 }
 
+static int geometry(void)
+{
+    startup_config cfg;
+    CHECK(config_read_text("[main]\npad='1x2x3x4 center-when-fullscreen'\nline-height=18\n"
+        "letter-spacing='-2px'\nhorizontal-letter-offset=-1.5\nvertical-letter-offset='3px'\n"
+        "underline-offset=-2\nunderline-thickness='2px'\nstrikeout-thickness=1.5",&cfg));
+    CHECK(cfg.layout.left==1 && cfg.layout.top==2 && cfg.layout.right==3 && cfg.layout.bottom==4 &&
+          cfg.layout.align==GRID_FULLSCREEN);
+    termole_font_layout *layout=&cfg.face_sizes.layout;
+    CHECK(font_physical(layout->line_height,144)==36 && font_physical(layout->spacing,144)==-2);
+    CHECK(font_physical(layout->x,144)==-3 && font_physical(layout->y,144)==3);
+    CHECK(font_physical(layout->underline_offset,144)==-4 && font_physical(layout->underline,144)==2 &&
+          font_physical(layout->strike,144)==3);
+    const char *bad[]={"line-height=0","line-height='-1px'","underline-thickness=0",
+        "underline-thickness='-1px'","strikeout-thickness=0","strikeout-thickness='-1px'",
+        "letter-spacing='NaNpx'","letter-spacing='infpx'","letter-spacing='4pt'","letter-spacing='32768px'"};
+    for (size_t i=0;i<sizeof bad/sizeof *bad;++i) {
+        char text[128];
+        snprintf(text,sizeof text,"[main]\n%s",bad[i]);
+        CHECK(!config_read_text(text,&cfg));
+        CHECK(font_physical(layout->spacing,144)==-2);
+    }
+    CHECK(config_read_text("[main]\nline-height='32px'\nletter-spacing='3px'\n"
+        "horizontal-letter-offset=-1.5\nvertical-letter-offset='3px'\nunderline-offset=1.5\n"
+        "underline-thickness='2px'\nstrikeout-thickness='3px'",&cfg));
+    int w=11,h=24;
+    glyph_placement p;
+    CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,20,&w,&h,18,&p));
+    CHECK(w==14 && h==32 && p.dx==-2 && p.dy==3 && p.underline==p.baseline+2 &&
+          p.underline_height==2 && p.strike_height==3);
+    termole_font font={.width=w,.height=h,.foreground=0xffffff,.glyph=record,.placement=p};
+    termole_cell cells[4]={{.foreground_is_default=1,.attributes=TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_STRIKETHROUGH}};
+    termole_frame frame={.columns=2,.rows=2,.cells=cells};
+    uint32_t pixels[28*64];
+    CHECK(termole_render(pixels,28,64,&font,&frame,false));
+    for (int y=0;y<64;++y) for (int x=0;x<28;++x) {
+        bool ink=x<14 && ((y>=p.underline && y<p.underline+2) || (y>=p.strike && y<p.strike+3));
+        CHECK(pixels[y*28+x]==(ink ? 0xffffff : 0));
+    }
+    termole_zoom zoom={.factor=1.5};
+    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p));
+    CHECK(h==48 && p.dx==-3 && p.dy==3);
+    layout->spacing.size=-200;
+    layout->underline_offset.size=400;
+    CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p) && w==1 && p.underline==46);
+    layout->line_height.size=32767;
+    CHECK(!font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,&p));
+    return 0;
+}
+
 static int live_intensity(void)
 {
     static const char colors[]="\033]4;1;rgb:64/28/14;9;rgb:f0/3c/1e\a";
@@ -536,6 +586,7 @@ static int theme_defaults(void)
 
 int main(void)
 {
+    CHECK(!geometry());
     CHECK(!grid_splits());
     CHECK(!live_intensity());
     CHECK(!recolor_blocks());

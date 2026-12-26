@@ -35,6 +35,7 @@ struct termole_gdi_renderer {
     int width, height;
     font_list styles[4];
     int ascent;
+    glyph_placement placement;
     color_font *color[4];
     bool color_checked[4];
     float cell_width;
@@ -224,11 +225,15 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SelectObject(dc, previous);
     DeleteDC(dc);
 
-    if (renderer->cell_width <= 0.0f || renderer->cell_height <= 0.0f) {
+    int w=(int)renderer->cell_width,h=(int)renderer->cell_height;
+    if (w<=0 || h<=0 || !font_measure(sizes,zoom,dpi,em,&w,&h,renderer->ascent,&renderer->placement)) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
 
+    renderer->cell_width=(float)w;
+    renderer->cell_height=(float)h;
+    renderer->ascent=renderer->placement.baseline;
     if (theme == 1) {
         renderer->default_foreground = 0x001E1E1Eu;
         renderer->default_background = 0x00FAFAFAu;
@@ -403,7 +408,7 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
             length=1;
         }
     }
-    BOOL ok = ExtTextOutW(dc, 0, renderer->ascent, flags, &rect, text, length, NULL);
+    BOOL ok = ExtTextOutW(dc, renderer->placement.dx, renderer->ascent+renderer->placement.dy, flags, &rect, text, length, NULL);
     SelectObject(dc, previous);
     GdiFlush();
     return ok ? renderer->mask : NULL;
@@ -471,7 +476,7 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     if (!r || !dc || !frame || width <= 0 || height <= 0 ||
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

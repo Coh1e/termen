@@ -1,6 +1,7 @@
 #pragma once
 #include <termole/core.h>
 #include <stdbool.h>
+#include "font_geometry.h"
 
 /* Top-down XRGB8888 pixels. By default glyph coverage uses the low byte.
    Scratch holds at most two terminal columns. */
@@ -17,6 +18,7 @@ typedef struct {
     const uint32_t *(*cluster)(void *, const termole_cell *, const uint32_t *, size_t, bool *color);
     /* Set when glyph and monochrome cluster masks have separate RGB coverage. */
     bool rgb_coverage;
+    glyph_placement placement;
 } termole_font;
 
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,

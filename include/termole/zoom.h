@@ -17,9 +17,19 @@ typedef struct termole_face_list {
     int individual;
 } termole_face_list;
 
+typedef struct {
+    double size;
+    int pixels, set;
+} termole_length;
+
+typedef struct {
+    termole_length line_height, spacing, x, y, underline_offset, underline, strike;
+} termole_font_layout;
+
 typedef struct termole_face_sizes {
     termole_face_list lists[4];
     int dpi_aware;
+    termole_font_layout layout;
 } termole_face_sizes;
 
 /* Window geometry always uses system DPI. Only font measurement can opt in. */

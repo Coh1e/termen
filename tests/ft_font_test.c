@@ -1,4 +1,5 @@
 #include "ft_font.h"
+#include "font_geometry_probe.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +30,15 @@ int main(int argc, char **argv)
 {
     if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    if (!font_geometry_probe()) return 20;
     startup_config custom={0};
+    typeface normal={0},spaced={0};
+    if (!config_read_text("[main]\nfont='DejaVu Sans Mono:pixelsize=20'",&custom) ||
+        !load_font(&normal,&custom,96) ||
+        !config_read_text("[main]\nfont='DejaVu Sans Mono:pixelsize=20'\nline-height='32px'\nletter-spacing='3px'",&custom) ||
+        !load_font(&spaced,&custom,96) || spaced.font.width!=normal.font.width+3 || spaced.font.height!=32) return 19;
+    release_font(&normal);
+    release_font(&spaced);
     if (!config_read_text("[main]\ndpi-aware=true\nfont='DejaVu Sans Mono:pixelsize=16'\n"
         "font-bold='DejaVu Sans Mono'\nfont-italic='Missing,DejaVu Sans:size=12:slant=italic'\n"
         "font-bold-italic='TermoleMissingFont'",&custom)) return 8;

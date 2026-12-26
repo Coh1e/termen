@@ -73,7 +73,8 @@ static const uint32_t *cluster(void *context, const termole_cell *cell, const ui
     CTLineRef line = CTLineCreateWithAttributedString(run);
     CGContextClearRect(f->scratch, CGRectMake(0, 0, f->font.width * 2, f->font.height));
     CGContextSetRGBFillColor(f->scratch, 1, 1, 1, 1);
-    CGContextSetTextPosition(f->scratch, 0, ceil(CTFontGetDescent(f->face)));
+    CGContextSetTextPosition(f->scratch,f->font.placement.dx,
+                             f->font.height-f->font.placement.baseline-f->font.placement.dy);
     CTLineDraw(line, f->scratch);
     CGContextFlush(f->scratch);
     CFRelease(line);
@@ -135,7 +136,10 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     int w = (int)ceil(CTFontGetAdvancesForGlyphs(f->face, kCTFontOrientationHorizontal, &g, NULL, 1));
     int h = (int)ceil(CTFontGetAscent(f->face)) + (int)ceil(CTFontGetDescent(f->face));
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, NULL, cluster};
+    glyph_placement placement;
+    if (!font_measure(&config->face_sizes,config->zoom,96,size,&w,&h,
+                      (int)ceil(CTFontGetAscent(f->face)),&placement)) return false;
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, NULL, cluster, false, placement};
     f->scratch = CGBitmapContextCreate(NULL, 2*w, h, 8, 8*w, rgb,
         kCGBitmapByteOrder32Host | kCGImageAlphaPremultipliedFirst);
     if (!f->scratch) return false;

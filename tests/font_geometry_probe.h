@@ -1,0 +1,74 @@
+#pragma once
+#include "config.h"
+#include <stdio.h>
+
+/* Render an I beside a blank decorated cell, as in the Zig renderer test.
+   Compare physical ink coordinates, not only the calculated grid dimensions. */
+static bool font_geometry_probe(void)
+{
+    termole_cell cells[2]={
+        {.foreground=0xffffff,.width=1,.codepoints={'I'},.codepoint_count=1},
+        {.foreground=0xffffff,.width=1,.codepoints={' '},.codepoint_count=1,
+         .attributes=TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_STRIKETHROUGH}
+    };
+    termole_frame frame={.columns=2,.rows=1,.cells=cells};
+    for (int step=2;step<=4;++step) {
+        unsigned dpi=step*48;
+        int origin_x=0,origin_y=0,advance=0;
+        for (int shifted=0;shifted<2;++shifted) {
+            startup_config cfg;
+            char text[512];
+            snprintf(text,sizeof text,"[main]\nline-height=24\nunderline-offset=1.5\n"
+                     "underline-thickness=1.5\nstrikeout-thickness='1px'\n%s",
+                     shifted ? "letter-spacing=3\nhorizontal-letter-offset=1.5\nvertical-letter-offset=-1.5" : "");
+            if (!config_read_text(text,&cfg)) return false;
+            uint32_t pixels[128*96];
+#ifdef _WIN32
+            termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",step*8,0,&cfg.face_sizes,(termole_zoom){0},dpi);
+            if (!r) return false;
+            int w=(int)termole_gdi_cell_width(r),h=(int)termole_gdi_cell_height(r);
+            int baseline=termole_gdi_baseline(r);
+            HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+            HBITMAP bitmap=CreateCompatibleBitmap(screen,128,96);
+            HGDIOBJ old=SelectObject(dc,bitmap);
+            termole_gdi_paint_client(r,dc,&frame,0,128,96);
+            for (int y=0;y<96;++y) for (int x=0;x<128;++x)
+                pixels[y*128+x]=GetPixel(dc,x,y);
+            SelectObject(dc,old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(NULL,screen);
+            termole_gdi_destroy(r);
+#else
+            typeface f={0};
+            if (!load_font(&f,&cfg,dpi)) return false;
+            int w=f.font.width,h=f.font.height,baseline=f.ascent;
+            bool rendered=termole_render(pixels,128,96,&f.font,&frame,false);
+            release_font(&f);
+            if (!rendered) return false;
+#endif
+            if (w<1 || w>64 || h!=step*16) return false;
+            int left=w,top=h;
+            for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+                if (pixels[y*128+x]) {
+                    if (x<left) left=x;
+                    if (y<top) top=y;
+                }
+                bool line=y==h/2 || (y>=baseline+step && y<baseline+2*step);
+                if (pixels[y*128+x+w]!=(line ? 0xffffffu : 0u)) {
+                    fprintf(stderr,"decoration at %d,%d dpi=%u baseline=%d\n",x,y,dpi,baseline);
+                    return false;
+                }
+            }
+            if (left>=w || top>=h) return false;
+            if (shifted && (left!=origin_x+step || top!=origin_y-step || w!=advance+2*step)) {
+                fprintf(stderr,"geometry dpi=%u dx=%d dy=%d spacing=%d\n",dpi,left-origin_x,top-origin_y,w-advance);
+                return false;
+            }
+            origin_x=left;
+            origin_y=top;
+            advance=w;
+        }
+    }
+    return true;
+}

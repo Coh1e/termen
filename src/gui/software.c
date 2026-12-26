@@ -10,18 +10,21 @@
 #include "core/palette.h"
 #include "core/frame_text.h"
 
-static bool underline_pixel(unsigned kind,int x,int y,int height)
+static bool underline_pixel(unsigned kind,int x,int y,int height,const glyph_placement *p)
 {
-    int base=height*84/100;
+    int thickness=p->underline_height ? p->underline_height : 1;
+    int base=p->underline_height ? p->underline : height*84/100;
+    bool on=y>=base && y<base+thickness;
     switch (kind) {
-    case 1: return y==base || y==base-2;
+    case 1: return on || (y>=base-2*thickness && y<base-thickness);
     case 2: {
         static const int wave[]={0,1,1,0,-1,-1};
-        return y==(base+1<height ? base : base-1)+wave[x%6];
+        int top=font_clamp(base+wave[x%6],0,height-thickness);
+        return y>=top && y<top+thickness;
     }
-    case 3: return y==base && x%3==0;
-    case 4: return y==base && x%8<5;
-    default: return y==base;
+    case 3: return on && x%3==0;
+    case 4: return on && x%8<5;
+    default: return on;
     }
 }
 
@@ -292,7 +295,13 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
         const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
         for (int y=0;y<ch;++y) for (int x=left;x<right;++x) {
             int sx=(int)((int64_t)(x-left)*width*cw/(right-left));
-            size_t src=(size_t)y*cw*2+sx;
+            int sy=y;
+            if (color) {
+                sx-=font->placement.dx;
+                sy-=font->placement.dy;
+                if (sx<0 || sx>=width*cw || sy<0 || sy>=ch) continue;
+            }
+            size_t src=(size_t)sy*cw*2+sx;
             /* LCD subpixels cannot be scaled or moved to a different pixel. */
             uint32_t sample=mask ? mask[src] : 0;
             unsigned a=font->rgb_coverage ? ((sample&255)+2*((sample>>8)&255)+((sample>>16)&255)+2)/4 : sample&255;
@@ -337,6 +346,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     uint32_t ansi[16];
     if (style->dim_mask || style->bold_bright==2)
         for (unsigned i=0;i<16;++i) ansi[i]=frame_overlay_color(frame,style,i);
+    int strike=font->placement.strike_height ? font->placement.strike : font->height/2;
+    int strike_height=font->placement.strike_height ? font->placement.strike_height : 1;
     int beam = cursor_pixels(style->beam, style->beam_points, style->cursor_dpi);
     int underline = cursor_pixels(style->underline_thickness, style->underline_points, style->cursor_dpi);
     unsigned shape = style->cursor_shape;
@@ -420,7 +431,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y == 0)
-                    || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y == ch / 2));
+                    || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < span && col * cw + x < width; ++x) {
                     uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
@@ -430,13 +441,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     if (cursor && edge) dst[x] = cursor_color;
                     else if (line) dst[x] = fg;
                     else if (visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
-                             underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch))
+                             underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement))
                         dst[x] = line_color;
                     else if (scaled) {
                         uint32_t src=scaled[(size_t)y*span+x];
                         dst[x]=(src&0xffffff)+blend(bg,0,src>>24);
                     } else if (color) {
-                        uint32_t src = color[(size_t)y * cw * 2 + x];
+                        int sx=x-font->placement.dx,sy=y-font->placement.dy;
+                        uint32_t src=sx>=0 && sx<span && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
                         dst[x] = (src & 0xffffff) + blend(bg, 0, src >> 24);
                     } else dst[x] = coverage ? glyph_pixel(font, bg, fg, coverage) : bg;
                 }

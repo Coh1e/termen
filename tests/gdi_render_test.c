@@ -1,6 +1,7 @@
 #include "gui/gdi_render.h"
 #include "core/links.h"
 #include "config.h"
+#include "font_geometry_probe.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -152,6 +153,16 @@ int main(int argc, char **argv)
 {
     variants();
     fractional_grid();
+    check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
+    startup_config geometry;
+    check(config_read_text("[main]\nfont='Consolas:pixelsize=20'\nline-height='32px'\nletter-spacing='3px'",&geometry),
+          "custom geometry");
+    termole_gdi_renderer *base_font=termole_gdi_create(L"Consolas",20,0);
+    termole_gdi_renderer *spaced_font=termole_gdi_create_sized(L"Consolas",20,0,&geometry.face_sizes,(termole_zoom){0},96);
+    check(base_font && spaced_font && termole_gdi_cell_width(spaced_font)==termole_gdi_cell_width(base_font)+3 &&
+          termole_gdi_cell_height(spaced_font)==32,"GDI spacing and explicit line height");
+    termole_gdi_destroy(base_font);
+    termole_gdi_destroy(spaced_font);
     termole_vt* vt = NULL;
     if (termole_vt_create(20, 4, &vt) != TERMOLE_CORE_OK || !vt) {
         fprintf(stderr, "FAIL: create terminal\n");

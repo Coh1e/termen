@@ -180,10 +180,10 @@ static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32
         FT_Bitmap *b = &slot->bitmap;
         if (b->pixel_mode != FT_PIXEL_MODE_GRAY && b->pixel_mode != FT_PIXEL_MODE_MONO) continue;
         for (int y = 0; y < (int)b->rows; ++y) {
-            int dy = f->ascent - slot->bitmap_top + y;
+            int dy = f->ascent + f->font.placement.dy - slot->bitmap_top + y;
             if (dy < 0 || dy >= height) continue;
             for (int x = 0; x < (int)b->width; ++x) {
-                int dx = slot->bitmap_left + x;
+                int dx = f->font.placement.dx + slot->bitmap_left + x;
                 if (dx < 0 || dx >= width) continue;
                 const unsigned char *row=b->buffer+y*b->pitch;
                 unsigned a=b->pixel_mode==FT_PIXEL_MODE_MONO ?
@@ -260,7 +260,10 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     f->ascent = (int)(m.ascender >> 6);
     int w = (int)(m.max_advance >> 6), h = (int)((m.ascender - m.descender) >> 6);
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster};
+    glyph_placement placement;
+    if (!font_measure(&config->face_sizes,config->zoom,dpi,em,&w,&h,f->ascent,&placement)) return false;
+    f->ascent=placement.baseline;
+    f->font = (termole_font){w, h, config->foreground, config->background, f, glyph, config->style, color_glyph, cluster, false, placement};
     f->mask = calloc(2 * w * h, sizeof(*f->mask));
     return f->mask != NULL;
 }

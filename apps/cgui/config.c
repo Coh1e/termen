@@ -854,6 +854,22 @@ static bool parse_padding(const char *s, grid_layout *layout)
     return true;
 }
 
+static bool font_length(termole_font_layout *layout,const char *key,double n,bool pixels)
+{
+    if (!(n>=-32767 && n<=32767)) return false;
+    termole_length value={n,pixels,1};
+    if (!strcmp(key,"letter-spacing")) layout->spacing=value;
+    else if (!strcmp(key,"horizontal-letter-offset")) layout->x=value;
+    else if (!strcmp(key,"vertical-letter-offset")) layout->y=value;
+    else if (!strcmp(key,"underline-offset")) layout->underline_offset=value;
+    else if (n<=0) return false;
+    else if (!strcmp(key,"line-height")) layout->line_height=value;
+    else if (!strcmp(key,"underline-thickness")) layout->underline=value;
+    else if (!strcmp(key,"strikeout-thickness")) layout->strike=value;
+    else return false;
+    return true;
+}
+
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
     bool term = !strcmp(section, "main") && !strcmp(key, "term");
@@ -874,6 +890,11 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         c->child_env_used += name + value + 2;
         ++c->child_env_count;
         return true;
+    }
+    if (!strcmp(section,"main") && *s && strspn(s,"+-0123456789.eE")>0) {
+        char *end;
+        double n=strtod(s,&end);
+        if (end!=s && !strcmp(end,"px") && font_length(&c->face_sizes.layout,key,n,true)) return true;
     }
     if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment")) {
         char *end;
@@ -1297,6 +1318,9 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     next.resize_keep_grid=val.u.boolean;
                     continue;
                 }
+                if (!strcmp(section,"main") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
+                    font_length(&next.face_sizes.layout,key,
+                                val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,false)) continue;
                 if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
                     (val.type==TOML_INT64 || val.type==TOML_FP64) &&
                     config_font_step(&next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;

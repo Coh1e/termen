@@ -151,7 +151,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | 待映射 | 未测 |
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，dpi-aware 严格布尔，TOML 与 JS 验证粗体变体 18.5px、无效设置回滚。 |
-| src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | 待映射 | 未测 |
+| src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | software | 四边距、七项字体长度、负偏移、单位换算及十种非法设置保留旧值 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | 待映射 | 未测 |
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
@@ -495,7 +495,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | gdi_render、windows_oversize_grid | 6 档 DPI × 5 档缩放，核对基线、109×31 和 80×24 往返、640×480 换算、零空间下限与超限拒绝。当前字号上限 96px。 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
-| src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | 待映射 | 未测 |
+| src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | software、gdi_render、ft_font | 32px 行高缩放至 48px、字距最小 1px、下划线位置、过大行高拒绝及相邻格像素 |
 | src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | config、gdi_render | 验证四种样式的主字体、回退字体请求及 HFONT 字重与倾斜标记。GDI 对 oblique 与 italic 都使用倾斜标记。 |
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | config、gdi_render、ft_font | 缺失首选字体时按原位置取字号，Windows 192 DPI 下四组回退字号为 24、15、24、24px。 |
 | src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | config、gdi_render、ft_font、windows_physical_reload、x11_physical_reload | 磅值与像素、混合步长、边距和热重载。Windows 192 DPI 下四种样式验证 16、32、18、16px。 |
@@ -514,7 +514,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
 | src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 通过 | 待映射 | 未测 |
 | src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 通过 | 待映射 | 未测 |
-| src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 通过 | 待映射 | 未测 |
+| src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 通过 | gdi_render、ft_font | GDI 和 FreeType 在 96、144、192 DPI 实测 I 字形左上角及每个装饰线像素，字距增加 4、6、8px |
 | src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software、windows_overlay_palette、x11_overlay_palette、windows_reload、x11_wheel_reload | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。另用 Windows 隐藏窗口和 Xvfb 核对动态色与显式色，X11 同时验证链接确认框。 |
 | src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 通过 | gdi_render、software | GDI 逐像素比较 ä、é 和筛选 äé 后的 é，未命中标签无红色墨迹。双端检查中文双宽后缀、邻格和最终 URI。 |
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |

@@ -84,6 +84,21 @@ TUI 与启动配置使用独立的 JavaScript 环境。TUI 不提供宿主 `term
 
 ## 启动配置
 
+在 `[main]` 中可以单独调整字符网格和字形位置。裸数字按点计算，带 `px` 的字符串使用设备像素。下例将每行设为 32 像素，字距增加 3 像素，文字左移 1.5 点并下移 3 像素。
+
+```toml
+[main]
+line-height = "32px"
+letter-spacing = "3px"
+horizontal-letter-offset = -1.5
+vertical-letter-offset = "3px"
+underline-offset = 1.5
+underline-thickness = "2px"
+strikeout-thickness = 1.5
+```
+
+行高随字体缩放，间距和偏移保留指定单位。下划线偏移从基线向下计算。行高和线宽必须为正，字距和偏移可为负。网格宽度至少为 1 像素。过大的偏移会使文字在单元格边界被裁剪。
+
 独立窗口可以在 `[tweak]` 中调整 PTY 连续输出的重绘时机。以下为默认值，单位为纳秒。
 
 ```toml
