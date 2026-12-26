@@ -16,6 +16,8 @@ cmake --build build/native
 ctest --test-dir build/native --output-on-failure
 ~~~
 
+Linux 配置时，CMake 为找到的 `tmux`、`fzf`、`htop` 和 `btop` 分别注册真实 PTY 测试。可用 `ctest --test-dir build/native -L application --output-on-failure` 单独运行。若程序放在独立目录，配置时追加 `-DCMAKE_PROGRAM_PATH=/path/to/bin`。缺少的程序不会注册测试，验收时请核对测试名称。Windows 找到 `fzf.exe` 后会注册 Session、嵌入窗口和独立窗口三项测试。
+
 macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，尚未实机验证。在不同系统上使用不同构建目录。Linux 已有 Make 时可以省略 `-G Ninja`。构建不需要额外脚本。Windows 生成 `build/native/termole.exe`，Linux 生成 `build/native/termole`。
 
 ## 运行

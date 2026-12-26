@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-加入 Windows 真实 fzf 回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 65 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 51/51、Linux 53/53 只说明已编入的测试通过。
+加入 Linux 真实应用回归后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 65 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 216 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 51/51、Linux 57/57 只说明已编入的测试通过。
 
 ### 第一轮先复现用户现场
 
@@ -214,7 +214,9 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 ## 应用验收
 
-Windows 配置 CMake 时找到 `fzf.exe` 后启用 `t06_fzf`、`visual_fzf_interaction` 和 `visual_fzf_standalone`。0.75.0 实测真实 ConPTY，按上下键切换高亮，Esc 返回 130，第二次输入 `ban` 只剩 `banana`，Enter 返回 0，随后 CMD 收到 `hello` 并正常退出。`build/audit-win/fz-*.bmp` 记录嵌入和独立窗口的主屏、移动、筛选和恢复。取消和确认后下半区非背景像素均为零，光标在预期单元格。独立窗口按实际 DPI 捕获 81×25 网格，逐字节验证回传行。候选文件使用 CRLF，避免 CMD 分组 echo 管道添加尾空格。三项各连续通过五次。Ubuntu 未找到 fzf 或 nvim，已找到 tmux。全套 Windows 51/51、Linux 53/53。
+Windows 配置 CMake 时找到 `fzf.exe` 后启用 `t06_fzf`、`visual_fzf_interaction` 和 `visual_fzf_standalone`。0.75.0 实测真实 ConPTY，按上下键切换高亮，Esc 返回 130，第二次输入 `ban` 只剩 `banana`，Enter 返回 0，随后 CMD 收到 `hello` 并正常退出。`build/audit-win/fz-*.bmp` 记录嵌入和独立窗口的主屏、移动、筛选和恢复。取消和确认后下半区非背景像素均为零，光标在预期单元格。独立窗口按实际 DPI 捕获 81×25 网格，逐字节验证回传行。候选文件使用 CRLF，避免 CMD 分组 echo 管道添加尾空格。三项各连续通过五次。
+
+Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1.4.6，各连续五次通过。后三者从 Ubuntu 软件源解压至 `build/history/ubuntu-apps/usr/bin`，通过 CMAKE_PROGRAM_PATH 注册。tmux 实测分屏、切换、放大和还原。状态栏移到新底行时，窗格内首次 stty 仍可能是旧尺寸，验证最终稳定为 39×124。POSIX 会话在同一锁内改变 PTY 和网格尺寸，避免读取线程提前处理新尺寸的重绘。fzf 回传 banana，两种监视器放大到 132×44 后核对末行内容和两次刷新。四项均核对退出码、主屏、可见光标、鼠标模式和后续输入。未据此判定 X11 像素和按键事件通过。全套 Windows 51/51、Linux 57/57。
 
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 

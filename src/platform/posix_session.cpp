@@ -151,8 +151,10 @@ bool PosixSession::resize(unsigned short columns, unsigned short rows, std::stri
         return false;
     }
     if (!pty_) { error = "PTY is closed"; return false; }
-    if (!pty_->resize(columns, rows, error)) return false;
+    // TIOCSWINSZ can immediately trigger a child redraw. Keep the reader
+    // from feeding that redraw to the old grid before the resize commits.
     std::lock_guard lock(mutex_);
+    if (!pty_->resize(columns, rows, error)) return false;
     if (termole_vt_resize_grid(vt_, columns, rows, width, height) != TERMOLE_CORE_OK) {
         error = "could not resize the terminal core";
         return false;
