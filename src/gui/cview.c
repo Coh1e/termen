@@ -942,7 +942,7 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     if (wcslen(family) >= sizeof(view->family) / sizeof(*view->family)) return false;
     int size = options->font_size > 0 ? options->font_size : 20;
     double base = options->font_points ? options->font_points*96.0/72 : size;
-    int pixels = (int)(termole_font_pixels(view->zoom,base,dpi)+0.5);
+    double pixels = termole_font_pixels(view->zoom,base,dpi);
     termole_gdi_renderer *next = termole_gdi_create(family, pixels, options->theme);
     if (!next) return false;
     view->logical = *options;

@@ -7,6 +7,7 @@
 #include "gui/font_coverage.h"
 
 #include <stdlib.h>
+#include <math.h>
 #include <wchar.h>
 #include <string.h>
 
@@ -127,10 +128,11 @@ const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned
     return r && style < 4 ? select_family(r, &cp, 1, style)->name : NULL;
 }
 
-termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_size, int theme)
+termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme)
 {
-    if (font_size < 6) font_size = 6;
-    if (font_size > 96) font_size = 96;
+    if (!(em >= 6)) em = 6;
+    if (em > 96) em = 96;
+    int font_size = (int)(em + 0.5);
     const wchar_t* family = (font_family && *font_family) ? font_family : L"Consolas";
 
     termole_gdi_renderer* renderer = calloc(1, sizeof(*renderer));
@@ -155,6 +157,16 @@ termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, int font_si
     GetTextExtentPoint32W(dc, L"M", 1, &extent);
     renderer->cell_width = (float)(extent.cx > 0 ? extent.cx : metrics.tmAveCharWidth);
     renderer->cell_height = (float)(metrics.tmHeight + metrics.tmExternalLeading);
+    /* GDI rounds the requested em and includes Windows-specific leading.
+       Use the unrounded em and the primary face's design metrics for layout. */
+    DWRITE_FONT_METRICS fm;
+    IDWriteFont_GetMetrics(renderer->families[0].coverage[0], &fm);
+    if (fm.designUnitsPerEm && (fm.ascent || fm.descent)) {
+        double unit = em / fm.designUnitsPerEm;
+        double height = ceil(unit * (fm.ascent + fm.descent + (fm.lineGap > 0 ? fm.lineGap : 0)));
+        renderer->cell_height = (float)height;
+        renderer->ascent = (int)round((height + unit * (fm.ascent - fm.descent)) / 2);
+    }
     SelectObject(dc, previous);
     DeleteDC(dc);
 

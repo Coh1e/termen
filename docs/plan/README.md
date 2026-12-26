@@ -82,6 +82,8 @@ Windows、Linux 的 config 核对 8x6、8 个无效边距与失败保留，以�
 
 Windows 和 Linux 单独复跑 software 通过。使用真实 VT 帧验证主题恢复后全帧像素一致，显式背景 #164258 即使与默认背景同色，擦除到行尾后也不跟随默认背景变化。该用例使用固定字形掩码，未验证系统字体。
 
+Windows Release 65/65（build/history/fresh-metrics.xml）。同机 120 DPI，实际 TOML SHA256 838AC017FC5BF6C2A66D34689C4BB69920888152787885EF55F415462A7FE74D。build/history/desktop/ 下 zig.png 与 current-fixed.png 使用 80×24 和隔离的 Clink 状态，客户区均 1300×764，背景 #282c34，左侧 120px 内标签主色 #e5c07b，前四个非背景像素带 y=16–34、46–65、76–102、109–127，右下角为背景色。旧版截图 current.png 记录修复前 1300×860。原尺寸 zig-full.png 为 1924×950，current-full.png 为 1940×950，仍差一列且超屏右下角均白，须单独验证窗口约束和实际可见边缘。旧 C 只接受旧配置格式，old-fixed.png 采用 --gui、80×24、Cascadia Mono 21 DIP、CMD 直接运行同一 fastfetch 配置，1230×732 浅色窗口，不作同主题或 Clink 结论。未逐像素对齐抗锯齿。
+
 旧 Zig 字体筛选测试 3/3（含入口，build/history/zig-font-audit.log）。当前 Windows gdi_render 和 Linux ft_font 分别复跑通过。单色字形优先选择覆盖单元格内全部可见码点的字体，连接符、变体选择符和标签不单独要求字形。普通 VT 帧和链接快照通过扩展表保留超出 8 个内联码点的文本，未改公开单元格布局。双端 sized_text 逐字节输入基字符和 16 个组合符号，验证普通帧和重置后的冻结帧均传递完整 17 个码点到绘制回调。全套后追加 session_contract 的选区原文断言，双端单独复跑通过，覆盖重排、重置和释放终端。尚未验证独立粗斜体配置与真实桌面长簇合成，Linux FreeType 仍逐码点叠画。
 
 旧 Zig 窗口筛选测试 5/5（含入口，build/history/zig-resize-names.log）。当前 config 覆盖四边边距和居中模式。windows_reload、windows_grid_resize 验证按拖动边吸附、延迟与即时重排、松手提交、重载字体时保留网格或固定窗口。x11_padding 在 Xvfb 验证尺寸提示、绘制原点和 PTY 从 93×27 到 94×28 的变化。尚未验证真实桌面全屏往返与跨渲染器视觉一致性。
@@ -91,7 +93,7 @@ Windows 45/45、WSL Ubuntu 50/50 通过。config 检查 [url] 的字符集、下
 - [ ] 用实际配置和脱敏样本逐项检查路径优先级、历史键及别名、类型、默认值、包含、覆盖、诊断、--check-config 和失败回滚。
 - [ ] 检查字体链、字号和 DPI、窗口尺寸与边距、标题、目录、光标、鼠标、滚动、选区、快捷键、深浅主题切换、16/256 色、搜索与滚动条。每项覆盖解析、传递和实际效果。
 
-实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入字体回退测试后 Windows 24/24 和 Linux 27/27 通过。Windows ConPTY 和 X11 均实测程序动态标题与 main.locked-title，X11 另测标题回退。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 截图为空白，三版对照仍未完成。
+实际 TOML 已通过 --check-config。新增导入顺序、循环、资源限制、失败回滚、调色板和 CLI 测试后，加入字体回退测试后 Windows 24/24 和 Linux 27/27 通过。Windows ConPTY 和 X11 均实测程序动态标题与 main.locked-title，X11 另测标题回退。Windows 在 125% DPI 下已核对 fastfetch 配色、10 物理像素边距和 1px 竖线。Zig 已通过 PrintWindow 客户区捕获，三版完整对照仍未完成。
 
 Windows 32/32、Linux 33/33。windows_reload 使用独立 TOML 和真实窗口消息循环，验证 Ctrl+Shift+F5 后标题、背景、已有索引色、字体网格、ConPTY 列数、滚轮和非法重载回滚。windows_cmd_quotes 复现 main.shell 拆分再拼接使 CMD 的 set "NO_COLOR=" 变成赋空格，子进程返回 41。保留原命令行后返回 37，显式 -e 仍按参数数组处理。实际配置复测 fastfetch 从纯白恢复黄色标签与绿色百分比，截图保存在本地 build/publish-030/toml-clink-{clear,fixed-clear}.png。
 
@@ -112,7 +114,7 @@ Windows 无显式尺寸时按 80×24 初始化，保留显式像素尺寸和 TOM
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
 
-Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。16pt 在 125% 下按 27px 绘制，120×30 客户区实测 1940×1070。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字仍待核对。
+Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。此前 16pt 在 125% 下按 27px 绘制，120×30 客户区为 1940×1070。改用 DirectWrite 设计度量和未取整字号后行高由 35px 降至 31px。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字仍待核对。
 
 Windows 单击空白处曾留下默认选区色 #264f78，已按 Zig 的拖选行为改为跨格后才激活选区。windows_reload 以隐藏窗口检查单击、拖选、取消的像素。实际 TOML 启动 CMD、Clink 和 fastfetch，限定 80×24 并隔离 Clink 状态，点击前后 #282c34、拖选 #5a6374、取消后 #282c34。原截图的具体操作未知。
 

@@ -98,6 +98,14 @@ int main(void)
     }
     check(ink > 20, "renderer paints non-background pixels");
 
+    termole_gdi_renderer *toml = termole_gdi_create(
+        L"Cascadia Mono, Microsoft YaHei, Segoe UI Emoji", 16.0*120/72, 0);
+    check(toml != NULL, "create 16pt fallback chain at 125 percent");
+    if (toml && !wcscmp(termole_gdi_family(toml,'A',0),L"Cascadia Mono"))
+        check(termole_gdi_cell_width(toml)==16 && termole_gdi_cell_height(toml)==31,
+              "Cascadia Mono grid matches DirectWrite at fractional em");
+    termole_gdi_destroy(toml);
+
     termole_gdi_renderer *large = termole_gdi_create(L"Consolas, Segoe UI Emoji", 32, 0);
     if (!large) return 1;
     termole_gdi_colors(large, 0xffffff, 0);
