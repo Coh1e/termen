@@ -2,6 +2,7 @@
 #include "common/limits.h"
 #include "core/terminal.h"
 #include "core/links.h"
+#include "core/search.h"
 #include "core/frame_text.h"
 #include "core/decoration.h"
 #include "core/utf8.h"
@@ -14,6 +15,7 @@ static constexpr char32_t default_delimiters[]=U",│`|:\"'()[]{}<>";
 struct termole_vt {
     std::u32string delimiters=default_delimiters;
     termole::Terminal screen;
+    termole::Search search;
     termole::Utf8Decoder decoder;
     termole_vt_callbacks hooks{};
     termole_frame frame{};
@@ -114,6 +116,7 @@ termole_core_status termole_vt_resize(termole_vt* vt, uint16_t cols, uint16_t ro
     if (!vt || !valid_size(cols, rows)) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] {
         vt->screen.resize(cols, rows);
+        vt->search.invalidate();
         vt->offset = 0;
         vt->first = vt->last = vt->anchor = -1;
     });
@@ -271,6 +274,26 @@ termole_core_status termole_vt_scroll_prompt(termole_vt* vt, int direction) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     vt->offset = vt->screen.prompt_offset(vt->offset,direction);
     return TERMOLE_CORE_OK;
+}
+
+termole_core_status termole_vt_search(termole_vt* vt, termole_search_action action,
+    const char* query, size_t length, int64_t preferred, termole_search_result* out) {
+    if (!vt || !out || (!query && length) || length > 4096 || preferred < -1 ||
+        action < TERMOLE_SEARCH_UPDATE || action > TERMOLE_SEARCH_ACCEPT)
+        return TERMOLE_CORE_INVALID_ARGUMENT;
+    termole_core_status result = TERMOLE_CORE_OK;
+    auto status = checked([&] {
+        result = vt->search.run(vt->screen, vt->output_serial, vt->offset, vt->first,
+            action, {query ? query : "", length}, preferred, *out);
+        if (result != TERMOLE_CORE_OK) return;
+        vt->offset = static_cast<int>(out->scroll_offset);
+        vt->first = out->first;
+        vt->last = out->last;
+        vt->anchor = -1;
+        vt->block = false;
+        vt->unit = 0;
+    });
+    return status == TERMOLE_CORE_OK ? result : status;
 }
 
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines) {

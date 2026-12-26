@@ -242,6 +242,20 @@ int termole_vt_prompt_offset(termole_vt* vt, int offset, int direction);
 termole_core_status termole_vt_scroll_prompt(termole_vt* vt, int direction);
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines);
 
+typedef enum {
+    TERMOLE_SEARCH_UPDATE, TERMOLE_SEARCH_OLDER, TERMOLE_SEARCH_NEWER,
+    TERMOLE_SEARCH_REFRESH, TERMOLE_SEARCH_CANCEL, TERMOLE_SEARCH_ACCEPT
+} termole_search_action;
+typedef struct {
+    uint64_t total, position; /* Newest is 1. Zero indicates no selection. */
+    int64_t first, last; /* Inclusive document cells, or -1. */
+    uint32_t scroll_offset, cached;
+} termole_search_result;
+/* UPDATE takes literal UTF-8 and an optional preferred document cell (-1 for newest).
+ * Other actions reuse the active query. CANCEL restores the starting viewport. */
+termole_core_status termole_vt_search(termole_vt* vt, termole_search_action action,
+    const char* query, size_t length, int64_t preferred, termole_search_result* out);
+
 /* Selects a range in active-screen cell coordinates (viewport rows). */
 termole_core_status termole_vt_select_range(termole_vt* vt, int32_t r, int32_t c,
                                              int32_t end_r, int32_t end_c, int block);

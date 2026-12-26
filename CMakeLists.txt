@@ -25,6 +25,7 @@ add_library(termole_core STATIC
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
   src/core/links.cpp
+  src/core/search.cpp
   src/core/terminal.cpp
   src/core/notification.cpp
   src/core/utf8.cpp)
@@ -65,6 +66,9 @@ if(BUILD_TESTING)
   target_include_directories(sized_text_test PRIVATE src)
   target_link_libraries(sized_text_test PRIVATE termole_core)
   add_test(NAME sized_text COMMAND sized_text_test)
+  add_executable(search_test tests/search_test.cpp)
+  target_link_libraries(search_test PRIVATE termole_core)
+  add_test(NAME search COMMAND search_test)
   add_executable(links_test tests/links_test.c)
   target_include_directories(links_test PRIVATE src)
   target_link_libraries(links_test PRIVATE termole_core)
@@ -427,17 +431,23 @@ file(CONFIGURE OUTPUT "${quickjs_dir}/termole-quickjs.c" CONTENT "@engine@" @ONL
 add_library(termole_quickjs STATIC
   "${quickjs_dir}/termole-quickjs.c"
   "${quickjs_dir}/dtoa.c"
+  "${quickjs_dir}/libregexp.c")
+add_library(termole_unicode_tables STATIC
   "${quickjs_dir}/cutils.c"
-  "${quickjs_dir}/libregexp.c"
   "${quickjs_dir}/libunicode.c")
-set_target_properties(termole_quickjs PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+target_include_directories(termole_unicode_tables SYSTEM PUBLIC "${quickjs_dir}")
+target_compile_definitions(termole_unicode_tables PRIVATE _GNU_SOURCE)
+target_link_libraries(termole_quickjs PRIVATE termole_unicode_tables)
+set_target_properties(termole_quickjs termole_unicode_tables PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_definitions(termole_quickjs PRIVATE _GNU_SOURCE CONFIG_VERSION="2026-06-04")
 target_include_directories(termole_quickjs PUBLIC "${quickjs_dir}")
 if(MINGW)
+  target_compile_definitions(termole_unicode_tables PRIVATE __USE_MINGW_ANSI_STDIO=1)
   target_compile_definitions(termole_quickjs PRIVATE __USE_MINGW_ANSI_STDIO=1)
 elseif(UNIX)
   target_link_libraries(termole_quickjs PUBLIC m Threads::Threads)
 endif()
+target_link_libraries(termole_core PRIVATE termole_unicode_tables)
 target_link_libraries(termole_config PRIVATE termole_quickjs termole_core)
 
 # Keep the single-file executable self-contained, including license texts.

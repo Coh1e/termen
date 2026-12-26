@@ -399,12 +399,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端 URI 和传参通过，Linux 验证第二窗口 Shell 目录 |
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
-| src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | 待映射 | 未测 |
-| src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | 待映射 | 未测 |
-| src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | 待映射 | 未测 |
+| src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | search | 双端通过，新增输出保留旧命中，覆盖后清空 |
+| src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | search | 双端通过 14 万命中、缓存上限和双向循环，未直接检查内部槽位 |
+| src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | search | 双端通过覆盖、重排、主备屏及重置 |
 | src/vt.zig:7797 | search extension preserves typed case across different UTF-8 lengths | 通过 | 待映射 | 未测 |
-| src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | 待映射 | 未测 |
-| src/vt.zig:7850 | Unicode smart search folds lowercase queries and keeps original text | 通过 | 待映射 | 未测 |
+| src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | search | 双端通过跨行、宽字和大小写，待补扩展选词 |
+| src/vt.zig:7850 | Unicode smart search folds lowercase queries and keeps original text | 通过 | search | 双端通过重音、希腊末尾 sigma 和保留原文 |
 | src/vt.zig:7869 | search word extension consumes separators directionally | 通过 | 待映射 | 未测 |
 | src/vt.zig:7885 | search word and token extension classify OSC 66 text and cross wide wrap gaps | 通过 | 待映射 | 未测 |
 | src/vt.zig:7914 | character search extension skips unused cells but retains real spaces and hard breaks | 通过 | 待映射 | 未测 |
@@ -415,7 +415,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8035 | search after reset ignores old viewport anchors even on the same screen | 通过 | 待映射 | 未测 |
 | src/vt.zig:8055 | an alternate-screen search does not move the primary viewport on cancellation | 通过 | 待映射 | 未测 |
 | src/vt.zig:8071 | search cancellation follows new output if started at the bottom | 通过 | 待映射 | 未测 |
-| src/vt.zig:8085 | search wraps through soft-wrapped history, clears misses and restores viewport | 通过 | 待映射 | 未测 |
+| src/vt.zig:8085 | search wraps through soft-wrapped history, clears misses and restores viewport | 通过 | search | 双端通过循环、未命中清选区和恢复滚动位置 |
 | src/vt.zig:8116 | prompt navigation follows OSC 133 markers | 通过 | command_output | 双端通过，从底部反向和顶部正向导航后核对完整视口 |
 | src/vt.zig:8132 | prompt navigation skips continuation lines and clamps at the active screen | 通过 | command_output | 双端通过，六次跳转跳过续行并在两端停止 |
 | src/vt.zig:8148 | shell markers preserve ordering, decoded commands and optional signed status | 通过 | command_output、windows_reload、x11_wheel_reload | 双端通过，分片输入、中文解码、缺省及负退出码、32 条上限、禁用和重置 |
