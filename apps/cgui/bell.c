@@ -130,7 +130,7 @@ static bool launch(bell_state *state,const char *command)
 
 // Filter a drained batch for the window. An explicit OSC request takes
 // precedence over the synthetic bell notice, even when it is suppressed.
-void bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch *batch,
+int bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch *batch,
                  unsigned effects,bool focused,bool visible,uint64_t now)
 {
     if (!batch->notification_count && (effects&BELL_NOTIFY)) {
@@ -140,15 +140,16 @@ void bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch
     }
     unsigned start=batch->script_start;
     batch->script_start=batch->notification_count;
-    if (cfg->disable_notifications || now<state->next_notification) return;
+    if (cfg->disable_notifications || now<state->next_notification) return -1;
     for (unsigned i=0;i<batch->notification_count;++i) {
         if (!termole_notification_allowed(&batch->notifications[i],!cfg->allow_focused_notifications,
                                           focused,visible)) continue;
         state->next_notification=now+1000;
         batch->notification_count=(uint8_t)(i+1);
         batch->script_start=(uint8_t)(i<start ? i+1 : i);
-        break;
+        return (int)i;
     }
+    return -1;
 }
 
 void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects)

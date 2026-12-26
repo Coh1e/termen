@@ -258,7 +258,7 @@ typedef struct termole_notification {
     char id[129], app_name[256], category[256], sound_name[256];
     char labels[768];
     uint16_t label_offsets[8];
-    uint8_t button_count;
+    uint8_t button_count, button; /* 0 for body clicks, otherwise one-based. */
     uint8_t urgency, visibility; /* low/normal/critical, always/unfocused/invisible */
     int32_t timeout_ms; /* -1 uses the desktop default */
     uint8_t focus, report_click, report_close;

@@ -1,5 +1,6 @@
 #include "main.h"
 #include "bell.h"
+#include "tray.h"
 #include "cli.h"
 #include <termole/cview.h>
 
@@ -59,6 +60,9 @@ static int env_int(const wchar_t* name, int fallback)
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
+    case TERMOLE_TRAY_EVENT:
+        PostMessageW(window,TERMOLE_TRAY_DISPATCH,wparam,lparam);
+        return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO *limits = (MINMAXINFO *)lparam;
         /* A requested character grid can exceed the current monitor. */
@@ -211,6 +215,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t initial_title[1024];
     GetWindowTextW(window, initial_title, 1024);
     MSG message;
+    tray_state tray={.window=window,.session=g_session,
+                     .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
     bell_state bell={0};
     bool service_messages=false;
     for (;;) {
@@ -224,7 +230,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             bool active=GetFocus()==termole_cview_hwnd(g_view);
             uint64_t now=GetTickCount64();
             unsigned effects=bell_update(&bell,&current,batch.ring,active,now);
-            bell_filter(&bell,&current,&batch,effects,active,IsWindowVisible(window) && !IsIconic(window),now);
+            bool visible=IsWindowVisible(window) && !IsIconic(window);
+            if (tray.shown && (current.disable_notifications ||
+                !termole_notification_allowed(&tray.message,!current.allow_focused_notifications,active,visible)))
+                tray_clear(&tray,true);
+            int selected=bell_filter(&bell,&current,&batch,effects,active,visible,now);
+            tray_update(&tray,&batch,selected);
             bell_dispatch(&bell,&current,effects);
             if (effects&BELL_SOUND) MessageBeep(MB_OK);
             if (effects&BELL_URGENT) {
@@ -248,6 +259,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 if (!PeekMessageW(&message,NULL,0,0,PM_REMOVE)) continue;
                 if (message.message==WM_QUIT) break;
             } else if (GetMessageW(&message,NULL,0,0)<=0) break;
+        }
+        if (message.message==TERMOLE_TRAY_DISPATCH && message.hwnd==window) {
+            tray_event(&tray,host,message.wParam,message.lParam);
+            continue;
         }
         if (message.message == WM_TIMER && message.hwnd == window) {
             if (host) {
@@ -324,6 +339,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             current = next;
             if (update==SCRIPT_SETTINGS) continue;
             termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
+            tray_clear(&tray,true);
             script_close(host);
             host=replacement;
             termole_session_reset_shell_events(g_session,host!=NULL);
@@ -341,6 +357,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    tray_clear(&tray,false);
     bell_close(&bell);
     if (!options->host) script_close(host);
     termole_cview_destroy(g_view);

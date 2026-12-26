@@ -1,0 +1,20 @@
+#pragma once
+#include "main.h"
+
+#define TERMOLE_TRAY_EVENT (WM_APP+0x360)
+#define TERMOLE_TRAY_DISPATCH (WM_APP+0x361)
+
+typedef struct {
+    HWND window;
+    termole_session *session;
+    BOOL (WINAPI *notify)(DWORD,PNOTIFYICONDATAW);
+    UINT id;
+    uint64_t deadline;
+    bool shown, scripted;
+    termole_notification message;
+} tray_state;
+
+void tray_clear(tray_state *tray,bool report);
+void tray_update(tray_state *tray,const termole_shell_batch *batch,int selected);
+void tray_event(tray_state *tray,script_host *host,WPARAM id,LPARAM event);
+HMENU tray_menu(const termole_notification *message);

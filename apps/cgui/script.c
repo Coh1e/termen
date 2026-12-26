@@ -361,7 +361,7 @@ static JSValue register_listener(JSContext *ctx,JSValueConst self,int argc,JSVal
             if ((unsigned char)name[i]<=32 || name[i]==127) error="invalid command name";
         if (find_command(host,name,length)) error="duplicate command";
     } else {
-        static const char *events[]={"ready","reload","focus","blur","resize","bell","notification","promptStart","inputStart","commandStart","commandEnd"};
+        static const char *events[]={"ready","reload","focus","blur","resize","bell","notification","notificationClick","promptStart","inputStart","commandStart","commandEnd"};
         for (size_t i=0;i<sizeof events/sizeof *events;++i)
             if (strlen(events[i])==length && !memcmp(events[i],name,length)) event=events[i];
         if (!event) error="unknown event";
@@ -692,7 +692,7 @@ static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task
         }
         bool muted=!notice->sound_name[0] || !strcmp(notice->sound_name,"silent");
         return JS_DefinePropertyValueStr(ctx,arg,"buttons",buttons,JS_PROP_C_W_E)>=0 &&
-               JS_DefinePropertyValueStr(ctx,arg,"button",JS_NewInt32(ctx,0),JS_PROP_C_W_E)>=0 &&
+               JS_DefinePropertyValueStr(ctx,arg,"button",JS_NewInt32(ctx,notice->button),JS_PROP_C_W_E)>=0 &&
                JS_DefinePropertyValueStr(ctx,arg,"muted",JS_NewBool(ctx,muted),JS_PROP_C_W_E)>=0;
     }
     const termole_shell_event *item=&task->shell;
@@ -865,6 +865,12 @@ static bool queue_event(script_host *host,const char *event,int cols,int rows,
 bool script_queue(script_host *host,const char *event,int cols,int rows)
 {
     return queue_event(host,event,cols,rows,NULL,NULL,NULL);
+}
+
+bool script_notification_click(script_host *host,const termole_notification *notice,int cols,int rows)
+{
+    if (!notice || notice->button>notice->button_count) return false;
+    return queue_event(host,"notificationClick",cols,rows,NULL,NULL,notice);
 }
 
 void script_shell_events(script_host *host,const termole_shell_batch *batch,int cols,int rows)

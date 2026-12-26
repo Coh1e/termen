@@ -82,6 +82,22 @@ int main(void)
     script_tick(peer,&io);
     CHECK(script_wait(peer,1000)==1000);
     script_close(peer);
+#ifdef _WIN32
+    CHECK(script_load_peer(host,L"notice-click.js",&other,&peer));
+#else
+    CHECK(script_load_peer(host,"notice-click.js",&other,&peer));
+#endif
+    script_bind(peer,&other);
+    termole_notification clicked={.title="A",.body="B",.app_name="工具",.category="job,done",
+        .labels="A&B\0打开🦀",.label_offsets={0,4},.button_count=2,.button=2};
+    CHECK(script_notification_click(peer,&clicked,90,32));
+    CHECK(script_notification_click(peer,&clicked,90,32));
+    memset(&clicked,0,sizeof clicked);
+    script_tick(peer,&io);
+    startup_config changed;
+    CHECK(script_take(peer,&changed)==SCRIPT_SETTINGS && !strcmp(changed.title,"clicked"));
+    CHECK(script_notification_click(peer,&clicked,90,32) && script_wait(peer,1000)==1000);
+    script_close(peer);
     const char markers[]="\a\a\033]777;notify;标题;消息🦀\a\033]9;next;second\a"
                          "\033]133;A\a\033]133;B\a\033]133;C;cmdline_url=echo%20%E4%B8%AD\a"
                          "\033]133;C;cmdline=skip\a\033]133;D;;err=failure\a";

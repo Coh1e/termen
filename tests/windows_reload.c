@@ -1,4 +1,5 @@
 #include "main.h"
+#include "tray.h"
 #include <termole/cview.h>
 #include "selection_gestures.h"
 #include "core/palette.h"
@@ -31,6 +32,52 @@ static const struct {
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\ntitle='Final'\nlocked-title=true\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
      L"Final", RGB(101,67,33)}
 };
+
+static BOOL WINAPI probe_icon(DWORD action,PNOTIFYICONDATAW icon)
+{
+    return action==NIM_DELETE || (action==NIM_ADD && icon->hIcon && icon->dwInfoFlags==NIIF_ERROR &&
+        !wcscmp(icon->szInfoTitle,L"Termole") && !wcscmp(icon->szInfo,L"long title 标题"));
+}
+
+static int tray_lifetime(void)
+{
+    HWND target=CreateWindowExW(0,L"STATIC",L"",0,0,0,0,0,HWND_MESSAGE,NULL,NULL,NULL);
+    if (!target) return 0;
+    tray_state tray={.window=target,.notify=probe_icon};
+    termole_shell_batch batch={.notification_count=1,
+        .notifications={{.title="long title 标题",.urgency=2,.sound_name="info",.timeout_ms=125}}};
+    tray_update(&tray,&batch,0);
+    tray_event(&tray,NULL,tray.id-1,NIN_BALLOONTIMEOUT);
+    tray_event(&tray,NULL,tray.id-1,NIN_BALLOONUSERCLICK);
+    tray_event(&tray,NULL,tray.id,WM_RBUTTONUP);
+    tray_event(&tray,NULL,tray.id,NIN_BALLOONSHOW);
+    int ok=tray.shown && tray.deadline;
+    tray.deadline=1;
+    tray_update(&tray,&batch,-1);
+    ok=ok && !tray.shown && !tray.deadline;
+    batch.notifications[0].timeout_ms=0;
+    tray_update(&tray,&batch,0);
+    ok=ok && tray.shown && !tray.deadline;
+    tray_event(&tray,NULL,tray.id,NIN_BALLOONHIDE);
+    ok=ok && !tray.shown;
+    DestroyWindow(target);
+    return ok;
+}
+
+static unsigned adds,deletes;
+static BOOL WINAPI tray_probe(DWORD action,PNOTIFYICONDATAW icon)
+{
+    if (action==NIM_DELETE) { ++deletes; return TRUE; }
+    if (action!=NIM_ADD || !icon->hIcon || !(icon->dwInfoFlags&NIIF_NOSOUND)) return FALSE;
+    ++adds;
+    if (adds==1) return !wcscmp(icon->szInfoTitle,L"job") && !wcscmp(icon->szInfo,L"done");
+    if (adds!=2 || wcscmp(icon->szInfoTitle,L"build") || wcscmp(icon->szInfo,L"中文")) return FALSE;
+    PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID-1,NIN_BALLOONUSERCLICK);
+    PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID,NIN_BALLOONSHOW);
+    PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID,NIN_BALLOONUSERCLICK);
+    PostMessageW(icon->hWnd,icon->uCallbackMessage,icon->uID,NIN_BALLOONUSERCLICK);
+    return TRUE;
+}
 
 static int save(void)
 {
@@ -66,6 +113,10 @@ static int child(void)
     wchar_t received;
     if (!WriteFile(out,notices,sizeof notices-1,&n,NULL) ||
         !ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!='Y') return 36;
+    const char probe[]="\033]99;i=probe:p=alive;\a";
+    if (!WriteFile(out,probe,sizeof probe-1,&n,NULL)) return 37;
+    for (const wchar_t *p=L"\033]99;i=probe:p=alive;0\033\\";*p;++p)
+        if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 38;
     Sleep(1050);
     char history[2048];
     int len=0;
@@ -84,9 +135,14 @@ static int child(void)
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
-                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]99;i=n:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033]99;i=probe:p=alive;\a\033]99;p=alive;\033\\\033[1;5H";
+                const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a\033]99;i=n:a=-focus,report:c=1:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
-                const wchar_t bound[]=L"\033]99;i=probe:p=alive;\033\\\033]99;i=0:p=alive;\033\\中文\0\033[AJ";
+                const wchar_t clicked[]=L"\033]99;i=n;\033\\\033]99;i=n:p=close;\033\\";
+                for (size_t j=0;j<ARRAYSIZE(clicked)-1;++j)
+                    if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=clicked[j]) return 39;
+                const char after[]="\033]99;p=alive;\033\\";
+                if (!WriteFile(out,after,sizeof after-1,&n,NULL)) return 40;
+                const wchar_t bound[]=L"\033]99;i=0:p=alive;\033\\中文\0\033[AJ";
                 for (size_t j=0;j<ARRAYSIZE(bound)-1;++j) {
                     if (!ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=bound[j]) return (int)((j+1)*65536+ch);
                 }
@@ -505,6 +561,14 @@ int main(int argc, char **argv)
         !GetTempFileNameW(dir,L"trl",0,path)) return 2;
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
     const wchar_t *args[]={L"child"};
+    termole_notification labels={.button_count=2,.labels="A&B\0打开",.label_offsets={0,4}};
+    HMENU menu=tray_menu(&labels);
+    wchar_t text[32];
+    if (!menu || GetMenuItemCount(menu)!=2 || GetMenuItemID(menu,1)!=2 ||
+        GetMenuStringW(menu,1,text,ARRAYSIZE(text),MF_BYCOMMAND)!=4 || wcscmp(text,L"A&&B")) return 92;
+    DestroyMenu(menu);
+    if (!tray_lifetime()) return 93;
+    options.notify_icon=tray_probe;
     options.path=path;
     options.session.program=exe;
     options.session.arguments=args;
@@ -514,14 +578,15 @@ int main(int argc, char **argv)
     if (!GetTempFileNameW(dir,L"tjs",0,script_path)) return 4;
     FILE *script=_wfopen(script_path,L"wb");
     if (!script) return 5;
-    fputs("let started=false,ended=false,bell=false,notice=false,joined=false;"
+    fputs("let started=false,ended=false,bell=false,notice=false,joined=false,clicks=0;"
+        "termole.on('notificationClick',e=>{if(e.title==='build'&&e.body==='中文'&&e.cols>0&&e.rows>0)++clicks});"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
         "termole.on('bell',()=>{bell=true});"
         "termole.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termole.send('Y')}"
         "else if(e.title==='suppressed')termole.send('X');"
         "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
-        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
+        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':clicks!==1?'C':'J'));"
           "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
           "termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
           "const selected=termole.text('selected');termole.select();"
@@ -549,6 +614,10 @@ int main(int argc, char **argv)
         failed=1;
     }
     CloseHandle(signal);
+    if (adds!=2 || deletes!=2) {
+        fprintf(stderr,"tray add=%u delete=%u\n",adds,deletes);
+        failed=1;
+    }
     script_close(host);
     DeleteFileW(script_path);
     DeleteFileW(path);

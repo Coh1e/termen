@@ -506,6 +506,12 @@ void NativeSession::set_colors(termole_color_defaults colors)
     ++revision_;
 }
 
+void NativeSession::active_notification(const termole_notification *message)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_active_notification(vt_,message);
+}
+
 void NativeSession::reset_shell_events(bool enable)
 {
     std::lock_guard lock(mutex_);

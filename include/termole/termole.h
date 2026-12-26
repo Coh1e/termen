@@ -247,6 +247,8 @@ termole_session_set_word_delimiters(termole_session* session, const char* text);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_colors(termole_session* session, termole_color_defaults colors);
 TERMOLE_API void TERMOLE_CALL
+termole_session_active_notification(termole_session* session, const termole_notification* message);
+TERMOLE_API void TERMOLE_CALL
 termole_session_reset_shell_events(termole_session* session, int enable);
 TERMOLE_API void TERMOLE_CALL
 termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch);

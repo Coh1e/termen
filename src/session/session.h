@@ -50,6 +50,7 @@ public:
     [[nodiscard]] std::optional<SessionFrame> frame_after(uint64_t revision) const;
     bool set_word_delimiters(const char* text);
     void set_colors(termole_color_defaults colors);
+    void active_notification(const termole_notification *message);
     void reset_shell_events(bool enable);
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);

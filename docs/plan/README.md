@@ -123,9 +123,12 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 - OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。图标、实际桌面点击和显示策略仍未完成。
 
-- OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。Windows 和 X11 窗口子进程都收到空存活列表，X11 还在中间插入 CSI 5 n 并核对应答顺序。当前窗口没有系统通知后端，能力列表仅声明已接入的部分，图标、动作回报、声音和焦点策略与旧版仍有差异。
+- OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。X11 在两次空存活查询中间插入 CSI 5 n 并核对应答顺序。能力列表仅声明已接入的部分，图标、动作回报、声音和焦点策略与旧版仍有差异。
 
 - 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。响铃命令和脚本通知已接入。Windows 41/41、WSL Linux 45/45。`config` 以可控时间检查命令聚焦策略、通知开关、可见性和两条独立的 1 秒限流。`windows_reload` 通过测试子进程和信号量验证带空格参数，`x11_wheel_reload` 在临时目录检查命令调用次数。两端均连续发送两条通知，验证只收到第一条回执，超过 1 秒后再验证分包中文通知。实际系统弹窗和点击仍待验收。
+
+- Windows 已接入 Shell_NotifyIconW。验证使用隐藏窗口、真实 ConPTY 子进程和注入的托盘接口，未向用户桌面发送通知。`windows_reload` 核对匿名活动编号 0、过期点击、菜单标签转义、超时、点击先于关闭及清空后查询。`session_script` 在两端验证点击快照、尺寸和注销。Linux 系统桌面后端和 Windows 实际弹窗、人工点击仍待验证。
+- 复跑结果见 `build/tray-win.log`（41/41）和 `build/theme-linux.log`（45/45）。Windows 首次接入时修正了存活查询仍期待空列表的断言。另一次 `t21_idle_paint` 五秒内由 5 增至 6，原因未定位。保持原断言连续复跑三次，计数 3→3、3→3、2→2，见 `build/tray-idle.log`，随后整套通过。
 
 ## Server 与 IPC
 

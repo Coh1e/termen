@@ -10,7 +10,7 @@ enum bell_effect {
     BELL_SOUND=1, BELL_URGENT=2, BELL_REDRAW=4, BELL_COMMAND=8, BELL_NOTIFY=16
 };
 
-void bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch *batch,
+int bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch *batch,
                  unsigned effects,bool focused,bool visible,uint64_t now);
 void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects);
 void bell_reap(bell_state *state);

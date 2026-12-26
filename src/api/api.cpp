@@ -275,6 +275,11 @@ void TERMOLE_CALL termole_session_set_colors(termole_session* session, termole_c
     if (session && session->implementation) session->implementation->set_colors(colors);
 }
 
+void TERMOLE_CALL termole_session_active_notification(termole_session* session,const termole_notification* message)
+{
+    if (session && session->implementation) session->implementation->active_notification(message);
+}
+
 void TERMOLE_CALL termole_session_reset_shell_events(termole_session* session, int enable)
 {
     if (session && session->implementation) session->implementation->reset_shell_events(enable != 0);

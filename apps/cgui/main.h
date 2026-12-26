@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include "config.h"
+#include <shellapi.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,6 +11,7 @@ extern "C" {
 
 typedef struct termole_cgui_options {
     termole_session_options session;
+    BOOL (WINAPI *notify_icon)(DWORD,PNOTIFYICONDATAW);
     bool borderless;
     int width;
     int height;
