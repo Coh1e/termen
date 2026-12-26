@@ -8,6 +8,7 @@
 #include "standalone_palette.h"
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
 #include <string.h>
 
@@ -36,7 +37,7 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\nscrollback-indicator='ffffff ff00ff'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
@@ -102,6 +103,9 @@ static int save(void)
     if (!f) return 0;
     int ok=stage || fprintf(f,"[bell]\nsystem=false\nvisual=true\ncommand-focused=true\n"
         "command='\"%s\" bell-probe %s \"two words\"'\n[desktop-notifications]\ninhibit-when-focused=false\n",bell_exe,bell_name)>0;
+    if (!stage && !getenv("TERMOLE_TEST_OSC_OVERLAYS"))
+        ok=ok && fputs("[colors-dark]\nscrollback-indicator='ffffff ff00ff'\n"
+                     "search-box-match='102030 405060'\njump-labels='282c34 f6c982'\n",f)>=0;
     ok=ok && fputs(steps[stage].settings,f)>=0;
     return !fclose(f) && ok;
 }
@@ -167,11 +171,11 @@ static int child(void)
         if (!ReadConsoleW(in,&received,1,&n,NULL) || n!=1 || received!=*p) return 38;
     Sleep(1050);
     char history[2048];
-    int len=0;
+    int len=snprintf(history,sizeof history,"\033]4;3;#17ac59;12;#1683ac\a");
     for (int i=1;i<=28;++i)
         len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
                       i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : i==4 ? "\033]133;A\a" : "",i+20,i);
-    len+=snprintf(history+len,sizeof history-len,"\033[6;1H\033[2K" GESTURE_FIRST
+    len+=snprintf(history+len,sizeof history-len,"\033[12;1Hhttps://termole.invalid\033[6;1H\033[2K" GESTURE_FIRST
                   "\033[7;1H\033[2K" GESTURE_SECOND
                   "\033[8;1H\033[2K" GESTURE_SIZED
                   "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]176;Termole.Override\a\033]2;HistoryReady\a");
@@ -279,6 +283,18 @@ static int gesture_probe(HWND hwnd,int cw,int ch)
     return 1;
 }
 
+static int overlay_key(termole_cview *cv, HWND view, WPARAM key, int modified)
+{
+    BYTE keys[256]={0};
+    if (modified) keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
+    SetKeyboardState(keys);
+    MSG msg={view,WM_KEYDOWN,key,1};
+    int handled=termole_cview_filter_key(cv,&msg);
+    msg.message=WM_KEYUP;
+    termole_cview_filter_key(cv,&msg);
+    return handled;
+}
+
 static int history_probe(HWND view)
 {
     RECT r;
@@ -287,6 +303,8 @@ static int history_probe(HWND view)
     HBITMAP image=CreateCompatibleBitmap(dc,r.right,r.bottom);
     HGDIOBJ old=SelectObject(copy,image);
     int ok=1;
+    int dynamic=getenv("TERMOLE_TEST_OSC_OVERLAYS")!=NULL;
+    COLORREF indicator=dynamic ? RGB(22,131,172) : RGB(255,0,255);
     const int delta[]={0,39,1,120,-120,120,-120};
     const int row[]={5,5,4,3,5,3,5};
     for (int i=0;i<7;++i) {
@@ -294,7 +312,7 @@ static int history_probe(HWND view)
         SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
         int indicator_y=-1;
         for (int y=0;y<r.bottom;++y) {
-            if (GetPixel(copy,r.right-4,y)==RGB(255,0,255)) {indicator_y=y;break;}
+            if (GetPixel(copy,r.right-4,y)==indicator) {indicator_y=y;break;}
         }
         if ((row[i]==5 && indicator_y!=-1) || (row[i]==3 && (indicator_y<0 || indicator_y>r.bottom/4)) ||
             (row[i]==4 && indicator_y<r.bottom/3)) {
@@ -341,6 +359,17 @@ static int history_probe(HWND view)
             fprintf(stderr,"prompt step %d top=%lu\n",i,(unsigned long)GetRValue(GetPixel(copy,1,1)));
             ok=0;
         }
+    }
+    for (int link=0;link<2;++link) {
+        COLORREF expected=dynamic ? RGB(23,172,89) : link ? RGB(246,201,130) : RGB(64,80,96);
+        if (!overlay_key(cv,view,link ? 'O' : 'R',1)) ok=0;
+        SendMessageW(view,WM_PRINTCLIENT,(WPARAM)copy,PRF_CLIENT);
+        COLORREF actual=link ? GetPixel(copy,0,11*ch) : GetPixel(copy,r.right-1,r.bottom-1);
+        if (actual!=expected) {
+            fprintf(stderr,"overlay %d pixel %lx expected %lx\n",link,(long)actual,(long)expected);
+            ok=0;
+        }
+        if (!overlay_key(cv,view,VK_ESCAPE,0)) ok=0;
     }
     SetKeyboardState(saved);
     if (!gesture_probe(view,cw,ch)) ok=0;

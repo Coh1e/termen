@@ -515,7 +515,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 未测 | 待映射 | 未测 |
 | src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 未测 | 待映射 | 未测 |
 | src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 未测 | 待映射 | 未测 |
-| src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。 |
+| src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software、windows_overlay_palette、x11_overlay_palette、windows_reload、x11_wheel_reload | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。另用 Windows 隐藏窗口和 Xvfb 核对动态色与显式色，X11 同时验证链接确认框。 |
 | src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 未测 | 待映射 | 未测 |
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 未测 | terminal_modes、software | 部分，待窗口像素对照 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 未测 | 待映射 | 未测 |

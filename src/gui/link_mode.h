@@ -1,5 +1,6 @@
 #pragma once
 #include "core/links.h"
+#include "core/frame_text.h"
 #include "gui/keyboard.h"
 #include <termole/shortcuts.h>
 #include <string.h>
@@ -86,8 +87,8 @@ static inline bool link_draw(link_mode *mode,const termole_style *style,termole_
     } else mode->ready=true;
     size_t start=length>=capacity ? 0 : (capacity-length)/frame->columns*frame->columns;
     termole_cell cell={.width=1,.codepoint_count=1,
-        .foreground=style->has_jump_colors ? style->jump_fg : 0,
-        .background=style->has_jump_colors ? style->jump_bg : 0xffcc66};
+        .foreground=style->has_jump_colors ? style->jump_fg : frame_overlay_color(frame,style,0),
+        .background=style->has_jump_colors ? style->jump_bg : frame_overlay_color(frame,style,3)};
     static const char hex[]="0123456789ABCDEF";
     unsigned part=0;
     for (size_t i=start;i<capacity;++i) {

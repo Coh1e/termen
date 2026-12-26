@@ -243,6 +243,11 @@ static int query_palette(void)
 
 static int wheel_probe(Display *d, Window win)
 {
+    int dynamic=getenv("TERMOLE_TEST_OSC_OVERLAYS")!=NULL;
+    unsigned match=dynamic ? 0x17ac59 : 0x405060;
+    unsigned miss=dynamic ? 0x7239ae : 0xab2345;
+    unsigned jump=dynamic ? 0x17ac59 : 0xf6c982;
+    unsigned indicator=dynamic ? 0x1683ac : 0xff00ff;
     struct termios mode;
     if (tcgetattr(0,&mode)) return 15;
     mode.c_lflag &= ~(ECHO | ICANON | ISIG); /* Read Ctrl+Z instead of suspending the probe. */
@@ -254,6 +259,7 @@ static int wheel_probe(Display *d, Window win)
     fflush(stdout);
     if (!expect_reply("Y")) return 87;
     nanosleep(&(struct timespec){1,50000000},NULL);
+    fputs("\033]4;12;#1683ac\a",stdout);
     for (int i=1;i<=28;++i)
         printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
                i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
@@ -282,7 +288,7 @@ static int wheel_probe(Display *d, Window win)
         XImage *strip=XGetImage(d,win,attr.width-4,0,1,attr.height,AllPlanes,ZPixmap);
         if (!strip) return 45;
         int visible=0;
-        for (int y=0;y<attr.height;++y) if (XGetPixel(strip,0,y)==0xff00ff) visible=1;
+        for (int y=0;y<attr.height;++y) if (XGetPixel(strip,0,y)==indicator) visible=1;
         XDestroyImage(strip);
         if (visible != (step%2)) return 46+step;
         if (step%2 && (!wait_text(d,win,0x78a0c9,10) || !wait_text(d,win,0x506a86,90))) return 54+step;
@@ -442,25 +448,25 @@ static int wheel_probe(Display *d, Window win)
     fputs("\033[?2033l",stdout);
     fflush(stdout);
     if (!sized_ink(d,win)) return 128;
-    fputs("\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
+    fputs("\033]4;3;#17ac59;1;#7239ae\a\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 114;
-    if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||
+    if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !wait_box(d,win,match) ||
         !send_chord(d,win,XK_l,0) || !send_chord(d,win,XK_i,0) ||
         !send_chord(d,win,XK_n,0) || !send_chord(d,win,XK_k,0) ||
-        !send_chord(d,win,XK_z,0) || !wait_box(d,win,0xab2345) ||
-        !send_chord(d,win,XK_BackSpace,0) || !wait_box(d,win,0x405060) ||
+        !send_chord(d,win,XK_z,0) || !wait_box(d,win,miss) ||
+        !send_chord(d,win,XK_BackSpace,0) || !wait_box(d,win,match) ||
         !send_chord(d,win,XK_r,ControlMask) || !send_chord(d,win,XK_Escape,0) ||
         !wait_box(d,win,0x282c34) || !send_chord(d,win,XK_r,ControlMask) ||
         !expect_reply("\022")) return 129;
     if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !send_chord(d,win,XK_r,ControlMask) ||
-        !wait_box(d,win,0x405060) || !send_chord(d,win,XK_Return,0) ||
+        !wait_box(d,win,match) || !send_chord(d,win,XK_Return,0) ||
         !wait_box(d,win,0x282c34) || !send_chord(d,win,XK_Insert,ShiftMask) ||
         !expect_reply("Link")) return 130;
-    if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,0xf6c982,60)) return 115;
-    if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,0xf6c982)) return 116;
+    if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,jump,60)) return 115;
+    if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,jump)) return 116;
     if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;
-    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60)) return 118;
+    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,jump,60)) return 118;
     if (!send_chord(d,win,XK_s,ShiftMask)) return 120;
     /* Row four contains dir/file:abc. Copy mode includes file: and labels
        bottom-up, while launch mode offers only the web target. */
@@ -468,22 +474,22 @@ static int wheel_probe(Display *d, Window win)
     fputs("\033[?1002h\033[?1006h\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 126;
-    if (!link_click(d,win,Button1) || !wait_box(d,win,0xf6c982) ||
+    if (!link_click(d,win,Button1) || !wait_box(d,win,jump) ||
         !send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 124;
     if (!link_click(d,win,Button3) || !send_chord(d,win,XK_v,ControlMask|ShiftMask) ||
         !expect_reply("https://termole.invalid")) return 125;
     fputs("\033[?1002l\033[?1006l\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 127;
-    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,0xf6c982,60) ||
+    if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,jump,60) ||
         !send_chord(d,win,XK_a,ShiftMask) || !expect_reply("https://termole.invalid")) return 123;
     if (XGetSelectionOwner(d,XInternAtom(d,"CLIPBOARD",False))!=win) return 122;
     fputs("\033[H\033[2K",stdout);
     fflush(stdout);
-    if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !wait_box(d,win,0x405060) ||
+    if (!send_chord(d,win,XK_u,ControlMask|ShiftMask) || !wait_box(d,win,match) ||
         !send_chord(d,win,XK_d,0) || !send_chord(d,win,XK_8,0) ||
         !send_chord(d,win,XK_0,0) || !send_chord(d,win,XK_0,0) ||
-        !wait_box(d,win,0xab2345) || !send_chord(d,win,XK_Return,0) ||
+        !wait_box(d,win,miss) || !send_chord(d,win,XK_Return,0) ||
         !wait_box(d,win,0x282c34)) return 113;
     const KeySym entry_keys[]={XK_0,XK_1,XK_f,XK_6,XK_0,XK_d,XK_0,XK_Return};
     if (!send_chord(d,win,XK_u,ControlMask|ShiftMask)) return 109;
@@ -691,7 +697,12 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.app-id','Termole.Start');termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\njump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\nsearch-box-no-match='ffffff ab2345'\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    const char *overlay=getenv("TERMOLE_TEST_OSC_OVERLAYS") ? "" :
+        "jump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\n"
+        "search-box-no-match='ffffff ab2345'\nscrollback-indicator='ffffff ff00ff'\n";
+    char settings[2048];
+    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
+    if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"

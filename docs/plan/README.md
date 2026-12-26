@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充动态调色板和覆盖层测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 190 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 78/78、Linux 75/75 通过，均无跳过，见 build/history/fresh-overlayansi.xml 和 build/overlayansi-linux.xml。旧版 Direct2D 的主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充动态调色板和覆盖层测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 190 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 79/79、Linux 76/76 通过，均无跳过，见 build/history/fresh-overlaywin.xml 和 build/overlaywin-linux.xml。旧版 Direct2D 的主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -128,7 +128,7 @@ Windows 无显式尺寸时按 80×24 初始化，保留显式像素尺寸和 TOM
   - Zig 和新版 16 色采样一致，中文分隔符对齐，Emoji 均彩色但形状有差异，旧 C 的 Emoji 为单色。配置字体不含 U+E0B0、U+F120，新版修复前误画符号和空白，见 desktop/comparison。修复后与 Zig 均显示缺字框，每格 188 个非背景像素。Windows 78/78 无跳过，见 build/history/fresh-icons.xml。真实图标另见下项。
 - [ ] 验证基线、字宽行高、粗斜体、抗锯齿、Nerd Font、框线、块元素、Powerline、真彩色和属性、缩放滚动残影、全屏、最大化、无边框、多屏与空闲重绘。
   - 使用本地测试字体 JetBrainsMonoNerdFont-Regular.ttf（SHA256 A2F4268A1719B95D1F1448376173A42317919CB598423F18EA327EACA13DD916），不随产品分发。DirectWrite 家族名 JetBrainsMono Nerd Font 对应 GDI 名 JetBrainsMono NF。直接传长名时 GDI 取不到 U+E0B0、U+F120，使用字体元数据后字形编号为 1327、3581。Windows 临时加载该字体后运行 gdi_render_test.exe --nerd，Linux 运行 ft_font_test --nerd <字体文件>。两个图标分别有 302、135 和 320、166 个非背景像素，见 build/history/nerd-{gdi,ft}.log。Linux 此处验证 FreeType 掩码。
-  - 独立 TOML 显式指定图标字体和 16 色，Windows 120 DPI 的 80×24 窗口见 build/history/desktop/nerd-alias。新版实际显示 Powerline 和终端图标，Zig 在临时加载条件下仍为缺字框。旧 C 使用独立参数。省略 16 色时另发现 Zig 与新版内置调色板不同（例如 regular1 分别为 #cc6666 和 #c50f1f），见 build/history/desktop/nerd/report.json。独立窗口现按 Zig 默认 16 色初始化两套主题，未改 C 嵌入默认值。复测见 build/history/desktop/default-ansi/report.json，Windows 120 DPI、80×24、未设置调色板时 Zig 与新版的 16 个色块中心值逐项相同。实际 TOML 再测见 build/history/desktop/explicit-ansi/report.json，16 项显式颜色也一致。双端窗口查询 256 项，X11 验证 OSC 104 后恢复主题色。OSC 4 的前 16 色覆盖随帧快照传递。链接标签、搜索框和滚动指示器默认跟随动态色，专门设置的覆盖层颜色优先，见 software 的 overlay_palette。
+  - 独立 TOML 显式指定图标字体和 16 色，Windows 120 DPI 的 80×24 窗口见 build/history/desktop/nerd-alias。新版实际显示 Powerline 和终端图标，Zig 在临时加载条件下仍为缺字框。旧 C 使用独立参数。省略 16 色时另发现 Zig 与新版内置调色板不同（例如 regular1 分别为 #cc6666 和 #c50f1f），见 build/history/desktop/nerd/report.json。独立窗口现按 Zig 默认 16 色初始化两套主题，未改 C 嵌入默认值。复测见 build/history/desktop/default-ansi/report.json，Windows 120 DPI、80×24、未设置调色板时 Zig 与新版的 16 个色块中心值逐项相同。实际 TOML 再测见 build/history/desktop/explicit-ansi/report.json，16 项显式颜色也一致。双端窗口查询 256 项，X11 验证 OSC 104 后恢复主题色。OSC 4 的前 16 色覆盖随帧快照传递。链接标签、搜索框和滚动指示器默认跟随动态色，专门设置的覆盖层颜色优先，见 software 的 overlay_palette。Windows 以 WM_PRINTCLIENT、X11 以 XGetImage 检查颜色。两端分别用显式配置和未配置两组窗口验证搜索框、链接标签及滚动指示器。X11 还检查搜索未命中、Unicode 输入和打开链接确认框，确认框已改为沿用链接标签的颜色。
 
 Windows 实测 DirectWrite 选择四种样式的 Consolas、微软雅黑和 Segoe UI Emoji，彩色图层经 DirectWrite 合成，普通和粗体笑脸各 467 个黄色像素。Linux 用 DejaVu Sans Mono 和 DejaVu Sans 验证跨字体像素及固定网格。此前 16pt 在 125% 下按 27px 绘制，120×30 客户区为 1940×1070。改用 DirectWrite 设计度量和未取整字号后行高由 35px 降至 31px。PrintWindow 截取超出屏幕部分会发白，移入屏幕后右下角为配置背景色，离屏 WM_PRINTCLIENT 四角像素通过。WSL 单独运行 ft_font_test 并仅向测试进程注册本机 Segoe UI Emoji，笑脸有 133 个黄色像素。Linux 复杂连字仍待核对。
 
