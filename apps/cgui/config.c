@@ -742,7 +742,7 @@ static bool load_file(config_loader *loader, FILE *file, const config_char *path
 static bool apply_table(toml_datum_t root, startup_config *out)
 {
     startup_config next = *out;
-    bool ok = true, ignored = false;
+    bool ok = true;
     for (int i = 0; ok && i < root.u.tab.size; ++i) {
         const char *section = root.u.tab.key[i];
         toml_datum_t table = root.u.tab.value[i];
@@ -846,7 +846,10 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                         continue;
                     }
                 }
-                if (legacy_key(section, key)) { ignored = true; continue; }
+                if (legacy_key(section,key)) {
+                    fprintf(stderr,"termole: inactive option %s.%s\n",root.u.tab.key[i],key);
+                    continue;
+                }
             }
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
                 strlen(val.u.s) != (size_t)val.u.str.len ||
@@ -857,7 +860,6 @@ static bool apply_table(toml_datum_t root, startup_config *out)
             }
         }
     }
-    if (ok && ignored) fputs("termole: some legacy appearance and input settings are inactive\n", stderr);
     if (ok) *out = next;
     return ok;
 }
