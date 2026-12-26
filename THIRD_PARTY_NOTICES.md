@@ -2,6 +2,8 @@
 
 The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType, Fontconfig and [HarfBuzz](https://harfbuzz.github.io/). Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
 
+Script HTTP requests use Windows WinHTTP or the system [libcurl](https://curl.se/libcurl/) on Linux and macOS. No libcurl sources or binaries are bundled.
+
 Linux desktop notifications optionally load the system [libsystemd](https://github.com/systemd/systemd) sd-bus API at runtime (LGPL-2.1-or-later). No systemd source or binaries are bundled. The isolated Linux notification test uses the system Python installation with dbus-python and PyGObject.
 
 ## Unicode Character Database

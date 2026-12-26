@@ -2,6 +2,7 @@
 #include "common/diagnostic.h"
 #include "modules.h"
 #include "pipe_job.h"
+#include "http_task.h"
 #include <quickjs.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +70,15 @@ typedef struct script_process {
     int id;
 } script_process;
 
+typedef struct script_http {
+    struct script_http *next;
+    http_task *request;
+    JSValue callback;
+    int id;
+} script_http;
+
 struct script_host {
+    script_http *requests;
     script_process *processes;
     JSContext *ctx;
     char *entry;
@@ -300,10 +309,25 @@ void script_bind(script_host *host,const startup_config *current)
     if (host) host->current=current;
 }
 
+#ifdef _WIN32
+unsigned script_http_handles(script_host *host,void **handles)
+{
+    unsigned count=0;
+    if (host) for (script_http *r=host->requests;r;r=r->next)
+        handles[count++]=http_event(r->request);
+    return count;
+}
+#endif
+
 int script_wait(script_host *host,int maximum)
 {
     if (!host) return maximum;
     if (host->pending || host->reload) return 0;
+    for (script_http *r=host->requests;r;r=r->next)
+        if (http_poll(r->request)) return 0;
+#ifndef _WIN32
+    if (host->requests && maximum>16) maximum=16;
+#endif
     if (host->processes && maximum>5) maximum=5;
     if (!host->timers) return maximum;
     uint64_t now=now_ms();
@@ -527,6 +551,36 @@ static JSValue select_text(JSContext *ctx,JSValueConst self,int argc,JSValueCons
     return JS_UNDEFINED;
 }
 
+static void release_http(JSContext *ctx,script_http *r)
+{
+    http_cancel(r->request);
+    JS_FreeValue(ctx,r->callback);
+    js_free(ctx,r);
+}
+
+static JSValue http_get(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (argc!=2 || !JS_IsString(argv[0]) || !JS_IsFunction(ctx,argv[1]))
+        return JS_ThrowTypeError(ctx,"expected URL and callback");
+    int count=0;
+    for (script_http *r=host->requests;r;r=r->next) ++count;
+    if (count>=SCRIPT_HTTP_LIMIT || host->last_id==INT32_MAX)
+        return JS_ThrowRangeError(ctx,"HTTP task limit");
+    size_t n;
+    const char *url=JS_ToCStringLen(ctx,&n,argv[0]);
+    if (!url) return JS_EXCEPTION;
+    http_task *request=valid_string(url,n) ? http_start(url,n) : NULL;
+    JS_FreeCString(ctx,url);
+    if (!request) return JS_ThrowInternalError(ctx,"invalid URL or HTTP request unavailable");
+    script_http *r=js_malloc(ctx,sizeof *r);
+    if (!r) { http_cancel(request); return JS_EXCEPTION; }
+    *r=(script_http){host->requests,request,JS_DupValue(ctx,argv[1]),++host->last_id};
+    host->requests=r;
+    return JS_NewInt32(ctx,r->id);
+}
+
 static JSValue start_process(JSContext *ctx,const char *command,JSValueConst callback,
                              const char *bytes,size_t length)
 {
@@ -555,14 +609,24 @@ static void release_process(JSContext *ctx,script_process *task)
     js_free(ctx,task);
 }
 
-static JSValue cancel_process(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+static JSValue cancel_task(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int http)
 {
     (void)self;
     script_host *host=JS_GetContextOpaque(ctx);
     double id;
     if (argc!=1 || !JS_IsNumber(argv[0]) || JS_ToFloat64(ctx,&id,argv[0])<0 ||
         !(id>=1 && id<=INT32_MAX) || (int)id!=id)
-        return JS_ThrowRangeError(ctx,"invalid process id");
+        return JS_ThrowRangeError(ctx,"invalid task id");
+    if (http) {
+        for (script_http **p=&host->requests;*p;p=&(*p)->next) {
+            script_http *r=*p;
+            if (r->id!=id) continue;
+            *p=r->next;
+            release_http(ctx,r);
+            return JS_TRUE;
+        }
+        return JS_FALSE;
+    }
     for (script_process **p=&host->processes;*p;p=&(*p)->next) {
         script_process *task=*p;
         if (task->id!=id) continue;
@@ -881,7 +945,9 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"selectBlock",JS_NewCFunctionMagic(ctx,select_text,"selectBlock",4,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"run",JS_NewCFunction(ctx,run_process,"run",2))>=0 &&
-        JS_SetPropertyStr(ctx,api,"cancelProcess",JS_NewCFunction(ctx,cancel_process,"cancelProcess",1))>=0 &&
+        JS_SetPropertyStr(ctx,api,"cancelProcess",JS_NewCFunctionMagic(ctx,cancel_task,"cancelProcess",1,JS_CFUNC_generic_magic,0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"httpGet",JS_NewCFunction(ctx,http_get,"httpGet",2))>=0 &&
+        JS_SetPropertyStr(ctx,api,"cancelHttp",JS_NewCFunctionMagic(ctx,cancel_task,"cancelHttp",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"send",JS_NewCFunction(ctx,send_text,"send",1))>=0;
     if (ok) ok = JS_SetPropertyStr(ctx, global, "termole", api) >= 0;
     else JS_FreeValue(ctx, api);
@@ -922,6 +988,11 @@ void script_close(script_host *host)
     check_rejections(host,false);
     JS_SetContextOpaque(ctx,NULL);
     free(host->pending);
+    while (host->requests) {
+        script_http *r=host->requests;
+        host->requests=r->next;
+        release_http(ctx,r);
+    }
     while (host->processes) {
         script_process *task=host->processes;
         host->processes=task->next;
@@ -990,7 +1061,7 @@ static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task
 }
 
 static void invoke(script_host *host,const script_io *io,JSValue callback,
-                   const char *event,int cols,int rows,const script_timer *task,const process_result *process)
+                   const char *event,int cols,int rows,const script_timer *task,const process_result *process,const http_result *http)
 {
     JSContext *ctx=host->ctx;
     host->io=io;
@@ -999,7 +1070,15 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     host->dirty=host->requested=false;
     host->allow_reload=!event || strcmp(event,"reload");
     JSValue result=JS_EXCEPTION;
-    if (process) {
+    if (http) {
+        JSValue arg=JS_NewObject(ctx);
+        if (!JS_IsException(arg) &&
+            JS_DefinePropertyValueStr(ctx,arg,"status",JS_NewUint32(ctx,http->status),JS_PROP_C_W_E)>=0 &&
+            JS_DefinePropertyValueStr(ctx,arg,"error",http->error ? JS_NewString(ctx,http->error) : JS_NULL,JS_PROP_C_W_E)>=0 &&
+            JS_DefinePropertyValueStr(ctx,arg,"body",JS_NewArrayBufferCopy(ctx,http->size ? http->body : (const uint8_t *)"",http->size),JS_PROP_C_W_E)>=0)
+            result=JS_Call(ctx,callback,JS_UNDEFINED,1,&arg);
+        JS_FreeValue(ctx,arg);
+    } else if (process) {
         JSValue arg=JS_NewObject(ctx);
         if (!JS_IsException(arg) &&
             JS_DefinePropertyValueStr(ctx,arg,"done",JS_TRUE,JS_PROP_C_W_E)>=0 &&
@@ -1057,12 +1136,21 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
 void script_tick(script_host *host,const script_io *io)
 {
     if (!host || host->pending || host->reload) return;
+    for (script_http **p=&host->requests;*p;p=&(*p)->next) {
+        script_http *r=*p;
+        const http_result *response=http_poll(r->request);
+        if (!response) continue;
+        *p=r->next;
+        invoke(host,io,r->callback,NULL,0,0,NULL,NULL,response);
+        release_http(host->ctx,r);
+        return;
+    }
     for (script_process **p=&host->processes;*p;p=&(*p)->next) {
         script_process *task=*p;
         process_result result;
         if (!process_poll(task->job,&result)) continue;
         *p=task->next;
-        invoke(host,io,task->callback,NULL,0,0,NULL,&result);
+        invoke(host,io,task->callback,NULL,0,0,NULL,&result,NULL);
         release_process(host->ctx,task);
         return;
     }
@@ -1085,7 +1173,7 @@ void script_tick(script_host *host,const script_io *io)
         insert_timer(host,timer);
         timer=NULL; /* The callback may clear this repeating timer. */
     }
-    invoke(host,io,callback,event,cols,rows,timer,NULL);
+    invoke(host,io,callback,event,cols,rows,timer,NULL,NULL);
     if (timer) js_free(host->ctx,timer);
     JS_FreeValue(host->ctx,callback);
 }

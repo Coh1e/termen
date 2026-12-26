@@ -587,7 +587,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             message=(MSG){termole_cview_hwnd(g_view),TERMOLE_CVIEW_ACTION,ACTION_RELOAD,0};
         } else {
             if (host || waiting) {
-                DWORD wait=MsgWaitForMultipleObjectsEx(waiting ? 1 : 0,waiting ? &render_timer : NULL,
+                HANDLE handles[1+SCRIPT_HTTP_LIMIT];
+                handles[0]=render_timer;
+                DWORD count=waiting ? 1 : 0;
+                unsigned requests=script_http_handles(host,handles+count);
+                DWORD wait=MsgWaitForMultipleObjectsEx(count+requests,handles,
                                                        (DWORD)script_wait(host,INT32_MAX),QS_ALLINPUT,MWMO_INPUTAVAILABLE);
                 if (waiting && wait==WAIT_OBJECT_0) {
                     waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));

@@ -8,7 +8,7 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType、Fontconfig 和 HarfBuzz 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType、Fontconfig 和 HarfBuzz 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev libcurl4-openssl-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -299,6 +299,8 @@ termole.set("colors.background", "101820");
 
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
+- `termole.httpGet(url, callback)` 异步请求 HTTP 或 HTTPS 地址，返回请求编号。回调收到 `{status, error, body}`，其中 `body` 是 ArrayBuffer。HTTP 404 等有效响应保留状态码和正文。传输失败或正文超过 4 MiB 时，`status` 为 0，`error` 给出原因，正文为空。地址中不能携带用户名或密码。每个脚本最多同时等待 16 个请求。
+- `termole.cancelHttp(id)` 取消回调，成功返回 `true`。脚本替换后旧请求不会调用新脚本。已发送的请求仍可能到达服务器。
 - `termole.run(command, callback)` 在后台启动进程，返回任务编号。也可以用 `termole.run(command, input, callback)` 传入字符串、ArrayBuffer 或 TypedArray，启动时复制输入，写完关闭标准输入。命令需要显式指定可执行程序。需要 Shell 语法时请显式调用 Shell。
 - 进程结束后，回调收到 `{done, code, error, stdout, stderr}`。输出是两个独立的 ArrayBuffer。正常传输时 `error` 为 `null`，退出状态看 `code`。单个脚本最多同时运行 16 个任务，输入、标准输出和标准错误各限 4 MiB。输出超限会终止任务并报告 `OutputTooLarge`。子进程提前退出可能同时返回 `WriteFailed` 和退出码。
 - `termole.cancelProcess(id)` 终止尚在运行的任务及其子进程，取消成功返回 `true`，不再调用回调。脚本被替换或关闭时，未完成的后台任务也会终止。当前版本尚未提供 `{pipe: true}` 交互模式。

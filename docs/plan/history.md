@@ -199,10 +199,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | regex_config | 回调捕获非法规则、错误替换和未知键后原规则唯一，标题更新成功 |
 | src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | config_include | 删除启动目录后更新标题、拒绝失效目录及切换有效目录通过 |
 | src/script.zig:2198 | caption font survives script callback arena replacement | 通过 | config_include | QuickJS 回调修改高度为 31，后续回调和关闭脚本后仍保留内联字体列表及字重，两端通过 |
-| src/script.zig:2218 | HTTP script callback receives binary error response and cancellation removes handler | 通过 | 待映射 | 未测 |
-| src/script.zig:2222 | HTTP transport failure wakes the pending callback with no partial body | 通过 | 待映射 | 未测 |
-| src/script.zig:2226 | HTTP worker completes independently after script replacement | 通过 | 待映射 | 未测 |
-| src/script.zig:2230 | failed script evaluation and validation preserve a pending HTTP callback and live shortcut | 通过 | 待映射 | 未测 |
+| src/script.zig:2218 | HTTP script callback receives binary error response and cancellation removes handler | 通过 | http_script | 双端回环 404、二进制正文、无片段查询、取消及任务类型隔离 |
+| src/script.zig:2222 | HTTP transport failure wakes the pending callback with no partial body | 通过 | http_script | 双端非法状态行、截断及超限返回错误，状态 0、空正文 |
+| src/script.zig:2226 | HTTP worker completes independently after script replacement | 通过 | http_script | 重载回调生效后关闭服务端发送方向，Windows 等待旧完成事件，Linux 验证连接关闭 |
+| src/script.zig:2230 | failed script evaluation and validation preserve a pending HTTP callback and live shortcut | 通过 | http_script | 双端拒绝求值失败和快捷键冲突的候选，旧 F7 连续计数、原请求完成 |
 | src/script.zig:2365 | external callbacks collect binary streams independently and respect cancellation | 通过 | process_script | 双端验证环境覆盖、独立 192 KiB 二进制流、退出 37、定时器和取消 |
 | src/script.zig:2419 | external stdin snapshots typed views and drains stderr before the child reads | 通过 | process_script | 双端覆盖先写 128 KiB stderr、视图快照、字符串内嵌 NUL、空输入、非法输入和提前退出 |
 | src/script.zig:2480 | discarding a script context terminates its unfinished external process | 通过 | process_script | 双端关闭脚本前核实进程存活，关闭后核实进程及后代退出 |

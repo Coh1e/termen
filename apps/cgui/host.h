@@ -13,6 +13,10 @@ typedef struct script_io {
     bool (*select)(void *view, const int *coords, bool block);
 } script_io;
 
+enum { SCRIPT_HTTP_LIMIT=16 };
+#ifdef _WIN32
+unsigned script_http_handles(script_host *host,void **handles);
+#endif
 int script_wait(script_host *host,int maximum);
 void script_tick(script_host *host,const script_io *io);
 void script_clear_shared(script_host *host);
