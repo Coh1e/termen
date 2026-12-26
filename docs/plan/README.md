@@ -55,6 +55,10 @@
 
 ## 历史基线
 
+v0.2.9 源码表 473 项中 472 项原版通过。补齐 43 项的逐名证据在 `build/history/zig-{input-recheck-names,remaining-window-names,sixel-direct,user_paths-direct,conpty-direct}.log`。输入 65/65、窗口 6/6（含硬件 DXGI）、独立模块 5/5、1/1、1/1，去掉此前已测项。嵌入控制台单独以 `src/conpty.zig` 为根运行，Session 过滤入口未收集此项。私有剪贴板复核 `zig-private-recheck.log` 仍为 CreateWindowStation 错误 5。
+
+另计构建入口 `test-notification` 失败。`zig-notification-check.log` 报 112，同一原版程序直接复测 `zig-tray-direct.log` 为 0x00076270。按 `tests/hosted.zig` 的 expectModeReply 编码，首条回复从零计偏移 7 期待 before 的 b，实得 p。尚不能据此确定完整回复或失败原因。该入口独立于上述源码测试。
+
 v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log`、`zig-render-batch-names.log`、`zig-render-extra-names.log` 分别为 2/2、20/20、26/26。去重后共 45 项具名测试和一个共同入口 `main.test_0`。第二批压缩文本与 Sixel 用例出现忽略 C0 0x18 的警告，具名结果 OK，进程退出码 0。仅更新原版结果，当前实现的覆盖另见 [逐项表](history.md)。
 
 - [x] GitHub 恢复 v0.2.9 为最新稳定版，v0.3.0 标记为预发布，保留下载资产。

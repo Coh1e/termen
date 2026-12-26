@@ -110,7 +110,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:439 | test-render | 通过 | 待映射 | 未测 |
 | build.zig:449 | test-clipboard | 失败（窗口站权限） | 待映射 | 未测 |
 | build.zig:450 | test-input | 通过 | 待映射 | 未测 |
-| build.zig:461 | test-notification | 未测 | 待映射 | 未测 |
+| build.zig:461 | test-notification | 失败（首条回复偏移 7，预期 b 实得 p） | 待映射 | 未测 |
 | build.zig:567 | test-pipe-reload | 通过 | 待映射 | 未测 |
 
 ## v0.2.9 源码用例
@@ -167,7 +167,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
 | src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config | 两端通过，含嵌套方括号、空命令与缺失按键 |
-| src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
+| src/conpty.zig:146 | embedded console pair loads without the install directory | 通过 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 通过 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 通过 | 待映射 | 未测 |
 | src/notify.zig:61 | notification IDs, actions, oversized records and incomplete final lines | 通过 | 待映射 | 未测 |
@@ -262,12 +262,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | 待映射 | 未测 |
 | src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |
 | src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
-| src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 未测 | 待映射 | 未测 |
-| src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 未测 | 待映射 | 未测 |
-| src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 未测 | 待映射 | 未测 |
-| src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 未测 | 待映射 | 未测 |
-| src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 未测 | 待映射 | 未测 |
-| src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 未测 | 待映射 | 未测 |
+| src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | 待映射 | 未测 |
+| src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 通过 | 待映射 | 未测 |
+| src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 通过 | 待映射 | 未测 |
+| src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 通过 | 待映射 | 未测 |
+| src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 通过 | 待映射 | 未测 |
+| src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 通过 | 待映射 | 未测 |
 | src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | reflow_test | 双端通过，网格回放保留第 24 行提示符与 26 行历史 |
 | src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | 待映射 | 未测 |
 | src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | 待映射 | 未测 |
@@ -521,10 +521,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 通过 | 待映射 | 未测 |
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
-| src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
-| src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
-| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
-| src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 未测 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
+| src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 通过 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
+| src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | 待映射 | 未测 |
+| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
+| src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 通过 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | 待映射 | 未测 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 通过 | 待映射 | 未测 |
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | 待映射 | 未测 |
@@ -533,11 +533,11 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 通过 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 见 build/history/zig-recolor-names.log |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | windows_font_reload、gdi_render | 缺失首选字体时按 Consolas 的 18、20、16、14px 核对固定窗口内 PTY 行列，跨重载保留临时标识并恢复新值。 |
-| src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
-| src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
+| src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 通过 | 待映射 | 未测 |
+| src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 通过 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
-| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 未测 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
+| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | 待映射 | 未测 |
@@ -551,44 +551,44 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | 待映射 | 未测 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | 待映射 | 未测 |
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | 待映射 | 未测 |
-| src/window.zig:6050 | DXGI presentation and resize recover through a software target | 未测 | 待映射 | 未测 |
-| src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 未测 | 待映射 | 未测 |
+| src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | 待映射 | 未测 |
+| src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 通过 | 待映射 | 未测 |
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 通过 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 通过 | search | 双端通过 CRLF 归一、连续空格及 4096 字节容量 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 通过 | search | 双端通过中文空格、表情、按词移动及容量边界 |
-| src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
+| src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 通过 | software、control_keys、x11_wheel_reload | 双端编辑、非法值、取消和窗口配色通过，Windows 另测零字节与小键盘 |
 | src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 通过 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 通过 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 通过 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
-| src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |
-| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 未测 | 待映射 | 未测 |
-| src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 未测 | 待映射 | 未测 |
+| src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 通过 | 待映射 | 未测 |
+| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | 待映射 | 未测 |
+| src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | 待映射 | 未测 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
-| src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 未测 | links、x11_wheel_reload | URL 末键及插入开关、Linux PTY 通过，命名正则待验 |
-| src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 未测 | 待映射 | 未测 |
-| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 未测 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
-| src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 未测 | 待映射 | 未测 |
-| src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 未测 | 待映射 | 未测 |
-| src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 未测 | 待映射 | 未测 |
-| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 未测 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
-| src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 未测 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
-| src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 未测 | 待映射 | 未测 |
-| src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 未测 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
-| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 未测 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
-| src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 未测 | 待映射 | 未测 |
-| src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 未测 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
-| src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 未测 | search、windows_ime、control_keys、x11_wheel_reload | 双端通过查询扩展、召回及窗口配色，X11 提交后粘贴原文，待完整窗口剪贴板和码点组合流程 |
-| src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 未测 | 待映射 | 未测 |
-| src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 未测 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
-| src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 未测 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |
-| src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 未测 | config、software、windows_reload、x11_wheel_reload | 双端配置测试通过焦点条件、200 毫秒响铃和各 1 秒的命令与通知限制。真实窗口验证命令执行、闪屏、通知抑制和恢复，系统弹窗待测 |
-| src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 未测 | 待映射 | 未测 |
+| src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | links、x11_wheel_reload | URL 末键及插入开关、Linux PTY 通过，命名正则待验 |
+| src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | 待映射 | 未测 |
+| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 通过 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
+| src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | 待映射 | 未测 |
+| src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | 待映射 | 未测 |
+| src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | 待映射 | 未测 |
+| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
+| src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
+| src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | 待映射 | 未测 |
+| src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 通过 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
+| src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 通过 | 待映射 | 未测 |
+| src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 通过 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
+| src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 通过 | search、windows_ime、control_keys、x11_wheel_reload | 双端通过查询扩展、召回及窗口配色，X11 提交后粘贴原文，待完整窗口剪贴板和码点组合流程 |
+| src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 通过 | 待映射 | 未测 |
+| src/window.zig:10749 | prompt navigation keys respect scrollback boundaries | 通过 | vt_adapter、config、windows_reload、control_keys、x11_selection、x11_wheel_reload | 两端首行序列、主屏跳转、备用屏按键放行通过。Windows 验证 Z/X 未被快捷键拦截，Linux 另验 PTY 字节 |
+| src/window.zig:10775 | font zoom keys increase decrease and reset with main and keypad keys | 通过 | config、windows_reload、x11_wheel_reload | 主键区和小键盘映射、窗口尺寸往返及固定窗口时 PTY 列数通过，逐键窗口组合未穷尽 |
+| src/window.zig:10804 | bell actions respect focus and independent command and notification limits | 通过 | config、software、windows_reload、x11_wheel_reload | 双端配置测试通过焦点条件、200 毫秒响铃和各 1 秒的命令与通知限制。真实窗口验证命令执行、闪屏、通知抑制和恢复，系统弹窗待测 |
+| src/window.zig:10966 | multi-button mouse capture loss releases a long-press touch for the next contact | 通过 | 待映射 | 未测 |
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | 待映射 | 未测 |
-| src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 未测 | 待映射 | 未测 |
-| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 未测 | 待映射 | 未测 |
-| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 未测 | 待映射 | 未测 |
-| src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 未测 | 待映射 | 未测 |
+| src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | 待映射 | 未测 |
+| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | 待映射 | 未测 |
+| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | 待映射 | 未测 |
+| src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | 待映射 | 未测 |
 | tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |
