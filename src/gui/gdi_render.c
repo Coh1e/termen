@@ -51,6 +51,8 @@ struct termole_gdi_renderer {
     ink_entry runs[256];
     size_t run_slots;
     win_surface surface;
+    background_effect effect;
+    bool argb;
     unsigned depth;
     strike_entry strikes[32][4];
     unsigned next[32];
@@ -849,6 +851,13 @@ void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_fra
     termole_gdi_present(r,NULL,dc,frame,focused,width,height);
 }
 
+void termole_gdi_effect(termole_gdi_renderer *r,const background_effect *effect)
+{
+    if (effect && !r->argb) win_surface_close(&r->surface);
+    r->argb=effect!=NULL;
+    if (effect) r->effect=*effect;
+}
+
 void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const termole_frame *frame,
                          int focused, int width, int height)
 {
@@ -859,7 +868,7 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
         goto present;
     }
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;
@@ -875,7 +884,7 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
 present:
     /* PrintWindow can supply a redirected window DC. Only an explicit
        on-screen WM_PAINT may present through the swap chain. */
-    if (window && r->depth && win_surface_draw(&r->surface,window,r->pixels,width,height,r->depth,
+    if (window && !r->argb && r->depth && win_surface_draw(&r->surface,window,r->pixels,width,height,r->depth,
                                               r->placement.workers,D3D_DRIVER_TYPE_HARDWARE)) return;
     termole_gdi_replay(r, dc, width, height);
 }

@@ -52,7 +52,7 @@ if(WIN32)
   add_library(termole_gdi STATIC src/gui/gdi_render.c src/gui/win_surface.c src/gui/color_font.c src/gui/win_clipboard.c)
   target_include_directories(termole_gdi PUBLIC src include)
   target_compile_definitions(termole_gdi PRIVATE _WIN32_WINNT=0x0A00)
-  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite d2d1 shcore d3d11 dxguid)
+  target_link_libraries(termole_gdi PUBLIC termole_core gdi32 user32 dwrite d2d1 shcore d3d11 dxguid dwmapi)
 endif()
 
 include(CTest)
@@ -297,6 +297,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME ft_font COMMAND ft_font_test)
   endif()
   target_link_libraries(termole PRIVATE termole_session X11::X11 PkgConfig::XKBCOMMON Freetype::Freetype Fontconfig::Fontconfig HarfBuzz::HarfBuzz)
+  if(TARGET X11::Xrender)
+    target_link_libraries(termole PRIVATE X11::Xrender)
+    target_compile_definitions(termole PRIVATE TERMOLE_XRENDER)
+  endif()
   if(TARGET X11::Xrandr)
     target_link_libraries(termole PRIVATE X11::Xrandr)
     target_compile_definitions(termole PRIVATE TERMOLE_XRANDR)
@@ -334,6 +338,14 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
     set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
+    find_program(XCOMPMGR xcompmgr)
+    if(TARGET X11::Xrender AND XCOMPMGR)
+      add_test(NAME x11_opacity COMMAND ${XVFB_RUN} -a sh -ec
+        [=["$1" -n & manager=$!; trap 'kill "$manager" 2>/dev/null || true' EXIT; shift; sleep 0.2; "$@"]=]
+        sh "${XCOMPMGR}" $<TARGET_FILE:termole> -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml"
+        -o colors.alpha=0.5 -o colors.alpha-mode=matching -o colors.blur=yes -e $<TARGET_FILE:x11_child> opacity)
+      set_tests_properties(x11_opacity PROPERTIES TIMEOUT 12 LABELS desktop)
+    endif()
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -867,6 +879,17 @@ args=[4]
   add_test(NAME cgui_product_program COMMAND termole --c-gui --smoke --program=cmd.exe -- /c echo C-GUI-PROBE)
   set_tests_properties(legacy_window cgui_product_smoke cgui_product_options cgui_product_program
     PROPERTIES TIMEOUT 20 LABELS desktop WORKING_DIRECTORY "${legacy_dir}")
+  add_executable(windows_opacity tests/windows_opacity.c)
+  target_link_libraries(windows_opacity PRIVATE gdi32 user32 dwmapi)
+  if(MINGW)
+    target_link_options(windows_opacity PRIVATE -municode)
+  endif()
+  add_test(NAME windows_opacity COMMAND windows_opacity $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
+  add_test(NAME windows_composition COMMAND windows_opacity $<TARGET_FILE:termole>
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" desktop)
+  set_tests_properties(windows_composition PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(windows_opacity windows_composition PROPERTIES TIMEOUT 25 RUN_SERIAL TRUE LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='1x3x16x18 center'\n")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/mouse-wire.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='0x0'\nselection-target='none'\n")

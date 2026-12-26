@@ -18,6 +18,7 @@
 #include <wchar.h>
 #include <windowsx.h>
 #include <imm.h>
+#include <dwmapi.h>
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -33,6 +34,8 @@ struct termole_cview {
     termole_session* session;
     termole_gdi_renderer* renderer;
     termole_paint_cache *paint_cache;
+    background_effect effect;
+    bool standalone_effect,composed,blur_requested;
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
@@ -1010,6 +1013,41 @@ static bool repaint_due(const termole_cview *view)
            text_update(&text,&frame,view->style.dim_amount,false,now);
 }
 
+void cview_background(termole_cview *view,background_effect effect)
+{
+    view->standalone_effect=true;
+    view->effect=effect;
+    InvalidateRect(view->window,NULL,FALSE);
+}
+
+static void compose_background(termole_cview *view,const termole_dynamic_colors *colors)
+{
+    if (!view->standalone_effect) return;
+    HWND root=GetAncestor(view->window,GA_ROOT);
+    bool enabled=background_opacity(view->effect,colors)<1;
+    if (enabled!=view->composed) {
+        HRGN region=enabled ? CreateRectRgn(-1,-1,0,0) : NULL;
+        DWM_BLURBEHIND opt={.dwFlags=DWM_BB_ENABLE | (enabled ? DWM_BB_BLURREGION : 0),
+                            .fEnable=enabled,.hRgnBlur=region};
+        if ((!enabled || region) && SUCCEEDED(DwmEnableBlurBehindWindow(root,&opt)))
+            view->composed=enabled;
+        if (region) DeleteObject(region);
+    }
+    bool blur=background_blur(view->effect,colors,view->composed);
+    if (view->blur_requested!=blur) {
+        DWORD effects=1,size=sizeof effects;
+        if (blur && RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                                L"EnableTransparency",RRF_RT_REG_DWORD,NULL,&effects,&size)!=ERROR_SUCCESS)
+            effects=1;
+        /* DWMWA_SYSTEMBACKDROP_TYPE on Windows 11. Older DWM versions
+           retain per-pixel composition without an acrylic backdrop. */
+        DWORD backdrop=blur && effects ? 3 : 1;
+        DwmSetWindowAttribute(root,38,&backdrop,sizeof backdrop);
+        view->blur_requested=blur;
+    }
+    termole_gdi_effect(view->renderer,view->composed ? &view->effect : NULL);
+}
+
 static void paint(termole_cview* view, HWND target, HDC hdc)
 {
     RECT client;
@@ -1024,6 +1062,7 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
         termole_gdi_present(view->renderer,target,hdc,NULL,0,client.right,client.bottom);
         return;
     }
+    compose_background(view,&frame.colors);
     uint16_t session_columns=frame.columns, session_rows=frame.rows;
     if (view->selection_active) {
         size_t history = frame.history_rows;

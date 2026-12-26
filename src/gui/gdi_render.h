@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include "opacity.h"
 
 #include <termole/core.h>
 #include <termole/zoom.h>
@@ -32,6 +33,7 @@ int termole_gdi_baseline(const termole_gdi_renderer *renderer);
 bool termole_gdi_client_rect(const termole_gdi_renderer *renderer,grid_layout padding,
                              unsigned dpi,bool pixels,unsigned width,unsigned height,RECT *out);
 
+void termole_gdi_effect(termole_gdi_renderer *,const background_effect *);
 void termole_gdi_present(termole_gdi_renderer *renderer, HWND window, HDC dc, const termole_frame *frame,
                          int focused, int width, int height);
 int termole_gdi_replay(const termole_gdi_renderer *renderer, HDC dc, int width, int height);

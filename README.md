@@ -158,6 +158,10 @@ Windows 和 Linux X11 可以在 `[url]` 中用 `launch = 'firefox --new-tab ${ur
 
 终端程序可用 `CSI ? 5 h` 交换默认前景色与背景色，用 `CSI ? 5 l` 恢复。显式设置的单元格背景色保持不变。
 
+在 `[colors-dark]` 和 `[colors-light]` 中可以单独设置背景不透明度。比如 `alpha = 0.8` 表示 80% 不透明，范围为 0 到 1，默认值为 1。`alpha-mode = "default"` 只影响默认背景，`"matching"` 还包括显式指定为同色的背景，`"all"` 扩展到其他单元格背景。文字、光标和选区单独绘制。`blur = true` 请求桌面模糊，实际效果取决于合成器和系统设置。
+
+X11 需要启动时已有合成器和受支持的 32 位 ARGB 视觉格式。Windows 独立窗口使用 DWM，透明时走 8 位预乘颜色通道。macOS 暂未接入背景透明度。
+
 独立窗口的默认 16 色沿用 v0.2.9 的配色。可在 `[colors-dark]` 和 `[colors-light]` 中分别用 `regular0` 至 `regular7`、`bright0` 至 `bright7` 覆盖单个颜色。应用程序用 OSC 4 修改调色板后，淡色和按调色板提亮的粗体会按当前 RGB 重新匹配，已显示的文字也会更新。OSC 104 重置后恢复当前主题的配色。嵌入式 C 接口未指定调色板时仍使用原有默认值。
 
 `[url]` 支持 `label-letters`、`style` 和 `osc8-underline`。默认仅在标签模式下画点线，设置 `osc8-underline = "always"` 可常显 OSC 8 链接下划线。主题颜色中的 `urls` 设置线条颜色，`jump-labels = "282c34 f6c982"` 依次设置标签前景和背景。

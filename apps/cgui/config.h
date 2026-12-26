@@ -8,6 +8,7 @@
 #include <termole/zoom.h>
 #include <termole/shortcuts.h>
 #include "gui/mouse_bindings.h"
+#include "gui/opacity.h"
 #include <stdbool.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -29,6 +30,7 @@ typedef struct {
     termole_style style;
     flash_colors flash;
     sixel_palette sixel;
+    background_effect effect;
 } theme_colors;
 
 typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
@@ -65,6 +67,7 @@ typedef struct {
     theme_colors inactive;
     flash_colors flash;
     sixel_palette sixel;
+    background_effect effect;
     bool disable_sixel;
     bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
     bool disable_notifications, allow_focused_notifications;

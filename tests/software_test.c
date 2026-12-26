@@ -792,8 +792,56 @@ static int overhang(void)
     return 0;
 }
 
+static int opacity(void)
+{
+    termole_cell cells[4]={0};
+    for (int i=0;i<4;i++) {
+        cells[i].width=1;
+        cells[i].background_is_default=i==0 || i==3;
+        cells[i].background=i==2 ? 0xff0000 : 0x204060;
+        cells[i].foreground_is_default=1;
+    }
+    cells[3].codepoint_count=1;
+    cells[3].codepoints[0]='X';
+    termole_frame frame={.columns=4,.rows=1,.cells=cells};
+    termole_font font={2,4,0xffffff,0x204060,NULL,mask};
+    background_effect acrylic={.alpha=0.5f,.specified=true,.blur=true};
+    CHECK(background_blur(acrylic,NULL,true) && !background_blur(acrylic,NULL,false));
+    acrylic.specified=false;
+    CHECK(!background_blur(acrylic,NULL,true));
+    acrylic.specified=true;
+    acrylic.blur=false;
+    CHECK(!background_blur(acrylic,NULL,true));
+    font.argb=true;
+    font.effect=(background_effect){.specified=true,.alpha=0.5f};
+    font.style.pad_x=1;
+    uint32_t p[40];
+    render_cache cache={0};
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[0]==0x80102030 && p[1]==p[0] && p[3]==0xff204060 && p[5]==0xffff0000);
+    CHECK(p[7]==0xffffffff && p[8]==0xc0889098);
+    font.effect.mode=ALPHA_MATCHING;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[3]==p[0] && p[5]==0xffff0000);
+    font.effect.mode=ALPHA_ALL;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[5]==0x80800000);
+    frame.colors.has_alpha=1;
+    frame.colors.background_alpha=0;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(!p[0] && !p[5] && p[7]==0xffffffff && p[8]==0x80808080);
+    cells[1].selected=1;
+    frame.cursor_visible=1;
+    font.style.cursor_shape=3;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[1]==0xffffffff && p[3]==0xff265b98);
+    render_cache_reset(&cache);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!opacity());
     CHECK(!overhang());
     CHECK(!geometry());
     CHECK(!boxes());

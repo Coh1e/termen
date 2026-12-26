@@ -157,7 +157,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
-| src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
+| src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | config、config_include、software | 通过。深色 0.25 matching + blur，浅色 0 all，闪屏默认 0.5。拒绝错误类型、未知模式、越界、NaN、Inf，检查回滚与跨主题覆盖。 |
 | src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | software、gdi_render、ft_font、hosted_io | 四种模式、拒绝 stdout 和布尔值、右上角文字与底色、日志隔离和关闭后恢复局部绘制 |
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | config | 默认 lanczos3，十一种名称和错误类型、未知名称 |
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | config | auto、8-bit、10-bit、16-bit 均通过，拒绝 12-bit 和数值 8 |
@@ -316,7 +316,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | sized_text | 双端逐格选中五列组合，检查两行强度 60/187、选区背景和相邻格 |
 | src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | sized_text | 双端像素验证宽字、Emoji 和四列组合的波浪线颜色、删除线、上划线及选中背景 |
 | src/vt.zig:6025 | SGR decoration styles, palette references, resets and concealment | 通过 | reflow、software、x11_wheel_reload | 双端核心和像素通过，X11 动态改色通过 |
-| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，窗口合成待验 |
+| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，x11_opacity 另验匹配背景半透明、OSC 11 设零及 OSC 111 恢复。Windows 最终桌面合成待验 |
 | src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | terminal_modes | RGB 通过，默认透明度快照待验 |
 | src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | terminal_modes | 128 槽、补位、覆盖、会话隔离和复位通过，透明度待验 |
@@ -540,7 +540,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
-| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | 待映射 | 未测 |
+| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | software、windows_opacity | 通过。四组开关组合验证模糊条件，窗口检查 DWM 属性和预乘背景。另有 windows_composition 检查最终合成效果，本轮锁屏未测。 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。Windows gdi_render 用独立 Direct2D 目标核对笑脸、心形与 VS16、背景切换及还原，另测私用区缺字在不同底色上的像素。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 通过 | software、gdi_render、ft_font | 40px 行高独立验证默认、3px、20px 下划线光标和 3px 竖线。两端实际字体在 96、144、192 DPI 逐像素检查 3px 光标和正文装饰线 |
 | src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | software | Windows 和 Linux 共享软件渲染。1、2、3px 行高分别检查双线、波浪线、URL、下划线与空心光标，擦除与还原仅重绘目标行，逐像素对照整帧，另测跨行移动、背景切换 |

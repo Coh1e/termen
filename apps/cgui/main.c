@@ -348,6 +348,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
 
     RECT client;
     GetClientRect(window, &client);
+    cview_background(g_view,options->config.effect);
     if (options->plugins) cview_selection_menu(g_view,plugins_menu,options->plugins);
     termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
     cview_mouse_bindings(g_view,&options->config.mouse);
@@ -598,6 +599,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)
                 app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
+            cview_background(g_view,next.effect);
             termole_tray_colors(g_session,config_colors(&next),config_sixel(&next));
             termole_session_set_light_theme(g_session,next.light);
             if (action!=ACTION_RELOAD) {

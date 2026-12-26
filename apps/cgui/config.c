@@ -211,7 +211,8 @@ static bool dimension(const char **text, uint16_t *out)
 void config_set_theme(startup_config *c, bool light)
 {
     if (c->light == light) return;
-    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style, c->flash, c->sixel};
+    theme_colors previous = {c->foreground, c->background, c->has_foreground, c->has_background, c->style, c->flash, c->sixel, c->effect};
+    c->effect=c->inactive.effect;
     c->sixel=c->inactive.sixel;
     c->flash = c->inactive.flash;
     c->foreground = c->inactive.foreground;
@@ -832,7 +833,8 @@ static bool thickness(termole_style *style, const char *key, double size, bool p
 
 bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
-    if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    if (!strcmp(key,"colors.blur")) cfg->effect.blur=value;
+    else if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
     else if (!strcmp(key,"tweak.overflowing-glyphs")) cfg->face_sizes.clip_glyphs=!value;
@@ -1077,6 +1079,13 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     }
     if (!strcmp(section, "colors")) {
         uint32_t rgb;
+        if (!strcmp(key,"alpha-mode")) {
+            if (!strcmp(s,"default")) c->effect.mode=ALPHA_DEFAULT;
+            else if (!strcmp(s,"matching")) c->effect.mode=ALPHA_MATCHING;
+            else if (!strcmp(s,"all")) c->effect.mode=ALPHA_ALL;
+            else return false;
+            return true;
+        }
         if (!strcmp(key,"dim-blend-towards")) {
             if (strcmp(s,"black") && strcmp(s,"white")) return false;
             style->dim_white = !strcmp(s,"white");
@@ -1406,6 +1415,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                     val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
+                    !strcmp(section,"colors") ||
                     !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
@@ -1434,12 +1444,17 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
                     (val.type==TOML_INT64 || val.type==TOML_FP64) &&
                     config_font_step(&next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;
-                if (!strcmp(section,"colors") && !strcmp(key,"flash-alpha")) {
+                if (!strcmp(section,"colors") && (!strcmp(key,"flash-alpha") || !strcmp(key,"alpha"))) {
                     double alpha=val.type==TOML_INT64 ? (double)val.u.int64 :
                                  val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (alpha>=0 && alpha<=1) {
-                        next.flash.alpha=(float)alpha;
-                        next.flash.has_alpha=true;
+                        if (!strcmp(key,"alpha")) {
+                            next.effect.alpha=(float)alpha;
+                            next.effect.specified=true;
+                        } else {
+                            next.flash.alpha=(float)alpha;
+                            next.flash.has_alpha=true;
+                        }
                         continue;
                     }
                 }
@@ -1735,6 +1750,7 @@ static bool apply_override(startup_config *cfg,char *item)
         return ok;
     }
     bool light=cfg->light;
+    const char *table_name=section;
     if (!strcmp(section,"colors-dark") || !strcmp(section,"colors-light")) {
         config_set_theme(cfg,!strcmp(section,"colors-light"));
         section="colors";
@@ -1752,7 +1768,7 @@ static bool apply_override(startup_config *cfg,char *item)
         if (!strcmp(literal,"no")) strcpy(literal,"false");
         if (strcmp(literal,"true") && strcmp(literal,"false") &&
             strspn(literal,"0123456789.+-e")!=strlen(literal)) return false;
-        int len=snprintf(text,sizeof text,"%s.%s=%s",section,key,literal);
+        int len=snprintf(text,sizeof text,"%s.%s=%s",table_name,key,literal);
         if (len<=0 || len>=(int)sizeof text) return false;
         toml_result_t parsed=toml_parse(text,len);
         ok=parsed.ok && apply_table(parsed.toptab,cfg);

@@ -133,6 +133,37 @@ int main(int argc, char **argv)
         }
         return 25;
     }
+    if (argc==2 && !strcmp(argv[1],"opacity")) {
+        XWindowAttributes a;
+        XSizeHints hints;
+        long flags;
+        if (!XGetWindowAttributes(display,window,&a) || a.depth!=32 ||
+            !XGetWMNormalHints(display,window,&hints,&flags) || hints.width_inc<1) return 41;
+        int cw=hints.width_inc;
+        printf("\033[?25l\033[H\033[48;2;18;52;86m \033[48;2;255;0;0m \033[0m ");
+        fflush(stdout);
+        for (int stage=0;stage<3;stage++) {
+            if (stage) {
+                printf("%s",stage==1 ? "\033]11;[0]#123456\a" : "\033]111\a");
+                fflush(stdout);
+            }
+            int ok=0;
+            for (int i=0;i<100 && !ok;i++) {
+                nanosleep(&(struct timespec){0,20000000},NULL);
+                XImage *image=XGetImage(display,window,0,0,3*cw,2,AllPlanes,ZPixmap);
+                if (!image) return 42;
+                unsigned long bg=stage==1 ? 0 : 0x80091a2b;
+                ok=XGetPixel(image,0,0)==bg && XGetPixel(image,cw,0)==0xffff0000 &&
+                   XGetPixel(image,2*cw,0)==bg;
+                if (!ok && i==99) fprintf(stderr,"alpha stage %d: %lx %lx %lx\n",stage,
+                    XGetPixel(image,0,0),XGetPixel(image,cw,0),XGetPixel(image,2*cw,0));
+                XDestroyImage(image);
+            }
+            if (!ok) return 43+stage;
+        }
+        XCloseDisplay(display);
+        return 0;
+    }
     if (pixels) {
         XSizeHints hints;
         XWindowAttributes attrs;

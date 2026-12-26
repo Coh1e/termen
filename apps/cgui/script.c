@@ -690,13 +690,17 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         if (!key) return JS_EXCEPTION;
         bool multiplier=length==strlen("scrollback.multiplier") && !strcmp(key,"scrollback.multiplier");
         bool step=length==strlen("main.font-size-adjustment") && !strcmp(key,"main.font-size-adjustment");
+        bool alpha=length==strlen("colors.alpha") && !strcmp(key,"colors.alpha");
         bool flash=length==strlen("colors.flash-alpha") && !strcmp(key,"colors.flash-alpha");
         JS_FreeCString(ctx,key);
         double value;
         if (JS_ToFloat64(ctx,&value,argv[1])<0 || (step ? !config_font_step(host->config,value,NULL) :
-            ((!multiplier && !flash) || !(value>=0 && value<=(flash ? 1 : 1000)))))
+            ((!multiplier && !flash && !alpha) || !(value>=0 && value<=(multiplier ? 1000 : 1)))))
             return JS_ThrowTypeError(ctx,"invalid numeric configuration option");
-        if (flash) {
+        if (alpha) {
+            host->config->effect.alpha=(float)value;
+            host->config->effect.specified=true;
+        } else if (flash) {
             host->config->flash.alpha=(float)value;
             host->config->flash.has_alpha=true;
         } else if (multiplier) host->config->scroll_multiplier=(float)value;

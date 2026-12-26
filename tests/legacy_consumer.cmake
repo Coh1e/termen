@@ -52,7 +52,7 @@ set_target_properties(Termole::termole PROPERTIES
   IMPORTED_LOCATION_@UPPER@ "${base}/lib/@primary@"
   INTERFACE_COMPILE_DEFINITIONS TERMOLE_STATIC
   INTERFACE_INCLUDE_DIRECTORIES "${base}/include"
-  INTERFACE_LINK_LIBRARIES "@deps@;gdi32;user32;dwrite;d2d1;shcore;d3d11;dxguid;imm32;shell32;bcrypt")
+  INTERFACE_LINK_LIBRARIES "@deps@;gdi32;user32;dwrite;d2d1;shcore;d3d11;dxguid;dwmapi;imm32;shell32;bcrypt")
 ]=])
 string(TOUPPER "${CONFIG}" UPPER)
 string(CONFIGURE "${package_config}" package_config @ONLY)

@@ -26,6 +26,9 @@
 #include <X11/extensions/Xrandr.h>
 #endif
 #include <X11/Xutil.h>
+#ifdef TERMOLE_XRENDER
+#include <X11/extensions/Xrender.h>
+#endif
 #include <X11/cursorfont.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
@@ -677,7 +680,33 @@ static int window_entry(int argc, char **argv)
         app_log(APP_ERROR,"termole: initial grid exceeds X11 window dimensions\n");
         goto cleanup;
     }
-    Window win = XCreateSimpleWindow(d, RootWindow(d, screen), 0, 0, w, h, 0, 0, rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
+    Window root=RootWindow(d,screen),win;
+    Colormap cmap=None;
+    GC gc=DefaultGC(d,screen);
+    bool blur=false;
+#ifdef TERMOLE_XRENDER
+    char selection[48];
+    snprintf(selection,sizeof selection,"_NET_WM_CM_S%d",screen);
+    XVisualInfo info;
+    if (rgb24 && XGetSelectionOwner(d,XInternAtom(d,selection,False))!=None &&
+        XMatchVisualInfo(d,screen,32,TrueColor,&info)) {
+        XRenderPictFormat *format=XRenderFindVisualFormat(d,info.visual);
+        if (format && format->type==PictTypeDirect && format->direct.alpha==24 &&
+            format->direct.alphaMask==255 && info.red_mask==0xff0000 &&
+            info.green_mask==0xff00 && info.blue_mask==255) {
+            visual=info.visual;
+            cmap=XCreateColormap(d,root,visual,AllocNone);
+        }
+    }
+#endif
+    if (cmap) {
+        XSetWindowAttributes attr={.colormap=cmap,.background_pixel=0,.border_pixel=0};
+        win=XCreateWindow(d,root,0,0,w,h,0,32,InputOutput,visual,
+                          CWColormap|CWBackPixel|CWBorderPixel,&attr);
+        gc=XCreateGC(d,win,0,NULL);
+    } else {
+        win=XCreateSimpleWindow(d,root,0,0,w,h,0,0,rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
+    }
     unsigned pointer_shape=TERMOLE_POINTER_TEXT;
     Cursor blank=None,shown_pointer=shape_cursor(d,pointer_shape);
     XDefineCursor(d,win,shown_pointer);
@@ -1121,7 +1150,7 @@ static int window_entry(int argc, char **argv)
                     posix_set_light_theme(v,options.config.light);
                     f.font.foreground=options.config.foreground;
                     f.font.background=options.config.background;
-                    XSetWindowBackground(d,win,rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
+                    XSetWindowBackground(d,win,cmap ? 0 : rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
                     dirty=true;
                 }
                 if (action!=ACTION_RELOAD) {
@@ -1199,7 +1228,7 @@ static int window_entry(int argc, char **argv)
                     posix_reset_shell_events(v,options.host!=NULL);
                     posix_emit(options.host,v,"reload",cols,rows);
                 }
-                XSetWindowBackground(d, win, rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
+                XSetWindowBackground(d, win, cmap ? 0 : rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(d, win, shown_title);
                 dirty = true;
@@ -1319,7 +1348,7 @@ static int window_entry(int argc, char **argv)
                 if (image) XDestroyImage(image);
                 free(xrgb);
                 xrgb=NULL;
-                image = XCreateImage(d, visual, DefaultDepth(d, screen), ZPixmap, 0, NULL, w, h, 32, 0);
+                image = XCreateImage(d, visual, cmap ? 32 : DefaultDepth(d, screen), ZPixmap, 0, NULL, w, h, 32, 0);
                 if (!image || image->bits_per_pixel != 32 || image->bytes_per_line != 4*w ||
                     (size_t)w * h > 64000000 || !(image->data = calloc(h, image->bytes_per_line)) ||
                     (rgb30 && !(xrgb=calloc(h,image->bytes_per_line))))
@@ -1341,6 +1370,15 @@ static int window_entry(int argc, char **argv)
                 shown.scroll_offset = 0;
                 paste_draw(&paste, &shown);
             }
+            f.font.argb=cmap!=None;
+            f.font.effect=options.config.effect;
+            bool want_blur=background_blur(f.font.effect,&shown.colors,cmap!=None);
+            if (want_blur!=blur) {
+                Atom region=XInternAtom(d,"_KDE_NET_WM_BLUR_BEHIND_REGION",False);
+                if (want_blur) XChangeProperty(d,win,region,XA_CARDINAL,32,PropModeReplace,NULL,0);
+                else XDeleteProperty(d,win,region);
+                blur=want_blur;
+            }
             bool rendered = render_cached(&cache,rgb30 ? xrgb : (uint32_t *)image->data, w, h, &f.font, &shown, focused);
             if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;
@@ -1349,7 +1387,7 @@ static int window_entry(int argc, char **argv)
                 surface_convert(xrgb+offset,(uint32_t *)image->data+offset,w,cache.bottom-cache.top,
                                 10,true,f.font.placement.workers);
             }
-            XPutImage(d, win, DefaultGC(d, screen), image, 0, 0, 0, 0, w, h);
+            XPutImage(d, win, gc, image, 0, 0, 0, 0, w, h);
             XFlush(d);
             dirty = false;
         }
@@ -1395,7 +1433,9 @@ done:
     if (im) XCloseIM(im);
     if (shown_pointer) XFreeCursor(d,shown_pointer);
     if (blank) XFreeCursor(d,blank);
+    if (cmap) XFreeGC(d,gc);
     XDestroyWindow(d, win);
+    if (cmap) XFreeColormap(d,cmap);
 cleanup:
     free(options.owned_environment);
     script_close(options.host);

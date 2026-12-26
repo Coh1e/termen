@@ -410,8 +410,24 @@ int main(int count,char **args)
     CHECK(cfg.step_unit==STEP_PERCENT && cfg.font_step==7.5);
     CHECK(!termole_shortcut(&cfg.shortcuts,187,4) && termole_shortcut(&cfg.shortcuts,119,0)==ACTION_FONT_INCREASE);
     CHECK(config_read_text("",&cfg));
+    CHECK(background_opacity(cfg.effect,NULL)==1 && !cfg.effect.blur && cfg.effect.mode==ALPHA_DEFAULT);
     CHECK(!cfg.disable_bell_system && !cfg.allow_focused_notifications && !cfg.bell_visual &&
           !cfg.disable_notifications && config_flash(&cfg)==0x807f7f00u);
+    CHECK(config_read_text("[colors-dark]\nalpha=0.25\nalpha-mode='matching'\nblur=true\n"
+                           "[colors-light]\nalpha=0\nalpha-mode='all'",&cfg));
+    CHECK(background_opacity(cfg.effect,NULL)==0.25f && cfg.effect.blur &&
+          cfg.effect.mode==ALPHA_MATCHING && config_flash(&cfg)==0x807f7f00u);
+    config_set_theme(&cfg,true);
+    CHECK(background_opacity(cfg.effect,NULL)==0 && !cfg.effect.blur && cfg.effect.mode==ALPHA_ALL);
+    config_set_theme(&cfg,false);
+    const char *bad_alpha[]={"blur=1","alpha=-0.1","alpha=1.1","alpha=nan","alpha=inf",
+                             "alpha='0.5'","alpha-mode='unknown'"};
+    for (size_t i=0;i<sizeof bad_alpha/sizeof *bad_alpha;++i) {
+        char text[96];
+        snprintf(text,sizeof text,"[colors]\n%s",bad_alpha[i]);
+        CHECK(!config_read_text(text,&cfg));
+        CHECK(background_opacity(cfg.effect,NULL)==0.25f && cfg.effect.blur && cfg.effect.mode==ALPHA_MATCHING);
+    }
     CHECK(config_read_text("[bell]\nsystem=false\nurgent=true\nvisual=true\nnotify=true\n"
         "command='cmd.exe /d /c exit 0'\ncommand-focused=true\n[desktop-notifications]\n"
         "inhibit-when-focused=false\nenabled=false\n[colors]\nflash='ff8800'\nflash-alpha=0.25\n"

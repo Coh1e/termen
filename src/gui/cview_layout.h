@@ -2,7 +2,9 @@
 #include <termole/cview.h>
 #include <termole/grid.h>
 #include "core/clipboard.h"
+#include "gui/opacity.h"
 termole_status cview_legacy_selection(termole_cview*,char**,size_t*);
+void cview_background(termole_cview *,background_effect);
 void cview_osc52_policy(termole_cview *,osc52_policy);
 char *cview_osc52_read(HWND,size_t *);
 void cview_osc52_pump(termole_cview *);

@@ -30,6 +30,12 @@ int main(void)
 #define SAME_PATH(a,b) (!strcmp(a,b))
 #endif
     CHECK(save("delay.toml","[tweak]\ndelayed-render-lower=9000000\ndelayed-render-upper=10000000"));
+    const config_char *effects[]={PATH_ARG("colors-light.alpha=0.75"),PATH_ARG("colors-dark.alpha=0.5"),
+                                  PATH_ARG("colors-light.blur=yes"),PATH_ARG("colors-light.flash-alpha=0.25")};
+    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,effects,4));
+    CHECK(!cfg.light && background_opacity(cfg.effect,NULL)==0.5f && !cfg.effect.blur && !cfg.flash.has_alpha);
+    config_set_theme(&cfg,true);
+    CHECK(background_opacity(cfg.effect,NULL)==0.75f && cfg.effect.blur && cfg.flash.alpha==0.25f);
     const config_char *delays[]={PATH_ARG("tweak.delayed-render-upper=9000000"),
         PATH_ARG("tweak.delayed-render-upper=0"),PATH_ARG("tweak.delayed-render-lower=0")};
     CHECK(config_prepare(PATH_ARG("delay.toml"),NULL,NULL,&cfg));
@@ -120,6 +126,14 @@ int main(void)
     CHECK(save("second.toml","[environment]\nFROM='second'\n[scrollback]\nmultiplier=7"));
     CHECK(save("invalid-layer.toml","[environment]\nFROM='bad'\n[main]\nunknown=true"));
     CHECK(save("blank.toml","[main]"));
+    CHECK(save("opacity.js",
+        "termole.set('colors.alpha',0.125);termole.set('colors.alpha-mode','all');"
+        "termole.set('colors.blur',true);termole.set('colors.flash-alpha',0.75);"
+        "for (const bad of [-0.1,1.1,NaN,Infinity,'0.5',true]) {"
+        "try {termole.set('colors.alpha',bad);}catch {continue;} throw Error('invalid alpha accepted');}"));
+    CHECK(config_prepare(PATH_ARG("blank.toml"),PATH_ARG("opacity.js"),NULL,&cfg));
+    CHECK(background_opacity(cfg.effect,NULL)==0.125f && cfg.effect.mode==ALPHA_ALL &&
+          cfg.effect.blur && cfg.flash.alpha==0.75f);
     CHECK(save("layers.js",
         "const base='~/基本.toml', second='~/second.toml', bad='~/invalid-layer.toml';"
         "termole.set('main.include',[]);termole.set('main.include',[base,second]);"

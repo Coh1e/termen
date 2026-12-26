@@ -107,9 +107,17 @@ static unsigned linear_channel(unsigned bg,unsigned fg,unsigned alpha)
     return lo;
 }
 
+/* Internally XRGB is opaque. Store the uncovered fraction in the high
+   byte until presentation so decorations and overlays stay opaque. */
+static uint32_t uncovered(uint32_t base,unsigned coverage)
+{
+    return (((base>>24)*(255-coverage)+127)/255)<<24;
+}
+
 static uint32_t color_pixel(const termole_font *font,uint32_t bg,uint32_t src)
 {
     unsigned alpha=src>>24;
+    if (bg>>24) return uncovered(bg,alpha) | ((src&0xffffff)+blend(bg,0,alpha));
     if (!font->placement.gamma_correct) return (src&0xffffff)+blend(bg,0,alpha);
     if (!alpha) return bg;
     if (alpha==255) return src&0xffffff;
@@ -124,6 +132,11 @@ static uint32_t color_pixel(const termole_font *font,uint32_t bg,uint32_t src)
 
 static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uint32_t mask)
 {
+    if (bg>>24) {
+        // LCD coverage has no single alpha. Use grayscale on transparent paper.
+        unsigned a=font->rgb_coverage ? ((mask&255)+((mask>>8)&255)+((mask>>16)&255)+1)/3 : mask&255;
+        return uncovered(bg,a) | blend(bg,fg,a);
+    }
     if (font->placement.gamma_correct) {
         uint32_t out=0;
         for (int shift=0;shift<=16;shift+=8) {
@@ -389,7 +402,7 @@ static void flash_rows(void *data,size_t first,size_t end)
 {
     flash_job *job=data;
     for (size_t i=first*job->stride;i<end*job->stride;++i)
-        job->pixels[i]=blend(job->pixels[i],job->color,job->color>>24);
+        job->pixels[i]=uncovered(job->pixels[i],job->color>>24) | blend(job->pixels[i],job->color,job->color>>24);
 }
 
 /* Draw after sampling so label formatting and glyph lookup do not count
@@ -478,7 +491,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     uint32_t *surface=pixels;
     const size_t count=(size_t)width*height;
     const int stride = width;
-    for (size_t i = 0; i < (size_t)width * height; ++i) pixels[i] = font->background;
+    unsigned alpha=255;
+    if (font->argb) {
+        float value=background_opacity(font->effect,&frame->colors);
+        if (value>=0 && value<1) alpha=(unsigned)(value*255+0.5f);
+    }
+    uint32_t canvas=alpha==255 ? font->background :
+        ((255u-alpha)<<24) | blend(0,font->background,alpha);
+    for (size_t i = 0; i < count; ++i) pixels[i] = canvas;
     width -= 2 * left;
     height -= 2 * top;
     if (width <= 0 || height <= 0) goto overlay;
@@ -550,7 +570,11 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     if (((fg>>shift)&255)>=((bg>>shift)&255)) ink|=255u<<shift;
                 paper=ink^0xffffff;
             }
-            const uint32_t *opaque=draw && !sized && font->opaque ?
+            bool translucent=alpha<255 && !(cursor && shape==3) && !cell->selected &&
+                (font->effect.mode==ALPHA_ALL ||
+                 (bg==font->background && (font->effect.mode==ALPHA_MATCHING ||
+                  (cell->background_is_default && !(attrs&TERMOLE_CELL_INVERSE)))));
+            const uint32_t *opaque=draw && !sized && !translucent && font->opaque ?
                 font->opaque(font->context,glyph,ink,paper) : NULL;
             bool colored=false;
             const uint32_t *image=draw && !sized && !opaque ? draw_cluster(font,glyph,points,point_count,&colored) : NULL;
@@ -576,6 +600,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             /* The second column of the font buffer can contain a right
                bearing. Keep it under the next glyph, never over a selection,
                cursor or a change of background. Do not extend decorations. */
+            if (translucent) bg=bg==font->background ? canvas : ((255u-alpha)<<24) | blend(0,bg,alpha);
             bool under=spill_col==col && spill_bg==bg && !cursor && !cell->selected && !sized;
             const uint32_t *tiles[max_columns]={0};
             unsigned tw[max_columns],th[max_columns];
@@ -584,7 +609,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     tiles[i]=frame_tile(frame,(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
             }
             if (spill_col!=col && !tiles[0] && !box && !scaled && !opaque && !cursor && !mask &&
-                !color && !attrs && bg==font->background) continue;
+                !color && !attrs && bg==canvas) continue;
             bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
                 !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
             spill_col=spill ? col+1 : -1;
@@ -615,7 +640,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         dst[x] = line_color;
                     else if (box) {
                         unsigned alpha=box_coverage(box,x,y,span,ch,stroke,font->placement.box_pattern);
-                        dst[x]=blend(base,fg,alpha);
+                        dst[x]=uncovered(base,alpha) | blend(base,fg,alpha);
                     }
                     else if (opaque && x<2*cw) {
                         uint32_t sample=opaque[(size_t)y*cw*2+x]&0xffffff;
@@ -652,6 +677,7 @@ overlay:
         flash_job job={surface,(size_t)stride,frame->flash_argb};
         render_rows(flash_rows,&job,count/stride,count/65536,font->placement.workers);
     }
+    if (font->argb) for (size_t i=0;i<count;++i) surface[i]^=0xff000000u;
     return true;
 }
 
@@ -668,7 +694,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
 {
     int pad=font->style.pad_y, ch=font->height;
     size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
-    if (font->placement.damage_whole_window || font->placement.render_timer ||
+    if (frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
         !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
         ch>(height-2*pad)/frame->rows || row_bytes>16777216u/frame->rows ||
         frame->extended || frame->scroll_offset || frame->unicode_input.active ||
@@ -677,7 +703,10 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         cache->bottom=height;
         return termole_render(pixels,width,height,font,frame,focused);
     }
-    bool reuse=cache->cells && cache->width==width && cache->height==height &&
+    bool reuse=cache->cells && cache->argb==font->argb &&
+        (!font->argb || (cache->effect.mode==font->effect.mode &&
+         background_opacity(cache->effect,NULL)==background_opacity(font->effect,NULL))) &&
+        cache->width==width && cache->height==height &&
         cache->rows==frame->rows && cache->columns==frame->columns &&
         cache->fg==font->foreground && cache->bg==font->background &&
         cache->dim==frame->text_dim && !memcmp(&cache->style,&font->style,sizeof(font->style));
@@ -717,6 +746,8 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         ok=termole_render(pixels,width,height,font,frame,focused);
         if (ok) cache->cells=malloc(row_bytes*frame->rows);
         if (!cache->cells) return ok;
+        cache->argb=font->argb;
+        cache->effect=font->effect;
         cache->style=font->style;
         cache->fg=font->foreground;
         cache->bg=font->background;

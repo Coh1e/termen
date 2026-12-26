@@ -2,6 +2,7 @@
 #include <termole/core.h>
 #include <stdbool.h>
 #include "font_geometry.h"
+#include "opacity.h"
 
 /* Top-down XRGB8888 pixels. By default glyph coverage uses the low byte.
    Each non-null buffer contains height rows of 2 * width pixels, even
@@ -22,6 +23,9 @@ typedef struct {
     glyph_placement placement;
     /* Optional opaque RGB run with final cell colors and offsets already applied. */
     const uint32_t *(*opaque)(void *,const termole_cell *,uint32_t fg,uint32_t bg);
+    /* Request a premultiplied ARGB surface instead of XRGB. */
+    background_effect effect;
+    bool argb;
 } termole_font;
 
 typedef struct {
@@ -31,7 +35,8 @@ typedef struct {
     uint32_t fg,bg;
     uint16_t columns,rows,x,y;
     uint8_t dim,code,visible;
-    bool focused;
+    bool focused,argb;
+    background_effect effect;
 } render_cache;
 
 /* Zero-initialize. Reset before replacing the font or pixel buffer and at teardown. */
