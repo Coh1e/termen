@@ -12,6 +12,37 @@ set_tests_properties(t13_cli_applet t14_cli_config PROPERTIES TIMEOUT 100 LABELS
 
 # Compile the old callers against their own headers and link today's implementation.
 set(old "${TERMOLE_LEGACY_TEST_ROOT}")
+# Validate the historical residue detector against its recorded frames.
+# Live redraw coverage is provided separately by visual_preview_redraw.
+find_program(TERMOLE_LEGACY_POWERSHELL powershell.exe)
+if(TERMOLE_LEGACY_POWERSHELL)
+  add_test(NAME release_preview_residue_control
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=PSModulePath --
+      "${TERMOLE_LEGACY_POWERSHELL}" -NoProfile -ExecutionPolicy Bypass
+      -File "${old}/tests/release/test-desktop-preview.ps1")
+  set_tests_properties(release_preview_residue_control PROPERTIES TIMEOUT 120)
+endif()
+
+# Test-only static package. No public SDK or historical VT library is shipped.
+if(MINGW AND CMAKE_OBJDUMP)
+  set(sdk_libs termole_session termole_pty termole_gdi termole_tui termole_config
+      termole_core termole_unicode termole_script termole_quickjs termole_unicode_tables)
+  set(sdk_files "")
+  foreach(lib IN LISTS sdk_libs)
+    list(APPEND sdk_files "$<TARGET_FILE:${lib}>")
+  endforeach()
+  foreach(test IN ITEMS t22_sdk_consumer t22_original_headers)
+    add_test(NAME ${test} COMMAND "${CMAKE_COMMAND}"
+      "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/${test}" "-DTEST=${test}" "-DOLD=${old}"
+      "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}" "-DLIBS=${sdk_files}"
+      "-DHELPER=$<TARGET_FILE:legacy_report>" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+      "-DGENERATOR=${CMAKE_GENERATOR}" "-DCXX=${CMAKE_CXX_COMPILER}"
+      "-DMAKE=${CMAKE_MAKE_PROGRAM}" "-DCONFIG=$<CONFIG>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/legacy_consumer.cmake")
+    set_tests_properties(${test} PROPERTIES TIMEOUT 180 LABELS desktop RUN_SERIAL TRUE)
+  endforeach()
+endif()
+
 add_executable(legacy_pipe_helper "${old}/tests/pipe_helper.cpp")
 add_executable(legacy_pipe_e2e "${old}/tests/pipe_e2e_test.cpp")
 target_include_directories(legacy_pipe_e2e BEFORE PRIVATE "${old}/include")

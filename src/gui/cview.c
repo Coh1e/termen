@@ -2088,8 +2088,16 @@ termole_status TERMOLE_CALL termole_view_get_selection_text(termole_view *v,char
 {
     if (out) *out=NULL;
     if (size) *size=0;
-    if (!v) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
-    return termole_view_status(termole_cview_get_selection_text(v->child,out,size));
+    if (!v || !out) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
+    size_t ignored;
+    termole_status status=termole_cview_get_selection_text(v->child,out,size ? size : &ignored);
+    /* The ABI 3 wrapper returns owned empty text after clear. Internal
+       callers still distinguish a missing selection from an empty one. */
+    if (status==TERMOLE_STATUS_INVALID_STATE && !v->child->selection_active) {
+        *out=calloc(1,1);
+        status=*out ? TERMOLE_STATUS_OK : TERMOLE_STATUS_OUT_OF_MEMORY;
+    }
+    return termole_view_status(status);
 }
 
 termole_status TERMOLE_CALL termole_view_get_text(termole_view *v,char **out,size_t *size)
@@ -2133,7 +2141,7 @@ termole_status TERMOLE_CALL termole_view_copy_selection(termole_view *v)
     if (!termole_view_hwnd(v)) return termole_view_status(TERMOLE_STATUS_INVALID_ARGUMENT);
     char *text=NULL;
     size_t size=0;
-    termole_status status=termole_view_get_selection_text(v,&text,&size);
+    termole_status status=termole_view_status(termole_cview_get_selection_text(v->child,&text,&size));
     if (status) return status;
     bool ok=write_clipboard(v->child,text,size);
     termole_free(text);

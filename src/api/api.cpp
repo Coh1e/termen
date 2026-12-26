@@ -145,8 +145,9 @@ static termole_status create_session(const termole_session_options* options,
         *out_session = nullptr;
         if (!options) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "options is null");
         // v0.1.1 ABI 3 ends immediately after stdout_handle.
-        if (options->size < offsetof(termole_session_options, stderr_handle))
-            return fail(TERMOLE_STATUS_ABI_MISMATCH, "termole_session_options is too small");
+        if (options->size < offsetof(termole_session_options, stderr_handle) ||
+            (options->size < sizeof(*options) && options->size % alignof(termole_session_options)))
+            return fail(TERMOLE_STATUS_ABI_MISMATCH, "incomplete termole_session_options layout");
         if (options->abi_version != TERMOLE_ABI_VERSION)
             return fail(TERMOLE_STATUS_ABI_MISMATCH, "ABI version mismatch");
 

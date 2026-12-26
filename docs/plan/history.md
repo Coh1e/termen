@@ -13,11 +13,11 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | spikes/picker/CMakeLists.txt:25 | picker_channels | 未测 | 待映射 | 未测 |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | t25_pipe_e2e、windows_reload、x11_wheel_reload、pipe_job | 原版源码链接当前实现通过，原 v0.1.1 测试二进制对 Windows 发布包也通过（build/history/t25-pack.log）。可见区 149、选区 809、历史 299 字节，输入仅 Z。 |
-| tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | release_preview_residue_control | 原脚本及四张历史裁图重放通过，识别 1379 个残留像素及遮挡、合帧等不确定情况。当前窗口另测 visual_preview_redraw。 |
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |
 | tests/CMakeLists.txt:112 | t03_t05_session | 通过 | t03_t05_test、cview_test | 旧源码链接当前库通过，剪贴板进程内隔离 |
-| tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | t22_sdk_consumer、t22_original_headers（部分） | 两套独立静态消费者各 90 项通过，示例可编译。测试包沿用旧 C++ 包装器，分别使用当前与原版 C 头，进程内隔离剪贴板。未发布 SDK，也未复现旧安装清单中的 Ghostty、文档和链接检查。 |
 | tests/CMakeLists.txt:144 | t19_lazygit | 通过 | editor_lazygit_direct | 双端临时仓库差异、缩放、退出码通过 |
 | tests/CMakeLists.txt:147 | t19_lazygit_shell | 通过 | editor_lazygit_shell | 双端临时仓库差异、缩放、返回 shell 和后续命令通过 |
 | tests/CMakeLists.txt:156 | t18_nvim | 通过 | editor_nvim_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |

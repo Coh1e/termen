@@ -378,6 +378,16 @@ int main(int argc,char **argv)
     if (host) {
         check(termole_view_create(session, parent, &host_options, &duplicate) ==
               TERMOLE_STATUS_INVALID_STATE && !duplicate, "reject duplicate attachment");
+        char *empty=NULL;
+        size_t length=42;
+        check(!termole_view_set_selection(host,0,0,0,0) && !termole_view_clear_selection(host) &&
+              !termole_view_get_selection_text(host,&empty,&length) && empty && !*empty && !length,
+              "cleared ABI 3 selection returns owned empty text");
+        termole_free(empty);
+        empty=NULL;
+        check(!termole_view_get_selection_text(host,&empty,NULL) && empty && !*empty,
+              "selection length output is optional");
+        termole_free(empty);
         termole_session_destroy(session);
         session = NULL;
         HWND child = termole_view_hwnd(host);

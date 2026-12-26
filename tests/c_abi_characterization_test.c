@@ -57,6 +57,9 @@ int main(void)
     options.size=offsetof(termole_session_options,stderr_handle)-1;
     check(termole_session_create(&options,&session)==TERMOLE_STATUS_ABI_MISMATCH && !session,
           "truncated ABI 3 prefix rejected");
+    options.size=sizeof options-4;
+    check(termole_session_create(&options,&session)==TERMOLE_STATUS_ABI_MISMATCH && !session,
+          "partial ABI 3 extension rejected");
     options.size=offsetof(termole_session_options,stderr_handle);
     options.stderr_handle=INVALID_HANDLE_VALUE;
     options.tui=(const tui_options *)(uintptr_t)1;
