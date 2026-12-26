@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Exe)
+param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
@@ -104,6 +104,43 @@ TERMOLE_VALUE='中文=a=b'
         $probe = Start-HostedProbe (@('--client',"$($server.Id)") + $bad)
         $clients += $probe
         if (!$probe.WaitForExit(3000) -or !$probe.ExitCode) { throw "accepted $bad" }
+    }
+    $wire = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--stderr','-E',
+        '--','powershell.exe','-NoProfile','-NonInteractive','-Command',
+        '$out=[Console]::OpenStandardOutput(); $out.WriteByte(255); $out.Flush(); [Console]::OpenStandardInput().CopyTo($out); [Console]::OpenStandardError().WriteByte(254); exit 37')
+    $clients += $wire
+    $first = [byte[]]::new(1)
+    $read = $wire.StandardOutput.BaseStream.ReadAsync($first,0,1)
+    if (!$read.Wait(4000) -or $read.Result -ne 1 -or $first[0] -ne 255) {
+        throw 'missing live byte before stdin'
+    }
+    $copy = [IO.MemoryStream]::new()
+    $drain = $wire.StandardOutput.BaseStream.CopyToAsync($copy)
+    $payload = [byte[]]::new(131073)
+    [Random]::new(42).NextBytes($payload)
+    $wire.StandardInput.BaseStream.Write($payload,0,$payload.Length)
+    $wire.StandardInput.Close()
+    if (!$wire.WaitForExit(5000) -or $wire.ExitCode -ne 37 -or !$drain.Wait(2000) -or
+        $wire.StandardError.BaseStream.ReadByte() -ne 254 -or
+        [Convert]::ToBase64String($payload) -cne [Convert]::ToBase64String($copy.ToArray())) {
+        throw 'external stream mismatch'
+    }
+    if ($ConsoleProbe) {
+        $env:TERMOLE_PROBE_EXE = $Exe
+        & $ConsoleProbe --hosted-console $server.Id
+        if ($LASTEXITCODE) { throw "outer console failed $LASTEXITCODE" }
+    }
+    $blocked = Start-HostedProbe @('--client',"$($server.Id)",'--pipe',
+        'powershell.exe','-NoProfile','-NonInteractive','-Command',
+        '[Console]::WriteLine($PID); [Console]::Error.WriteLine(''tty only''); Start-Sleep -Seconds 60')
+    $clients += $blocked
+    $childId = $blocked.StandardOutput.ReadLineAsync()
+    if (!$childId.Wait(4000) -or !$childId.Result) { throw 'external child not ready' }
+    $child = [Diagnostics.Process]::GetProcessById([int]$childId.Result)
+    $blocked.Kill()
+    $blocked.WaitForExit()
+    if (!$child.WaitForExit(4000) -or $blocked.StandardError.ReadToEnd()) {
+        throw 'external child survived client or stderr leaked'
     }
     $clients[2].Kill()
     $clients[2].WaitForExit()

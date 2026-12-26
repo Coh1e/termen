@@ -16,7 +16,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
 {
     std::unique_ptr<PosixSession> session(new PosixSession());
     session->pty_ = Pty::spawn(
-        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error, options.environment, options.confirm_exec },
+        PtyOptions{ options.arguments, options.working_directory, options.columns, options.rows, options.pipe_io, options.pipe_error, options.environment, options.confirm_exec, options.streams },
         error);
     if (!session->pty_) return nullptr;
     if (termole_vt_create_with_history(options.columns, options.rows, options.scrollback_lines, &session->vt_) != TERMOLE_CORE_OK) {
@@ -434,7 +434,7 @@ struct posix_view {
 
 posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec)
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
@@ -477,6 +477,7 @@ try {
     opts.pipe_io = pipe_io;
     opts.pipe_error = pipe_error;
     opts.confirm_exec = confirm_exec;
+    opts.streams = streams;
     std::string error;
     view->session = termole::platform::PosixSession::create(opts, error);
     if (!view->session) {

@@ -67,6 +67,10 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
         close(master);
         if (report[0] >= 0) close(report[0]);
         if (setsid() < 0 || ioctl(slave, TIOCSCTTY, 0) < 0) child_failure(report[1], 126);
+        if (options->streams && options->pipe_io) {
+            for (int i=0;i<(options->pipe_error ? 3 : 2);++i)
+                if (dup2(options->streams[i],i)<0) child_failure(report[1],126);
+        }
         if (!options->pipe_io && (dup2(slave, STDIN_FILENO) < 0 ||
                                  dup2(slave, STDOUT_FILENO) < 0)) child_failure(report[1], 126);
         if (!options->pipe_error && dup2(slave, STDERR_FILENO) < 0) child_failure(report[1], 126);

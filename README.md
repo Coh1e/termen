@@ -263,6 +263,8 @@ Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听�
 
 如需在外部程序启动后立即返回，用 `termole --client PID -N -- PROGRAM ARG`。`-N` 与 `--no-wait` 等价。窗口和程序启动成功后客户端返回 0，窗口由 Server 继续管理。程序启动失败时客户端返回非零。此选项不能与 `--pipe` 或 `--js` 一起使用。
 
-托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本和外部程序。外部程序托管暂不支持 `--pipe`。尚未接入屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
+在 `--client PID` 后加 `--pipe`，可以用客户端的标准输入和输出与外部程序交换字节。例如 Linux 可运行 `printf 'hello\n' | termole --client PID --pipe -- cat`。标准错误默认留在托管终端，加 `--stderr` 后单独传回客户端。Windows 调用方使用控制台句柄时，客户端通过匿名管道转发。输入结束后仍可接收输出。强制结束客户端会终止相应的管道任务。
+
+托管窗口默认私有，不出现在会话列表中。请以普通用户启动 Server，同一账户的本地程序可请求它运行脚本和外部程序。尚未接入屏幕读取、附加会话或远程输入。macOS 尚未验证。[v0.2.9 使用说明](https://github.com/Coh1e/termole/blob/v0.2.9/README.md) 仅适用于旧版。
 
 [设计索引](docs/design/README.md) · [开发与验证规则](AGENTS.md) · [项目许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

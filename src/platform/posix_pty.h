@@ -13,6 +13,7 @@ typedef struct {
     bool pipe_io, pipe_error;
     char **environment; /* complete child environment, or NULL to inherit */
     bool confirm_exec;
+    const int *streams; /* Borrowed CLOEXEC descriptors above stderr, or NULL. */
 } PosixPtyOptions;
 
 typedef struct {

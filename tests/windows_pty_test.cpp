@@ -117,9 +117,49 @@ static void probe_sized()
     check(raw.find(sized_packet)!=std::string::npos,"ConPTY preserves OSC 66 bytes");
 }
 
+static int hosted_console(const char *pid)
+{
+    using namespace termole::platform;
+    wchar_t client[32768], probe[32768];
+    if (!GetEnvironmentVariableW(L"TERMOLE_PROBE_EXE",client,32768) ||
+        !GetModuleFileNameW(nullptr,probe,32768)) return 61;
+    WindowsPtyOptions options;
+    options.program=client;
+    options.arguments={L"--client",std::to_wstring(std::stoul(pid)),L"--pipe",L"--stderr",
+                       L"--",probe,L"--hosted-echo"};
+    auto outer=WindowsPty::spawn_native(options);
+    if (!outer) return 62;
+    auto& pty=**outer;
+    std::string seen;
+    std::thread reader([&] {
+        char buf[2048];
+        for (;;) {
+            auto n=pty.read_output(buf,sizeof buf);
+            if (!n || !*n) break;
+            seen.append(buf,*n);
+        }
+    });
+    pty.write_input("from-outer\r");
+    int code=pty.wait();
+    pty.close_console();
+    reader.join();
+    if (code!=37) return code ? code : 63;
+    if (seen.find("result-37")==std::string::npos) return 64;
+    if (seen.find("diagnostic-38")==std::string::npos) return 65;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     using namespace termole::platform;
+    if (argc==3 && !std::strcmp(argv[1],"--hosted-console")) return hosted_console(argv[2]);
+    if (argc==2 && !std::strcmp(argv[1],"--hosted-echo")) {
+        char line[64];
+        if (!fgets(line,sizeof line,stdin) || std::strncmp(line,"from-outer",10)) return 66;
+        std::puts("result-37");
+        std::fputs("diagnostic-38\n",stderr);
+        return 37;
+    }
     if (argc==2 && !std::strcmp(argv[1],"--sized-child")) return sized_child();
     bool bad_cache = argc == 2 && !std::strcmp(argv[1], "--bad-cache");
     if (bad_cache) {

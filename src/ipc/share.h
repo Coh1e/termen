@@ -27,6 +27,12 @@ typedef struct {
     bool (*write)(void *,bool,const char *,size_t);
     bool (*alive)(void *);
     void (*detach_ready)(void *);
+#ifdef _WIN32
+    void *const *streams;
+#else
+    const int *streams;
+#endif
+    void (*inherited)(void *);
 } hosted_io;
 typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
 int server_run(const share_char *pid_target, hosted_entry entry);

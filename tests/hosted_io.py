@@ -1,5 +1,6 @@
 import ctypes as ct
 import os
+import select
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -103,8 +104,35 @@ with tempfile.TemporaryDirectory() as directory:
         else:
             raise AssertionError("detached process lost")
         for bad in (["-N", "--", "missing-termole-18b77"],
+                    ["--pipe", "--pipe", "/bin/true"],
+                    ["--pipe", "--stderr", "--stderr", "/bin/true"],
                     ["--pipe", "-N", "--", "/bin/true"]):
             assert sp.run(prefix + bad, cwd=root, env=env, timeout=3).returncode != 0
+        wire = sp.Popen(prefix + ["--pipe", "--stderr", "-E", "--", sys.executable, "-c",
+                        "import os,sys; os.write(1,b'\\xff'); "
+                        "sys.stdout.buffer.write(sys.stdin.buffer.read()); "
+                        "os.write(2,b'\\xfe'); sys.exit(37)"], cwd=root, env=client_env,
+                        stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+        clients.append(wire)
+        assert select.select([wire.stdout], [], [], 4)[0] and wire.stdout.read(1) == b"\xff"
+        payload = bytes(range(256))*512+b"\0"
+        out, err = wire.communicate(payload, timeout=5)
+        assert (wire.returncode, len(out), err) == (37, len(payload), b"\xfe") and out == payload
+        blocked = sp.Popen(prefix + ["--pipe", sys.executable, "-c",
+                          "import os,time; assert os.isatty(2); print(os.getpid(),flush=True); time.sleep(60)"],
+                           cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+        clients.append(blocked)
+        assert select.select([blocked.stdout], [], [], 4)[0]
+        child = int(blocked.stdout.readline())
+        blocked.kill()
+        blocked.wait()
+        for _ in range(150):
+            if not Path(f"/proc/{child}").exists():
+                break
+            time.sleep(.02)
+        else:
+            raise AssertionError("external pipe child survived client")
+        assert blocked.stderr.read() == b""
         clients[2].kill()
         clients[2].wait()
         for _ in range(100):

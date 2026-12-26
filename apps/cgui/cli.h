@@ -144,7 +144,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole --server [--print-pid FILE|1|2]");
 #ifndef __APPLE__
-            puts("       termole --client PID [-N|--no-wait] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
+            puts("       termole --client PID [-N|--no-wait|--pipe [--stderr]] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
             puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
 #endif
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
@@ -216,8 +216,13 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             break;
         } else if (CLI_EQ(argv[i], "--borderless")) options->borderless = true;
         else if (CLI_EQ(argv[i], "--share")) options->share = true;
-        else if (CLI_EQ(argv[i], "--pipe")) options->pipe_io = true;
-        else if (CLI_EQ(argv[i], "--stderr")) options->pipe_error = true;
+        else if (CLI_EQ(argv[i], "--pipe")) {
+            if (options->pipe_io) goto invalid;
+            options->pipe_io = true;
+        } else if (CLI_EQ(argv[i], "--stderr")) {
+            if (options->pipe_error) goto invalid;
+            options->pipe_error = true;
+        }
         else if (CLI_EQ(argv[i], "--") || CLI_EQ(argv[i], "-e")) {
             if (++i == argc) goto invalid;
             break;

@@ -614,7 +614,9 @@ static int window_entry(int argc, char **argv)
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height,
-                               window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready);
+                               window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready,
+                               hosted_mode ? hosted_mode->streams : NULL);
+    if (hosted_mode && hosted_mode->streams) hosted_mode->inherited(hosted_mode->context);
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};

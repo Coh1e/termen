@@ -623,7 +623,7 @@ if(BUILD_TESTING)
   set_tests_properties(tui PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 10)
 endif()
 
-add_library(termole_share STATIC src/ipc/share.c src/ipc/metadata.cpp src/ipc/server.cpp src/ipc/hosted.cpp)
+add_library(termole_share STATIC src/ipc/share.c src/ipc/metadata.cpp src/ipc/server.cpp src/ipc/hosted.cpp src/ipc/hosted_streams.cpp)
 target_link_libraries(termole_share PUBLIC termole_pty termole_core)
 if(WIN32)
   target_sources(termole_share PRIVATE src/ipc/local_transport_windows.cpp)
@@ -643,7 +643,7 @@ if(BUILD_TESTING)
     find_program(TERMOLE_PWSH pwsh)
     if(TERMOLE_PWSH)
       add_test(NAME hosted_io COMMAND "${TERMOLE_PWSH}" -NoProfile -File
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -Exe $<TARGET_FILE:termole>)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termole>)
       add_test(NAME server_ready COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.ps1" -Exe $<TARGET_FILE:termole>)
     endif()

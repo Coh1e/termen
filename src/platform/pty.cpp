@@ -95,7 +95,7 @@ public:
         environment.push_back(nullptr);
         const PosixPtyOptions request{argv.data(), options.working_directory.c_str(),
             options.columns, options.rows, options.pipe_io, options.pipe_error,
-            environment.data(), options.confirm_exec};
+            environment.data(), options.confirm_exec, options.streams};
         if (spawn_posix_pty(&request, &pty_)) {
             int flags = ::fcntl(pty_.master, F_GETFL);
             if (flags >= 0 && ::fcntl(pty_.master, F_SETFL, flags | O_NONBLOCK) == 0) return true;

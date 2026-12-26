@@ -18,6 +18,7 @@ struct PtyOptions {
     bool pipe_error = false;
     std::vector<std::string> environment{};
     bool confirm_exec = false;
+    const int *streams = nullptr;
 };
 
 // Platform-neutral PTY contract implemented by the POSIX and ConPTY backends.

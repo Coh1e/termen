@@ -1,4 +1,5 @@
 #include "ipc/hosted.h"
+#include "ipc/hosted_streams.h"
 #include "platform/terminal_environment.h"
 #include "ipc/session_protocol.h"
 #include <algorithm>
@@ -61,6 +62,8 @@ int available(LocalHandle peer)
 struct Channel {
     LocalHandle peer;
     const std::atomic_bool& stopping;
+    HostedStreams streams{};
+    static void inherited(void *ctx) { static_cast<Channel*>(ctx)->streams.close(); }
     bool failed=false, detached=false;
     static void detach_ready(void *ctx) {
         auto& c=*static_cast<Channel*>(ctx);
@@ -105,7 +108,7 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool resolve)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve)
 {
     auto path=[&](Text& value) {
         if (value.empty()) return false;
@@ -114,8 +117,13 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
     };
     for (size_t i=1;i<args.size();++i) {
         const auto& arg=args[i];
-        if (arg==ARG("--pipe")) pipe=true;
-        else if (arg==ARG("--stderr")) errors=true;
+        if (arg==ARG("--pipe")) {
+            if (pipe) return false;
+            pipe=true;
+        } else if (arg==ARG("--stderr")) {
+            if (errors) return false;
+            errors=true;
+        }
         else if (arg==ARG("--borderless")) continue;
         else if (arg==ARG("-E") || arg==ARG("--client-environment")) {
             if (forward) return false;
@@ -125,14 +133,23 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
             if (detach) return false;
             detach=i;
         }
-        else if (arg==ARG("--") || arg==ARG("-e"))
-            return !pipe && !errors && i+1<args.size() && !args[i+1].empty();
+        else if (arg==ARG("--") || arg==ARG("-e")) {
+            external_pipe=pipe;
+            return (!errors || pipe) && (!pipe || !detach) && i+1<args.size() && !args[i+1].empty();
+        }
         else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
                  arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
             if (++i==args.size() || !path(args[i])) return false;
         }
         else if (arg==ARG("--env")) ++i;
-        else if (arg==ARG("-T") || arg==ARG("-W") || arg==ARG("-w")) ++i;
+        else if (arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
+                 arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;
+        else if (arg.starts_with(ARG("--window-size-chars=")) ||
+                 arg.starts_with(ARG("--window-size-pixels="))) continue;
+        else if (!arg.empty() && arg.front()!='-' && arg!=ARG("cli")) {
+            external_pipe=pipe;
+            return (!errors || pipe) && (!pipe || !detach);
+        }
         else if (!detach && !forward && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
                  (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
         else return false;
@@ -239,9 +256,9 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         args.emplace_back(data.data()+offset);
         offset+=args.back().size()+1;
     }
-    bool pipe=false,errors=false;
+    bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!validate_window(args,pipe,errors,detach,forward,false) || snapshot!=(forward!=0)) return;
+    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false) || snapshot!=(forward!=0)) return;
     for (auto i : {std::max(detach,forward),std::min(detach,forward)})
         if (i) args.erase(args.begin()+i);
     platform::ScopedClientEnvironment scope(base);
@@ -249,8 +266,10 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     for (auto& arg:args) argv.push_back(arg.data());
     argv.push_back(nullptr);
     Channel channel{peer,stopping};
+    if (external_pipe && !channel.streams.acquire(peer,errors ? 3 : 2)) return;
     const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive,
-                       detach ? Channel::detach_ready : nullptr};
+                       detach ? Channel::detach_ready : nullptr,
+                       external_pipe ? channel.streams.handles : nullptr,Channel::inherited};
     int status=entry(static_cast<int>(args.size()),argv.data(),&io);
     if (channel.detached || channel.failed) return;
     if (detach && !status) status=1; // No window reached readiness.
@@ -266,16 +285,16 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
 
 int launch(int argc,share_char **argv)
 {
-    if (argc<3) return 2;
+    if (argc<2) return 2;
     uint32_t pid=0;
     for (auto c:Text(argv[0])) {
         if (c<'0' || c>'9' || pid>(UINT32_MAX-(c-'0'))/10) return 2;
         pid=pid*10+c-'0';
     }
     std::vector<Text> args(argv,argv+argc);
-    bool pipe=false,errors=false;
+    bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,true)) return 2;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true)) return 2;
     Text payload;
     if (forward) {
         payload.push_back(0);
@@ -309,6 +328,8 @@ int launch(int argc,share_char **argv)
     struct Owner { LocalHandle peer; ~Owner(){close_local(peer);} } owner{peer};
     if (!expected_peer(peer,pid) ||
         !send_frame(peer,open_window,payload.data(),payload.size()*sizeof(share_char))) return 1;
+    if (external_pipe) return relay_streams(peer,errors ? 3 : 2,
+        [](LocalHandle handle) { return relay(handle,false,false); });
     return relay(peer,pipe,errors);
 }
 }

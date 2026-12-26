@@ -363,6 +363,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
+    if (hosted_mode && hosted_mode->streams) hosted_mode->inherited(hosted_mode->context);
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
@@ -600,11 +601,12 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     }
     if (cli.tui.path) options.session.tui = &cli.tui;
     if (!cli.tui.path && cli.pipe_io) {
-        options.session.stdin_handle = GetStdHandle(STD_INPUT_HANDLE);
-        options.session.stdout_handle = GetStdHandle(STD_OUTPUT_HANDLE);
+        void *const *streams=hosted_mode ? hosted_mode->streams : NULL;
+        options.session.stdin_handle = streams ? streams[0] : GetStdHandle(STD_INPUT_HANDLE);
+        options.session.stdout_handle = streams ? streams[1] : GetStdHandle(STD_OUTPUT_HANDLE);
         if (!options.session.stdin_handle || !options.session.stdout_handle) return 1;
         if (cli.pipe_error) {
-            options.session.stderr_handle = GetStdHandle(STD_ERROR_HANDLE);
+            options.session.stderr_handle = streams ? streams[2] : GetStdHandle(STD_ERROR_HANDLE);
             if (!options.session.stderr_handle) return 1;
         }
     }
