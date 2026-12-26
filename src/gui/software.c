@@ -1,4 +1,9 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "gui/software.h"
+#include "common/render_batch.h"
+#include "common/diagnostic.h"
 #include "gui/box.h"
 #include "gui/cursor.h"
 #include "gui/unicode_input.h"
@@ -373,6 +378,33 @@ static uint32_t *sized_pixels(const termole_font *font,const termole_cell *cell,
     return pixels;
 }
 
+/* Draw after sampling so label formatting and glyph lookup do not count
+   toward the measurement. Use the normal face and clip to the client. */
+static void timer_label(uint32_t *pixels,int width,int height,const termole_font *font,const char *label)
+{
+    int cw=font->width,ch=font->height;
+    int margin=font->placement.box_dpi ? (int)((font->placement.box_dpi+16)/32) : 3;
+    int top=font->style.pad_y,right=width-font->style.pad_x;
+    int left=right-(int)strlen(label)*cw-2*margin;
+    if (left<font->style.pad_x) left=font->style.pad_x;
+    if (left>=right || top>=height) return;
+    int bottom=top+ch+2*margin;
+    if (bottom>height) bottom=height;
+    for (int y=top;y<bottom;++y)
+        for (int x=left;x<right;++x) pixels[(size_t)y*width+x]=0x141414;
+    for (int x=left+margin;*label && x+cw<=right-margin;x+=cw,++label) {
+        if (*label==' ') continue;
+        termole_cell cell={.width=1,.codepoint_count=1,.codepoints={(unsigned char)*label}};
+        const uint32_t *mask=font->glyph(font->context,&cell);
+        if (!mask) continue;
+        for (int y=0;y<ch && top+margin+y<bottom;++y) {
+            uint32_t *row=pixels+(size_t)(top+margin+y)*width+x;
+            for (int k=0;k<cw;++k)
+                row[k]=glyph_pixel(font,0x141414,0xffffff,mask[(size_t)y*2*cw+k]);
+        }
+    }
+}
+
 bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
                     const termole_frame *frame, bool focused)
 {
@@ -380,6 +412,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         width <= 0 || height <= 0 || font->width <= 0 || font->height <= 0 ||
         font->width > INT_MAX / 65536 || font->height > INT_MAX / 65536 ||
         (size_t)width > SIZE_MAX / sizeof(*pixels) / height) return false;
+    unsigned timer=font->placement.render_timer;
+    uint64_t start=timer ? render_ticks() : 0;
     termole_font adjusted;
     if (frame->colors.mask) {
         adjusted=*font;
@@ -551,6 +585,16 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     indicator(pixels, stride, width, height, font, frame);
     input_box(pixels,stride,width,height,font,frame);
 overlay:
+    if (timer) {
+        uint64_t end=render_ticks();
+        if (end>=start) {
+            char label[48];
+            uint64_t ticks=end-start;
+            snprintf(label,sizeof label,"%llu.%u0 us",(unsigned long long)(ticks/10),(unsigned)(ticks%10));
+            if (timer&TERMOLE_TIMER_OSD) timer_label(surface,stride,(int)(count/stride),font,label);
+            if (timer&TERMOLE_TIMER_LOG) app_log(APP_WARNING,"termole: frame rendered in %s\n",label);
+        }
+    }
     if (frame->flash_argb>>24) {
         for (size_t i=0;i<count;++i)
             surface[i]=blend(surface[i],frame->flash_argb,frame->flash_argb>>24);
@@ -571,7 +615,8 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
 {
     int pad=font->style.pad_y, ch=font->height;
     size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
-    if (!pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
+    if (font->placement.damage_whole_window || font->placement.render_timer ||
+        !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
         ch>(height-2*pad)/frame->rows || row_bytes>16777216u/frame->rows ||
         frame->extended || frame->scroll_offset || frame->unicode_input.active ||
         frame->find || frame->flash_argb || frame->colors.mask) {

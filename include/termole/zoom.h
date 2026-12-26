@@ -26,10 +26,13 @@ typedef struct {
     termole_length line_height, spacing, x, y, underline_offset, underline, strike;
 } termole_font_layout;
 
+enum { TERMOLE_TIMER_OSD=1, TERMOLE_TIMER_LOG=2 };
+
 typedef struct termole_face_sizes {
     termole_face_list lists[4];
     int dpi_aware, gamma_correct;
     termole_font_layout layout;
+    unsigned render_timer,damage_whole_window;
     float box_factor;
     int box_factor_set, box_font, box_pattern, suppress_width_warning;
 } termole_face_sizes;

@@ -56,6 +56,22 @@ try {
             Start-Sleep -Milliseconds 20
         }
     }
+    $timed = Start-HostedProbe @('--client',"$($server.Id)",'-o','tweak.render-timer=both',
+        '--pipe','--','powershell.exe','-NoProfile','-NonInteractive','-Command',
+        '[Console]::OpenStandardInput().CopyTo([Console]::OpenStandardOutput());exit 39')
+    $clients += $timed
+    $timing = $timed.StandardError.ReadLineAsync()
+    if (!$timing.Wait(4000) -or $timing.Result -notmatch '^termole: frame rendered in [0-9]+\.[0-9]{2} us$') {
+        throw 'missing live frame timing'
+    }
+    $raw = [byte[]](0,255,114,97,119)
+    $timed.StandardInput.BaseStream.Write($raw,0,$raw.Length)
+    $timed.StandardInput.Close()
+    if (!$timed.WaitForExit(5000) -or $timed.ExitCode -ne 39) { throw 'timed child failed' }
+    foreach ($byte in $raw) {
+        if ($timed.StandardOutput.BaseStream.ReadByte() -ne $byte) { throw 'timing corrupted stdout' }
+    }
+    if ($timed.StandardOutput.BaseStream.ReadByte() -ne -1) { throw 'timing leaked to stdout' }
     $work = New-Item -ItemType Directory -Path "$root/目录 space"
     Set-Content "$work/marker" 'ok'
     $checked = Start-HostedProbe @('-dinfo','-C','-o','title=1024','--override=locked-title=true')

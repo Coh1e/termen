@@ -1,5 +1,6 @@
 #include "gui/software.h"
 #include "gui/box.h"
+#include "common/diagnostic.h"
 #include "config.h"
 #include "core/links.h"
 #include "gui/unicode_input.h"
@@ -394,6 +395,53 @@ static int boxes(void)
     return 0;
 }
 
+static void collect_time(void *context,const char *line,size_t bytes)
+{
+    int *count=context;
+    double us;
+    int end=0;
+    if (sscanf(line,"termole: frame rendered in %lf us\n%n",&us,&end)==1 &&
+        us>=0 && end==(int)bytes) ++*count;
+}
+
+static int frame_timer(void)
+{
+    startup_config cfg;
+    CHECK(config_read_text("[tweak]",&cfg) && !cfg.face_sizes.render_timer &&
+          !cfg.face_sizes.damage_whole_window);
+    CHECK(!config_read_text("[tweak]\nrender-timer='stdout'",&cfg));
+    CHECK(!config_read_text("[tweak]\nrender-timer=true",&cfg));
+    CHECK(!config_read_text("[tweak]\ndamage-whole-window=1",&cfg));
+    termole_cell cells[40]={0};
+    termole_frame frame={.cells=cells,.columns=20,.rows=2};
+    uint32_t pixels[80*8];
+    render_cache cache={0};
+    const char *modes[]={"none","osd","log","both","none"};
+    for (int i=0;i<5;++i) {
+        char text[96];
+        snprintf(text,sizeof text,"[tweak]\nrender-timer='%s'",modes[i]);
+        CHECK(config_read_text(text,&cfg) && cfg.face_sizes.render_timer==(unsigned)(i%4));
+        termole_font font={.width=4,.height=4,.glyph=record};
+        CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,12,&font.width,&font.height,3,1,1,&font.placement));
+        int count=0;
+        glyph_count=0;
+        app_log_route(collect_time,&count);
+        bool ok=render_cached(&cache,pixels,80,8,&font,&frame,true);
+        app_log_route(NULL,NULL);
+        CHECK(ok && count==!!(i&2));
+        CHECK(pixels[80+78]==((i&1) ? 0x141414 : 0));
+        CHECK((glyph_count>0)==!!(i&1));
+        if (i==4) {
+            CHECK(render_cached(&cache,pixels,80,8,&font,&frame,true) && !cache.bottom);
+            CHECK(config_read_text("[tweak]\ndamage-whole-window=true",&cfg));
+            CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,12,&font.width,&font.height,3,1,1,&font.placement));
+            CHECK(render_cached(&cache,pixels,80,8,&font,&frame,true) && cache.bottom==8 && !cache.cells);
+        }
+    }
+    render_cache_reset(&cache);
+    return 0;
+}
+
 static int short_rows(void)
 {
     uint32_t pixels[48*40],reference[48*40];
@@ -710,6 +758,7 @@ int main(void)
 {
     CHECK(!geometry());
     CHECK(!boxes());
+    CHECK(!frame_timer());
     CHECK(!short_rows());
     CHECK(!grid_splits());
     CHECK(!live_intensity());

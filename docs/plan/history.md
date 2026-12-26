@@ -136,7 +136,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | config、config_include、windows_reload、x11_wheel_reload | 键鼠命令隔离、非法键盘动作、脚本和 CLI 覆盖及真实窗口侧键分派通过 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
-| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | 未测 |
+| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | software 已验 damage-whole-window 默认值、启用及拒绝整数，workers 仍待验 |
 | src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | config、windows_grid_resize、x11_padding | 严格类型、零延迟和延迟提交 |
 | src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
 | src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | 待映射 | 未测 |
@@ -158,7 +158,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
-| src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | 待映射 | 未测 |
+| src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | software、gdi_render、ft_font、hosted_io | 四种模式、拒绝 stdout 和布尔值、右上角文字与底色、日志隔离和关闭后恢复局部绘制 |
 | src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | 待映射 | 未测 |
 | src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | 待映射 | 未测 |
 | src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |

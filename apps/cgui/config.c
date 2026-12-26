@@ -802,6 +802,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"tweak.damage-whole-window")) cfg->face_sizes.damage_whole_window=value;
     else if (!strcmp(key,"tweak.font-monospace-warn")) cfg->face_sizes.suppress_width_warning=!value;
     else if (!strcmp(key,"main.box-drawings-uses-font-glyphs")) cfg->face_sizes.box_font=value;
     else if (!strcmp(key,"tweak.box-drawing-solid-shades")) cfg->face_sizes.box_pattern=!value;
@@ -937,6 +938,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright")) {
         if (strcmp(s,"palette-based")) return false;
         style->bold_bright = 2;
+        return true;
+    }
+    if (!strcmp(section,"tweak") && !strcmp(key,"render-timer")) {
+        if (!strcmp(s,"none")) c->face_sizes.render_timer=0;
+        else if (!strcmp(s,"osd")) c->face_sizes.render_timer=TERMOLE_TIMER_OSD;
+        else if (!strcmp(s,"log")) c->face_sizes.render_timer=TERMOLE_TIMER_LOG;
+        else if (!strcmp(s,"both")) c->face_sizes.render_timer=TERMOLE_TIMER_OSD|TERMOLE_TIMER_LOG;
+        else return false;
         return true;
     }
     if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-width-method")) {

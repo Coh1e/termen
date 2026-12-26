@@ -63,6 +63,16 @@ with tempfile.TemporaryDirectory() as directory:
                 time.sleep(.02)
             else:
                 raise AssertionError("missing hosted window")
+        # Diagnostics must reach this client while stdin is still open.
+        timed = sp.Popen([exe, "--client", str(server.pid), "-o", "tweak.render-timer=both",
+                          "--pipe", "--", "/bin/sh", "-c", "cat; exit 39"],
+                         cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+        clients.append(timed)
+        assert select.select([timed.stderr], [], [], 4)[0], "no live frame timing"
+        assert timed.stderr.readline().startswith(b"termole: frame rendered in ")
+        out, err = timed.communicate(b"\x00\xffraw", timeout=4)
+        assert timed.returncode == 39 and out == b"\x00\xffraw"
+        assert all(line.startswith(b"termole: frame rendered in ") for line in err.splitlines())
         work = root / "目录 space"
         work.mkdir()
         (work / "marker").touch()
