@@ -861,6 +861,10 @@ int main(int argc, char **argv)
                             continue;
                         }
                         if (action==ACTION_QUIT) goto done;
+                        if (termole_pipe_action(action)) {
+                            pipe_snapshot(v,&bell,&options.config,action);
+                            continue;
+                        }
                         if (action==ACTION_SPAWN_TERMINAL) {
                             open_terminal(v,&bell,&options);
                             continue;

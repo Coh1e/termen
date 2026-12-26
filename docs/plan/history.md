@@ -12,7 +12,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | spikes/native-view/CMakeLists.txt:21 | native_primitives | 未测 | 待映射 | 未测 |
 | spikes/picker/CMakeLists.txt:25 | picker_channels | 未测 | 待映射 | 未测 |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
-| tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | windows_reload、x11_wheel_reload、pipe_job | 部分通过，四种来源逐字节验证，旧版多行选区末行填充待核对 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |
@@ -166,7 +166,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | 待映射 | 未测 |
 | src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
 | src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
-| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | 待映射 | 未测 |
+| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | config | 两端通过，含嵌套方括号、空命令与缺失按键 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 未测 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 未测 | 待映射 | 未测 |

@@ -10,6 +10,16 @@ static char *script_snapshot(void *v,enum script_text source,size_t *size)
     return posix_snapshot_text(v,source==SCRIPT_SCROLLBACK,source==SCRIPT_OUTPUT,size);
 }
 
+static void pipe_snapshot(posix_view *v,bell_state *bell,const startup_config *cfg,unsigned action)
+{
+    unsigned source=action-ACTION_PIPE_VISIBLE;
+    size_t size=0;
+    char *data=action==ACTION_PIPE_SCROLLBACK ? posix_history_text(v,&size) :
+        script_snapshot(v,(enum script_text)source,&size);
+    pipe_jobs_send(&bell->pipes,cfg->pipe_command[source],data,size);
+    free(data);
+}
+
 static bool script_input(void *v,const char *data,size_t size)
 {
     return posix_send(v,data,size);

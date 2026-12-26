@@ -57,7 +57,7 @@ static bool launch(bell_state *state,const char *command)
 }
 
 void bell_reap(bell_state *state) { (void)state; }
-void bell_close(bell_state *state) { (void)state; }
+void bell_close(bell_state *state) { pipe_jobs_reap(&state->pipes,true); }
 #else
 #include <errno.h>
 #include <fcntl.h>
@@ -92,6 +92,7 @@ void bell_reap(bell_state *state)
 
 void bell_close(bell_state *state)
 {
+    pipe_jobs_reap(&state->pipes,true);
     // The standalone GUI is exiting. Leave running user commands independent.
     bell_reap(state);
     while (state->children) {
@@ -172,6 +173,7 @@ int bell_filter(bell_state *state,const startup_config *cfg,termole_shell_batch 
 void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects)
 {
     bell_reap(state);
+    pipe_jobs_reap(&state->pipes,false);
     if ((effects&BELL_COMMAND) && !launch(state,cfg->bell_command))
         fputs("termole: failed to launch bell.command\n",stderr);
 }

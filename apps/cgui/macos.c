@@ -463,7 +463,9 @@ int main(int argc, char **argv)
                         termole_shortcut(&options.config.shortcuts,identity,mods);
                     if (termole_history_action(action) && posix_modes(v).alternate_screen) action=0;
                     int delta=termole_scroll_delta(action,frame.rows ? frame.rows : options.config.rows);
-                    if (action==ACTION_SEARCH_START) {
+                    if (termole_pipe_action(action)) {
+                        if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) pipe_snapshot(v,&bell,&options.config,action);
+                    } else if (action==ACTION_SEARCH_START) {
                         posix_find(v,&find,FIND_BEGIN,NULL,0);
                         entry_changed=true;
                     } else if (link_action(action)) {

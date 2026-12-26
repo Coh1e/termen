@@ -286,9 +286,10 @@ bool PosixSession::select_visible(const int *coords,bool block)
     return true;
 }
 
-static char *snapshot_bytes(termole_vt *vt,bool document,bool output,size_t *length)
+static char *snapshot_bytes(termole_vt *vt,bool document,bool output,size_t *length,bool history=false)
 {
     auto read=[&](char *buffer,size_t capacity) {
+        if (history) return termole_vt_history_text(vt,buffer,capacity,length);
         if (output) return termole_vt_command_output(vt,buffer,capacity,length);
         if (document) return termole_vt_text_at(vt,-1,buffer,capacity,length);
         return termole_vt_text(vt,buffer,capacity,length);
@@ -302,10 +303,10 @@ static char *snapshot_bytes(termole_vt *vt,bool document,bool output,size_t *len
     return data;
 }
 
-char *PosixSession::snapshot_text(bool document,bool output,size_t *length) const
+char *PosixSession::snapshot_text(bool document,bool output,size_t *length,bool history) const
 {
     std::lock_guard lock(mutex_);
-    return snapshot_bytes(vt_,document,output,length);
+    return snapshot_bytes(vt_,document,output,length,history);
 }
 
 char *PosixSession::selected_text(size_t *length) const
@@ -579,6 +580,12 @@ char *posix_snapshot_text(posix_view *v,bool document,bool output,size_t *length
 try {
     return v->app ? termole::platform::snapshot_bytes(v->vt,document,output,length)
                   : v->session->snapshot_text(document,output,length);
+} catch (...) { return nullptr; }
+
+char *posix_history_text(posix_view *v,size_t *length)
+try {
+    return v->app ? termole::platform::snapshot_bytes(v->vt,false,false,length,true)
+                  : v->session->snapshot_text(false,false,length,true);
 } catch (...) { return nullptr; }
 
 char *posix_selected_text(posix_view *v,size_t *length)

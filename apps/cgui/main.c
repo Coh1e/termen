@@ -447,6 +447,17 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             enum config_action action=(enum config_action)message.wParam;
             if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
+            if (termole_pipe_action(action)) {
+                size_t size=0;
+                char *data=NULL;
+                unsigned source=action-ACTION_PIPE_VISIBLE;
+                if (action==ACTION_PIPE_SCROLLBACK)
+                    termole_session_get_scrollback_text(g_session,&data,&size);
+                else data=script_snapshot(g_view,(enum script_text)source,&size);
+                pipe_jobs_send(&bell.pipes,current.pipe_command[source],data,size);
+                termole_free(data);
+                continue;
+            }
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;

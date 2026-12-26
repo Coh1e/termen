@@ -413,8 +413,13 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
             next.used+=length;
         }
     } else {
-        next.replaced|=action;
-        for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) next.assigned[m][k]&=~action;
+        if (!termole_pipe_action(action)) next.replaced|=action;
+        for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
+            uint32_t *entry=&next.assigned[m][k];
+            if (termole_pipe_action(*entry)) {
+                if (*entry==action) *entry=0;
+            } else if (!termole_pipe_action(action)) *entry&=~action;
+        }
     }
     bool any=false;
     if (!strcmp(s,"none")) { *keys=next; return true; }
@@ -429,7 +434,8 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
             if (next.count>=TERMOLE_TEXT_CHORDS) return false;
             next.text[next.count++]=(termole_text_binding){key,mods,next.used-length,length};
         } else {
-            if (next.assigned[mods][key]&action) return false;
+            unsigned old=next.assigned[mods][key];
+            if (old && (termole_pipe_action(old) || termole_pipe_action(action) || (old&action))) return false;
             next.assigned[mods][key]|=action;
         }
         any=true;
@@ -511,7 +517,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
         unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
         if (!a) continue;
-        if (a & (a-1)) {
+        if (!termole_pipe_action(a) && (a & (a-1))) {
             fputs("termole: conflicting key bindings\n",stderr);
             return false;
         }
@@ -537,6 +543,27 @@ bool config_valid_shortcuts(const startup_config *cfg)
 
 static bool bind_function(startup_config *cfg, const char *key, const char *s)
 {
+    static const char *const sources[]={"pipe-visible","pipe-scrollback","pipe-selected","pipe-command-output"};
+    for (unsigned i=0;i<4;++i) {
+        if (strcmp(key,sources[i])) continue;
+        char *command=cfg->pipe_command[i];
+        if (!strcmp(s,"none")) {
+            command[0]=0;
+            return bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+i,s,NULL);
+        }
+        const char *end=strrchr(s,']');
+        if (*s!='[' || !end || (end[1]!=' ' && end[1]!='\t')) return false;
+        const char *keys=end+1+strspn(end+1," \t");
+        ++s;
+        s+=strspn(s," \t");
+        while (end>s && (end[-1]==' ' || end[-1]=='\t')) --end;
+        size_t n=(size_t)(end-s);
+        if (!n || n>=sizeof cfg->pipe_command[i] || !strcmp(keys,"none") ||
+            !bind_shortcuts(&cfg->shortcuts,ACTION_PIPE_VISIBLE+i,keys,NULL)) return false;
+        memcpy(command,s,n);
+        command[n]=0;
+        return true;
+    }
     static const struct { const char *key; unsigned action; } bindings[]={
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},

@@ -7,6 +7,21 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[key-bindings]\npipe-visible='[tool.exe \"[example]\"] Control+F7'\n"
+        "pipe-selected='[save] F8'\npipe-scrollback='[history] F9'\npipe-command-output='[output] F10'",&cfg));
+    CHECK(!strcmp(cfg.pipe_command[0],"tool.exe \"[example]\""));
+    CHECK(termole_shortcut(&cfg.shortcuts,118,4)==ACTION_PIPE_VISIBLE);
+    CHECK(termole_shortcut(&cfg.shortcuts,119,0)==ACTION_PIPE_SELECTED);
+    CHECK(termole_shortcut(&cfg.shortcuts,120,0)==ACTION_PIPE_SCROLLBACK);
+    CHECK(termole_shortcut(&cfg.shortcuts,121,0)==ACTION_PIPE_OUTPUT);
+    const char *bad_pipe[]={"F2","[] F2","[ ] F2","[tool]","[tool] F8"};
+    for (size_t i=0;i<sizeof bad_pipe/sizeof *bad_pipe;i++)
+        CHECK(!config_assign(&cfg,"key-bindings","pipe-visible",bad_pipe[i]));
+    CHECK(config_assign(&cfg,"key-bindings","pipe-visible","none"));
+    CHECK(!cfg.pipe_command[0][0] && !termole_shortcut(&cfg.shortcuts,118,4));
+    CHECK(termole_shortcut(&cfg.shortcuts,119,0)==ACTION_PIPE_SELECTED);
+    CHECK(!config_read_text("[key-bindings]\npipe-visible='[tool] Control+Shift+r'",&cfg));
+    memset(&cfg,0,sizeof cfg);
     CHECK(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:pixelsize=16'\n"
         "font-bold='Consolas:pixelsize=18.5:weight=bold'\nfont-italic='Courier New:size=12:slant=italic'",&cfg));
     CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==700);

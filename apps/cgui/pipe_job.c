@@ -17,6 +17,7 @@
 #endif
 
 struct pipe_job {
+    pipe_job *next;
 #ifdef _WIN32
     HANDLE process,thread,writer;
     volatile LONG stop;
@@ -159,4 +160,39 @@ bool pipe_job_poll(pipe_job *job,uint32_t *status,bool *written)
     *written=job->written;
     free(job);
     return true;
+}
+
+void pipe_jobs_reap(pipe_job **jobs,bool closing)
+{
+    while (*jobs) {
+        pipe_job *job=*jobs,*next=job->next;
+        bool written;
+        uint32_t status;
+        if (pipe_job_poll(job,&status,&written)) {
+            if (!written) fputs("termole: incomplete pipe write\n",stderr);
+            if (status) fprintf(stderr,"termole: pipe receiver exited with status %u\n",status);
+        } else if (closing) {
+            // The application is exiting. Close stdin but leave the tool independent.
+            pipe_job_cancel(job);
+#ifdef _WIN32
+            CloseHandle(job->process);
+#endif
+            free(job);
+        } else {
+            jobs=&job->next;
+            continue;
+        }
+        *jobs=next;
+    }
+}
+
+void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size)
+{
+    if (!data || !*command) return;
+    pipe_jobs_reap(jobs,false);
+    const char *error=NULL;
+    pipe_job *job=pipe_job_start(command,data,size,&error);
+    if (!job) { fprintf(stderr,"termole: %s\n",error); return; }
+    job->next=*jobs;
+    *jobs=job;
 }

@@ -1,9 +1,11 @@
 #pragma once
 #include "config.h"
+#include "pipe_job.h"
 
 typedef struct {
     uint64_t next, flash_until, next_command, next_notification;
     struct bell_child *children;
+    pipe_job *pipes;
 } bell_state;
 
 enum bell_effect {

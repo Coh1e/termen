@@ -19,7 +19,8 @@ enum config_action {
     ACTION_FONT_INCREASE=524288, ACTION_FONT_DECREASE=1048576, ACTION_FONT_RESET=2097152,
     ACTION_SPAWN_TERMINAL=4194304, ACTION_UNICODE_INPUT=8388608,
     ACTION_URL_LAUNCH=1u<<24, ACTION_URL_COPY=1u<<25, ACTION_URL_PERSISTENT=1u<<26,
-    ACTION_SEARCH_START=1u<<27, ACTION_FULLSCREEN=1u<<28
+    ACTION_SEARCH_START=1u<<27, ACTION_FULLSCREEN=1u<<28,
+    ACTION_PIPE_VISIBLE=1u<<29, ACTION_PIPE_SCROLLBACK, ACTION_PIPE_SELECTED, ACTION_PIPE_OUTPUT
 };
 enum { TERMOLE_KEYPAD_BASE=256, TERMOLE_COMMAND_BASE=304, TERMOLE_SHORTCUT_COUNT=357,
        TERMOLE_COMMAND_COPY=TERMOLE_COMMAND_BASE+36, TERMOLE_COMMAND_PASTE=TERMOLE_COMMAND_BASE+38 };
@@ -137,9 +138,14 @@ static inline int termole_mode_lookup(const termole_shortcuts *keys,int url,unsi
     return found;
 }
 
+static inline int termole_pipe_action(unsigned action)
+{
+    return action>=ACTION_PIPE_VISIBLE && action<=ACTION_PIPE_OUTPUT;
+}
+
 static inline int termole_history_action(unsigned action)
 {
-    return action>=ACTION_SCROLL_UP_PAGE && action<=ACTION_PROMPT_NEXT;
+    return action==ACTION_PIPE_SCROLLBACK || (action>=ACTION_SCROLL_UP_PAGE && action<=ACTION_PROMPT_NEXT);
 }
 
 /* Positive deltas move toward the live prompt. */
@@ -162,7 +168,7 @@ static inline int termole_scroll_delta(unsigned action,int rows)
 static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsigned key,unsigned mods)
 {
     if (key>=TERMOLE_SHORTCUT_COUNT || mods>=16) return 0;
-    unsigned action=keys->assigned[mods][key];
+    unsigned assigned=keys->assigned[mods][key],action=0;
     if (!(keys->replaced & TERMOLE_SHORTCUT_COPY) &&
         ((key=='C' && mods==5) || (key==TERMOLE_COMMAND_COPY && !mods)))
         action|=TERMOLE_SHORTCUT_COPY;
@@ -184,7 +190,9 @@ static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsign
         !(keys->replaced & ACTION_FONT_INCREASE)) action|=ACTION_FONT_INCREASE;
     if ((key==189 || key==109) && mods==4 && !(keys->replaced & ACTION_FONT_DECREASE)) action|=ACTION_FONT_DECREASE;
     if ((key=='0' || key==96) && mods==4 && !(keys->replaced & ACTION_FONT_RESET)) action|=ACTION_FONT_RESET;
-    return action;
+    /* Pipe actions are ordinal IDs. Never merge their source index with flags. */
+    if (termole_pipe_action(assigned)) return action ? UINT32_MAX : assigned;
+    return action|assigned;
 }
 
 static inline unsigned termole_shortcut(const termole_shortcuts *keys,unsigned key,unsigned mods)
