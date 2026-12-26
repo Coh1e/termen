@@ -1,0 +1,7 @@
+[main]
+font = "Cascadia Mono, Microsoft YaHei, Segoe UI Emoji:size=16"
+initial-window-size-chars = "120x30"
+pad = "8x8"
+
+[colors]
+background = "282c34"

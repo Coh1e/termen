@@ -107,6 +107,8 @@ primary-paste = "F9"
 
 Ctrl+=、Ctrl++ 放大，Ctrl+- 缩小，Ctrl+0 恢复原字号。数字键盘的加、减和 0 也可配合 Ctrl 使用。可在 `[key-bindings]` 中重设 `font-increase`、`font-decrease` 和 `font-reset`。
 
+Windows 启动时会保留 `initial-window-size-chars` 或 `-W` 指定的行列数。如果窗口大于显示器工作区，窗口会靠左或靠上，右侧或底部可能超出屏幕。可用 `-W 80x24` 临时缩小网格，无需修改 TOML。
+
 在 `[main]` 中，`pad = "8x6"` 表示左右各 8、上下各 6。也可按左、上、右、下指定四边，例如 `pad = "1x3x6x8 center"`。后缀 `center` 将放不下整格的余量分到两侧，也可用 `center-when-fullscreen` 或 `center-when-maximized-and-fullscreen` 限定居中时机。Windows 按 DPI 缩放边距。
 
 默认 `resize-by-cells = true`。Windows 拖动边框时按整格调整，Linux X11 向窗口管理器提供尺寸步长，实际吸附取决于窗口管理器。`resize-delay-ms` 默认 100，设为 0 可立即重排。Windows 松开边框时立即提交最后的尺寸，X11 按最后一次尺寸变化计时。
