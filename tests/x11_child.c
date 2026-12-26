@@ -149,7 +149,7 @@ int main(int argc, char **argv)
             for (int x = 0; x < 100; ++x) {
                 unsigned long pixel = XGetPixel(image, x, y);
                 if (pixel == 0x123456) ++background;
-                if ((pixel >> 16) > 150 && (pixel & 255) < 80) ++red;
+                if (pixel == 0xcc6666) ++red;
                 if ((pixel & 255) > 135 && ((pixel >> 8) & 255) > 135) ++white;
             }
         }

@@ -5,7 +5,7 @@
 #include "window_app_id.h"
 #include <termole/cview.h>
 #include "selection_gestures.h"
-#include "core/palette.h"
+#include "standalone_palette.h"
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -141,7 +141,7 @@ static int child(void)
     char queries[4096], expected[8192], actual[8192];
     int q=0, length=0;
     for (unsigned i=0;i<256;++i) {
-        unsigned rgb=i==1 ? 0xe06c75 : palette_rgb(i);
+        unsigned rgb=i==1 ? 0xe06c75 : standalone_color(i);
         q+=snprintf(queries+q,sizeof queries-q,"\033]4;%u;?\033\\",i);
         length+=snprintf(expected+length,sizeof expected-length,"\033]4;%u;rgb:%04x/%04x/%04x\033\\",i,
                          (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257);

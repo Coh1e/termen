@@ -18,9 +18,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Standalone themes start from the same ANSI colors. The C embedding API
+   retains its own defaults when the caller supplies no palette. */
+#define APP_ANSI_COLORS \
+    .palette_mask = {0xffffu}, .palette = { \
+        0x1d1f21, 0xcc6666, 0xb5bd68, 0xf0c674, 0x81a2be, 0xb294bb, 0x8abeb7, 0xc5c8c6, \
+        0x666666, 0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea }
+
 static const startup_config defaults = {
-    .inactive = {.style = {.dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
-    .style = {.insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
+    .inactive = {.style = {APP_ANSI_COLORS, .dim_white = 1}, .foreground = 0, .background = 0xffffff, .has_foreground = true, .has_background = true},
+    .style = {APP_ANSI_COLORS, .insert_uppercase = 1, .url_style = 4, .url_letters = {{'S','A','D','F','J','K','L','E','W','C','M','P','G','H'},14},
               .dim_amount = 1.5f, .bold_amount = 1.3f, .beam = 1.5f, .beam_points = 1, .cursor_shape = 3, .unfocused_cursor = 1, .blink_ms = 500},
     .font_step = 0.5, .resize_keep_grid = true, .layout = {.snap = true, .delay_ms = 100},
     .scrollback_lines = 1000,
@@ -29,6 +36,8 @@ static const startup_config defaults = {
     .title = "Termole", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
 };
+
+#undef APP_ANSI_COLORS
 
 static bool positive_number(const char **text, unsigned *out, unsigned limit)
 {

@@ -14,7 +14,7 @@
 #include <time.h>
 #include <termios.h>
 #include <unistd.h>
-#include "../src/core/palette.h"
+#include "standalone_palette.h"
 
 static int save(const char *path, const char *text)
 {
@@ -118,7 +118,7 @@ static int matches(Display *d, Window win, const char *expected, unsigned long b
         for (int x = 0; x < 100; ++x) {
             unsigned long pixel = XGetPixel(image, x, y);
             if (pixel == bg) ++background;
-            if ((pixel >> 16) > 150 && (pixel & 255) < 80) ++red;
+            if (pixel == standalone_ansi[1]) ++red;
         }
     }
     XDestroyImage(image);
@@ -229,7 +229,7 @@ static int query_palette(void)
     printf("\033]10;?\a\033]11;?\a\033]12;?\a");
     fflush(stdout);
     for (unsigned i=0;i<256;++i) {
-        unsigned rgb=i==2 ? 0x15a23b : palette_rgb(i);
+        unsigned rgb=i==2 ? 0x15a23b : standalone_color(i);
         char bytes[64];
         snprintf(bytes,sizeof bytes,"\033]4;%u;rgb:%04x/%04x/%04x\033\\",i,
                  (rgb>>16)*257,((rgb>>8)&255)*257,(rgb&255)*257);
@@ -528,7 +528,7 @@ static int wheel_probe(Display *d, Window win)
                 if (!wait_text(d,win,0x11ff33,90) || !wait_text(d,win,0xcc33dd,90)) return 79;
                 printf("\033]104;2\a\033]112\a");
                 fflush(stdout);
-                if (!wait_text(d,win,0x13a10e,90)) return 80;
+                if (!wait_text(d,win,0xb5bd68,90)) return 80;
             } else {
                 printf("\033]11;?\a");
                 fflush(stdout);

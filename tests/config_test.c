@@ -1,4 +1,5 @@
 #include "config.h"
+#include "standalone_palette.h"
 #include "terminal_spawn.h"
 #include <string.h>
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed at line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
@@ -487,7 +488,7 @@ int main(void)
                            "blink=true\nblink-rate=600\n[colors-dark]\nregular0='000000'\n"
                            "bright4='61afef'\ncursor='282c34 ffffff'\nselection-background='5a6374'\n"
                            "[colors-light]\nbright4='123456'", &cfg));
-    CHECK(cfg.style.palette_mask[0] == 0x1001 && cfg.style.palette[12] == 0x61afef);
+    CHECK(cfg.style.palette_mask[0] == 0xffff && cfg.style.palette[0] == 0 && cfg.style.palette[12] == 0x61afef);
     CHECK(cfg.style.cursor_shape == 1 && cfg.style.beam == 1 && cfg.style.blink_ms == 600);
     CHECK(cfg.style.has_cursor && cfg.style.cursor_color == 0xffffff && cfg.style.cursor_text == 0x282c34);
     CHECK(cfg.style.pad_x == 8 && cfg.style.pad_y == 8 && cfg.style.selection_bg == 0x5a6374);
@@ -495,7 +496,12 @@ int main(void)
     CHECK(!config_read_text("[main]\npad='2x-1'", &cfg));
     CHECK(!config_read_text("[cursor]\nblink='false'", &cfg));
     CHECK(config_read_text("", &cfg));
-    CHECK(!cfg.style.palette_mask[0] && !cfg.style.pad_x && !cfg.style.blink);
+    CHECK(!cfg.style.pad_x && !cfg.style.blink);
+    for (int light=0;light<2;++light) {
+        config_set_theme(&cfg,light);
+        CHECK(cfg.style.palette_mask[0]==0xffff && !memcmp(cfg.style.palette,standalone_ansi,sizeof standalone_ansi));
+    }
+    config_set_theme(&cfg,false);
     CHECK(cfg.columns == 80 && cfg.rows == 24 && !cfg.has_size);
     CHECK(cfg.initial_mode==START_WINDOWED && termole_shortcut(&cfg.shortcuts,122,5)==ACTION_FULLSCREEN);
     CHECK(config_read_text("[main]\ninitial-window-mode='maximized'\n[key-bindings]\nfullscreen='F9'",&cfg));
