@@ -265,10 +265,10 @@ bool PosixSession::find(termole_find *f,int op,const char *text,size_t n,int off
     return true;
 }
 
-termole_links *PosixSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
+termole_links *PosixSession::links(int offset,const termole_alphabet *alphabet,bool copy,const char *pattern,bool urls) const
 {
     std::lock_guard lock(mutex_);
-    return termole_links_capture(vt_,offset,alphabet,copy);
+    return termole_links_match(vt_,offset,alphabet,copy,pattern,urls);
 }
 
 bool PosixSession::directory_uri(char *buffer,size_t capacity) const
@@ -625,8 +625,14 @@ bool posix_find(posix_view *v,termole_find *f,int op,const char *text,size_t n)
 
 termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy)
 {
-    return v->app ? termole_links_capture(v->vt,-1,alphabet,copy) :
-                    v->session->links(-1,alphabet,copy);
+    return posix_match_links(v,alphabet,copy,nullptr,false);
+}
+
+termole_links *posix_match_links(posix_view *v,const termole_alphabet *alphabet,bool copy,
+                                 const char *pattern,bool urls)
+{
+    return v->app ? termole_links_match(v->vt,-1,alphabet,copy,pattern,urls) :
+                    v->session->links(-1,alphabet,copy,pattern,urls);
 }
 
 bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity)

@@ -9,6 +9,7 @@
 #include <termole/zoom.h>
 #include <termole/shortcuts.h>
 #include "gui/mouse_bindings.h"
+#include "gui/regex_rules.h"
 #include "gui/opacity.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -79,6 +80,7 @@ typedef struct {
     bool disable_bell_system, bell_visual, bell_urgent, bell_notify, bell_command_focused;
     bool disable_notifications, allow_focused_notifications;
     char bell_command[4096],url_launch[4096];
+    regex_rules rules;
     char notice_command[4096],notice_action[4096],notice_close[4096];
     char pipe_command[4][TERMOLE_PIPE_BYTES];
     mouse_bindings mouse;

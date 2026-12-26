@@ -403,6 +403,13 @@ termole_links *TERMOLE_CALL termole_session_links(termole_session *session,int o
         session->implementation->links(offset,alphabet,copy!=0) : nullptr;
 }
 
+termole_links *session_match_links(termole_session *session,int offset,const termole_alphabet *alphabet,
+                                   bool copy,const char *pattern,bool urls)
+{
+    return session && session->implementation ?
+        session->implementation->links(offset,alphabet,copy,pattern,urls) : nullptr;
+}
+
 int TERMOLE_CALL termole_session_directory_uri(termole_session *session,char *buffer,size_t capacity)
 {
     return session && session->implementation && session->implementation->directory_uri(buffer,capacity);

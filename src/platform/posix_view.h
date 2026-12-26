@@ -20,6 +20,7 @@ void posix_active_notification(posix_view *v,const termole_notification *notice)
 void posix_reset_shell_events(posix_view *v, bool enable);
 bool posix_find(posix_view *,termole_find *,int,const char *,size_t);
 termole_links *posix_links(posix_view *v,const termole_alphabet *alphabet,bool copy);
+termole_links *posix_match_links(posix_view *,const termole_alphabet *,bool,const char *,bool);
 bool posix_directory_uri(posix_view *v,char *buffer,size_t capacity);
 bool posix_take_app_id(posix_view *v,char *id);
 notice_icon *posix_notice_icon(posix_view *,unsigned);

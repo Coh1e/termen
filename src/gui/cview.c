@@ -67,7 +67,8 @@ struct termole_cview {
     void *menu_context;
     cview_launch_fn launch;
     const char *launch_pattern;
-    const wchar_t *url_program,*launcher_program;
+    const wchar_t *url_program,*launcher_program,*command_program;
+    const regex_rules *rules;
     bool menu_pending;
     int last_button;
     unsigned last_mods;
@@ -247,12 +248,12 @@ static void perform_shortcut(termole_cview* view,unsigned action)
     if (action==ACTION_SEARCH_START) {
         view->high_surrogate=0;
         find_event(view,FIND_BEGIN,NULL,0);
-    } else if (link_action(action)) {
+    } else if (link_action(action) || termole_regex_action(action)) {
+        link_request q=link_request_for(view->rules,action);
+        if (!q.action) return;
         sync_document(view);
-        link_close(&view->links);
-        view->links.action=action;
-        view->links.snapshot=termole_session_links(view->session,view->scroll_offset,
-            &view->style.url_letters,action==ACTION_URL_COPY);
+        link_begin(&view->links,session_match_links(view->session,view->scroll_offset,
+            &view->style.url_letters,q.action==ACTION_URL_COPY,q.pattern,q.urls),q);
         sync_ime(view);
         InvalidateRect(view->window,NULL,FALSE);
     } else if (action==ACTION_UNICODE_INPUT) {
@@ -307,8 +308,9 @@ static void prepare_link(termole_cview *view)
     const char *preview=link_prepare(mode,view->launch_pattern);
     if (!preview) return;
     bool custom=mode->launcher.line!=NULL;
-    view->dialog=win_confirmation_open(view->window,custom?view->launcher_program:view->url_program,
-        custom?CONFIRM_LAUNCHER:CONFIRM_URL,preview,strlen(preview),
+    const wchar_t *path=mode->command?view->command_program:custom?view->launcher_program:view->url_program;
+    view->dialog=win_confirmation_open(view->window,path,
+        mode->command?CONFIRM_COMMAND:custom?CONFIRM_LAUNCHER:CONFIRM_URL,preview,strlen(preview),
         &view->logical,&view->face_sizes,view->zoom,view->font_dpi);
     view->link_dialog=view->dialog!=NULL;
     win_confirmation_show(view->dialog);
@@ -934,6 +936,12 @@ static void sync_document(termole_cview* view)
     }
 }
 
+void cview_regex_rules(termole_cview *view,const regex_rules *rules,const wchar_t *command)
+{
+    view->rules=rules;
+    view->command_program=command;
+}
+
 void cview_url_programs(termole_cview *view,const wchar_t *url,const wchar_t *launcher)
 {
     view->url_program=url;
@@ -1353,8 +1361,9 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             !(GetKeyState(VK_MENU)&0x8000)) {
             sync_document(view);
             bool copy=message==WM_RBUTTONDOWN;
-            termole_links *snapshot=termole_session_links(view->session,view->scroll_offset,
-                                                           &view->style.url_letters,copy);
+            const char *pattern=view->rules?regex_value(view->rules,view->rules->url):NULL;
+            termole_links *snapshot=session_match_links(view->session,view->scroll_offset,
+                                                        &view->style.url_letters,copy,pattern,true);
             const char *uri=link_pick(&view->links,snapshot,GET_X_LPARAM(lparam)-view->style.pad_x,
                 GET_Y_LPARAM(lparam)-view->style.pad_y,termole_gdi_cell_width(view->renderer),
                 termole_gdi_cell_height(view->renderer),copy);
@@ -1728,7 +1737,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 view->sent_pipe_key=0;
                 unsigned action=termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),
                                                  key_modifiers()|view->sent_modifiers);
-                if (termole_pipe_action(action)) {
+                if (termole_target_action(action)) {
                     shortcut=action;
                     view->sent_pipe_key=(unsigned)wparam;
                 }

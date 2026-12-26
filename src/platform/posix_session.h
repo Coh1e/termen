@@ -75,7 +75,7 @@ public:
     void active_notification(const termole_notification *notice);
     void reset_shell_events(bool enable);
     bool find(termole_find*,int,const char*,size_t,int);
-    termole_links *links(int offset,const termole_alphabet *alphabet,bool copy) const;
+    termole_links *links(int offset,const termole_alphabet *alphabet,bool copy,const char *pattern=nullptr,bool urls=false) const;
     bool directory_uri(char *buffer,size_t capacity) const;
     bool take_app_id(char *id);
     void take_shell_events(termole_shell_batch& batch);

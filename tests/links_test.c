@@ -217,6 +217,21 @@ int main(void) {
         link_finish(&mode,action);
         CHECK(!mode.snapshot);
     }
+    for (int named=0;named<2;named++) {
+        termole_links *targets=named?termole_links_match(vt,-1,&a,true,"(https://[abc][.]org)",false):
+                                     termole_links_capture(vt,-1,&a,true);
+        link_mode digits={.snapshot=targets,.action=ACTION_URL_COPY};
+        CHECK(link_press(&digits,NULL,'0',KM_SHIFT,')',false,true)==LINK_WAIT && targets);
+        CHECK(link_press(&digits,NULL,'9',0,'9',false,true)==LINK_COPY);
+        CHECK(!strcmp(digits.target,"https://a.org"));
+        link_close(&digits);
+    }
+    termole_alphabet punctuation;
+    CHECK(termole_parse_alphabet(")0A",&punctuation));
+    link_mode symbol={.snapshot=termole_links_capture(vt,-1,&punctuation,true),.action=ACTION_URL_COPY};
+    CHECK(link_press(&symbol,NULL,'0',KM_SHIFT,')',false,true)==LINK_INSERT);
+    CHECK(!strcmp(symbol.target,"https://c.org"));
+    link_close(&symbol);
     link_mode mode={.snapshot=termole_links_capture(vt,-1,&a,false),.action=ACTION_URL_PERSISTENT};
     CHECK(mode.snapshot);
     termole_shortcuts custom={0};

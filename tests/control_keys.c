@@ -7,6 +7,7 @@
 #include "gui/cview_layout.h"
 #include "legacy_window.h"
 #include "launch.h"
+#include "windows_input_desktop.h"
 
 static HGLOBAL block;
 static HWND delayed_focus, delayed_owner;
@@ -527,12 +528,190 @@ static bool open_test_url(const launch_command *cmd)
     return launch_prepared(NULL,cmd);
 }
 
+static int regex_child(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD n;
+    char text[]="id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\033[?25l";
+    char stop;
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+        !WriteFile(out,text,sizeof text-1,&n,NULL)) return 1;
+    return !ReadFile(in,&stop,1,&n,NULL) || n!=1 || stop!='.';
+}
+
+static int regex_key(termole_cview *v,unsigned key)
+{
+    MSG m={termole_cview_hwnd(v),WM_KEYDOWN,key,1};
+    if (!termole_cview_filter_key(v,&m)) return 0;
+    m.message=WM_KEYUP;
+    return termole_cview_filter_key(v,&m);
+}
+
+static int hint_child(void)
+{
+    HANDLE input=GetStdHandle(STD_INPUT_HANDLE),output=GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD n;
+    const char text[]="\033[?2004hhttps://a.org\r\nhttps://b.org\r\nhttps://c.org\r\nprimary\033[?25l";
+    if (!SetConsoleMode(input,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(output,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+        !WriteFile(output,text,sizeof text-1,&n,NULL)) return 90;
+    const char *parts[]={"\033[200~https://a.org\033[201~!!!!!","\033[200~https://a.org\033[201~!!!!!",
+                         "\033[200~a.org\033[201~\033[200~primary\033[201~","a.orgprimary"};
+    for (int i=0;i<4;i++) {
+        for (const char *p=parts[i];*p;p++) {
+            char ch;
+            if (!ReadFile(input,&ch,1,&n,NULL) || n!=1 || ch!=*p) return 95+i;
+        }
+        if (i==2 && !WriteFile(output,"\033[?2004l",8,&n,NULL)) return 99;
+    }
+    return 42;
+}
+
+static int hint_key(termole_cview *view,unsigned key,int shift,int ctrl)
+{
+    BYTE state[256]={0};
+    if (shift) state[VK_SHIFT]=0x80;
+    if (ctrl) state[VK_CONTROL]=0x80;
+    return SetKeyboardState(state) && regex_key(view,key);
+}
+
+static int clip_equals(const wchar_t *expected)
+{
+    const wchar_t *value=block?GlobalLock(block):NULL;
+    int equal=value && !wcscmp(value,expected);
+    if (value) GlobalUnlock(block);
+    return equal;
+}
+
+static int hint_window(termole_session *session,termole_cview *view,termole_cview_options options)
+{
+    static startup_config cfg;
+    if (!config_read_text("[key-bindings]\nregex-copy='[link] F6'\nshow-urls-copy='F8'\n"
+                          "['regex:link']\nregex='(https://[abc][.]org)'",&cfg)) return 1;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    cview_regex_rules(view,&cfg.rules,NULL);
+    HWND hwnd=termole_cview_hwnd(view);
+    SetFocus(hwnd);
+    termole_modes modes={0};
+    for (int i=0;i<150 && !modes.bracketed_paste;i++) {
+        Sleep(10);
+        termole_session_get_modes(session,&modes);
+    }
+    if (!modes.bracketed_paste) return 2;
+    const struct { const char *letters; int shift,enabled; } cases[]={
+        {"AB",1,1},{"AB",1,0},{"AB",0,1},{"09",0,1},{"A;",0,1}
+    };
+    for (int named=0;named<2;named++) for (unsigned i=0;i<ARRAYSIZE(cases);i++) {
+        const char *letters=cases[i].letters;
+        options.style.insert_uppercase=cases[i].enabled;
+        options.style.url_letters=(termole_alphabet){{letters[0],letters[1]},2};
+        if (!seed_clipboard(L"old") || termole_cview_restyle(view,&options)!=TERMOLE_STATUS_OK) return 3;
+        if (!hint_key(view,named?VK_F6:VK_F8,0,0) ||
+            !hint_key(view,letters[0],!cases[i].shift,0) ||
+            !hint_key(view,letters[1]==';'?VK_OEM_1:letters[1],cases[i].shift,0) ||
+            !clip_equals(L"https://a.org")) return 10+named*5+i;
+        if (termole_session_write(session,"!",1)!=TERMOLE_STATUS_OK) return 4;
+    }
+    BYTE state[256]={0};
+    SetKeyboardState(state);
+    RECT area;
+    GetClientRect(hwnd,&area);
+    int px=MulDiv(7,GetDpiForWindow(hwnd),96),py=MulDiv(5,GetDpiForWindow(hwnd),96);
+    int w=(area.right-2*px)/80,h=(area.bottom-2*py)/24;
+    termole_cview_set_selection_target(view,TERMOLE_SELECTION_PRIMARY);
+    drag_text(hwnd,px+1,py+3*h+1,w,0,6);
+    SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px+1+w*6,py+3*h+1));
+    termole_cview_clear_selection(view);
+    if (!seed_clipboard(L"original") || !hint_key(view,'C',1,1) || !clip_equals(L"original")) return 20;
+    termole_cview_set_selection(view,0,8,0,12);
+    if (!hint_key(view,'C',1,1) || !clip_equals(L"a.org") ||
+        !hint_key(view,'V',1,1) || !hint_key(view,VK_INSERT,1,0)) return 21;
+    for (int i=0;i<150 && modes.bracketed_paste;i++) {
+        Sleep(10);
+        termole_session_get_modes(session,&modes);
+    }
+    if (modes.bracketed_paste) return 22;
+    if (!config_assign(&cfg,"key-bindings","primary-paste","F9") ||
+        !config_assign(&cfg,"key-bindings","clipboard-paste","Shift+Insert") ||
+        !config_valid_settings(&cfg)) return 23;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    if (!hint_key(view,VK_INSERT,1,0) || !hint_key(view,VK_F9,0,0)) return 24;
+    int running=1;
+    for (int i=0;i<150 && running;i++) {
+        Sleep(10);
+        termole_session_is_running(session,&running);
+    }
+    int32_t code=-1;
+    termole_session_get_exit_code(session,&code);
+    if (block) GlobalFree(block);
+    return code==42 ? 0 : (int)code+100;
+}
+
+static int regex_window(termole_session *session,termole_cview *view,const wchar_t *path)
+{
+    static startup_config cfg;
+    char toml[4096],exe[2048],name[96];
+    if (!WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
+    snprintf(name,sizeof name,"Local\\Termole-Match-%lu",GetCurrentProcessId());
+    HANDLE event=CreateEventA(NULL,TRUE,FALSE,name);
+    if (!event) return 1;
+    snprintf(toml,sizeof toml,"[key-bindings]\nregex-copy=['[issue] F6 F7','[hash] F8']\n"
+        "regex-launch='[issue] F9'\n['regex:issue']\nregex='id:([A-Z]+-[0-9]+)'\n"
+        "launch='\"%s\" --match-probe %s ${match}'\n['regex:hash']\nregex='rev:([0-9a-f]+)'",exe,name);
+    if (!config_read_text(toml,&cfg)) return 2;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    cview_regex_rules(view,&cfg.rules,L"regex-command.js");
+    cview_url_handler(view,open_test_url,NULL);
+    HWND hwnd=termole_cview_hwnd(view);
+    SetFocus(hwnd);
+    int visible=1;
+    uint16_t x,y;
+    for (int i=0;i<150 && visible;i++) {
+        Sleep(10);
+        termole_session_get_cursor(session,&x,&y,&visible);
+    }
+    if (visible) return 3;
+    BYTE keys[256]={0};
+    if (!SetKeyboardState(keys)) return 4;
+    const struct { unsigned key,label; const wchar_t *expected; } cases[]={
+        {VK_F6,'1',L"XY-7"},{VK_F8,'2',L"dead"},{VK_F7,'2',L"AB-42"},{VK_F8,'1',L"cafe"}
+    };
+    for (unsigned i=0;i<ARRAYSIZE(cases);i++) {
+        if (!regex_key(view,cases[i].key) || !regex_key(view,cases[i].label)) return 5;
+        const wchar_t *value=block?GlobalLock(block):NULL;
+        if (!value || wcscmp(value,cases[i].expected)) return 6;
+        GlobalUnlock(block);
+    }
+    for (int accept=0;accept<=1;accept++) {
+        if (!regex_key(view,VK_F9)) return 7;
+        if (accept && !config_assign(&cfg,"regex:issue","launch","unused.exe ${match}")) return 8;
+        if (!regex_key(view,'1')) return 9;
+        HWND popup=GetFocus();
+        if (!popup || GetWindow(popup,GW_OWNER)!=GetAncestor(hwnd,GA_ROOT) ||
+            WaitForSingleObject(event,0)!=WAIT_TIMEOUT) return 10;
+        SendMessageW(popup,WM_KEYDOWN,accept?VK_RETURN:VK_ESCAPE,1);
+        SendMessageW(hwnd,WM_TIMER,1,0);
+        if (IsWindow(popup)) return 11;
+    }
+    int ok=WaitForSingleObject(event,3000)==WAIT_OBJECT_0 && writes==4 && !reads && !invalid;
+    CloseHandle(event);
+    if (block) GlobalFree(block);
+    if (termole_session_write(session,".",1)!=TERMOLE_STATUS_OK) return 12;
+    return ok?0:13;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc>1 && (!strcmp(argv[1],"--url-probe") || !strcmp(argv[1],"--literal-probe"))) {
+    if (argc>1 && !strcmp(argv[1],"regex-child")) return regex_child();
+    if (argc>1 && !strcmp(argv[1],"hint-child")) return hint_child();
+    int test_hint=argc>1 && !strcmp(argv[1],"--hint");
+    int test_regex=argc>1 && !strcmp(argv[1],"--regex");
+    if ((test_hint || test_regex) && !isolate_test_desktop()) return 1;
+    if (argc>1 && (!strcmp(argv[1],"--match-probe") || !strcmp(argv[1],"--url-probe") || !strcmp(argv[1],"--literal-probe"))) {
         int count=0;
         wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
-        int ok=args && count==4 && !wcscmp(args[3],!strcmp(argv[1],"--url-probe") ?
+        int ok=args && count==4 && !wcscmp(args[3],!strcmp(argv[1],"--match-probe") ? L"XY-7" : !strcmp(argv[1],"--url-probe") ?
             L"https://termole.invalid" : L"中文 \" --extra \\");
         if (args) LocalFree(args);
         if (argc!=4 || !ok) return 1;
@@ -550,7 +729,7 @@ int main(int argc, char **argv)
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
-    const wchar_t *args[] = {test_osc ? L"osc-child" : L"child"};
+    const wchar_t *args[] = {test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     o.arguments = args;
@@ -574,12 +753,21 @@ int main(int argc, char **argv)
     options.style.search_bg[0]=0x405060;
     options.style.search_bg[1]=0xab2345;
     options.style.url_letters=(termole_alphabet){{'S','A'},2};
+    if (test_regex) options.style.url_letters=(termole_alphabet){{'1','2'},2};
     options.style.has_jump_colors=1;
     options.style.jump_bg=0xf6c982;
     options.style.pad_x = 7;
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
+    if (test_regex || test_hint) {
+        int rc=test_hint ? hint_window(s,view,options) : regex_window(s,view,path);
+        if (rc) fprintf(stderr,"Regex window step %d failed\n",rc);
+        termole_cview_destroy(view);
+        DestroyWindow(parent);
+        termole_session_destroy(s);
+        return rc;
+    }
     if (test_osc) {
         if (scripted_osc) cview_osc52_programs(view,L"osc-decision.js",L"osc-decision.js");
         int rc=osc_window(s,view,hwnd);

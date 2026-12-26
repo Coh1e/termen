@@ -148,6 +148,18 @@ static inline int termole_pipe_action(unsigned action)
     return action>=ACTION_PIPE_VISIBLE && action<TERMOLE_MOUSE_PIPE+4*TERMOLE_PIPE_BYTES;
 }
 
+enum { TERMOLE_REGEX_BASE=TERMOLE_MOUSE_PIPE+4*TERMOLE_PIPE_BYTES };
+static inline int termole_regex_action(unsigned action)
+{
+    return action>=TERMOLE_REGEX_BASE && action<TERMOLE_REGEX_BASE+2*TERMOLE_PIPE_TARGETS;
+}
+static inline unsigned termole_regex_index(unsigned action) { return (action-TERMOLE_REGEX_BASE)/2; }
+static inline int termole_regex_launch(unsigned action) { return action&1u; }
+static inline int termole_target_action(unsigned action)
+{
+    return termole_pipe_action(action) || termole_regex_action(action);
+}
+
 static inline unsigned termole_pipe_source(unsigned action) { return action&3u; }
 static inline unsigned termole_pipe_offset(unsigned action) { return ((action-ACTION_PIPE_VISIBLE)/4)%TERMOLE_PIPE_BYTES; }
 
@@ -198,8 +210,8 @@ static inline unsigned termole_bound_action(const termole_shortcuts *keys,unsign
         !(keys->replaced & ACTION_FONT_INCREASE)) action|=ACTION_FONT_INCREASE;
     if ((key==189 || key==109) && mods==4 && !(keys->replaced & ACTION_FONT_DECREASE)) action|=ACTION_FONT_DECREASE;
     if ((key=='0' || key==96) && mods==4 && !(keys->replaced & ACTION_FONT_RESET)) action|=ACTION_FONT_RESET;
-    /* Pipe actions are ordinal IDs. Never merge their source index with flags. */
-    if (termole_pipe_action(assigned)) return action ? UINT32_MAX : assigned;
+    /* Target actions are ordinal IDs. Never merge an index with flags. */
+    if (termole_target_action(assigned)) return action ? UINT32_MAX : assigned;
     return action|assigned;
 }
 

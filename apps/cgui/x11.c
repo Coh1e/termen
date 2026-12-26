@@ -64,7 +64,8 @@ static bool prepare_link(Display *d,Window win,link_mode *links,x11_confirmation
 {
     const char *preview=link_prepare(links,options->config.url_launch);
     if (!preview || options->tui.path) return false;
-    confirmation_request q={links->launcher.line?CONFIRM_LAUNCHER:CONFIRM_URL,preview,strlen(preview)};
+    confirmation_request q={links->command?CONFIRM_COMMAND:links->launcher.line?CONFIRM_LAUNCHER:CONFIRM_URL,
+                            preview,strlen(preview)};
     x11_confirmation_start(d,win,dialog,options->config.confirmations[q.kind],&q,font,close);
     return dialog->app!=NULL;
 }
@@ -1086,7 +1087,9 @@ static int window_entry(int argc, char **argv)
                     if (begin && (raw==Button1 || raw==Button3) && !dragging &&
                         (state & (ControlMask|ShiftMask|Mod1Mask|Mod4Mask))==(ControlMask|ShiftMask)) {
                         bool copy=raw==Button3;
-                        termole_links *snapshot=posix_links(v,&options.config.style.url_letters,copy);
+                        const regex_rules *rules=&options.config.rules;
+                        termole_links *snapshot=posix_match_links(v,&options.config.style.url_letters,copy,
+                                                                  regex_value(rules,rules->url),true);
                         const char *uri=link_pick(&links,snapshot,x,y,f.font.width,f.font.height,copy);
                         if (uri) {
                             clicks.count=0;
@@ -1155,9 +1158,11 @@ static int window_entry(int argc, char **argv)
                     dirty=true;
                     continue;
                 }
-                if (link_action(action)) {
-                    links.action=action;
-                    links.snapshot=posix_links(v,&options.config.style.url_letters,action==ACTION_URL_COPY);
+                if (link_action(action) || termole_regex_action(action)) {
+                    link_request q=link_request_for(&options.config.rules,action);
+                    if (!q.action) continue;
+                    link_begin(&links,posix_match_links(v,&options.config.style.url_letters,
+                               q.action==ACTION_URL_COPY,q.pattern,q.urls),q);
                     dirty=true;
                     continue;
                 }

@@ -3,6 +3,8 @@
 #include "core/frame_text.h"
 #include "gui/keyboard.h"
 #include "gui/launch_command.h"
+#include "gui/regex_rules.h"
+#include <stdlib.h>
 #include <termole/shortcuts.h>
 #include <string.h>
 
@@ -12,6 +14,7 @@ typedef struct {
     bool detail, ready;
     const char *target;
     launch_command launcher;
+    char *command;
 } link_mode;
 
 enum link_result { LINK_WAIT, LINK_CANCEL, LINK_COPY, LINK_INSERT, LINK_OPEN };
@@ -19,6 +22,7 @@ enum link_result { LINK_WAIT, LINK_CANCEL, LINK_COPY, LINK_INSERT, LINK_OPEN };
 static inline void link_close(link_mode *mode)
 {
     launch_free(&mode->launcher);
+    free(mode->command);
     termole_links_free(mode->snapshot);
     *mode=(link_mode){0};
 }
@@ -36,6 +40,36 @@ static inline const char *link_pick(link_mode *mode,termole_links *snapshot,int 
     *mode=(link_mode){.snapshot=snapshot,.action=copy ? ACTION_URL_COPY : ACTION_URL_LAUNCH,
                       .target=target};
     return target;
+}
+
+typedef struct {
+    const char *pattern,*command;
+    unsigned action;
+    bool urls;
+} link_request;
+
+static inline link_request link_request_for(const regex_rules *rules,unsigned action)
+{
+    if (!termole_regex_action(action))
+        return (link_request){rules?regex_value(rules,rules->url):NULL,NULL,action,true};
+    if (!rules || !regex_bound_valid(rules,action)) return (link_request){0};
+    const regex_rule *r=regex_bound_rule(rules,action);
+    bool launch=termole_regex_launch(action);
+    return (link_request){regex_value(rules,r->pattern),launch?regex_value(rules,r->launch):NULL,
+                          launch?ACTION_URL_LAUNCH:ACTION_URL_COPY,false};
+}
+
+static inline void link_begin(link_mode *mode,termole_links *snapshot,link_request request)
+{
+    link_close(mode);
+    if (!snapshot) return;
+    mode->snapshot=snapshot;
+    mode->action=request.action;
+    if (request.command) {
+        mode->command=malloc(strlen(request.command)+1);
+        if (!mode->command) { link_close(mode); return; }
+        strcpy(mode->command,request.command);
+    }
 }
 
 static inline bool link_action(unsigned action)
@@ -57,6 +91,16 @@ static inline enum link_result link_press(link_mode *mode,const termole_shortcut
     if (key==8) scalar=8;
     else if (key>=96 && key<=105) scalar='0'+key-96;
     else if (!scalar && ((key>='A' && key<='Z') || (key>='0' && key<='9'))) scalar=key;
+    // Shift can turn a digit into punctuation. Prefer an actual punctuation
+    // label, then try the digit without changing the final-key insert flag.
+    if ((mods&KM_SHIFT) && key>='0' && key<='9' && scalar!=key && !altgr) {
+        bool offered=false;
+        for (size_t i=0;i<termole_links_count(mode->snapshot);i++) {
+            const uint16_t *suffix=termole_links_suffix(mode->snapshot,i);
+            if (suffix && *suffix==scalar) { offered=true; break; }
+        }
+        if (!offered) scalar=key;
+    }
     mode->target=termole_links_input(mode->snapshot,scalar);
     if (!mode->target || mode->action!=ACTION_URL_COPY) return LINK_WAIT;
     return insert && (mods&KM_SHIFT) ? LINK_INSERT : LINK_COPY;
@@ -75,8 +119,9 @@ static inline void link_finish(link_mode *mode,enum link_result result)
 /* Keep the exact arguments shown to the user, even if the config reloads. */
 static inline const char *link_prepare(link_mode *mode,const char *pattern)
 {
+    if (mode->command) pattern=mode->command;
     if (!pattern || !*pattern) return mode->target;
-    if (!launch_expand(&mode->launcher,pattern,"${url}",mode->target)) {
+    if (!launch_expand(&mode->launcher,pattern,mode->command?"${match}":"${url}",mode->target)) {
         link_close(mode);
         return NULL;
     }

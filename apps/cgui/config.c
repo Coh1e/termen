@@ -459,13 +459,14 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
             next.used+=length;
         }
     } else {
-        if (!termole_pipe_action(action)) next.replaced|=action;
+        if (!termole_target_action(action)) next.replaced|=action;
         for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
             uint32_t *entry=&next.assigned[m][k];
+            if (termole_regex_action(*entry)) continue;
             if (termole_pipe_action(*entry)) {
                 if (termole_pipe_action(action) && !termole_pipe_offset(action) &&
                     termole_pipe_source(*entry)==termole_pipe_source(action)) *entry=0;
-            } else if (!termole_pipe_action(action)) *entry&=~action;
+            } else if (!termole_target_action(action)) *entry&=~action;
         }
     }
     bool any=false;
@@ -482,7 +483,7 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
             next.text[next.count++]=(termole_text_binding){key,mods,next.used-length,length};
         } else {
             unsigned old=next.assigned[mods][key];
-            if (old && (termole_pipe_action(old) || termole_pipe_action(action) || (old&action))) return false;
+            if (old && (termole_target_action(old) || termole_target_action(action) || (old&action))) return false;
             next.assigned[mods][key]|=action;
         }
         any=true;
@@ -567,6 +568,8 @@ bool config_valid_settings(const startup_config *cfg)
         app_log(APP_ERROR,"termole: delayed-render-lower must be below delayed-render-upper when enabled\n");
         return false;
     }
+    for (unsigned i=0;i<cfg->rules.count;i++)
+        if (cfg->rules.entries[i].launch && !cfg->rules.entries[i].pattern) return false;
     return config_valid_shortcuts(cfg);
 }
 
@@ -574,6 +577,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
 {
     for (unsigned i=0;i<cfg->mouse.count;++i) {
         const mouse_binding *b=&cfg->mouse.entries[i];
+        if (termole_regex_action(b->action) && !regex_bound_valid(&cfg->rules,b->action)) return false;
         if (b->mods&cfg->mouse.reserved) {
             app_log(APP_ERROR,"termole: reserved mouse modifier\n");
             return false;
@@ -589,7 +593,8 @@ bool config_valid_shortcuts(const startup_config *cfg)
     for (unsigned m=0;m<16;++m) for (unsigned k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
         unsigned a=termole_bound_action(&cfg->shortcuts,k,m);
         if (!a) continue;
-        if (!termole_pipe_action(a) && (a & (a-1))) {
+        if (termole_regex_action(a) && !regex_bound_valid(&cfg->rules,a)) return false;
+        if (!termole_target_action(a) && (a & (a-1))) {
             app_log(APP_ERROR,"termole: conflicting key bindings\n");
             return false;
         }
@@ -620,8 +625,55 @@ static int pipe_source(const char *key)
     return -1;
 }
 
+static int regex_kind(const char *key)
+{
+    if (!strcmp(key,"regex-copy")) return 0;
+    if (!strcmp(key,"regex-launch")) return 1;
+    return -1;
+}
+
+static bool add_mouse(mouse_bindings *map,unsigned action,const char *list);
+
+static bool regex_targets(startup_config *cfg,int launch,bool mouse,const char *const *items,size_t count)
+{
+    if (count>TERMOLE_PIPE_TARGETS) return false;
+    termole_shortcuts keys=cfg->shortcuts;
+    mouse_bindings map=cfg->mouse;
+    if (mouse) {
+        unsigned kept=0;
+        for (unsigned i=0;i<map.count;i++) {
+            mouse_binding b=map.entries[i];
+            if (!termole_regex_action(b.action) || termole_regex_launch(b.action)!=launch)
+                map.entries[kept++]=b;
+        }
+        map.count=kept;
+    } else {
+        for (int m=0;m<16;m++) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;k++) {
+            uint32_t *a=&keys.assigned[m][k];
+            if (termole_regex_action(*a) && termole_regex_launch(*a)==launch) *a=0;
+        }
+    }
+    regex_rules rules=cfg->rules;
+    for (size_t i=0;i<count;i++) {
+        const char *s=items[i],*end=strchr(s,']');
+        if (*s!='[' || !end || (end[1]!=' ' && end[1]!='\t')) return false;
+        int index=rule_index(&rules,s+1,(size_t)(end-s-1));
+        if (index<0) return false;
+        unsigned action=TERMOLE_REGEX_BASE+2*index+launch;
+        const char *bindings=end+1+strspn(end+1," \t");
+        if (!strcmp(bindings,"none")) return false;
+        if (mouse ? !add_mouse(&map,action,bindings) : !bind_shortcuts(&keys,action,bindings,NULL)) return false;
+    }
+    cfg->rules=rules;
+    cfg->shortcuts=keys;
+    cfg->mouse=map;
+    return true;
+}
+
 bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *items,size_t count)
 {
+    int kind=regex_kind(key);
+    if (kind>=0) return count && regex_targets(cfg,kind,false,items,count);
     int source=pipe_source(key);
     if (source<0 || !count || count>TERMOLE_PIPE_TARGETS) return false;
     termole_shortcuts next=cfg->shortcuts;
@@ -663,6 +715,8 @@ static unsigned named_action(const char *key);
 
 static bool bind_function(startup_config *cfg, const char *key, const char *s)
 {
+    int kind=regex_kind(key);
+    if (kind>=0) return regex_targets(cfg,kind,false,&s,strcmp(s,"none")!=0);
     int source=pipe_source(key);
     if (source>=0) {
         if (strcmp(s,"none")) return config_pipe_targets(cfg,key,&s,1);
@@ -761,6 +815,8 @@ static void clear_mouse(mouse_bindings *map,unsigned action)
 
 bool config_mouse_targets(startup_config *cfg,const char *key,const char *const *items,size_t count)
 {
+    int kind=regex_kind(key);
+    if (kind>=0) return count && regex_targets(cfg,kind,true,items,count);
     int source=pipe_source(key);
     if (source<0 || !count || count>TERMOLE_PIPE_TARGETS) return false;
     mouse_bindings map=cfg->mouse;
@@ -804,6 +860,8 @@ static bool bind_mouse(startup_config *cfg,const char *key,const char *value)
         {"maximize",MOUSE_MAXIMIZE},{"minimize",MOUSE_MINIMIZE}
     };
     bool none=!strcmp(value,"none");
+    int kind=regex_kind(key);
+    if (kind>=0) return regex_targets(cfg,kind,true,&value,!none);
     if (!strcmp(key,"selection-override-modifiers")) {
         unsigned mods=0;
         if (!none && !mouse_mods(value,strlen(value),&mods)) return false;
@@ -941,6 +999,7 @@ static bool font_length(termole_font_layout *layout,const char *key,double n,boo
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    if (!strncmp(section,"regex:",6)) return set_rule(&c->rules,section+6,key,s);
     bool term = !strcmp(section, "main") && !strcmp(key, "term");
     if (term || !strcmp(section, "environment")) {
         if (term) {
@@ -993,6 +1052,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     if (!strcmp(section,"key-bindings")) return bind_function(c,key,s);
     termole_style *style = &c->style;
     if (!strcmp(section,"url")) {
+        if (!strcmp(key,"regex")) return set_rule(&c->rules,NULL,key,s);
         if (!strcmp(key,"launch")) {
             launch_command cmd;
             if (strlen(s)>=sizeof c->url_launch || !launch_expand(&cmd,s,"${url}","https://example.invalid/")) return false;
@@ -1487,15 +1547,15 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
 #endif
 }
 
-static bool apply_table(toml_datum_t root, startup_config *out,const char *source)
+/* The loader and override path both own an unpublished candidate. */
+static bool apply_table(toml_datum_t root, startup_config *next,const char *source)
 {
-    startup_config next = *out;
     bool ok = true;
     for (int i = 0; ok && i < root.u.tab.size; ++i) {
         const char *section = root.u.tab.key[i];
         toml_datum_t table = root.u.tab.value[i];
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
-            (strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
+            (strncmp(section,"regex:",6) && strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tui") && strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
@@ -1509,7 +1569,7 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
             for (int j=0;j<table.u.tab.size;j++) {
                 const char *key=table.u.tab.key[j];
                 if (strlen(key)!=(size_t)table.u.tab.len[j] ||
-                    !confirmation_path(&next,source,key,table.u.tab.value[j])) {
+                    !confirmation_path(next,source,key,table.u.tab.value[j])) {
                     app_log(APP_ERROR,"termole: invalid tui.%s path\n",key);
                     return false;
                 }
@@ -1517,7 +1577,7 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
             continue;
         }
         if (!strncmp(section, "colors", 6)) {
-            config_set_theme(&next, !strcmp(section, "colors-light"));
+            config_set_theme(next, !strcmp(section, "colors-light"));
             section = "colors";
         }
         for (int j = 0; j < table.u.tab.size; ++j) {
@@ -1525,56 +1585,56 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
-                    val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
+                    val.type==TOML_ARRAY && pipe_array(next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
                 if (!strcmp(section,"csd") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    config_frame_number(&next,key,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64)) continue;
+                    config_frame_number(next,key,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64)) continue;
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
                     !strcmp(section,"colors") || !strcmp(section,"csd") ||
                     !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
                     char name[96];
                     if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
-                        config_assign_bool(&next,name,val.u.boolean)) continue;
+                        config_assign_bool(next,name,val.u.boolean)) continue;
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"resize-delay-ms") &&
                     val.type == TOML_INT64 && val.u.int64 >= 0 && val.u.int64 <= INT32_MAX) {
-                    next.layout.delay_ms = (uint32_t)val.u.int64;
+                    next->layout.delay_ms = (uint32_t)val.u.int64;
                     continue;
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && val.type==TOML_BOOLEAN) {
-                    next.resize_keep_grid=val.u.boolean;
+                    next->resize_keep_grid=val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section,"main") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    font_length(&next.face_sizes.layout,key,
+                    font_length(&next->face_sizes.layout,key,
                                 val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,false)) continue;
                 if (!strcmp(section,"main") && !strcmp(key,"workers")) {
                     double n=val.type==TOML_INT64 ? (double)val.u.int64 :
                              val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (!(n>=0 && n<=UINT32_MAX && n==(uint32_t)n)) return false;
-                    next.face_sizes.workers=(uint32_t)n;
-                    next.face_sizes.workers_set=1;
+                    next->face_sizes.workers=(uint32_t)n;
+                    next->face_sizes.workers_set=1;
                     continue;
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
                     (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    config_font_step(&next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;
+                    config_font_step(next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;
                 if (!strcmp(section,"colors") && (!strcmp(key,"flash-alpha") || !strcmp(key,"alpha"))) {
                     double alpha=val.type==TOML_INT64 ? (double)val.u.int64 :
                                  val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (alpha>=0 && alpha<=1) {
                         if (!strcmp(key,"alpha")) {
-                            next.effect.alpha=(float)alpha;
-                            next.effect.specified=true;
+                            next->effect.alpha=(float)alpha;
+                            next->effect.specified=true;
                         } else {
-                            next.flash.alpha=(float)alpha;
-                            next.flash.has_alpha=true;
+                            next->flash.alpha=(float)alpha;
+                            next->flash.has_alpha=true;
                         }
                         continue;
                     }
                 }
                 if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright") && val.type==TOML_BOOLEAN) {
-                    next.style.bold_bright = val.u.boolean;
+                    next->style.bold_bright = val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section,"tweak") && (!strcmp(key,"delayed-render-lower") ||
@@ -1582,8 +1642,8 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
                     double ns=val.type==TOML_INT64 ? (double)val.u.int64 :
                               val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (ns>=0 && ns<=16666666 && (uint32_t)ns==ns) {
-                        if (!strcmp(key,"delayed-render-lower")) next.render_lower_ns=(uint32_t)ns;
-                        else next.render_upper_ns=(uint32_t)ns;
+                        if (!strcmp(key,"delayed-render-lower")) next->render_lower_ns=(uint32_t)ns;
+                        else next->render_upper_ns=(uint32_t)ns;
                         continue;
                     }
                     app_log(APP_ERROR,"termole: %s must be an integer from 0 to 16666666 ns\n",key);
@@ -1593,16 +1653,16 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
                     double n=val.type==TOML_INT64 ? (double)val.u.int64 :
                              val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (!(n>=0 && n<=FLT_MAX)) return false;
-                    next.face_sizes.box_factor=(float)n;
-                    next.face_sizes.box_factor_set=1;
+                    next->face_sizes.box_factor=(float)n;
+                    next->face_sizes.box_factor_set=1;
                     continue;
                 }
                 if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
                     double n = val.type==TOML_INT64 ? (double)val.u.int64 :
                                val.type==TOML_FP64 ? val.u.fp64 : -1;
                     if (n==0 || (n>=1 && n<=FLT_MAX)) {
-                        if (!strcmp(key,"dim-amount")) next.style.dim_amount = (float)n;
-                        else next.style.bold_amount = (float)n;
+                        if (!strcmp(key,"dim-amount")) next->style.dim_amount = (float)n;
+                        else next->style.bold_amount = (float)n;
                         continue;
                     }
                 }
@@ -1610,7 +1670,7 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
                     double n = val.type == TOML_INT64 ? (double)val.u.int64 :
                                val.type == TOML_FP64 ? val.u.fp64 : -1;
                     if (n >= 0 && n <= UINT32_MAX && n == (uint32_t)n) {
-                        next.scrollback_lines = (uint32_t)n;
+                        next->scrollback_lines = (uint32_t)n;
                         continue;
                     }
                     app_log(APP_ERROR,"termole: scrollback.lines must be an unsigned 32-bit whole number\n");
@@ -1621,7 +1681,7 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
                     double n = val.type == TOML_INT64 ? (double)val.u.int64 :
                                val.type == TOML_FP64 ? val.u.fp64 : -1;
                     if (n >= 0 && n <= 1000) {
-                        next.scroll_multiplier = (float)n;
+                        next->scroll_multiplier = (float)n;
                         continue;
                     }
                     app_log(APP_ERROR,"termole: scrollback.multiplier must be a number from 0 to 1000\n");
@@ -1629,45 +1689,44 @@ static bool apply_table(toml_datum_t root, startup_config *out,const char *sourc
                     break;
                 }
                 if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
-                    next.width_policy.disable_shaping = !val.u.boolean;
+                    next->width_policy.disable_shaping = !val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section, "main") && !strcmp(key, "locked-title") && val.type == TOML_BOOLEAN) {
-                    next.locked_title = val.u.boolean;
+                    next->locked_title = val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
-                    next.style.blink = val.u.boolean;
+                    next->style.blink = val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section,"cursor") && (!strcmp(key,"beam-thickness") || !strcmp(key,"underline-thickness")) &&
                     (val.type == TOML_INT64 || val.type == TOML_FP64)) {
                     double n = val.type == TOML_INT64 ? (double)val.u.int64 : val.u.fp64;
-                    if (thickness(&next.style,key,n,true)) continue;
+                    if (thickness(&next->style,key,n,true)) continue;
                 }
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate")) {
                     double ms = val.type == TOML_INT64 ? (double)val.u.int64 :
                                 val.type == TOML_FP64 ? val.u.fp64 : -1;
                     if (ms >= 10 && ms <= INT32_MAX && ms == (uint32_t)ms) {
-                        next.style.blink_ms = (uint32_t)ms;
+                        next->style.blink_ms = (uint32_t)ms;
                         continue;
                     }
                 }
             }
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
                 strlen(val.u.s) != (size_t)val.u.str.len ||
-                !config_assign(&next, section, key, val.u.s)) {
+                !config_assign(next, section, key, val.u.s)) {
                 app_log(APP_ERROR,"termole: invalid or unsupported option %s.%s\n", section, key);
                 ok = false;
                 break;
             }
         }
     }
-    if (ok) *out = next;
     return ok;
 }
 
-static bool finish_load(config_loader *loader, bool ok, const startup_config *base, startup_config *out)
+static bool finish_load(config_loader *loader, bool ok, const startup_config *base, startup_config *out,bool validate)
 {
     startup_config *next=ok ? malloc(sizeof *next) : NULL;
     if (next) *next=*base;
@@ -1680,7 +1739,8 @@ static bool finish_load(config_loader *loader, bool ok, const startup_config *ba
     if (ok) {
         next->initial_light = !strcmp(loader->theme, "colors-light");
         config_set_theme(next, next->initial_light);
-        *out = *next;
+        if (validate) ok=config_valid_settings(next);
+        if (ok) *out = *next;
     }
     free(next);
     free(loader);
@@ -1701,7 +1761,7 @@ bool config_import_paths(startup_config *out,const char *const *paths,size_t cou
     loader->theme = out->initial_light ? "colors-light" : "colors-dark";
     bool ok=true;
     for (size_t i=0;ok && i<count;++i) ok=include_path(loader,paths[i],0);
-    return finish_load(loader, ok, out, out);
+    return finish_load(loader, ok, out, out,false);
 }
 
 static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out)
@@ -1710,23 +1770,17 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
     if (!loader) return false;
     loader->theme = "colors-dark";
     bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
-    return finish_load(loader, ok, &defaults, out);
+    return finish_load(loader, ok, &defaults, out,path==NULL);
 }
 
 bool config_read(FILE *file, startup_config *out)
 {
-    startup_config next;
-    if (!read_config(file,NULL,NULL,&next) || !config_valid_settings(&next)) return false;
-    *out=next;
-    return true;
+    return read_config(file,NULL,NULL,out);
 }
 
 bool config_read_text(const char *text, startup_config *out)
 {
-    startup_config next;
-    if (!read_config(NULL,NULL,text,&next) || !config_valid_settings(&next)) return false;
-    *out=next;
-    return true;
+    return read_config(NULL,NULL,text,out);
 }
 
 static int read_path(const config_char *path, bool optional, startup_config *out)

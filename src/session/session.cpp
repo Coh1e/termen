@@ -613,10 +613,10 @@ bool NativeSession::find(termole_find *f,int op,const char *text,size_t n,int of
     return true;
 }
 
-termole_links *NativeSession::links(int offset,const termole_alphabet *alphabet,bool copy) const
+termole_links *NativeSession::links(int offset,const termole_alphabet *alphabet,bool copy,const char *pattern,bool urls) const
 {
     std::lock_guard lock(mutex_);
-    return termole_links_capture(vt_,offset,alphabet,copy);
+    return termole_links_match(vt_,offset,alphabet,copy,pattern,urls);
 }
 
 bool NativeSession::directory_uri(char *buffer,size_t capacity) const

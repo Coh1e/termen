@@ -65,18 +65,23 @@ static int tracking_probe(Display *d,Window win)
     return 1;
 }
 
-static void shortcut(Display *d,Window win,KeySym key)
+static void chord(Display *d,Window win,KeySym key,unsigned mods)
 {
     XEvent e={0};
     e.xkey.type=KeyPress;
     e.xkey.window=win;
-    e.xkey.state=key==XK_KP_Enter || key==XK_F7 ? 0 : key==XK_k ? Mod1Mask :
-        key==XK_Insert || key==XK_slash || key==XK_Page_Up || key==XK_Page_Down ? ShiftMask : ControlMask|ShiftMask;
+    e.xkey.state=mods;
     e.xkey.keycode=XKeysymToKeycode(d,key);
     XSendEvent(d,win,False,KeyPressMask,&e);
     e.xkey.type=KeyRelease;
     XSendEvent(d,win,False,KeyReleaseMask,&e);
     XFlush(d);
+}
+
+static void shortcut(Display *d,Window win,KeySym key)
+{
+    chord(d,win,key,key==XK_KP_Enter || key==XK_F7 ? 0 : key==XK_k ? Mod1Mask :
+        key==XK_Insert || key==XK_slash || key==XK_Page_Up || key==XK_Page_Down ? ShiftMask : ControlMask|ShiftMask);
 }
 
 static int selected(Display *d,Window win,int x,unsigned long color)
@@ -533,9 +538,59 @@ static int close_owner(const char *app,const char *config,const char *self)
     return 111;
 }
 
+static int regex_probe(Display *d,Window win)
+{
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    fputs("id:AB-42 rev:dead\r\nid:XY-7 rev:cafe\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 120;
+    const struct { KeySym key,label; const char *expected; } cases[]={
+        {XK_F6,XK_1,"XY-7"},{XK_F8,XK_2,"dead"},{XK_F7,XK_2,"AB-42"},{XK_F8,XK_1,"cafe"}
+    };
+    Atom clip=XInternAtom(d,"CLIPBOARD",False);
+    for (unsigned i=0;i<sizeof cases/sizeof cases[0];i++) {
+        chord(d,win,cases[i].key,0);
+        chord(d,win,cases[i].label,0);
+        if (!clipboard_text(d,win,clip,cases[i].expected)) return 121+i;
+    }
+    for (int accept=0;accept<2;accept++) {
+        chord(d,win,XK_F9,0);
+        chord(d,win,XK_1,0);
+        Window popup=None,parent=None;
+        int revert;
+        for (int j=0;j<100;j++) {
+            delay();
+            XGetInputFocus(d,&popup,&revert);
+            if (popup && popup!=PointerRoot && popup!=win &&
+                XGetTransientForHint(d,popup,&parent) && parent==win) break;
+        }
+        if (parent!=win || XInternAtom(d,"TERMOLE_MATCH_OK",True)!=None) return 125;
+        chord(d,popup,accept?XK_Return:XK_Escape,0);
+        for (int j=0;j<100;j++) {
+            delay();
+            XGetInputFocus(d,&popup,&revert);
+            if (popup==win) break;
+        }
+        if (popup!=win) return 126;
+    }
+    for (int j=0;j<100;j++) {
+        delay();
+        if (XInternAtom(d,"TERMOLE_MATCH_OK",True)!=None) return 0;
+    }
+    return 127;
+}
+
 int main(int argc,char **argv)
 {
     if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
+    if (argc==3 && !strcmp(argv[1],"--match-probe") && !strcmp(argv[2],"XY-7")) {
+        Display *display=XOpenDisplay(NULL);
+        if (!display) return 5;
+        XInternAtom(display,"TERMOLE_MATCH_OK",False);
+        XCloseDisplay(display);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[1],"close-owner")) return close_owner(argv[2],argv[3],argv[0]);
     struct termios mode;
     if (tcgetattr(0,&mode)) return 3;
@@ -553,6 +608,7 @@ int main(int argc,char **argv)
     XWindowAttributes a;
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
+    if (argc==2 && !strcmp(argv[1],"regex")) return regex_probe(d,win);
     if (argc==2 && !strncmp(argv[1],"dialog",6)) return dialog_probe(d,win,cw,a.height/27,argv[1]);
     scripted_osc=argc==2 && !strcmp(argv[1],"osc52_dialog");
     if (scripted_osc || (argc==2 && !strcmp(argv[1],"osc52"))) return osc_probe(d,win);

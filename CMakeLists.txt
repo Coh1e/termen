@@ -395,6 +395,23 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml"
       "[main]\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/regex-window.toml" CONTENT [=[
+[url]
+label-letters='12'
+[key-bindings]
+regex-copy=['[issue] F6 F7','[hash] F8']
+regex-launch='[issue] F9'
+['regex:issue']
+regex='id:([A-Z]+-[0-9]+)'
+launch='"$<TARGET_FILE:x11_selection>" --match-probe ${match}'
+['regex:hash']
+regex='rev:([0-9a-f]+)'
+[tui]
+command='regex-command.js'
+]=])
+    add_test(NAME x11_regex COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_BINARY_DIR}/regex-window.toml" -e $<TARGET_FILE:x11_selection> regex)
+    set_tests_properties(x11_regex PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52_dialog COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml" -o security.osc52=enabled
       -e $<TARGET_FILE:x11_selection> osc52_dialog)
@@ -493,7 +510,7 @@ if(APPLE)
 endif()
 
 
-add_library(termole_config STATIC apps/cgui/notice_file.c apps/cgui/notice_command.c apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
+add_library(termole_config STATIC src/gui/regex_rules.c apps/cgui/notice_file.c apps/cgui/notice_command.c apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
 target_include_directories(termole_config PUBLIC apps/cgui include src PRIVATE third_party/tomlc17/src)
 target_link_libraries(termole PRIVATE termole_config)
 if(BUILD_TESTING)
@@ -591,6 +608,12 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
       -c "${CMAKE_CURRENT_BINARY_DIR}/notice-helper.toml" -e $<TARGET_FILE:notice_command_test> --client)
     set_tests_properties(notice_helper PROPERTIES TIMEOUT 12 LABELS desktop)
   endif()
+  configure_file(tests/regex-command.js regex-command.js COPYONLY)
+  configure_file(tests/regex-list.js regex-list.js COPYONLY)
+  configure_file(tests/regex-update.js regex-update.js COPYONLY)
+  add_executable(regex_config tests/regex_config.c)
+  target_link_libraries(regex_config PRIVATE termole_config termole_core)
+  add_test(NAME regex_config COMMAND regex_config)
   add_executable(config_test tests/config_test.c)
   target_link_libraries(config_test PRIVATE termole_config termole_core)
   add_test(NAME config COMMAND config_test)
@@ -1035,6 +1058,9 @@ args=[4]
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmd_quotes.toml" quotes)
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
+  add_test(NAME windows_regex COMMAND control_keys --regex)
+  add_test(NAME windows_hint COMMAND control_keys --hint)
+  set_tests_properties(windows_regex windows_hint PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
   configure_file(examples/tui/paste.js osc-decision.js COPYONLY)
   configure_file(examples/tui/paste.js "${legacy_dir}/osc-decision.js" COPYONLY)

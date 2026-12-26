@@ -748,7 +748,15 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         return JS_ThrowOutOfMemory(ctx);
     }
     *next=*config;
-    const char *section = !strncmp(key, "main.", 5) ? "main" :
+    const char *dot=!strncmp(key,"regex:",6) ? strchr(key,'.') : NULL;
+    char *named=dot ? malloc((size_t)(dot-key)+1) : NULL;
+    if (named) {
+        memcpy(named,key,(size_t)(dot-key));
+        named[dot-key]=0;
+    }
+    const char *section = named ? named :
+                          !strncmp(key, "url.", 4) ? "url" :
+                          !strncmp(key, "main.", 5) ? "main" :
                           !strncmp(key, "csd.", 4) ? "csd" :
                           !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
@@ -759,6 +767,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;
     bool ok = section && strlen(key) == n && strlen(value) == m && valid_string(key,n) && valid_string(value,m) &&
               config_assign(next, section, key + strlen(section) + 1, value);
+    free(named);
     JS_FreeCString(ctx, key);
     JS_FreeCString(ctx, value);
     if (ok) *config=*next;

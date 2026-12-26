@@ -129,7 +129,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | config | 双端 BOM、解析器释放后数据、八字体上限和无效设置回滚通过 |
 | src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 通过 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
-| src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 通过 | 待映射 | 未测 |
+| src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 通过 | regex_config | 先绑定后声明、缺少命令、未知规则、Alt+左键和清除绑定 |
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 通过 | config、child_directory | 空值、中文等号、TERM、非法键和值及子进程覆盖顺序双端通过 |
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 通过 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
 | src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 通过 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
@@ -195,8 +195,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过 |
 | src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | session_script | 双端三轮回调配置独立副本通过 |
 | src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | config_include | 两端脚本顺序、四类无效数组回滚、环境变量和滚动倍率保持、命令行反序覆盖通过 |
-| src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | 待映射 | 未测 |
-| src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | 待映射 | 未测 |
+| src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | regex_config | 多目标回调引用缺失规则保留原设置，重复按键和鼠标拒绝，none 清空 |
+| src/script.zig:2133 | caught invalid regex edits leave no partial rule in a callback | 通过 | regex_config | 回调捕获非法规则、错误替换和未知键后原规则唯一，标题更新成功 |
 | src/script.zig:2158 | unrelated callback edits survive removal of the session startup directory | 通过 | config_include | 删除启动目录后更新标题、拒绝失效目录及切换有效目录通过 |
 | src/script.zig:2198 | caption font survives script callback arena replacement | 通过 | config_include | QuickJS 回调修改高度为 31，后续回调和关闭脚本后仍保留内联字体列表及字重，两端通过 |
 | src/script.zig:2218 | HTTP script callback receives binary error response and cancellation removes handler | 通过 | 待映射 | 未测 |
@@ -566,8 +566,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
-| src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | links、x11_wheel_reload | URL 末键及插入开关、Linux PTY 通过，命名正则待验 |
-| src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | 待映射 | 未测 |
+| src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | windows_hint、links、x11_wheel_reload | 两类标签各五组输入，核对剪贴板、括号粘贴字节、十个标记、主选区、重绑和子进程退出码 42。Linux 验证数字与标点选择及 URL 末键插入 |
+| src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | windows_regex、x11_regex | 原始两行文本、12 标签和 F6/F8/F7/F8 四次独立剪贴板断言 |
 | src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 通过 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
 | src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | windows_osc52 | 隔离剪贴板、双目标回退、中文和 BEL/ST 回复通过 |
 | src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | windows_osc52 | 隔离 WM_RENDERFORMAT 保留与撤销授权通过 |
@@ -588,7 +588,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | software、windows_osc52、x11_osc52 | 56×12 软件渲染核对底行授权栏、居中预览边缘和文字、选中项换色、历史逐字节不变。Windows GDI 和 X11 实测授权栏像素，未复用旧 Direct2D 后端 |
 | src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | paste、control_keys、x11_osc52 | 验证默认拒绝、方向键后 Esc、Tab 回车、上下翻页和按下松开同一按钮。OSC 52 键盘授权、单行授权栏和调整大小时取消按下状态已验 |
-| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | 待映射 | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。仍缺命名正则命令授权 |
+| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | confirmation、windows_regex、x11_regex | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。windows_regex、x11_regex 验证命名命令预览、取消与允许，使用隔离探针接收首捕获参数。 |
 | src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
 | src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
 | tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |
