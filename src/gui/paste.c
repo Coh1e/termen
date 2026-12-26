@@ -61,7 +61,7 @@ static void label(termole_cell *row, int width, const char *s, bool selected)
     for (int i = 0; i < width && s[i]; ++i) cell(row + i, s[i], 1, selected);
 }
 
-static uint32_t preview_character(uint32_t cp)
+uint32_t paste_preview_character(uint32_t cp)
 {
     if (cp<32) return 0x2400+cp;
     if (cp==127) return 0x2421;
@@ -86,7 +86,7 @@ static size_t preview_line(const paste_prompt *p,size_t start,int span,termole_c
             if (cp=='\r' && left && *s=='\n') --left;
             break;
         }
-        cp=preview_character(cp);
+        cp=paste_preview_character(cp);
         int width=termole_codepoint_width(cp);
         if (width<=0) {
             if (base && base->codepoint_count<TERMOLE_CELL_MAX_CODEPOINTS)

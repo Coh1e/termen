@@ -1,4 +1,5 @@
 #include <termole/tui.h>
+#include "confirmation.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -50,6 +51,18 @@ int main(void)
     tui_mouse(app, "up", 3, 2);
     CHECK(!tui_poll(app, &code) && code == 42);
     tui_close(app);
+    const char detail[]="\033[31m中\r\nsecond\a";
+    confirmation_request request={CONFIRM_PASTE,detail,sizeof detail-1};
+    for (int i=0;i<3;i++) {
+        app=confirmation_open(PATH_TEXT("examples/tui/paste.js"),vt,60,12,&request);
+        CHECK(app && tui_poll(app,&code));
+        CHECK(contains(vt,"Paste text that may run commands?"));
+        CHECK(contains(vt,"␛[31m中") && contains(vt,"second␇"));
+        if (i==1) tui_key(app,"\t",1);
+        tui_key(app,i==2 ? "\033" : "\r",1);
+        CHECK(!tui_poll(app,&code) && code==(i==0 ? 1 : i==1 ? 0 : 130));
+        tui_close(app);
+    }
     termole_vt_free(vt);
     return 0;
 }

@@ -2,6 +2,10 @@
 #include "common/diagnostic.h"
 #include <termole/tui.h>
 #include "modules.h"
+#include "confirmation.h"
+#include "gui/paste.h"
+#include "core/unicode.h"
+#include "core/utf8_encode.h"
 #include "ipc/share.h"
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +48,8 @@ struct tui_program {
     termole_vt *vt;
     uint64_t deadline, revision;
     int cols, rows, code;
-    bool done, pipe_io, pipe_error, eof;
+    bool done, pipe_io, pipe_error, eof, confirmation;
+    unsigned rejected;
     char input[16384 + 4];
     size_t tail;
 };
@@ -119,6 +124,12 @@ static JSValue finish(JSContext *ctx, JSValueConst self, int argc, JSValueConst 
     int32_t code = 0;
     if (argc && (!JS_IsNumber(args[0]) || JS_ToInt32(ctx, &code, args[0]) < 0))
         return JS_ThrowTypeError(ctx, "expected exit code");
+    if (app->confirmation) {
+        double value;
+        if (argc!=1 || JS_ToFloat64(ctx,&value,args[0])<0 || value!=code || app->done)
+            code=1;
+        if (app->done) app->code=1;
+    }
     if (!app->done) app->code = code;
     app->done = true;
     return JS_UNDEFINED;
@@ -157,7 +168,8 @@ static JSValue timer(JSContext *ctx, JSValueConst self, int argc, JSValueConst *
 
 static void error_value(tui_program *app, JSValue exception)
 {
-    const char *message = JS_ToCString(app->ctx, exception);
+    /* A thrown value may contain a private paste preview. */
+    const char *message = app->confirmation ? NULL : JS_ToCString(app->ctx, exception);
     app_log(APP_ERROR,"termole: TUI: %s\n", message ? message : "script error");
     if (message) JS_FreeCString(app->ctx, message);
     JS_FreeValue(app->ctx, exception);
@@ -184,6 +196,10 @@ static void check_result(tui_program *app, JSValue result)
     else if (JS_IsObject(result) && JS_PromiseState(ctx, result) == JS_PROMISE_REJECTED)
         error_value(app, JS_PromiseResult(ctx, result));
     JS_FreeValue(ctx, result);
+    if (app->rejected) {
+        app->code=1;
+        app->done=true;
+    }
 }
 
 static void invoke(tui_program *app, JSValue callback, JSValue arg)
@@ -289,7 +305,59 @@ void tui_close(tui_program *app)
     free(app);
 }
 
-tui_program *tui_open(const tui_options *opts, termole_vt *vt, int columns, int rows)
+static void track_confirmation_rejection(JSContext *ctx,JSValueConst promise,JSValueConst reason,
+                                         int handled,void *opaque)
+{
+    (void)ctx; (void)promise; (void)reason;
+    tui_program *app=opaque;
+    if (!handled) ++app->rejected;
+    else if (app->rejected) --app->rejected;
+}
+
+static JSValue request_json(JSContext *ctx,const confirmation_request *r)
+{
+    static const char *const names[]={"paste","url","launcher","command","clipboard","primary"};
+    static const char *const titles[]={
+        "Paste text that may run commands?", "Open this URL?", "Open URL with this command?",
+        "Run this command?", "Read clipboard?", "Read primary selection?"
+    };
+    /* A read request must never disclose the contents it is asking for. */
+    size_t left=r->kind>=CONFIRM_CLIPBOARD ? 0 : r->size;
+    if (left>(SIZE_MAX-1)/3 || (left && !r->detail))
+        return JS_ThrowRangeError(ctx,"invalid confirmation detail");
+    char *preview=js_malloc(ctx,left*3+1);
+    if (!preview) return JS_EXCEPTION;
+    const char *s=r->detail;
+    size_t n=0,lines=left ? 1 : 0;
+    termole_utf8_decoder decoder={0};
+    uint32_t cp;
+    while (termole_utf8_next(&decoder,&s,&left,&cp)) {
+        if (decoder.malformed) break;
+        if (cp=='\r' || cp=='\n') {
+            if (cp=='\r' && left && *s=='\n') { ++s; --left; }
+            preview[n++]='\n';
+            ++lines;
+        } else n+=termole_utf8_encode(paste_preview_character(cp),preview+n);
+    }
+    if (decoder.malformed || decoder.remaining) {
+        js_free(ctx,preview);
+        return JS_ThrowTypeError(ctx,"invalid UTF-8 in confirmation");
+    }
+    JSValue obj=JS_NewObjectProto(ctx,JS_NULL),json=JS_EXCEPTION;
+    if (!JS_IsException(obj) &&
+        JS_SetPropertyStr(ctx,obj,"type",JS_NewString(ctx,names[r->kind]))>=0 &&
+        JS_SetPropertyStr(ctx,obj,"title",JS_NewString(ctx,titles[r->kind]))>=0 &&
+        JS_SetPropertyStr(ctx,obj,"preview",JS_NewStringLen(ctx,preview,n))>=0 &&
+        JS_SetPropertyStr(ctx,obj,"lines",JS_NewInt64(ctx,lines))>=0 &&
+        JS_SetPropertyStr(ctx,obj,"bytes",JS_NewInt64(ctx,n))>=0)
+        json=JS_JSONStringify(ctx,obj,JS_UNDEFINED,JS_UNDEFINED);
+    JS_FreeValue(ctx,obj);
+    js_free(ctx,preview);
+    return json;
+}
+
+static tui_program *open_program(const tui_options *opts, termole_vt *vt, int columns, int rows,
+                                 const confirmation_request *request)
 {
     char *name = script_path(opts->path);
     size_t length;
@@ -303,7 +371,8 @@ tui_program *tui_open(const tui_options *opts, termole_vt *vt, int columns, int 
     app->cols = columns;
     app->rows = rows;
     app->vt = vt;
-    app->host=channel;
+    app->confirmation=request!=NULL;
+    app->host=request ? NULL : channel;
     app->pipe_io = opts->pipe_io;
     app->pipe_error = opts->pipe_error;
     app->revision = 1;
@@ -316,7 +385,22 @@ tui_program *tui_open(const tui_options *opts, termole_vt *vt, int columns, int 
     install(app, opts);
     app->deadline = milliseconds() + 1000;
     JS_SetInterruptHandler(app->runtime, interrupted, app);
+    JSValue payload=JS_UNDEFINED;
+    if (request) {
+        app->eof=true;
+        JS_SetHostPromiseRejectionTracker(app->runtime,track_confirmation_rejection,app);
+        payload=request_json(app->ctx,request);
+        if (JS_IsException(payload)) {
+            error_value(app,JS_GetException(app->ctx));
+            goto done;
+        }
+    }
     check_result(app, JS_Eval(app->ctx, source, length, name, JS_EVAL_TYPE_GLOBAL));
+    if (request) {
+        invoke(app,app->events[DATA],payload);
+        invoke(app,app->events[END],JS_UNDEFINED);
+    }
+done:
     free(name);
     free(source);
     return app;
@@ -325,6 +409,19 @@ fail:
     free(source);
     tui_close(app);
     return NULL;
+}
+
+tui_program *tui_open(const tui_options *opts,termole_vt *vt,int columns,int rows)
+{
+    return open_program(opts,vt,columns,rows,NULL);
+}
+
+tui_program *confirmation_open(const tui_char *path,termole_vt *vt,int columns,int rows,
+                               const confirmation_request *request)
+{
+    if (!path || !vt || !request || (unsigned)request->kind>=CONFIRM_COUNT) return NULL;
+    tui_options opts={.path=path};
+    return open_program(&opts,vt,columns,rows,request);
 }
 
 static bool read_input(tui_program *app)
@@ -401,6 +498,12 @@ bool tui_poll(tui_program *app, int *code)
         }
         invoke(app, fn, JS_UNDEFINED);
         JS_FreeValue(app->ctx, fn);
+    }
+    if (app->confirmation && !app->done &&
+        !JS_IsFunction(app->ctx,app->events[KEY]) && !JS_IsFunction(app->ctx,app->events[MOUSE])) {
+        int i=0;
+        while (i<MAX_TIMERS && !app->timers[i].id) ++i;
+        if (i==MAX_TIMERS) { app->done=true; app->code=1; }
     }
     *code = app->code;
     return !app->done;
