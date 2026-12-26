@@ -54,6 +54,18 @@ int main(void)
     options.argument_count = 3;
     options.columns = 40;
     options.rows = 10;
+    options.size=offsetof(termole_session_options,stderr_handle)-1;
+    check(termole_session_create(&options,&session)==TERMOLE_STATUS_ABI_MISMATCH && !session,
+          "truncated ABI 3 prefix rejected");
+    options.size=offsetof(termole_session_options,stderr_handle);
+    options.stderr_handle=INVALID_HANDLE_VALUE;
+    options.tui=(const tui_options *)(uintptr_t)1;
+    check(termole_session_create(&options,&session)==TERMOLE_STATUS_OK && session,
+          "original ABI 3 prefix ignores newer fields");
+    if (session) termole_session_destroy(session);
+    options.size=sizeof options;
+    options.stderr_handle=NULL;
+    options.tui=NULL;
     session = NULL;
     check(termole_session_create(&options, &session) == TERMOLE_STATUS_OK,
           "C consumer can create a Session");

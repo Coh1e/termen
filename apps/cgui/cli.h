@@ -10,6 +10,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <wchar.h>
+#include "legacy_window.h"
 #include <windows.h>
 typedef wchar_t cli_char;
 #define CLI_PREFIX(arg, literal) (wcsncmp(arg,L##literal,sizeof(literal)-1)==0)
@@ -22,6 +23,9 @@ typedef char cli_char;
 
 typedef struct {
     startup_config config;
+#ifdef _WIN32
+    legacy_window legacy;
+#endif
     script_host *host;
     const cli_char *path, *script, *directory, *grid;
     bool grid_pixels;
@@ -77,6 +81,16 @@ static _Thread_local const hosted_io *hosted_mode;
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
     app_log_threshold(APP_WARNING);
+#ifdef _WIN32
+    if (argc>1 && CLI_EQ(argv[1],"--c-gui")) {
+        if (!parse_legacy_window(argc,argv,&options->legacy,&options->config,&options->first)) {
+            fputs("termole: invalid --c-gui window options or configuration\n",stderr);
+            return 2;
+        }
+        options->borderless=options->legacy.borderless;
+        return hosted_mode || share_prepare(false,false) ? -1 : 1;
+    }
+#endif
     bool serve=false, no_syslog=false;
     const cli_char *pid_target=NULL;
     int next=1;

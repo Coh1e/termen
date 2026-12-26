@@ -1,0 +1,87 @@
+#define _WIN32_WINNT 0x0A00
+#define WINVER 0x0A00
+#include <windows.h>
+#include "legacy_window.h"
+#include <string.h>
+
+#define CHECK(x) do { if (!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1;} } while(0)
+
+typedef struct { DWORD pid; HWND window; } probe;
+static BOOL CALLBACK locate(HWND hwnd,LPARAM data)
+{
+    probe *p=(probe *)data;
+    DWORD pid;
+    GetWindowThreadProcessId(hwnd,&pid);
+    wchar_t cls[64];
+    if (pid!=p->pid || !IsWindowVisible(hwnd) ||
+        !GetClassNameW(hwnd,cls,64) || wcscmp(cls,L"TermoleCGui")) return TRUE;
+    p->window=hwnd;
+    return FALSE;
+}
+
+static bool rendered(HWND window)
+{
+    RECT r;
+    if (!GetClientRect(window,&r) || r.right<200 || r.bottom<100) return false;
+    HDC screen=GetDC(window),dc=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,r.right,r.bottom);
+    HGDIOBJ saved=SelectObject(dc,bitmap);
+    int ink=0;
+    if (PrintWindow(window,dc,PW_CLIENTONLY|PW_RENDERFULLCONTENT)) {
+        // Sample only the client. A title bar or a white background alone must not pass.
+        COLORREF bg=GetPixel(dc,r.right/2,r.bottom/2);
+        if (bg==RGB(255,255,255))
+            for (int y=0;y<80;++y) for (int x=0;x<r.right/2;++x)
+                if (GetRValue(GetPixel(dc,x,y))<128) ++ink;
+    }
+    SelectObject(dc,saved);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(window,screen);
+    return ink>100;
+}
+
+int wmain(int argc,wchar_t **argv)
+{
+    CHECK(argc==2);
+    CHECK(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
+    static startup_config cfg;
+    legacy_window w;
+    int first=0;
+    wchar_t *args[]={argv[1],L"--c-gui",L"--config=window.toml"};
+    CHECK(parse_legacy_window(3,args,&w,&cfg,&first));
+    CHECK(w.width==1200 && w.height==800 && w.center && w.borderless && w.opacity==70);
+    CHECK(cfg.columns==100 && cfg.rows==30 && !strcmp(cfg.title,"Window Probe"));
+    wchar_t *overrides[]={argv[1],L"--c-gui",L"--columns=50",L"--config=window.toml",L"--width",L"900"};
+    CHECK(parse_legacy_window(6,overrides,&w,&cfg,&first) && cfg.columns==50 && w.width==900);
+    args[2]=L"--config=invalid.toml";
+    CHECK(!parse_legacy_window(3,args,&w,&cfg,&first));
+
+    wchar_t line[]=L"termole --c-gui --config=visual.toml --program=cmd.exe -- /d /q /c \"echo C-GUI-VISIBLE & ping -n 8 127.0.0.1 >nul\"";
+    STARTUPINFOW startup={.cb=sizeof startup};
+    PROCESS_INFORMATION process;
+    CHECK(CreateProcessW(argv[1],line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));
+    CloseHandle(process.hThread);
+    probe p={process.dwProcessId,NULL};
+    bool ok=false;
+    for (int i=0;i<60 && WaitForSingleObject(process.hProcess,50)==WAIT_TIMEOUT;++i) {
+        if (!p.window) EnumWindows(locate,(LPARAM)&p);
+        wchar_t title[128];
+        RECT r;
+        if (!p.window || !GetWindowTextW(p.window,title,128) || wcscmp(title,L"C-GUI-Visual") ||
+            !GetWindowRect(p.window,&r)) continue;
+        UINT dpi=GetDpiForWindow(p.window);
+        if (abs((int)(r.right-r.left)-MulDiv(700,dpi,96))<=1 &&
+            abs((int)(r.bottom-r.top)-MulDiv(420,dpi,96))<=1 && rendered(p.window)) {
+            ok=true;
+            break;
+        }
+    }
+    if (p.window) PostMessageW(p.window,WM_CLOSE,0,0);
+    DWORD code=1;
+    if (WaitForSingleObject(process.hProcess,5000)==WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess,&code);
+    else TerminateProcess(process.hProcess,1);
+    CloseHandle(process.hProcess);
+    CHECK(ok && code==0);
+    return 0;
+}

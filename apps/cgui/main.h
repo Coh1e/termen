@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include "config.h"
+#include "legacy_window.h"
 #include <shellapi.h>
 
 #ifdef __cplusplus
@@ -13,6 +14,7 @@ typedef struct termole_cgui_options {
     termole_session_options session;
     BOOL (WINAPI *notify_icon)(DWORD,PNOTIFYICONDATAW);
     bool borderless, keep_failed;
+    legacy_window legacy;
     int width;
     int height;
     const wchar_t* title;

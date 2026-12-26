@@ -53,8 +53,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
-| tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | t01_standalone_smoke | 当前 --gui 经 JS 输入旧版拆分标记命令，原 run_smoke.cmake 核对屏幕快照通过 |
+| tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | t01_host_smoke | 用原头文件及原 C++ 宿主链接当前实现，原 run_smoke.cmake 屏幕标记通过 |
 | tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |
 | tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
@@ -62,15 +62,15 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
 | tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
 | tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:615 | t14_window_config | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window | 部分覆盖。宽高、行列、标题、居中、边框、透明度、CLI 优先级及越界拒绝通过。旧插件加载和校验未覆盖 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
 | tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
-| tests/CMakeLists.txt:638 | cgui_smoke | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:639 | cgui_product_smoke | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:640 | cgui_product_options | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:644 | cgui_product_program | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:652 | cgui_visual | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:638 | cgui_smoke | 通过 | cgui_smoke | 原 apps/cgui/main.c 和 ABI 1 头文件链接当前实现，计时关闭通过 |
+| tests/CMakeLists.txt:639 | cgui_product_smoke | 通过 | cgui_product_smoke | Windows 原命令和打包后启动均通过 |
+| tests/CMakeLists.txt:640 | cgui_product_options | 通过 | cgui_product_options、legacy_window | 原命令通过，外框尺寸、字体与主题参数解析及浅色像素另测 |
+| tests/CMakeLists.txt:644 | cgui_product_program | 通过 | cgui_product_program | 原 cmd.exe 参数与退出码通过 |
+| tests/CMakeLists.txt:652 | cgui_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows 打包程序通过原 CLI 外框、绘制与关闭检查 |
+| tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows [window] 原配置、外框、像素及关闭通过，另测客户区深色文字和白底 |
 | tests/CMakeLists.txt:665 | script_abi_stub | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |

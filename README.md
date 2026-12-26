@@ -26,6 +26,8 @@ macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，�
 
 ## 运行
 
+Windows 上，旧 C 的启动命令可用 `termole.exe --c-gui --config=window.toml --program=cmd.exe -- /d`。这个入口只读取显式指定的旧式 `[window]` 表，支持 `width`、`height`、`columns`、`rows`、`title`、`font`、`font_size`、`theme`、`center`、`decorations`、`borderless` 和 `opacity`。外框宽高按 96 DPI 换算，命令行参数优先。可加 `--smoke` 让窗口约 1.2 秒后自动关闭。此入口不支持配置重载、旧插件和配置档案。下文的常规命令使用当前配置格式。
+
 不带参数启动默认 Shell。可直接传入命令，也可以用 `-e` 或 `--` 标明命令起点。子进程结束后窗口关闭，Termole 返回子进程退出码。
 
 ~~~powershell

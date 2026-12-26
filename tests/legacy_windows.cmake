@@ -1,0 +1,20 @@
+# Compile the old callers against their own headers and link today's implementation.
+set(old "${TERMOLE_LEGACY_TEST_ROOT}")
+add_executable(legacy_cgui WIN32 "${old}/apps/cgui/main.c")
+add_executable(legacy_host WIN32 "${old}/apps/host/main.cpp" "${old}/apps/common/smoke.cpp")
+target_compile_definitions(legacy_host PRIVATE TERMOLE_ENABLE_SMOKE)
+foreach(target IN ITEMS legacy_cgui legacy_host)
+  target_include_directories(${target} BEFORE PRIVATE "${old}/include" "${old}/apps")
+  target_link_libraries(${target} PRIVATE termole_session)
+  if(MINGW)
+    target_link_options(${target} PRIVATE -municode)
+  endif()
+endforeach()
+add_test(NAME cgui_smoke COMMAND legacy_cgui --smoke)
+add_test(NAME t01_host_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:legacy_host>"
+  "-DRESULT=${CMAKE_CURRENT_BINARY_DIR}/host-smoke.txt" -P "${old}/tests/run_smoke.cmake")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/smoke-empty.toml" "[main]\n")
+add_test(NAME t01_standalone_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+  "-DAPP_ARGS=--gui -c smoke-empty.toml --script \"${CMAKE_CURRENT_SOURCE_DIR}/tests/standalone_smoke.js\""
+  "-DRESULT=${CMAKE_CURRENT_BINARY_DIR}/standalone-smoke.txt" -P "${old}/tests/run_smoke.cmake")
+set_tests_properties(cgui_smoke t01_host_smoke t01_standalone_smoke PROPERTIES TIMEOUT 55 LABELS desktop)

@@ -1469,6 +1469,14 @@ termole_status termole_cview_create(HWND parent, termole_session* session,
                                     const termole_cview_options* options,
                                     termole_cview** out_view)
 {
+    // The original ABI 1 structure ended at theme. Never read its tail as
+    // style data, even when the caller allocated a full-size object nearby.
+    termole_cview_options extended=TERMOLE_CVIEW_OPTIONS_INIT;
+    if (options && options->size==offsetof(termole_cview_options,tui)) {
+        memcpy(&extended,options,options->size);
+        extended.size=sizeof extended;
+        options=&extended;
+    }
     return cview_create_layout(parent, session, options, NULL, NULL, NULL, out_view);
 }
 

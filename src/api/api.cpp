@@ -143,13 +143,15 @@ static termole_status create_session(const termole_session_options* options,
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
         *out_session = nullptr;
         if (!options) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "options is null");
-        if (options->size < offsetof(termole_session_options, width_policy))
+        // v0.1.1 ABI 3 ends immediately after stdout_handle.
+        if (options->size < offsetof(termole_session_options, stderr_handle))
             return fail(TERMOLE_STATUS_ABI_MISMATCH, "termole_session_options is too small");
         if (options->abi_version != TERMOLE_ABI_VERSION)
             return fail(TERMOLE_STATUS_ABI_MISMATCH, "ABI version mismatch");
 
         termole::SessionOptions internal;
-        internal.tui = options->tui;
+        if (options->size >= offsetof(termole_session_options, width_policy))
+            internal.tui = options->tui;
         if (options->size >= offsetof(termole_session_options, width_policy) + sizeof(options->width_policy))
             internal.width_policy = options->width_policy;
         if (options->size >= offsetof(termole_session_options, command_line))
@@ -193,7 +195,8 @@ static termole_status create_session(const termole_session_options* options,
         }
         internal.stdin_handle = options->stdin_handle;
         internal.stdout_handle = options->stdout_handle;
-        internal.stderr_handle = options->stderr_handle;
+        if (options->size >= offsetof(termole_session_options, tui))
+            internal.stderr_handle = options->stderr_handle;
         if (internal.stderr_handle && !internal.stdin_handle)
             return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "stderr requires pipe mode");
         if ((internal.stdin_handle == nullptr) != (internal.stdout_handle == nullptr) ||

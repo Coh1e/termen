@@ -261,6 +261,15 @@ int main(int argc,char **argv)
     }
     termole_cview_options view_options = TERMOLE_CVIEW_OPTIONS_INIT;
     termole_cview* view = NULL;
+    view_options.size=offsetof(termole_cview_options,tui)-1;
+    check(termole_cview_create(parent,session,&view_options,&view)==TERMOLE_STATUS_ABI_MISMATCH && !view,
+          "short ABI 1 prefix rejected");
+    view_options.size=offsetof(termole_cview_options,tui);
+    check(termole_cview_create(parent,session,&view_options,&view)==TERMOLE_STATUS_OK && view,
+          "original ABI 1 prefix accepted");
+    if (view) termole_cview_destroy(view);
+    view=NULL;
+    view_options.size=sizeof view_options;
     check(termole_cview_create(parent, session, &view_options, &view) == TERMOLE_STATUS_OK,
           "C view created");
     if (view) {

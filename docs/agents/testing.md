@@ -2,6 +2,8 @@
 
 按受影响平台验证。注明 Windows、Linux 和 macOS 各自的实测范围。
 
+Windows 可在配置 CMake 时传入 `-DTERMOLE_LEGACY_TEST_ROOT=<v0.1.1 源码绝对路径>`，再构建并运行 `ctest --test-dir <构建目录> -R "^(cgui_smoke|t01_host_smoke|t01_standalone_smoke|legacy_window|cgui_product_.*)$" --output-on-failure`。前两个目标用旧头文件和宿主源码链接当前实现。独立程序通过测试脚本向默认 Shell 输入拆分的标记，使用旧版 run_smoke.cmake 检查屏幕快照。旧驱动按标题查找窗口，手工复跑该驱动时应先排除同名窗口。仓库自带的 legacy_window 按进程 ID 查找窗口并检查客户区像素。
+
 1. 修复缺陷前尽量复现。行为变化用现有测试框架补充正常、边界和失败路径。
 2. 最后一次修改后检查格式、构建受影响目标并运行相关测试。按 [README](../../README.md) 使用 CMake 构建和 CTest 验证。
 3. CLI 测试走公开入口。涉及管道会话时核对并发读写、原始字节、诊断分流、EOF、调用方退出、窗口关闭和进程退出状态。涉及 Server 时检查不同窗口和调用方之间的隔离。

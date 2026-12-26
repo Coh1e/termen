@@ -261,6 +261,16 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.tui = options->session.tui != NULL;
     view_options.theme = options->theme ? options->theme == TERMOLE_THEME_LIGHT :
         wcscmp(theme, L"light") == 0;
+    // The v0.1.1 launcher measured the outer frame in 96-DPI units.
+    // Keep per-monitor rendering and convert only that launcher's dimensions.
+    if (options->legacy.enabled) {
+        UINT dpi=GetDpiForWindow(window);
+        if (!SetWindowPos(window,NULL,0,0,MulDiv(width,dpi,96),MulDiv(height,dpi,96),
+                          SWP_NOZORDER|SWP_NOMOVE|SWP_NOACTIVATE)) {
+            DestroyWindow(window);
+            return 1;
+        }
+    }
     HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
     termole_gdi_renderer *prepared=NULL;
     if (use_grid || options->config.client_width) {
@@ -338,6 +348,19 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         DestroyWindow(window);
         return 1;
     }
+    if (options->legacy.center) {
+        MONITORINFO info={.cbSize=sizeof info};
+        RECT rect;
+        if (GetMonitorInfoW(monitor,&info) && GetWindowRect(window,&rect)) {
+            RECT area=info.rcWork;
+            SetWindowPos(window,NULL,(area.left+area.right-rect.right+rect.left)/2,
+                (area.top+area.bottom-rect.bottom+rect.top)/2,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+        }
+    }
+    if (options->legacy.opacity && options->legacy.opacity<100) {
+        SetWindowLongPtrW(window,GWL_EXSTYLE,GetWindowLongPtrW(window,GWL_EXSTYLE)|WS_EX_LAYERED);
+        SetLayeredWindowAttributes(window,0,(BYTE)((options->legacy.opacity*255+50)/100),LWA_ALPHA);
+    }
     place_initial_window(window, monitor);
     update_pixels(window);
     fullscreen_state fullscreen={0};
@@ -375,6 +398,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     tray_state tray={.window=window,.session=g_session,
                      .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
     bell_state bell={0};
+    ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
+    bool closed_by_user=false;
     bool service_messages=false;
     for (;;) {
         startup_config next;
@@ -427,7 +452,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             tray_event(&tray,host,message.wParam,message.lParam);
             continue;
         }
+        if (message.message==WM_CLOSE && message.hwnd==window) closed_by_user=true;
         if (message.message == WM_TIMER && message.hwnd == window) {
+            if (smoke_end && GetTickCount64()>=smoke_end) {
+                smoke_end=0;
+                PostMessageW(window,WM_CLOSE,0,0);
+            }
             if (host) {
                 uint16_t c=0,r=0;
                 if (termole_session_get_size(g_session,&c,&r)==TERMOLE_STATUS_OK && (c!=cols || r!=rows)) {
@@ -455,6 +485,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
+            if (options->legacy.enabled && action==ACTION_RELOAD) continue;
             if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (termole_pipe_action(action)) {
@@ -569,7 +600,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     (void)termole_session_get_exit_code(g_session, &code);
     termole_session_destroy(g_session);
     g_session = NULL;
-    return code;
+    return options->legacy.enabled && closed_by_user ? 0 : code;
 }
 
 
@@ -577,6 +608,12 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
 {
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
     options.host=&cli->host;
+    options.legacy=cli->legacy;
+    if (cli->legacy.enabled) {
+        options.width=(int)cli->legacy.width;
+        options.height=(int)cli->legacy.height;
+        options.theme=cli->config.light ? TERMOLE_THEME_LIGHT : TERMOLE_THEME_DARK;
+    }
     options.config = cli->config;
     options.session.environment = cli->environment;
     options.session.environment_count = (uint32_t)cli->environment_count;
@@ -599,7 +636,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
         options.font = family;
     }
     options.font_size = cli->config.pixels;
-    if (cli->config.has_size) {
+    if (cli->config.has_size || cli->legacy.enabled) {
         options.session.columns = cli->config.columns;
         options.session.rows = cli->config.rows;
     }
@@ -635,8 +672,8 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
            that cmd.exe needs for SET, redirection and command chaining. */
         options.session.command_line = shell;
     }
-    if (!cli->tui.path && cli->first < argc) {
-        options.session.program = argv[cli->first++];
+    if (!cli->tui.path && (cli->legacy.program || cli->first < argc)) {
+        options.session.program = cli->legacy.program ? cli->legacy.program : argv[cli->first++];
         options.session.arguments = (const wchar_t* const*)(argv + cli->first);
         options.session.argument_count = (uint32_t)(argc - cli->first);
     }
