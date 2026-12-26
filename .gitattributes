@@ -1,0 +1,2 @@
+# Shell scripts must also run from archives produced on Windows.
+*.sh text eol=lf

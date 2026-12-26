@@ -51,8 +51,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:445 | t26_launcher | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
-| tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | 待映射 | 未测 |
-| tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |
+| tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
 | tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | 待映射 | 未测 |
 | tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |

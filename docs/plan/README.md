@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 Pipe 不可用来源测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 39 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 183 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 80/80、Linux 77/77 通过，均无跳过，见 build/history/fresh-pipeempty.xml 和 build/pipeempty-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 Pipe 不可用来源测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 37 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 183 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 80/80、Linux 77/77 通过，均无跳过，见 build/history/fresh-pipeempty.xml 和 build/pipeempty-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -271,6 +271,8 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
 ## 性能、稳定性和发布
+
+61d0ec4 源码归档试构建见 build/history/clean-61d0ec4。两端在独立目录从 git archive 解包构建。旧 C t02_cli_no_console 与 t26_cli_parallel 使用原程序和原脚本对 Windows dist/termole.exe 直接通过，见 original-c.log、no-console.log 和 parallel.log。Linux 首轮 76/77，Windows 的 core.autocrlf=true 使归档中的 tests/x11_wm.sh 携带 CRLF，dash 报 Illegal option。新增 .gitattributes 固定 Shell 脚本 LF。Windows 首轮应用测试在系统 TEMP 目录失败，Helix 无法初始化日志，lazygit 明确报告临时目录不可写，见 win.log。待用工作区内独立 TEMP 复验。
 
 本地打包演练使用 7e2bf83 的程序代码和新增 release_artifact 目标。Windows x64 单文件在 build/history/local-preview/win64/termole.exe，SHA256 e77edff85754a71fb488545bf5e4e9fa143a784750463573af2306471d14c161。Linux x86-64 在 build/audit-linux/dist/termole-linux-x86_64.tar.gz，SHA256 c11b25df3af5c1cc875840cf2ddbc8a0a6afb2dc9ce85de84af09012c467543e，归档清单仅 termole。两端在独立目录使用系统 PATH 验证校验值、版本 0.3.0、许可证、配置检查、窗口与 pipe_stream_test，Linux 另在 Xvfb 复跑 x11_readline 的原始键和 Bash 历史搜索。Debug 参数被打包脚本拒绝。制品来自现有 Release 构建树，尚待干净候选提交重建、正式发布与回下载验证。
 
