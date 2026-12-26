@@ -323,6 +323,39 @@ static void test_resize_fragments(void)
     termole_vt_free(vt);
 }
 
+static void test_window_reports(void)
+{
+    termole_vt *vt=NULL;
+    check(!termole_vt_create(40,10,&vt),"window terminal");
+    if (!vt) return;
+    callback_state output={0};
+    termole_vt_callbacks hooks={&output,on_write_pty,on_bell,on_title};
+    termole_vt_set_callbacks(vt,&hooks);
+    check(!termole_vt_resize_grid(vt,40,10,9,17),"window grid");
+    termole_vt_window_pixels(vt,(termole_window_pixels){388,201,1920,1080});
+    termole_vt_visibility(vt,1);
+    const char queries[]="\033[11t\033[13t\033[13;2t\033[14t\033[14;2t\033[15t\033[16t\033[18t\033[19t";
+    const char expected[]="\033[1t\033[3;0;0t\033[3;0;0t\033[4;170;360t\033[4;201;388t"
+                          "\033[5;1080;1920t\033[6;17;9t\033[8;10;40t\033[9;63;213t";
+    check(!termole_vt_feed(vt,queries,sizeof queries-1) && !strcmp(output.buffer,expected),"window dimensions");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,queries);
+    check(!strcmp(output.buffer,expected),"fragmented window queries");
+    memset(&output,0,sizeof output);
+    termole_vt_visibility(vt,0);
+    termole_vt_window_pixels(vt,(termole_window_pixels){388,201,0,0});
+    alert_bytes(vt,"\033[15t\033[18t\033[19t\033[14;2t");
+    check(!strcmp(output.buffer,"\033[5;0;0t\033[8;10;40t\033[9;0;0t\033[4;201;388t"),"unknown monitor");
+    memset(&output,0,sizeof output);
+    termole_vt_window_pixels(vt,(termole_window_pixels){388,201,1440,900});
+    alert_bytes(vt,"\033c\033[11t\033[14;2t\033[15t\033[19t");
+    check(!strcmp(output.buffer,"\033[2t\033[4;201;388t\033[5;900;1440t\033[9;52;160t"),"move and reset");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\033[14;1t\033[13;9t\033[15\030t\033[21t");
+    check(!output.length,"invalid and cancelled window queries");
+    termole_vt_free(vt);
+}
+
 static void test_size_replies(void)
 {
     termole_vt *vt=NULL;
@@ -357,6 +390,7 @@ static void test_size_replies(void)
 
 int main(void)
 {
+    test_window_reports();
     test_size_replies();
     test_resize_fragments();
     test_alerts();

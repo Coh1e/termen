@@ -25,14 +25,14 @@
 #define GET(obj, name) SEND(id)((obj), SEL_OF(name))
 #define CALL(obj, name) SEND(void)((obj), SEL_OF(name))
 
-static CGRect view_bounds(id view)
+static CGRect object_rect(id view, SEL selector)
 {
 #if defined(__x86_64__)
     CGRect bounds;
-    ((void (*)(CGRect *, id, SEL))objc_msgSend_stret)(&bounds, view, SEL_OF("bounds"));
+    ((void (*)(CGRect *, id, SEL))objc_msgSend_stret)(&bounds, view, selector);
     return bounds;
 #else
-    return SEND(CGRect)(view, SEL_OF("bounds"));
+    return SEND(CGRect)(view, selector);
 #endif
 }
 
@@ -249,7 +249,7 @@ int main(int argc, char **argv)
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0);
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0});
     if (!v) { script_close(options.host); return 1; }
     wheel_state wheel = {0};
     cursor_timer timer = {0};
@@ -285,6 +285,8 @@ int main(int argc, char **argv)
     SEND(void, BOOL)(app, SEL_OF("activateIgnoringOtherApps:"), YES);
     termole_frame frame = {0};
     int grid_cols=options.config.columns, grid_rows=options.config.rows;
+    posix_resize(v,grid_cols,grid_rows,font.font.width,font.font.height);
+    CGSize previous_screen=CGSizeZero;
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",grid_cols,grid_rows);
     link_mode links={0};
@@ -522,7 +524,14 @@ int main(int argc, char **argv)
                 reloaded = true;
             } else { script_close(replacement); release_font(&candidate); }
         }
-        CGRect bounds = view_bounds(view);
+        CGRect bounds = object_rect(view,SEL_OF("bounds"));
+        id screen=GET(window,"screen");
+        CGSize monitor=screen ? object_rect(screen,SEL_OF("frame")).size : CGSizeZero;
+        if (!CGSizeEqualToSize(previous_screen,monitor) || !CGSizeEqualToSize(rect.size,bounds.size)) {
+            previous_screen=monitor;
+            posix_window_pixels(v,(termole_window_pixels){bounds.size.width,bounds.size.height,
+                                                          monitor.width,monitor.height});
+        }
         bool active = SEND(BOOL)(window, SEL_OF("isKeyWindow"));
         bool dirty = entry_changed || (effects&BELL_REDRAW) || reloaded || active != focused || !CGSizeEqualToSize(rect.size, bounds.size);
         if (active != focused) {

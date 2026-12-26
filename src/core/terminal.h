@@ -136,6 +136,7 @@ public:
     }
     void set_light_theme(bool light);
     void focus(bool gained);
+    void set_window_pixels(termole_window_pixels pixels) { window_pixels_ = pixels; }
     void visibility(bool visible);
     void report_visibility();
     void alternate_scroll_default(bool enabled) { alternate_scroll_ = scroll_default_ = enabled; }
@@ -319,7 +320,8 @@ private:
     uint16_t cell_width_ = 0, cell_height_ = 0;
     std::chrono::steady_clock::time_point render_deadline_{};
     bool report_size_ = false;
-    void size_reply(int query);
+    termole_window_pixels window_pixels_{};
+    void size_reply(int query, int option=0);
     bool ime_enabled_ = true;
     bool insert_mode_ = false;
     bool params_overflow_ = false;

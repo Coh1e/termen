@@ -152,19 +152,24 @@ int main(int argc, char **argv)
         }
         struct winsize grid;
         if (ioctl(0,TIOCGWINSZ,&grid) || grid.ws_col!=93 || grid.ws_row!=27) return 60;
-        static const char sizes[]="\033[16t\033[14t\033[?2048h\033[?2048l";
+        static const char sizes[]="\033[16t\033[14t\033[?2048h\033[?2048l\033[14;2t\033[15t\033[19t";
         if (write(1,sizes,sizeof sizes-1)!=sizeof sizes-1) return 61;
         char reports[128]={0};
         int ends=0;
-        for (size_t n=0; n+1<sizeof reports && ends<3; ++n) {
+        for (size_t n=0; n+1<sizeof reports && ends<6; ++n) {
             if (read(0,reports+n,1)!=1) return 62;
             if (reports[n]=='t') ++ends;
         }
-        unsigned h,w,ph,pw,r,c,rh,rw;
-        if (ends!=3 || sscanf(reports,"\033[6;%u;%ut\033[4;%u;%ut\033[48;%u;%u;%u;%ut",
-                             &h,&w,&ph,&pw,&r,&c,&rh,&rw)!=8 ||
+        unsigned h,w,ph,pw,r,c,rh,rw,ch,cw,mh,mw,mr,mc;
+        if (ends!=6 || sscanf(reports,"\033[6;%u;%ut\033[4;%u;%ut\033[48;%u;%u;%u;%ut"
+                              "\033[4;%u;%ut\033[5;%u;%ut\033[9;%u;%ut",
+                              &h,&w,&ph,&pw,&r,&c,&rh,&rw,&ch,&cw,&mh,&mw,&mr,&mc)!=14 ||
             !h || !w || r!=grid.ws_row || c!=grid.ws_col || ph!=r*h || pw!=c*w ||
-            rh!=ph || rw!=pw) return 63;
+            rh!=ph || rw!=pw || ch<ph || cw<pw || !mh || !mw || mr!=mh/h || mc!=mw/w) return 63;
+        Display *display=XOpenDisplay(NULL);
+        if (!display || mw!=(unsigned)DisplayWidth(display,DefaultScreen(display)) ||
+            mh!=(unsigned)DisplayHeight(display,DefaultScreen(display))) return 64;
+        XCloseDisplay(display);
         static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l";
         if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =

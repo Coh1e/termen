@@ -1034,8 +1034,8 @@ void Terminal::dispatch_csi(char32_t final)
         }
         break;
     case U't':
-        if (!private_marker_ && params_.size()==1 && param(0,0)>=14 && param(0,0)<=19) {
-            size_reply(param(0,0));
+        if (!private_marker_ && !colon_after_ && params_.size()<=2 && param(0,0)>=11 && param(0,0)<=19) {
+            size_reply(param(0,0),param(1,0));
             break;
         }
         if (private_marker_ || params_.size() > 2 || (param(1, 0) != 0 && param(1, 0) != 2)) break;
@@ -2319,15 +2319,27 @@ void Terminal::commit_size(uint16_t width, uint16_t height, bool grid_changed)
     }
 }
 
-void Terminal::size_reply(int query)
+void Terminal::size_reply(int query, int option)
 {
+    if (option && !(option==2 && (query==13 || query==14))) return;
+    const auto& p = window_pixels_;
     const unsigned w = cell_width_, h = cell_height_, cols = columns_, rows = rows_;
     char bytes[64];
     switch (query) {
-    case 14: std::snprintf(bytes,sizeof bytes,"\033[4;%u;%ut",rows*h,cols*w); break;
+    case 11: respond(visible_ ? "\033[1t" : "\033[2t"); return;
+    case 13: respond("\033[3;0;0t"); return; // Never disclose desktop coordinates.
+    case 14:
+        if (option==2 && p.client_width && p.client_height)
+            std::snprintf(bytes,sizeof bytes,"\033[4;%u;%ut",p.client_height,p.client_width);
+        else std::snprintf(bytes,sizeof bytes,"\033[4;%u;%ut",rows*h,cols*w);
+        break;
+    case 15: std::snprintf(bytes,sizeof bytes,"\033[5;%u;%ut",p.monitor_height,p.monitor_width); break;
     case 16: std::snprintf(bytes,sizeof bytes,"\033[6;%u;%ut",h,w); break;
     case 18: std::snprintf(bytes,sizeof bytes,"\033[8;%u;%ut",rows,cols); break;
-    case 19: respond("\033[9;0;0t"); return;
+    case 19:
+        std::snprintf(bytes,sizeof bytes,"\033[9;%u;%ut",p.monitor_height/std::max(1u,h),
+                      p.monitor_width/std::max(1u,w));
+        break;
     case 48: std::snprintf(bytes,sizeof bytes,"\033[48;%u;%u;%u;%ut",rows,cols,rows*h,cols*w); break;
     default: return;
     }

@@ -15,6 +15,9 @@
 #include <X11/Xatom.h>
 #include "core/utf8_encode.h"
 #include <X11/Xlib.h>
+#ifdef TERMOLE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
 #include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <X11/XKBlib.h>
@@ -461,6 +464,35 @@ static void set_title(Display *d, Window win, const char *title)
                     (const unsigned char *)title, (int)strlen(title));
 }
 
+static termole_window_pixels window_pixels(Display *d,Window win,int w,int h)
+{
+    int screen=DefaultScreen(d);
+    termole_window_pixels p={w,h,DisplayWidth(d,screen),DisplayHeight(d,screen)};
+#if defined(TERMOLE_XRANDR) && (RANDR_MAJOR>1 || RANDR_MINOR>=5)
+    int major,minor,x,y,n=0;
+    Window child,root=RootWindow(d,screen);
+    if (!XRRQueryVersion(d,&major,&minor) || (major==1 && minor<5) ||
+        !XTranslateCoordinates(d,win,root,0,0,&x,&y,&child)) return p;
+    XRRMonitorInfo *monitors=XRRGetMonitors(d,root,True,&n);
+    int64_t largest=0;
+    for (int i=0;monitors && i<n;++i) {
+        const XRRMonitorInfo *m=&monitors[i];
+        int right=m->x+m->width,bottom=m->y+m->height;
+        int dx=(right<x+w ? right : x+w)-(x>m->x ? x : m->x);
+        int dy=(bottom<y+h ? bottom : y+h)-(y>m->y ? y : m->y);
+        if (dx>0 && dy>0 && (int64_t)dx*dy>largest) {
+            largest=(int64_t)dx*dy;
+            p.monitor_width=m->width;
+            p.monitor_height=m->height;
+        }
+    }
+    if (monitors) XRRFreeMonitors(monitors);
+#else
+    (void)win;
+#endif
+    return p;
+}
+
 int main(int argc, char **argv)
 {
     cli_options options = {0};
@@ -511,7 +543,8 @@ int main(int argc, char **argv)
                                configured ? 3 : argc - options.first, options.config.directory, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light,
-                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height);
+                               options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config), options.host!=NULL, f.font.width, f.font.height,
+                               window_pixels(d,win,w,h));
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
@@ -988,6 +1021,7 @@ int main(int argc, char **argv)
             if (e.type == ConfigureNotify) {
                 w = e.xconfigure.width;
                 h = e.xconfigure.height;
+                posix_window_pixels(v,window_pixels(d,win,w,h));
                 int c = cells(w - 2 * f.font.style.pad_x, f.font.width), r = cells(h - 2 * f.font.style.pad_y, f.font.height);
                 if ((c != cols || r != rows) && posix_resize(v, c, r, f.font.width, f.font.height)) {
                     link_close(&links);

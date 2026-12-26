@@ -57,6 +57,20 @@ static int env_int(const wchar_t* name, int fallback)
     return buffer[0] ? (int)wcstol(buffer, NULL, 10) : fallback;
 }
 
+static void update_pixels(HWND window)
+{
+    RECT client;
+    if (!g_session || IsIconic(window) || !GetClientRect(window,&client)) return;
+    termole_window_pixels pixels={client.right,client.bottom,0,0};
+    MONITORINFO info={0};
+    info.cbSize=sizeof info;
+    if (GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info)) {
+        pixels.monitor_width=info.rcMonitor.right-info.rcMonitor.left;
+        pixels.monitor_height=info.rcMonitor.bottom-info.rcMonitor.top;
+    }
+    termole_session_window_pixels(g_session,pixels);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
@@ -87,7 +101,11 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                      target->bottom - target->top, SWP_NOZORDER | SWP_NOACTIVATE);
         return 0;
     }
+    case WM_DISPLAYCHANGE:
+        update_pixels(window);
+        return DefWindowProcW(window,message,wparam,lparam);
     case WM_WINDOWPOSCHANGED:
+        update_pixels(window);
         if (g_session) termole_session_visibility(g_session,IsWindowVisible(window) && !IsIconic(window));
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_SIZE:
@@ -203,6 +221,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         DestroyWindow(window);
         return 1;
     }
+    update_pixels(window);
     ShowWindow(window, show);
     if (!SetTimer(window, 1, 50, NULL)) {
         termole_cview_destroy(g_view);

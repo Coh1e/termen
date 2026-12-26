@@ -334,6 +334,11 @@ int TERMOLE_CALL termole_session_alternate_scroll(termole_session* session, int 
     return session && session->implementation && session->implementation->alternate_scroll(lines);
 }
 
+void TERMOLE_CALL termole_session_window_pixels(termole_session* session, termole_window_pixels pixels)
+{
+    if (session && session->implementation) session->implementation->window_pixels(pixels);
+}
+
 termole_status TERMOLE_CALL termole_session_visibility(termole_session* session, int visible)
 {
     return guard([&]() -> termole_status {

@@ -23,6 +23,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         session->stop();
         return nullptr;
     }
+    termole_vt_window_pixels(session->vt_,options.pixels);
     termole_vt_resize_grid(session->vt_, options.columns, options.rows, options.cell_width, options.cell_height);
     termole_vt_set_width(session->vt_, options.width_policy);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
@@ -332,6 +333,12 @@ bool PosixSession::report_mouse(const termole_mouse_event* event)
     return termole_vt_report_mouse(vt_, event) != 0;
 }
 
+void PosixSession::window_pixels(termole_window_pixels pixels)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_window_pixels(vt_,pixels);
+}
+
 void PosixSession::visibility(bool visible)
 {
     std::lock_guard lock(mutex_);
@@ -417,11 +424,12 @@ struct posix_view {
 
 posix_view *posix_open(char **args, int count, const char *directory, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height)
+                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
         if (termole_vt_create_with_history(cols, rows, history, &view->vt) != TERMOLE_CORE_OK) return nullptr;
+        termole_vt_window_pixels(view->vt,pixels);
         termole_vt_resize_grid(view->vt, cols, rows, width, height);
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
@@ -451,6 +459,7 @@ try {
     opts.colors = colors;
     opts.cursor_default = cursor_code;
     opts.scrollback_lines = history;
+    opts.pixels = pixels;
     opts.cell_width = width;
     opts.cell_height = height;
     opts.shell_events = shell_events;
@@ -595,6 +604,12 @@ int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd()
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
 int posix_wait(posix_view *v) { return v->app ? v->code : v->session->wait(); }
+void posix_window_pixels(posix_view *v, termole_window_pixels pixels)
+try {
+    if (v->app) termole_vt_window_pixels(v->vt,pixels);
+    else v->session->window_pixels(pixels);
+} catch (...) {}
+
 void posix_visibility(posix_view *v, bool visible)
 try {
     if (v->app) (void)termole_vt_visibility(v->vt,visible);

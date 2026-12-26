@@ -27,6 +27,7 @@ struct PosixSessionOptions {
     bool pipe_error = false;
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
+    termole_window_pixels pixels{};
     uint16_t cell_width=0, cell_height=0;
     uint8_t cursor_default = 2;
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
@@ -75,6 +76,7 @@ public:
     char *selected_text(size_t *length) const;
     bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);
+    void window_pixels(termole_window_pixels pixels);
     void visibility(bool visible);
     termole_modes modes() const;
     void set_width(termole_width_policy policy);

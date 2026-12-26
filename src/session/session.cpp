@@ -574,6 +574,12 @@ bool NativeSession::report_mouse(const termole_mouse_event* event)
     return termole_vt_report_mouse(vt_, event) != 0;
 }
 
+void NativeSession::window_pixels(termole_window_pixels pixels)
+{
+    std::lock_guard lock(mutex_);
+    termole_vt_window_pixels(vt_,pixels);
+}
+
 void NativeSession::visibility(bool visible)
 {
     std::lock_guard lock(mutex_);

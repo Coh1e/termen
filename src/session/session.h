@@ -64,6 +64,7 @@ public:
     bool alternate_scroll(int lines);
     bool report_mouse(const termole_mouse_event* event);
     void focus(bool gained);
+    void window_pixels(termole_window_pixels pixels);
     void visibility(bool visible);
     [[nodiscard]] termole_modes modes() const;
     void set_width(termole_width_policy policy);

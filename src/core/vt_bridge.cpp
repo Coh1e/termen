@@ -174,6 +174,10 @@ uint32_t termole_vt_render_delay(const termole_vt* vt) {
     return vt ? vt->screen.render_delay() : 0;
 }
 
+void termole_vt_window_pixels(termole_vt* vt, termole_window_pixels pixels) {
+    if (vt) vt->screen.set_window_pixels(pixels);
+}
+
 termole_core_status termole_vt_visibility(termole_vt* vt, int visible) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     return checked([&] { vt->screen.visibility(visible != 0); });

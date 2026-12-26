@@ -235,6 +235,11 @@ int termole_vt_alternate_scroll(termole_vt* vt, int lines);
 /* Update host focus without scrolling. DEC 1004 reports use write_pty. */
 /* Milliseconds until presentation may resume. Parsing and replies remain live. */
 uint32_t termole_vt_render_delay(const termole_vt* vt);
+/* Dimensions only. Zero pairs mean that the host has no measurement. */
+typedef struct {
+    uint32_t client_width, client_height, monitor_width, monitor_height;
+} termole_window_pixels;
+void termole_vt_window_pixels(termole_vt* vt, termole_window_pixels pixels);
 termole_core_status termole_vt_visibility(termole_vt* vt, int visible);
 termole_core_status termole_vt_focus(termole_vt* vt, int gained);
 termole_core_status termole_vt_modes(termole_vt* vt, termole_modes* out_modes);
