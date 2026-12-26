@@ -570,6 +570,15 @@ static void grid_hints(Display *d, Window win, grid_layout p, const termole_font
     XSetWMNormalHints(d, win, &hints);
 }
 
+static void frame_hints(Display *d,Window win,bool borderless,const startup_config *cfg,bool maximized)
+{
+    Atom hints=XInternAtom(d,"_MOTIF_WM_HINTS",False);
+    if (borderless || cfg->decorations==FRAME_NONE || (maximized && cfg->hide_when_maximized)) {
+        unsigned long values[5]={2,0,0,0,0};
+        XChangeProperty(d,win,hints,hints,32,PropModeReplace,(unsigned char *)values,5);
+    } else XDeleteProperty(d,win,hints);
+}
+
 static void grid_state(Display *d, Window win, Atom state, bool *fullscreen, bool *maximized)
 {
     Atom type;
@@ -716,11 +725,6 @@ static int window_entry(int argc, char **argv)
     char shown_title[2049];
     strcpy(shown_title, options.config.title);
     set_title(d, win, shown_title);
-    if (options.borderless) {
-        Atom hints = XInternAtom(d, "_MOTIF_WM_HINTS", False);
-        unsigned long values[5] = {2, 0, 0, 0, 0};
-        XChangeProperty(d, win, hints, hints, 32, PropModeReplace, (unsigned char *)values, 5);
-    }
     unsigned char held[256] = {0};
     XkbSetDetectableAutoRepeat(d, True, NULL);
     Atom state = XInternAtom(d, "_NET_WM_STATE", False);
@@ -733,6 +737,7 @@ static int window_entry(int argc, char **argv)
                        XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False)};
         XChangeProperty(d,win,state,XA_ATOM,32,PropModeReplace,(unsigned char *)modes,fullscreen ? 1 : 2);
     }
+    frame_hints(d,win,options.borderless,&options.config,maximized);
     grid_hints(d, win, options.config.layout, &f.font);
     XSelectInput(d, win, PropertyChangeMask | ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
@@ -855,7 +860,10 @@ static int window_entry(int argc, char **argv)
                 if (!links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
+                    bool was_maximized=maximized;
                     grid_state(d, win, state, &fullscreen, &maximized);
+                    if (maximized!=was_maximized && options.config.hide_when_maximized)
+                        frame_hints(d,win,options.borderless,&options.config,maximized);
                     grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                     dirty = true;
                     continue;
@@ -1196,6 +1204,7 @@ static int window_entry(int argc, char **argv)
                 resize_due = 0;
                 f = candidate;
                 f.font.context = &f;
+                frame_hints(d,win,options.borderless,&next,maximized);
                 grid_hints(d, win, next.layout, &f.font);
                 grid_align(next.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))

@@ -836,6 +836,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"colors.blur")) cfg->effect.blur=value;
     else if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
+    else if (!strcmp(key,"csd.hide-when-maximized")) cfg->hide_when_maximized=value;
     else if (!strcmp(key,"csd.double-click-to-maximize")) cfg->double_click_maximize=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
@@ -1056,6 +1057,13 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         }
     }
     if (!strcmp(section,"csd")) {
+        if (!strcmp(key,"preferred")) {
+            if (!strcmp(s,"none")) c->decorations=FRAME_NONE;
+            else if (!strcmp(s,"client")) c->decorations=FRAME_CLIENT;
+            else if (!strcmp(s,"server")) c->decorations=FRAME_SERVER;
+            else return false;
+            return true;
+        }
         static const char *const keys[]={"color","button-color","border-color"};
         uint32_t rgb;
         if (strlen(s)!=6 || !rgb_value(s,&rgb)) return false;

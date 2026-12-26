@@ -961,7 +961,7 @@ static void resize_grid(termole_cview* view, int width, int height)
         MONITORINFO info = {0};
         RECT bounds;
         info.cbSize = sizeof info;
-        fullscreen = GetWindowRect(parent, &bounds) &&
+        fullscreen = !IsZoomed(parent) && GetWindowRect(parent, &bounds) &&
             GetMonitorInfoW(MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST), &info) &&
             EqualRect(&bounds, &info.rcMonitor);
     }

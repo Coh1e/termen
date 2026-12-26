@@ -49,7 +49,7 @@ static int check_origin(Display *d,Window win,int x,int y,int mode,int cols,int 
     return 0;
 }
 
-static int wait_grid(Display *d,Window win,int mode,const XSizeHints *hints)
+static int wait_grid(Display *d,Window win,int mode,const XSizeHints *hints,const char *scenario)
 {
     Atom full=XInternAtom(d,"_NET_WM_STATE_FULLSCREEN",False);
     Atom horz=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
@@ -63,6 +63,9 @@ static int wait_grid(Display *d,Window win,int mode,const XSizeHints *hints)
         if (!!property(d,win,"_NET_WM_STATE",XA_ATOM,full)!=(mode==1) ||
             !!property(d,win,"_NET_WM_STATE",XA_ATOM,horz)!=(mode==2) ||
             !!property(d,win,"_NET_WM_STATE",XA_ATOM,vert)!=(mode==2)) continue;
+        int hidden=!strcmp(scenario,"undecorated") || (mode==2 && !strcmp(scenario,"hidden"));
+        Atom motif=XInternAtom(d,"_MOTIF_WM_HINTS",False);
+        if ((property(d,win,"_MOTIF_WM_HINTS",motif,0)==2)!=hidden) continue;
         int cols=(a.width-hints->base_width)/hints->width_inc;
         int rows=(a.height-hints->base_height)/hints->height_inc;
         if (size.ws_col!=cols || size.ws_row!=rows) continue;
@@ -103,7 +106,7 @@ int main(int argc,char **argv)
         !(hints.flags&PResizeInc) || !(hints.flags&PBaseSize) ||
         hints.width_inc<=0 || hints.height_inc<=0 || hints.base_width!=7 || hints.base_height!=11) return 5;
     int full=!strcmp(argv[1],"fullscreen");
-    if (!wait_grid(d,win,full ? 1 : 2,&hints)) return 6;
+    if (!wait_grid(d,win,full ? 1 : 2,&hints,argv[1])) return 6;
     for (int step=0;step<3;step++) {
         XEvent event={0};
         if (full) {
@@ -120,7 +123,7 @@ int main(int argc,char **argv)
             XSendEvent(d,root,False,SubstructureRedirectMask|SubstructureNotifyMask,&event);
         }
         XFlush(d);
-        if (!wait_grid(d,win,step==1 ? (full ? 1 : 2) : 0,&hints)) return 7;
+        if (!wait_grid(d,win,step==1 ? (full ? 1 : 2) : 0,&hints,argv[1])) return 7;
     }
     return 0;
 }

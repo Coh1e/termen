@@ -92,6 +92,8 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 ## TOML 与重载
 
+装饰模式和最大化还原已接入 Windows 和 X11。两端各 7 项定向测试连续三轮通过（build/history/frame-mode.log、build/frame-mode-linux.log）。Windows 检查标题栏和弹出窗口样式、首末格和网格恢复，区分占满屏幕的无装饰最大化窗口与全屏。Linux 另在 Fluxbox 验证四种窗口状态往返、装饰请求和 93×27 网格还原（build/csd-wm-linux.log）。
+
 原生 `[csd]` 子集定向回归两端各 5 项通过（build/history/frame-color.xml、build/frame-color-linux.xml）。Windows 对同一标题栏双击消息分别验证禁用时维持最大化、显式启用时还原。已验证 RGB 转换，DWM 颜色回读返回 E_INVALIDARG，未验实际画面。自绘标题栏、字体和尺寸仍待实现。
 
 独立深浅主题支持 alpha、alpha-mode、blur，与 flash-alpha 分离。修复 colors-light 数值和布尔覆盖误写深色主题，验证 JS colors 设置和无效值回滚。software 检查三种背景模式、半透明字形、边距、选区、光标与缓存更新。x11_opacity 在 Xvfb + 解包 xcompmgr 上检查窗口像素。Windows 使用 DWM 和 8 位预乘表面，windows_opacity 读回 0x80091a2b 与不透明对照 0x123456。系统透明效果关闭时 blur 请求回退为无 Acrylic。windows_composition 的桌面条纹对照被 LockScreenBackstopFrame 遮挡，尚须解锁后验证。未验高精度透明混色、KDE 模糊和 macOS，未把半透明 scRGB 字形列为通过。

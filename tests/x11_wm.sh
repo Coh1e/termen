@@ -20,4 +20,6 @@ trap cleanup EXIT
 "$probe" ready || { cat "$HOME/wm.log"; exit 1; }
 timeout 10 "$term" -c "$cfg" -e "$probe" fullscreen || { cat "$TERMOLE_WM_LOG"; tail "$HOME/wm.log"; exit 1; }
 timeout 10 "$term" -c "$cfg" -m -e "$probe" maximized || { cat "$TERMOLE_WM_LOG"; tail "$HOME/wm.log"; exit 1; }
+timeout 10 "$term" -c "$cfg" -m -o csd.hide-when-maximized=true -e "$probe" hidden || { cat "$TERMOLE_WM_LOG"; tail "$HOME/wm.log"; exit 1; }
+timeout 10 "$term" -c "$cfg" -m -o csd.preferred=none -e "$probe" undecorated || { cat "$TERMOLE_WM_LOG"; tail "$HOME/wm.log"; exit 1; }
 cat "$TERMOLE_WM_LOG"

@@ -111,11 +111,44 @@ typedef struct {
     bool active;
 } fullscreen_state;
 
+static _Thread_local DWORD normal_frame;
+static _Thread_local bool hide_maximized, in_fullscreen;
+
+static void configure_frame(const startup_config *cfg,bool borderless)
+{
+    normal_frame=borderless ? WS_POPUP : cfg->decorations==FRAME_NONE ?
+        WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX : WS_OVERLAPPEDWINDOW;
+    hide_maximized=cfg->hide_when_maximized;
+}
+
+static DWORD frame_style(DWORD style,bool maximized)
+{
+    DWORD frame=normal_frame;
+    if (maximized && hide_maximized) frame&=~WS_CAPTION;
+    return (style & ~(WS_POPUP|WS_OVERLAPPEDWINDOW)) | frame;
+}
+
+static void sync_frame(HWND window,bool preserve_client)
+{
+    if (in_fullscreen || IsIconic(window)) return;
+    DWORD old=(DWORD)GetWindowLongPtrW(window,GWL_STYLE);
+    DWORD style=frame_style(old,IsZoomed(window));
+    if (old==style) return;
+    RECT r={0};
+    UINT flags=SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED;
+    if (!preserve_client || IsZoomed(window) || !GetClientRect(window,&r) ||
+        !AdjustWindowRectExForDpi(&r,style,FALSE,(DWORD)GetWindowLongPtrW(window,GWL_EXSTYLE),GetDpiForWindow(window)))
+        flags|=SWP_NOSIZE;
+    SetWindowLongPtrW(window,GWL_STYLE,style);
+    SetWindowPos(window,NULL,0,0,r.right-r.left,r.bottom-r.top,flags);
+}
+
 static void toggle_fullscreen(HWND window, fullscreen_state *state)
 {
     UINT flags=SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED;
     if (state->active) {
-        SetWindowLongPtrW(window,GWL_STYLE,state->style);
+        in_fullscreen=false;
+        SetWindowLongPtrW(window,GWL_STYLE,frame_style((DWORD)state->style,false));
         SetWindowPlacement(window,&state->placement);
         SetWindowPos(window,NULL,0,0,0,0,flags|SWP_NOMOVE|SWP_NOSIZE);
         state->active=false;
@@ -128,8 +161,9 @@ static void toggle_fullscreen(HWND window, fullscreen_state *state)
     if (IsZoomed(window)) ShowWindow(window,SW_RESTORE);
     state->style=GetWindowLongPtrW(window,GWL_STYLE);
     RECT r=monitor.rcMonitor;
+    // Changing the frame can synchronously deliver WM_SIZE.
+    in_fullscreen=state->active=true;
     SetWindowLongPtrW(window,GWL_STYLE,(state->style & ~WS_OVERLAPPEDWINDOW)|WS_POPUP);
-    state->active=true;
     if (!SetWindowPos(window,NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,flags))
         toggle_fullscreen(window,state);
 }
@@ -198,6 +232,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         return cview_snap_rect(g_view, window, wparam, (RECT *)lparam) ? TRUE :
                DefWindowProcW(window, message, wparam, lparam);
     case WM_SIZE:
+        sync_frame(window,false);
         if (g_view) {
             RECT client;
             GetClientRect(window, &client);
@@ -258,10 +293,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (!height) height = 640;
     if (width < 200) width = 200;
     if (height < 120) height = 120;
+    configure_frame(&options->config,options->borderless);
+    in_fullscreen=false;
     HWND window = CreateWindowExW(0, L"TermoleCGui", options->title ? options->title : title,
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
+    sync_frame(window,false);
     apply_native_frame(window,&options->config);
     if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
         app_log(APP_ERROR,"termole: cannot set window app-id\n");
@@ -642,6 +680,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             cview_osc52_policy(g_view,next.osc52);
             termole_cview_hide_when_typing(g_view,next.hide_when_typing);
             termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
+            configure_frame(&next,options->borderless);
+            sync_frame(window,next.resize_keep_grid);
             apply_native_frame(window,&next);
             tray_reconfigure(&tray,&next);
             current = next;

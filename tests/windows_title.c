@@ -565,8 +565,9 @@ int main(int argc, char **argv)
     int large = !strcmp(argv[3], "large");
     int edges = !strcmp(argv[3],"edges");
     int pixels=!strcmp(argv[3],"client");
+    int hidden=!strcmp(argv[3],"hidden"), undecorated=!strcmp(argv[3],"undecorated");
     int caption=!strcmp(argv[3],"caption");
-    int full=!strcmp(argv[3],"fullscreen"), maximized=caption || !strcmp(argv[3],"maximized");
+    int full=!strcmp(argv[3],"fullscreen"), maximized=hidden || undecorated || caption || !strcmp(argv[3],"maximized");
     if (fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
@@ -578,7 +579,8 @@ int main(int argc, char **argv)
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
     if (full || maximized) swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
+        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,hidden ? L"-m -o csd.hide-when-maximized=true" :
+        undecorated ? L"-m -o csd.preferred=none" : caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
@@ -631,7 +633,14 @@ int main(int argc, char **argv)
             if (!p.window || !IsWindowVisible(p.window) || !GetWindowRect(p.window,&bounds) ||
                 !GetMonitorInfoW(MonitorFromWindow(p.window,MONITOR_DEFAULTTONEAREST),&mi) ||
                 wcsncmp(p.title,L"Mode ",5)) continue;
-            int is_full=EqualRect(&bounds,&mi.rcMonitor) && !(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION);
+            int is_full=!IsZoomed(p.window) && EqualRect(&bounds,&mi.rcMonitor) && !(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION);
+            static DWORD last_style;
+            DWORD actual_style=(DWORD)GetWindowLongPtrW(p.window,GWL_STYLE);
+            if (actual_style!=last_style) {
+                fprintf(stderr,"style=%lx bounds=%ldx%ld title=%ls\n",actual_style,
+                    bounds.right-bounds.left,bounds.bottom-bounds.top,p.title);
+                last_style=actual_style;
+            }
             if (samples==changed && samples<2 && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
                 HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
                 int cols,rows;
@@ -642,6 +651,12 @@ int main(int argc, char **argv)
                     PostMessageW(view,WM_KEYDOWN,VK_F9,1);
                     PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
                 } else {
+                    DWORD style=(DWORD)GetWindowLongPtrW(p.window,GWL_STYLE);
+                    if (!!(style&WS_CAPTION)==(hidden || undecorated) || !!(style&WS_POPUP)!=undecorated) {
+                        fprintf(stderr,"unexpected maximized frame %lx\n",style);
+                        samples=-1;
+                        break;
+                    }
                     DWORD_PTR result;
                     if (!SendMessageTimeoutW(p.window,WM_NCLBUTTONDBLCLK,HTCAPTION,0,
                                              SMTO_ABORTIFHUNG,1000,&result) || !!IsZoomed(p.window)==caption) {
@@ -652,6 +667,7 @@ int main(int argc, char **argv)
                 }
             } else if (samples>changed && !is_full && !IsZoomed(p.window) &&
                        !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0)) {
+                if (!!(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION)==undecorated) break;
                 if (++changed==1) {
                     if (full) {
                         HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);

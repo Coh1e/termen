@@ -337,7 +337,11 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" -e $<TARGET_FILE:x11_child> fullscreen)
     add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -e $<TARGET_FILE:x11_child> maximized)
-    set_tests_properties(x11_padding x11_client_size x11_fullscreen x11_maximized PROPERTIES TIMEOUT 10 LABELS desktop)
+    add_test(NAME x11_hidden COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.hide-when-maximized=true -e $<TARGET_FILE:x11_child> hidden)
+    add_test(NAME x11_undecorated COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.preferred=none -e $<TARGET_FILE:x11_child> undecorated)
+    set_tests_properties(x11_padding x11_client_size x11_fullscreen x11_maximized x11_hidden x11_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
     set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
@@ -933,11 +937,11 @@ args=[4]
   endif()
   add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
-  foreach(mode fullscreen maximized caption)
+  foreach(mode fullscreen maximized caption hidden undecorated)
     add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" ${mode})
   endforeach()
-  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized windows_caption PROPERTIES TIMEOUT 10 LABELS desktop)
+  set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized windows_caption windows_hidden windows_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
   add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
   add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>

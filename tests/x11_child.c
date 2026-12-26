@@ -47,6 +47,30 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (argc==2 && (!strcmp(argv[1],"hidden") || !strcmp(argv[1],"undecorated"))) {
+        Atom hints=XInternAtom(display,"_MOTIF_WM_HINTS",False);
+        Atom state=XInternAtom(display,"_NET_WM_STATE",False);
+        for (int phase=0;phase<2;phase++) {
+            int matched=0;
+            for (int i=0;i<100;i++) {
+                unsigned char *data=NULL;
+                Atom type;
+                int format;
+                unsigned long count,rest;
+                if (XGetWindowProperty(display,window,hints,0,5,False,hints,&type,&format,&count,&rest,&data)!=Success)
+                    return 24;
+                unsigned long *v=(unsigned long *)data;
+                matched=phase && !strcmp(argv[1],"hidden") ? type==None :
+                    type==hints && format==32 && count==5 && v[0]==2 && !v[2];
+                if (data) XFree(data);
+                if (matched) break;
+                nanosleep(&(struct timespec){0,10000000},NULL);
+            }
+            if (!matched) return 25+phase;
+            if (!phase) XDeleteProperty(display,window,state);
+        }
+        return 0;
+    }
     if (argc==2 && (!strcmp(argv[1],"fullscreen") || !strcmp(argv[1],"maximized"))) {
         int full=!strcmp(argv[1],"fullscreen");
         Atom state=XInternAtom(display,"_NET_WM_STATE",False);
