@@ -775,12 +775,17 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     int toggled = switched && !stage;
     static int zoom_step;
     static RECT original;
-    if (zoom_step && zoom_step<=4) {
+    if (zoom_step && zoom_step<=6) {
         RECT current;
         GetClientRect(view,&current);
         if (zoom_step%2 ? current.bottom<=original.bottom :
             current.bottom!=original.bottom || current.right!=original.right) goto fail;
         zoom_step++;
+        if (zoom_step==5 || zoom_step==6) {
+            int delta=zoom_step==5 ? WHEEL_DELTA : -WHEEL_DELTA;
+            PostMessageW(view,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,delta),0);
+            return;
+        }
         if (zoom_step<=4) {
             BYTE ctrl[256]={0};
             ctrl[VK_CONTROL]=0x80;

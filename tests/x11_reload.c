@@ -46,10 +46,10 @@ static int link_click(Display *d,Window win,unsigned button)
 {
     XEvent e={0};
     e.xbutton=(XButtonEvent){.type=ButtonPress,.display=d,.window=win,.root=DefaultRootWindow(d),
-        .x=2,.y=2,.state=ControlMask|ShiftMask,.button=button,.same_screen=True};
+        .x=2,.y=2,.state=button==Button2 ? 0 : ControlMask|ShiftMask,.button=button,.same_screen=True};
     if (!XSendEvent(d,win,False,ButtonPressMask,&e)) return 0;
     e.xbutton.type=ButtonRelease;
-    e.xbutton.state|=button==Button1 ? Button1Mask : Button3Mask;
+    e.xbutton.state|=button==Button1 ? Button1Mask : button==Button2 ? Button2Mask : Button3Mask;
     if (!XSendEvent(d,win,False,ButtonReleaseMask,&e)) return 0;
     XFlush(d);
     return 1;
@@ -497,6 +497,10 @@ static int wheel_probe(Display *d, Window win)
         !wait_box(d,win,match) || !send_chord(d,win,XK_Return,0) ||
         !wait_box(d,win,0x282c34) || !send_chord(d,win,XK_Insert,ShiftMask) ||
         !expect_reply("Link")) return 130;
+    /* The previous accepted match owns PRIMARY. Appending it must miss. */
+    if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !send_chord(d,win,XK_l,0) ||
+        !wait_box(d,win,match) || !link_click(d,win,Button2) || !wait_box(d,win,miss) ||
+        !send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 131;
     if (!send_chord(d,win,XK_o,ControlMask|ShiftMask) || !wait_text(d,win,jump,60)) return 115;
     if (!send_chord(d,win,XK_s,0) || !wait_box(d,win,jump)) return 116;
     if (!send_chord(d,win,XK_Escape,0) || !wait_box(d,win,0x282c34)) return 117;

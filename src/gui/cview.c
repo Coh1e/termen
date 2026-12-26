@@ -1185,6 +1185,17 @@ static unsigned mouse_modifiers(termole_cview *view,WPARAM flags)
            (view->shift_down || (flags&MK_SHIFT) ? KM_SHIFT : 0);
 }
 
+static int mouse_button(UINT message,WPARAM flags)
+{
+    switch (message) {
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: return 0;
+    case WM_MBUTTONDOWN: case WM_MBUTTONUP: return 1;
+    case WM_RBUTTONDOWN: case WM_RBUTTONUP: return 2;
+    case WM_XBUTTONDOWN: case WM_XBUTTONUP: return GET_XBUTTON_WPARAM(flags)==XBUTTON1 ? 128 : 129;
+    default: return -1;
+    }
+}
+
 static void local_mouse_action(termole_cview *view,unsigned action)
 {
     termole_modes modes={0};
@@ -1255,7 +1266,15 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         if ((message==WM_KEYDOWN || message==WM_SYSKEYDOWN) && !view->composing &&
             wparam!=VK_PROCESSKEY && wparam!=VK_F4) return 0;
-        if (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST && !view->selection_drag) return 0;
+        if (message>=WM_MOUSEFIRST && message<=WM_MOUSELAST && !view->selection_drag) {
+            if (message==WM_LBUTTONDOWN || message==WM_MBUTTONDOWN ||
+                message==WM_RBUTTONDOWN || message==WM_XBUTTONDOWN) {
+                int button=mouse_button(message,wparam);
+                if (mouse_lookup(&view->mouse,button,mouse_modifiers(view,wparam),1)==TERMOLE_SHORTCUT_PRIMARY)
+                    paste_primary(view);
+            }
+            return 0;
+        }
     }
     if (view && view->paste.text) {
         if (message == WM_KEYDOWN) { if (!(lparam & (1L<<30))) paste_key(view, wparam); return 0; }
@@ -1423,10 +1442,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (!view) return 0;
         bool down=message==WM_LBUTTONDOWN || message==WM_RBUTTONDOWN ||
                   message==WM_MBUTTONDOWN || message==WM_XBUTTONDOWN;
-        int b=message==WM_LBUTTONDOWN || message==WM_LBUTTONUP ? 0 :
-              message==WM_MBUTTONDOWN || message==WM_MBUTTONUP ? 1 :
-              message==WM_RBUTTONDOWN || message==WM_RBUTTONUP ? 2 :
-              GET_XBUTTON_WPARAM(wparam)==XBUTTON1 ? 128 : 129;
+        int b=mouse_button(message,wparam);
         unsigned flag=b==0 ? MK_LBUTTON : b==1 ? MK_MBUTTON : b==2 ? MK_RBUTTON :
                       b==128 ? MK_XBUTTON1 : MK_XBUTTON2;
         if (!down) {
@@ -1761,6 +1777,12 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     if (retained!=TERMOLE_STATUS_OK) {
         free(view);
         return retained;
+    }
+    /* Hosts can send mouse input before the first paint sizes the grid. */
+    termole_document_state initial={0};
+    if (termole_session_document_state(view->session,&initial)==TERMOLE_STATUS_OK) {
+        view->columns=initial.columns;
+        view->rows=initial.rows;
     }
     /* An embedded view has no configuration file until the host installs its bindings. */
     view->shortcuts.replaced=ACTION_RELOAD;

@@ -1024,10 +1024,16 @@ static int window_entry(int argc, char **argv)
                 unsigned raw = motion ? 0 : e.xbutton.button;
                 unsigned button = motion ? mouse_first(&capture) : raw <= 3 ? raw - 1 :
                                   raw <= 7 ? raw + 60 : raw + 120;
-                if ((links.snapshot || find.active) && !capture.count && !dragging) continue;
+                if (links.snapshot && !capture.count && !dragging) continue;
                 bool owned = release && mouse_release(&capture,button);
                 unsigned mods=(state&ControlMask ? KM_CTRL : 0) | (state&ShiftMask ? KM_SHIFT : 0) |
                     (state&Mod1Mask ? KM_ALT : 0) | (state&Mod4Mask ? KM_SUPER : 0);
+                if (find.active && !capture.count && !dragging) {
+                    if (!motion && !release &&
+                        mouse_lookup(&options.config.mouse,button,mods,1)==TERMOLE_SHORTCUT_PRIMARY)
+                        selection_start(d,&request,XA_PRIMARY,e.xbutton.time);
+                    continue;
+                }
                 bool bypass=mouse_bypass(&options.config.mouse,mods);
                 bool local=!motion && !release && !capture.count && !dragging &&
                     (bypass || !posix_modes(v).mouse_tracking);

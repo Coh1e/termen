@@ -873,7 +873,10 @@ int main(int argc, char **argv)
     if (!termole_cview_filter_key(view,&choice)) valid = 0;
     choice.message = WM_KEYUP;
     if (!termole_cview_filter_key(view,&choice)) valid = 0;
+    /* Extend without restoring focus. The child checks DEC 1004 reports separately. */
     termole_cview_set_selection(view,0,0,0,2);
+    SendMessageW(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,MAKELPARAM(x+2*w+1,y+1));
+    if (GetCapture()!=hwnd) valid=0;
     SendMessageW(hwnd, WM_CHAR, '!', 1);
     for (int i = 0; i < 2; ++i) {
         for (int j = 0; j < 100; ++j) {
@@ -883,6 +886,14 @@ int main(int argc, char **argv)
         }
         char *selected = NULL;
         size_t length = 0;
+        if (!i) {
+            SendMessageW(hwnd,WM_MOUSEMOVE,MK_RBUTTON,MAKELPARAM(x+3*w+1,y+1));
+            if (GetCapture()==hwnd) {
+                fprintf(stderr,"screen switch retained mouse capture\n");
+                valid=0;
+            }
+            SendMessageW(hwnd,WM_RBUTTONUP,0,MAKELPARAM(x+3*w+1,y+1));
+        }
         if (modes.alternate_screen != !i ||
             termole_cview_get_selection_text(view,&selected,&length) != TERMOLE_STATUS_INVALID_STATE) {
             fprintf(stderr,"screen switch %d did not invalidate selection, alternate=%d\n",i,modes.alternate_screen);

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include "word_boundaries.h"
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
 
 struct Fixture {
@@ -268,7 +269,30 @@ static void editor() {
     CHECK(t.selected()=="one");
 }
 
+static void configured_words() {
+    Fixture t(40,6);
+    t.feed(WORD_SAMPLE);
+    for (auto test:word_cases) {
+        CHECK(!termole_vt_set_word_delimiters(t.vt,test.delimiters));
+        for (bool token:{false,true}) {
+            const char *want=token ? WORD_TOKEN : test.word;
+            CHECK(!termole_vt_drag(t.vt,0,8,token ? TERMOLE_DRAG_TOKEN : TERMOLE_DRAG_WORD));
+            CHECK(t.selected()==want);
+            termole_find f{};
+            CHECK(find_apply(t.vt,&f,FIND_BEGIN,nullptr,0,0));
+            CHECK(find_apply(t.vt,&f,FIND_INSERT,"am",2,0));
+            CHECK(find_apply(t.vt,&f,token ? MODE_EXTEND_BACKWARD_TO_NEXT_WHITESPACE :
+                             MODE_EXTEND_BACKWARD_TO_WORD_BOUNDARY,nullptr,0,0));
+            CHECK(find_apply(t.vt,&f,token ? MODE_EXTEND_TO_NEXT_WHITESPACE :
+                             MODE_EXTEND_TO_WORD_BOUNDARY,nullptr,0,0));
+            CHECK(std::string(f.query,f.length)==want && t.selected()==want);
+            CHECK(find_apply(t.vt,&f,MODE_CANCEL,nullptr,0,0));
+        }
+    }
+}
+
 int main() {
+    configured_words();
     repeat_search();
     bottom_scroll();
     editor();

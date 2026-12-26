@@ -124,7 +124,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | bitmap | 2×2 到 1×1，十种滤镜逐一验证最近邻与面积采样的 alpha 和红色通道 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | config、login_shell | 默认关闭、布尔值开启、拒绝字符串和整数通过 |
-| src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | config_include、windows_maximized、windows_caption 已测原生颜色转换、类型拒绝及双击开关。windows_hidden、windows_undecorated、x11_window_manager 已验装饰模式与还原。software 已验边框宽度和非法值。config_include、gdi_render 和 windows_custom_caption 已验尺寸、字体与按钮。原生 DWM 颜色回读不可用 |
+| src/config.zig:668 | native frame colors and caption double click | 通过 | config_include、software、windows_caption、windows_custom_caption | config_include、windows_maximized、windows_caption 已测原生颜色转换、类型拒绝及双击开关。windows_hidden、windows_undecorated、x11_window_manager 已验装饰模式与还原。software 已验边框宽度和非法值。config_include、gdi_render 和 windows_custom_caption 已验尺寸、字体与按钮。原生 DWM 颜色回读不可用 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | config、config_cli_app_id、config_cli_invalid_id、windows_reload、x11_reload_window | 64 个补充平面字符通过，再加一个 ASCII 字符拒绝。验证默认空值、类型、控制字符、截断 UTF-8、窗口属性重载与清除。 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | config | 双端 BOM、解析器释放后数据、八字体上限和无效设置回滚通过 |
@@ -522,7 +522,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 通过 | 待映射 | software、gdi_render、ft_font 已验单列溢出、禁用溢出时裁剪、双列与右边界，压缩文字、选区和 Sixel 组合仍待核对 |
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 通过 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
-| src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | 待映射 | 未测 |
+| src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | reflow、control_keys | 两端验证 1049、47 往返、1047 后 DECSTR、RIS 清除拖选及重复进入保留 keep。Windows 切屏时验证捕获释放 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 通过 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | 待映射 | 未测 |
@@ -574,10 +574,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | windows_osc52 | 64 KiB UTF-8 边界、超限拒绝和双写失败保留主选区通过 |
 | src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
-| src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | 待映射 | 未测 |
+| src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | windows_words、search | 隔离桌面首次绘制前后双击、Ctrl 双击与搜索扩展共用四组分隔符。两端核对查询文本 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
 | src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 通过 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
-| src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 通过 | 待映射 | 未测 |
+| src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 通过 | windows_words、windows_reload、x11_wheel_reload、x11_overlay_palette | Windows 验主选区粘贴、冲突拒绝、改键后中键放大消息和 Ctrl+中键粘贴、Ctrl 滚轮放大还原。X11 验主选区进入查询后匹配状态变化 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 通过 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 通过 | search、windows_ime、control_keys、x11_wheel_reload | 双端通过查询扩展、召回及窗口配色，X11 提交后粘贴原文，待完整窗口剪贴板和码点组合流程 |
 | src/window.zig:10702 | URL labels yield to cancel and toggle bindings until rebound | 通过 | 待映射 | 未测 |

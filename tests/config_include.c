@@ -23,6 +23,9 @@ int main(void)
     CHECK(config_read_text("[csd]",&cfg) && cfg.double_click_maximize);
     for (unsigned i=0;i<3;i++) CHECK(cfg.frame_colors[i]==UINT32_MAX);
     CHECK(cfg.decorations==FRAME_SERVER && !cfg.layout.hide_maximized);
+    unsigned default_border=cfg.layout.border.width;
+    CHECK(config_read_text("[csd]\nborder-width=3",&cfg));
+    CHECK(cfg.layout.border.width==3 && cfg.layout.border.width!=default_border);
     CHECK(config_read_text("[csd]\npreferred='client'\nhide-when-maximized=true",&cfg));
     CHECK(cfg.decorations==FRAME_CLIENT && cfg.layout.hide_maximized);
     CHECK(config_read_text("[csd]\npreferred='none'",&cfg) && cfg.decorations==FRAME_NONE);

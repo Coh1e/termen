@@ -422,6 +422,21 @@ int main()
             send("\033[?47h");
             check(termole_vt_selected_text(vt,text,sizeof text,&size) == TERMOLE_CORE_INVALID_STATE,"no stale selection on reentry");
         }
+        for (auto change : {"\033[?1049h","\033[?47h\033[?47l","\033[?1047h\033[!p","\033c"}) {
+            send("\033cmain");
+            check(termole_vt_drag(vt,0,0,TERMOLE_DRAG_BEGIN)==TERMOLE_CORE_OK,"begin primary drag");
+            send(change);
+            send("\033[Hnext");
+            check(termole_vt_drag(vt,0,3,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_INVALID_STATE &&
+                  termole_vt_selected_text(vt,text,sizeof text,&size)==TERMOLE_CORE_INVALID_STATE,
+                  "screen transition discards drag even when back on primary");
+        }
+        send("\033[?1049h\033[Hkeep");
+        check(termole_vt_drag(vt,0,0,TERMOLE_DRAG_BEGIN)==TERMOLE_CORE_OK,"begin alternate drag");
+        send("\033[?1049h going");
+        check(termole_vt_drag(vt,0,3,TERMOLE_DRAG_UPDATE)==TERMOLE_CORE_OK &&
+              termole_vt_drag(vt,0,3,TERMOLE_DRAG_END)==TERMOLE_CORE_OK && selected()=="keep",
+              "repeated entry keeps alternate drag");
         send("\033cpast\r\nfirst\r\nlast");
         termole_document_state before{}, during{}, after{};
         termole_vt_document_state(vt,&before);
