@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -48,6 +49,29 @@ int main(int argc, char **argv)
     char *missing[] = {"/dev/null/invalid", NULL};
     options.argv = missing;
     if (spawn_posix_pty(&options, &first) || errno != ENOTDIR) return 6;
+    int input[2],output[2];
+    if (pipe(input) || pipe(output)) return 8;
+    for (int i=0;i<2;++i)
+        if (fcntl(input[i],F_SETFD,FD_CLOEXEC) || fcntl(output[i],F_SETFD,FD_CLOEXEC)) return 14;
+    const int streams[] = {input[0],output[1],output[1]};
+    options.streams = streams;
+    options.pipe_io = options.pipe_error = true;
+    if (spawn_posix_pty(&options,&first) || errno != ENOTDIR) return 9;
+    if (write(input[1],"42\n",3) != 3) return 10;
+    close(input[1]);
+    char *retry[] = {"/bin/sh","-c","read -r n && echo \"$n\" && exit \"$n\"",NULL};
+    options.argv = retry;
+    if (!spawn_posix_pty(&options,&first)) return 11;
+    close(input[0]);
+    close(output[1]);
+    int status;
+    if (waitpid(first.child,&status,0) != first.child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 42) return 12;
+    close(first.master);
+    char reply[8];
+    if (read(output[0],reply,sizeof reply) != 3 || memcmp(reply,"42\n",3) ||
+        read(output[0],reply,sizeof reply) != 0) return 13;
+    close(output[0]);
     if (waitpid(-1, NULL, WNOHANG) != -1 || errno != ECHILD) return 7;
     return 0;
 }

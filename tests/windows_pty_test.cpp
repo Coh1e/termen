@@ -201,6 +201,16 @@ int main(int argc, char **argv)
     probe_sized();
     WindowsPtyOptions invalid;
     invalid.program = L"cmd.exe";
+    for (int i=0;i<4;++i) {
+        auto malformed=invalid;
+        std::wstring *fields[]={&malformed.program,&malformed.command_line,
+                                &malformed.stdin_path,&malformed.stdout_path};
+        fields[i]->append(L"\0suffix",7);
+        auto attempt=WindowsPty::spawn_native(malformed);
+        check(!attempt && attempt.error().status==TERMOLE_STATUS_INVALID_ARGUMENT &&
+              attempt.error().message.find("NUL")!=std::string::npos,
+              "reject embedded NUL in native launch options");
+    }
     invalid.stdout_path = L"unused-output.txt";
     auto missing_path = WindowsPty::spawn_native(invalid);
     check(!missing_path && missing_path.error().status == TERMOLE_STATUS_INVALID_ARGUMENT,

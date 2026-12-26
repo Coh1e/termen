@@ -200,6 +200,13 @@ private:
 
 std::unique_ptr<Pty> Pty::spawn(const PtyOptions& options, std::string& error)
 {
+    // execvp and chdir only see the prefix before an embedded NUL.
+    const auto has_nul=[](const std::string& s) { return s.find('\0') != s.npos; };
+    if (has_nul(options.working_directory) || std::ranges::any_of(options.arguments,has_nul) ||
+        std::ranges::any_of(options.environment,has_nul)) {
+        error = "embedded NUL in PTY launch options";
+        return nullptr;
+    }
     auto pty = std::make_unique<PosixPtyBackend>();
     if (!pty->start(options, error)) return nullptr;
     return pty;

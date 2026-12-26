@@ -22,6 +22,18 @@ int main()
 #else
     options.arguments = { "/bin/sh", "-c", "printf 'PTY-CONTRACT\\n'; exit 7" };
 #endif
+    for (int i=0;i<4;++i) {
+        auto invalid=options;
+        invalid.environment={"PTY_TEST=ok"};
+        std::string *fields[]={&invalid.arguments.front(),&invalid.arguments.back(),
+                              &invalid.working_directory,&invalid.environment.front()};
+        fields[i]->append("\0suffix",7);
+        error.clear();
+        if (Pty::spawn(invalid,error) || error.find("NUL")==std::string::npos) {
+            std::fprintf(stderr,"embedded NUL not rejected for PTY field %d\n",i);
+            return 1;
+        }
+    }
     auto pty = Pty::spawn(options, error);
     if (!pty) {
         std::fprintf(stderr, "%s\n", error.c_str());

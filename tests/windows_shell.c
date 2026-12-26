@@ -77,7 +77,35 @@ int wmain(int argc,wchar_t **argv)
     termole_session_options options=TERMOLE_SESSION_OPTIONS_INIT;
     options.columns=80;
     options.rows=24;
-    if (!wcscmp(argv[1],L"interactive")) {
+    HANDLE reader=NULL,writer=NULL,input=NULL,sender=NULL;
+    if (!wcscmp(argv[1],L"retry")) {
+        options.program=L"termole-missing-session-23934.exe";
+        REQUIRE(termole_session_create(&options,&s)==TERMOLE_STATUS_NOT_FOUND && !s);
+        REQUIRE(CreatePipe(&reader,&writer,NULL,0));
+        REQUIRE(CreatePipe(&input,&sender,NULL,0));
+        options.stdin_handle=input;
+        options.stdout_handle=options.stderr_handle=writer;
+        REQUIRE(termole_session_create(&options,&s)==TERMOLE_STATUS_NOT_FOUND && !s);
+        DWORD count=0;
+        REQUIRE(WriteFile(sender,"42\r\n",4,&count,NULL) && count==4);
+        const wchar_t *args[]={L"/d",L"/q",L"/v:on",L"/c",
+                              L"set /p n= & echo !n!& exit !n!"};
+        options.program=L"cmd.exe";
+        options.arguments=args;
+        options.argument_count=ARRAYSIZE(args);
+        REQUIRE(!termole_session_create(&options,&s));
+        REQUIRE(exited(s,42));
+        char reply[8];
+        REQUIRE(PeekNamedPipe(reader,NULL,0,NULL,&count,NULL) && count==4);
+        REQUIRE(ReadFile(reader,reply,sizeof reply,&count,NULL) && count==4 &&
+                !memcmp(reply,"42\r\n",4));
+        termole_session_destroy(s);
+        s=NULL;
+        REQUIRE(CloseHandle(writer));
+        writer=NULL;
+        REQUIRE(!PeekNamedPipe(reader,NULL,0,NULL,&count,NULL) &&
+                GetLastError()==ERROR_BROKEN_PIPE);
+    } else if (!wcscmp(argv[1],L"interactive")) {
         const wchar_t *args[]={L"/d",L"/q",L"/v:on",L"/c",
             L"set /p n=number: & set /a result=n*456 >nul & echo !result! & echo diagnostic 1>&2 & exit 37"};
         options.program=L"cmd.exe";
@@ -97,6 +125,9 @@ int wmain(int argc,wchar_t **argv)
         REQUIRE(!termole_session_write(s,"123\r",4));
         REQUIRE(exited(s,37) && GetTickCount64()-start<=5000);
         REQUIRE(wait_screen(s,"56088") && wait_screen(s,"diagnostic"));
+        REQUIRE(termole_session_write(s,"late",4)==TERMOLE_STATUS_INVALID_STATE);
+        REQUIRE(termole_session_send_key(s,TERMOLE_KEY_ENTER)==TERMOLE_STATUS_INVALID_STATE);
+        REQUIRE(exited(s,37));
     } else if (!wcscmp(argv[1],L"wsl")) {
         if (argc!=3) return 2;
         const wchar_t *args[]={L"sh",L"-c",L"printf 'WSL-OK\\n'"};
@@ -148,5 +179,9 @@ int wmain(int argc,wchar_t **argv)
     result=0;
 done:
     if (s) termole_session_destroy(s);
+    if (sender) CloseHandle(sender);
+    if (input) CloseHandle(input);
+    if (writer) CloseHandle(writer);
+    if (reader) CloseHandle(reader);
     return result;
 }

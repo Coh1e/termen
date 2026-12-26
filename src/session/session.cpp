@@ -369,7 +369,7 @@ Result<void> NativeSession::write(std::string_view bytes)
 Result<void> NativeSession::write_raw(std::string_view bytes)
 {
     if (bytes.empty()) return {};
-    if (stopping_.load(std::memory_order_acquire)) {
+    if (!running() || stopping_.load(std::memory_order_acquire)) {
         return std::unexpected(make_error(TERMOLE_STATUS_INVALID_STATE, "session input is closed"));
     }
     if (tui_) {

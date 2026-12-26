@@ -243,9 +243,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | terminal_environment、pipe_job | 两端检查外层标识清理、TERM 保留、PWD、真彩色和重定向继承 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | terminal_environment | 两端独立 PTY 子进程核对中文、等号、空值、当前目录和宿主环境，Windows 另测大小写覆盖和 SystemRoot |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | windows_interactive_conpty | 通过。C ABI 用运行中且退出码暂不可用对应 wait(0) 超时。CMD 80×24 拒绝 0×10，等待 number: 后调至 81×24，送入 123 和 CR，5 秒内退出 37，退出后仍有 56088 和 stderr diagnostic。 |
-| src/session.zig:858 | invalid and missing commands | 通过 | 待映射 | 未测 |
+| src/session.zig:858 | invalid and missing commands | 通过 | pty_contract、windows_pty_contract、windows_launch_retry、posix_pty_c | 通过。两端在启动前拒绝程序、参数、目录及环境项中的内嵌 NUL，Windows 另覆盖原始命令行和重定向路径。缺失程序启动失败，Windows 区分 INVALID_ARGUMENT 和 NOT_FOUND。 |
 | src/session.zig:883 | pipe streams preserve binary output before EOF and separate diagnostics | 通过 | pipe_stream | Windows、Linux 真实窗口，逐字节二进制输出、终端快照、诊断分流、EOF 尾字节与退出码 23 |
-| src/session.zig:959 | failed Terminal and Pipe launches release readers and preserve caller streams | 通过 | 待映射 | 未测 |
+| src/session.zig:959 | failed Terminal and Pipe launches release readers and preserve caller streams | 通过 | windows_launch_retry、posix_pty_c | 通过。同一缺失程序在普通和重定向模式下均失败。用原管道写入 42 后重试，验证退出 42 和完整回显（Windows CRLF、Linux LF）。关闭自有写端后 Windows 返回 ERROR_BROKEN_PIPE，Linux 读到 EOF 且无残留子进程。 |
 | src/session.zig:985 | startup rejects either exited owner before resuming the command | 通过 | 待映射 | 未测 |
 | src/session.zig:1010 | caller exit wakes owner and closing the task kills only its process tree | 通过 | 待映射 | 未测 |
 | src/session.zig:1044 | a completed root preserves its status and leaves no detached child | 通过 | 待映射 | 未测 |

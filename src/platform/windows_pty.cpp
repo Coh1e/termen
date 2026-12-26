@@ -344,6 +344,15 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         return std::unexpected(make_error(
             TERMOLE_STATUS_INVALID_ARGUMENT, "columns and rows must be between 1 and 1000"));
     }
+    // Reject truncation before resolving a program or opening redirected files.
+    const auto has_nul=[](const std::wstring& s) { return s.find(L'\0') != s.npos; };
+    if (has_nul(options.program) || has_nul(options.command_line) ||
+        has_nul(options.working_directory) || has_nul(options.stdin_path) ||
+        has_nul(options.stdout_path) || std::ranges::any_of(options.arguments,has_nul) ||
+        std::ranges::any_of(options.environment,has_nul)) {
+        return std::unexpected(make_error(TERMOLE_STATUS_INVALID_ARGUMENT,
+                                          "embedded NUL in PTY launch options"));
+    }
     auto pty = std::unique_ptr<WindowsPty>(new WindowsPty());
 
     const bool file_redirect = !options.stdin_path.empty() || !options.stdout_path.empty();
