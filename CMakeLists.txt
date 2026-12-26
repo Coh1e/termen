@@ -299,7 +299,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_target_properties(HarfBuzz::HarfBuzz PROPERTIES IMPORTED_LOCATION "${HARFBUZZ_LIBRARY}"
     INTERFACE_INCLUDE_DIRECTORIES "${HARFBUZZ_INCLUDE_DIR}")
   find_package(Fontconfig REQUIRED)
-  add_executable(termole apps/cgui/x11.c apps/cgui/ft_font.c apps/cgui/desktop.c)
+  add_executable(termole apps/cgui/x11.c apps/cgui/x11_confirmation.c apps/cgui/ft_font.c apps/cgui/desktop.c)
   target_link_libraries(termole PRIVATE ${CMAKE_DL_LIBS})
   if(BUILD_TESTING)
     add_executable(ft_font_test tests/ft_font_test.c apps/cgui/ft_font.c)
@@ -375,6 +375,23 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
     add_executable(x11_selection tests/x11_selection.c)
     target_link_libraries(x11_selection PRIVATE X11::X11)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dialog-error.js" "tty.onKey(()=>{exit(0);throw Error('cancel')})")
+    foreach(mode IN ITEMS dialog dialog_error dialog_missing)
+      set(dialog_script "${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js")
+      if(mode STREQUAL "dialog_error")
+        set(dialog_script "dialog-error.js")
+      elseif(mode STREQUAL "dialog_missing")
+        set(dialog_script "missing-dialog.js")
+      endif()
+      file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml"
+        "[main]\ninitial-window-size-chars='93x27'\nselection-target='primary'\n[colors]\nscrollback-indicator='ffffff 0a821e'\nbackground='123456'\n[tui]\npaste='${dialog_script}'\n")
+      add_test(NAME x11_${mode} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+        -c "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml" -e $<TARGET_FILE:x11_selection> ${mode})
+      set_tests_properties(x11_${mode} PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    endforeach()
+    add_test(NAME x11_dialog_close COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_selection>
+      close-owner $<TARGET_FILE:termole> "${CMAKE_CURRENT_BINARY_DIR}/dialog.toml")
+    set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> osc52)

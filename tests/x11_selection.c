@@ -8,6 +8,8 @@
 #include <string.h>
 #include <termios.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include "selection_gestures.h"
@@ -363,9 +365,141 @@ static int osc_probe(Display *d,Window win)
     return 88;
 }
 
+static int dialog_probe(Display *d,Window win,int cw,int ch,const char *mode)
+{
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    fputs("\033[?25l\033[?2004h\033[H\033[48;2;17;34;51ma\r\nb\033[0m",stdout);
+    fflush(stdout);
+    if (!selected(d,win,1,0x112233)) return 101;
+    pointer(d,win,1,ButtonPress,0);
+    XEvent end={0};
+    end.xbutton=(XButtonEvent){.type=ButtonRelease,.window=win,.button=Button1,.x=1,.y=ch+1};
+    XSendEvent(d,win,False,ButtonReleaseMask,&end);
+    XFlush(d);
+    if (!clipboard_text(d,win,XA_PRIMARY,"a\nb")) return 102;
+    int fallback=!strcmp(mode,"dialog_missing"),error=!strcmp(mode,"dialog_error");
+    for (int i=0;i<(fallback || error ? 1 : 5);i++) {
+        button_event(d,win,1,ButtonPress,0,Button2);
+        button_event(d,win,1,ButtonRelease,0,Button2);
+        if (fallback) {
+            int shown=0;
+            for (int j=0;j<100 && !shown;j++) {
+                delay();
+                XImage *image=XGetImage(d,win,36*cw+1,9*ch+1,1,1,AllPlanes,ZPixmap);
+                if (!image) return 103;
+                shown=XGetPixel(image,0,0)==0x0a821e;
+                XDestroyImage(image);
+            }
+            if (!shown) return 103;
+            shortcut(d,win,XK_Tab);
+            shortcut(d,win,XK_Return);
+        } else {
+            Window popup=None,parent=None;
+            int revert;
+            for (int j=0;j<100;j++) {
+                delay();
+                XGetInputFocus(d,&popup,&revert);
+                if (popup!=None && popup!=PointerRoot && popup!=win) break;
+            }
+            if (popup==None || popup==PointerRoot || popup==win ||
+                !XGetTransientForHint(d,popup,&parent) || parent!=win) return 104;
+            if (!strcmp(mode,"dialog_close")) {
+                /* Keep the PTY child alive until the owner closes. */
+                for (;;) pause();
+            }
+            shortcut(d,win,XK_Tab);
+            shortcut(d,win,XK_Return);
+            if (i==2) {
+                XEvent close={0};
+                close.xclient=(XClientMessageEvent){.type=ClientMessage,.window=popup,.format=32,
+                    .message_type=XInternAtom(d,"WM_PROTOCOLS",False)};
+                close.xclient.data.l[0]=XInternAtom(d,"WM_DELETE_WINDOW",False);
+                XSendEvent(d,popup,False,NoEventMask,&close);
+                XFlush(d);
+            } else if (i==4) {
+                /* Resize before choosing Yes. The example places its buttons on the last row. */
+                XResizeWindow(d,popup,40*cw,10*ch);
+                XSync(d,False);
+                XEvent click={0};
+                click.xbutton=(XButtonEvent){.type=ButtonPress,.window=popup,.button=Button1,
+                    .x=22*cw+1,.y=9*ch+1};
+                XSendEvent(d,popup,False,ButtonPressMask,&click);
+                click.xbutton.type=ButtonRelease;
+                XSendEvent(d,popup,False,ButtonReleaseMask,&click);
+                XFlush(d);
+            } else {
+                if (i==3) shortcut(d,popup,XK_Tab);
+                shortcut(d,popup,i==1 ? XK_Escape : XK_Return);
+            }
+            Window focus=None;
+            for (int j=0;j<100 && focus!=win;j++) {
+                delay();
+                XGetInputFocus(d,&focus,&revert);
+            }
+            if (focus!=win) return 105;
+        }
+        if (error) {
+            /* A failed script must not leave a second, native question behind. */
+            XEvent key={0};
+            key.xkey=(XKeyEvent){.type=KeyPress,.window=win,.keycode=XKeysymToKeycode(d,XK_a)};
+            XSendEvent(d,win,False,KeyPressMask,&key);
+            key.xkey.type=KeyRelease;
+            XSendEvent(d,win,False,KeyReleaseMask,&key);
+            XFlush(d);
+            if (!osc_expect("a")) return 108;
+        }
+        if ((i>=3 || fallback) && !osc_expect("\033[200~a\nb\033[201~")) return 106;
+        fputs("\033[5n",stdout);
+        fflush(stdout);
+        if (!osc_expect("\033[0n")) return 107;
+    }
+    return 0;
+}
+
+static int close_owner(const char *app,const char *config,const char *self)
+{
+    pid_t pid=fork();
+    if (!pid) {
+        execl(app,app,"-c",config,"-e",self,"dialog_close",(char *)NULL);
+        _exit(127);
+    }
+    if (pid<0) return 109;
+    Display *d=XOpenDisplay(NULL);
+    int status=0;
+    int sent=0;
+    for (int i=0;d && i<400;i++) {
+        delay();
+        if (waitpid(pid,&status,WNOHANG)==pid) {
+            Window root,parent,*children=NULL;
+            unsigned count;
+            int empty=XQueryTree(d,DefaultRootWindow(d),&root,&parent,&children,&count) && count==0;
+            XFree(children);
+            XCloseDisplay(d);
+            return sent && empty && WIFEXITED(status) && WEXITSTATUS(status)==1 ? 0 : 110;
+        }
+        if (sent) continue;
+        Window popup,owner;
+        int revert;
+        XGetInputFocus(d,&popup,&revert);
+        if (!popup || popup==PointerRoot || !XGetTransientForHint(d,popup,&owner)) continue;
+        XEvent close={0};
+        close.xclient=(XClientMessageEvent){.type=ClientMessage,.window=owner,.format=32,
+            .message_type=XInternAtom(d,"WM_PROTOCOLS",False)};
+        close.xclient.data.l[0]=XInternAtom(d,"WM_DELETE_WINDOW",False);
+        sent=XSendEvent(d,owner,False,NoEventMask,&close);
+        XFlush(d);
+    }
+    kill(pid,SIGKILL);
+    waitpid(pid,NULL,0);
+    if (d) XCloseDisplay(d);
+    return 111;
+}
+
 int main(int argc,char **argv)
 {
     if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
+    if (argc==4 && !strcmp(argv[1],"close-owner")) return close_owner(argv[2],argv[3],argv[0]);
     struct termios mode;
     if (tcgetattr(0,&mode)) return 3;
     mode.c_lflag &= ~(ICANON|ECHO);
@@ -382,6 +516,7 @@ int main(int argc,char **argv)
     XWindowAttributes a;
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
+    if (argc==2 && !strncmp(argv[1],"dialog",6)) return dialog_probe(d,win,cw,a.height/27,argv[1]);
     if (argc==2 && !strcmp(argv[1],"osc52")) return osc_probe(d,win);
     if (argc==2) return target_probe(d,win,cw,argv[1]);
     printf("\033[?25l\033[H\033[48;2;17;34;51mA中BC\033[0m");

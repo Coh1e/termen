@@ -588,7 +588,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:11020 | touch retains fractional cells and locks scrolling or dragging across timer wrap | 通过 | 待映射 | 未测 |
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | software、windows_osc52、x11_osc52 | 56×12 软件渲染核对底行授权栏、居中预览边缘和文字、选中项换色、历史逐字节不变。Windows GDI 和 X11 实测授权栏像素，未复用旧 Direct2D 后端 |
 | src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | paste、control_keys、x11_osc52 | 验证默认拒绝、方向键后 Esc、Tab 回车、上下翻页和按下松开同一按钮。OSC 52 键盘授权、单行授权栏和调整大小时取消按下状态已验 |
-| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | 待映射 | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，仍缺其他类型和 Linux 宿主 |
+| src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | 待映射 | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，仍缺其他类型的宿主调用 |
 | src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
 | src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
 | tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |

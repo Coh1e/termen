@@ -35,6 +35,7 @@
 #include <X11/XF86keysym.h>
 #include <xkbcommon/xkbcommon.h>
 #include "ft_font.h"
+#include "x11_confirmation.h"
 #include <locale.h>
 #include <poll.h>
 #include <unistd.h>
@@ -56,6 +57,16 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
         if (result == PASTE_CONFIRM) return;
     }
     paste_clear(p);
+}
+
+static void request_paste(Display *d,Window win,posix_view *v,paste_prompt *paste,
+                          x11_confirmation *dialog,const cli_options *options,const termole_font *font,Atom close)
+{
+    deliver_paste(v,paste,false);
+    if (paste->text && !options->tui.path) {
+        confirmation_request question={CONFIRM_PASTE,paste->text,paste->size};
+        x11_confirmation_start(d,win,dialog,options->config.confirmations[CONFIRM_PASTE],&question,font,close);
+    }
 }
 
 /* A separate requestor prevents a late selection reply from completing a
@@ -767,6 +778,7 @@ static int window_entry(int argc, char **argv)
     text_timer text_blink = {0};
     mouse_capture capture = {0};
     paste_prompt paste = {0};
+    x11_confirmation dialog={0};
     link_mode links={0};
     termole_unicode_input unicode_input={0};
     termole_find find={0};
@@ -803,7 +815,7 @@ static int window_entry(int argc, char **argv)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
-        bool disabled = links.snapshot || unicode_input.active || posix_modes(v).ime_disabled != 0;
+        bool disabled = dialog.app || links.snapshot || unicode_input.active || posix_modes(v).ime_disabled != 0;
         if (ic && disabled != ime_disabled) {
             if (disabled) {
                 char *uncommitted = Xutf8ResetIC(ic);
@@ -854,6 +866,9 @@ static int window_entry(int argc, char **argv)
             XEvent e={0};
             if (!reload_requested) {
                 XNextEvent(d, &e);
+                if (x11_confirmation_event(d,&dialog,&e,close)) continue;
+                if (e.xany.window!=win && (e.type==FocusIn || e.type==FocusOut ||
+                    e.type==ConfigureNotify || e.type==ClientMessage)) continue;
                 if (pointer_hidden && (e.type==MotionNotify || e.type==ButtonPress ||
                     e.type==LeaveNotify || e.type==FocusOut || e.type==UnmapNotify)) {
                     XDefineCursor(d,win,shown_pointer);
@@ -897,7 +912,7 @@ static int window_entry(int argc, char **argv)
                     else if (find.active) {
                         posix_find(v,&find,FIND_INSERT,paste.text,paste.size);
                         paste_clear(&paste);
-                    } else deliver_paste(v, &paste, false);
+                    } else request_paste(d,win,v,&paste,&dialog,&options,&f.font,close);
                     dirty = true;
                     continue;
                 }
@@ -948,7 +963,7 @@ static int window_entry(int argc, char **argv)
                             if (copy && own_selection(d,win,&copied,e.xkey.time,copy,n) &&
                                 result==LINK_INSERT && (paste.text=strdup(links.target))) {
                                 paste.size=n;
-                                deliver_paste(v,&paste,false);
+                                request_paste(d,win,v,&paste,&dialog,&options,&f.font,close);
                             }
                         } else if (result==LINK_OPEN) {
                             char *args[]={"/usr/bin/xdg-open",(char *)links.target,NULL};
@@ -1335,6 +1350,15 @@ static int window_entry(int argc, char **argv)
                 dirty = true;
             }
         }
+        if (dialog.app) {
+            bool allowed=false;
+            if (!x11_confirmation_poll(d,&dialog,&f.font,&allowed)) {
+                x11_confirmation_close(d,win,&dialog);
+                if (allowed && !retained && posix_running(v)) deliver_paste(v,&paste,true);
+                else paste_clear(&paste);
+                dirty=true;
+            }
+        }
         if (resize_due && monotonic_ms() >= resize_due) {
             resize_due = 0;
             int c = grid_cells(w - grid_horizontal(active_grid), f.font.width);
@@ -1391,7 +1415,7 @@ static int window_entry(int argc, char **argv)
             if (bell.flash_until) shown.flash_argb=config_flash(&options.config);
             if (timer.hidden) shown.cursor_visible = 0;
             shown.text_dim = text_blink.dim;
-            if (paste.text) {
+            if (paste.text && !dialog.app) {
                 size_t bytes = (size_t)frame.columns * frame.rows * sizeof(termole_cell);
                 shown.cells = malloc(bytes);
                 if (!shown.cells) goto done;
@@ -1446,6 +1470,7 @@ static int window_entry(int argc, char **argv)
         }
     }
 done:
+    x11_confirmation_close(d,win,&dialog);
     link_close(&links);
     desktop_close(&desktop);
     bell_close(&bell);
