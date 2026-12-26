@@ -5,6 +5,7 @@
 #include <termole/tui.h>
 #include "termole_licenses.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <wchar.h>
@@ -26,8 +27,41 @@ typedef struct {
     bool pipe_error;
     const cli_char *const *environment;
     int environment_count;
+    const cli_char **owned_environment;
     int first;
 } cli_options;
+
+/* Config and startup-script entries precede --env, so the last override wins.
+   Never change the process environment shared with other windows. */
+static bool prepare_child_environment(cli_options *options)
+{
+    const startup_config *cfg = &options->config;
+    if (!cfg->child_env_count || options->tui.path) return true;
+    size_t count = cfg->child_env_count + options->environment_count;
+    const cli_char **entries = malloc(count * sizeof *entries + cfg->child_env_used * sizeof(cli_char));
+    if (!entries) return false;
+    cli_char *block = (cli_char *)(entries + count);
+#ifdef _WIN32
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cfg->child_env, (int)cfg->child_env_used,
+                             block, (int)cfg->child_env_used)) {
+        free(entries);
+        return false;
+    }
+#else
+    memcpy(block, cfg->child_env, cfg->child_env_used);
+#endif
+    for (size_t i = 0; i < cfg->child_env_count; ++i) {
+        entries[i] = block;
+        while (*block) ++block;
+        ++block;
+    }
+    for (int i = 0; i < options->environment_count; ++i)
+        entries[cfg->child_env_count + i] = options->environment[i];
+    options->owned_environment = entries;
+    options->environment = entries;
+    options->environment_count = (int)count;
+    return true;
+}
 
 static int parse_cli(int argc, cli_char **argv, cli_options *options)
 {
@@ -159,7 +193,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 #endif
     }
     if (check_config) return 0;
-    if (!share_prepare(options->share, options->pipe_io)) {
+    if (!prepare_child_environment(options) || !share_prepare(options->share, options->pipe_io)) {
+        free(options->owned_environment);
         script_close(options->host);
         return 1;
     }

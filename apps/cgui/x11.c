@@ -501,7 +501,7 @@ int main(int argc, char **argv)
     setlocale(LC_CTYPE, "");
     XSetLocaleModifiers("");
     Display *d = XOpenDisplay(NULL);
-    if (!d) { script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
+    if (!d) { free(options.owned_environment); script_close(options.host); fputs("termole: cannot open X display\n", stderr); return 1; }
     int screen = DefaultScreen(d), code = 1;
     bool retained = false;
     Visual *visual = DefaultVisual(d, screen);
@@ -1120,6 +1120,7 @@ done:
     if (blank) XFreeCursor(d,blank);
     XDestroyWindow(d, win);
 cleanup:
+    free(options.owned_environment);
     script_close(options.host);
     release_font(&f);
     XCloseDisplay(d);

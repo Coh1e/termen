@@ -6,6 +6,25 @@
 int main(void)
 {
     startup_config cfg = {0};
+    CHECK(config_read_text("[main]\npad='8x6'", &cfg));
+    const char *bad_pad[] = {"", "-1x2", "1x", "1x2x3", "1x2x3x4x5", "65536x0", "0x0 none", "1x2 center extra"};
+    for (size_t i = 0; i < sizeof bad_pad / sizeof *bad_pad; ++i) {
+        CHECK(!config_assign(&cfg, "main", "pad", bad_pad[i]));
+        CHECK(cfg.style.pad_x == 8 && cfg.style.pad_y == 6);
+    }
+    CHECK(config_read_text("[main]\nterm='xterm-256color'\n[environment]\nVAR='中文=1'\nEMPTY=''", &cfg));
+    CHECK(cfg.child_env_count == 3 && !strcmp(cfg.child_env, "TERM=xterm-256color"));
+    const char *entry = cfg.child_env + strlen(cfg.child_env) + 1;
+    CHECK(!strcmp(entry, "VAR=中文=1") && !strcmp(entry + strlen(entry) + 1, "EMPTY="));
+    const char *bad_env[] = {"''='bad'", "tErM='bad'", "'a=b'='bad'", "'=C:'='bad'",
+                             "\"a\\u0000b\"='bad'", "bad=\"x\\u0000y\"", "bad=42"};
+    for (size_t i = 0; i < sizeof bad_env / sizeof *bad_env; ++i) {
+        char text[128];
+        snprintf(text, sizeof text, "[environment]\n%s", bad_env[i]);
+        CHECK(!config_read_text(text, &cfg));
+    }
+    CHECK(!config_read_text("[main]\nterm=''", &cfg));
+    CHECK(config_read_text("", &cfg) && !cfg.child_env_count);
     CHECK(termole_shortcut(&cfg.shortcuts,'R',5)==ACTION_SEARCH_START);
     CHECK(!termole_shortcut(&cfg.shortcuts,'R',4));
     CHECK(termole_mode_lookup(&cfg.shortcuts,0,'R',4)==MODE_FIND_PREV);

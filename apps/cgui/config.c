@@ -511,6 +511,25 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
 {
+    bool term = !strcmp(section, "main") && !strcmp(key, "term");
+    if (term || !strcmp(section, "environment")) {
+        if (term) {
+            if (!*s) return false;
+            key = "TERM";
+        } else if (!*key || strchr(key, '=') ||
+                   (strlen(key) == 4 && (key[0] == 'T' || key[0] == 't') &&
+                    (key[1] == 'E' || key[1] == 'e') && (key[2] == 'R' || key[2] == 'r') &&
+                    (key[3] == 'M' || key[3] == 'm'))) return false;
+        size_t name = strlen(key), value = strlen(s);
+        if (name + value + 2 > sizeof c->child_env - c->child_env_used) return false;
+        char *entry = c->child_env + c->child_env_used;
+        memcpy(entry, key, name);
+        entry[name] = '=';
+        memcpy(entry + name + 1, s, value + 1);
+        c->child_env_used += name + value + 2;
+        ++c->child_env_count;
+        return true;
+    }
     if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment")) {
         char *end;
         double value=strtod(s,&end);
@@ -686,9 +705,13 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     }
     if (strcmp(section, "main")) return false;
     if (!strcmp(key, "include")) return import_path(c, s);
-    if (!strcmp(key, "pad"))
-        return dimension(&s, &style->pad_x) && *s++ == 'x' &&
-               dimension(&s, &style->pad_y) && !*s;
+    if (!strcmp(key, "pad")) {
+        uint16_t x, y;
+        if (!dimension(&s, &x) || *s++ != 'x' || !dimension(&s, &y) || *s) return false;
+        style->pad_x = x;
+        style->pad_y = y;
+        return true;
+    }
     if (!strcmp(key, "selection-target")) {
         if (!strcmp(s,"none")) c->selection_target=TERMOLE_SELECTION_NONE;
         else if (!strcmp(s,"primary")) c->selection_target=TERMOLE_SELECTION_PRIMARY;
@@ -870,7 +893,7 @@ static bool apply_table(toml_datum_t root, startup_config *out)
         const char *section = root.u.tab.key[i];
         toml_datum_t table = root.u.tab.value[i];
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
-            (strcmp(section, "main") && strcmp(section, "colors") &&
+            (strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
              strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "mouse") &&
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&

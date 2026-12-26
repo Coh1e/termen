@@ -511,6 +511,7 @@ int wmain(int argc,wchar_t **argv)
     int status=parse_cli(argc,argv,&cli);
     if (status>=0) return status;
     status=run_cli(argc,argv,cli,&cli.host);
+    free(cli.owned_environment);
     script_close(cli.host);
     return status;
 }

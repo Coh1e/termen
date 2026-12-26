@@ -32,6 +32,9 @@ typedef struct {
     char word_delimiters[4096];
     char title[1024], family[256], shell[4096];
     config_char directory[4096];
+    /* Packed UTF-8 NAME=VALUE strings survive config copies and parser teardown. */
+    char child_env[8192];
+    size_t child_env_used, child_env_count;
     bool has_directory,directory_pending;
     uint16_t columns, rows;
     char families[256];

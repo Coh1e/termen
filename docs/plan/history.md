@@ -122,51 +122,51 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
 | src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 未测 | 待映射 | 未测 |
-| src/config.zig:345 | padding syntax | 未测 | 待映射 | 未测 |
-| src/config.zig:497 | login shell defaults off and accepts only booleans | 未测 | 待映射 | 未测 |
-| src/config.zig:668 | native frame colors and caption double click | 未测 | 待映射 | 未测 |
-| src/config.zig:781 | app-id uses the Windows UTF-16 limit | 未测 | 待映射 | 未测 |
-| src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 未测 | config | 双端通过 |
-| src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 未测 | 待映射 | 未测 |
-| src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 未测 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
-| src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 未测 | 待映射 | 未测 |
-| src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 未测 | 待映射 | 未测 |
-| src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 未测 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
-| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 未测 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
-| src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 未测 | 待映射 | 未测 |
-| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 未测 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
-| src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 未测 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
-| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 未测 | 待映射 | 未测 |
-| src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 未测 | 待映射 | 未测 |
-| src/config.zig:1520 | mouse defaults and strict boolean settings | 未测 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
-| src/config.zig:1535 | OSC 52 requires explicit permissions | 未测 | 待映射 | 未测 |
-| src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 未测 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
-| src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 未测 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
-| src/config.zig:1572 | history indicator validates position, single line text and color pair | 未测 | config | 双端通过 |
-| src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 未测 | config | 双端通过 |
-| src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 未测 | config_include | 部分覆盖 |
-| src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 未测 | config_include | 部分覆盖 |
-| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 未测 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
-| src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 未测 | 待映射 | 未测 |
-| src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 未测 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
-| src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 未测 | 待映射 | 未测 |
-| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 未测 | config | 替换字体保留单位，变体和小数待测 |
-| src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 未测 | 待映射 | 未测 |
-| src/config.zig:1829 | bell options and notification focus policy validate before replacement | 未测 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
-| src/config.zig:1860 | URL labels launch template validates before replacing active settings | 未测 | 待映射 | 未测 |
-| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 未测 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
-| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 未测 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
-| src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 未测 | 待映射 | 未测 |
-| src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 未测 | 待映射 | 未测 |
-| src/config.zig:1955 | frame timer rejects unrecognized sinks | 未测 | 待映射 | 未测 |
-| src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 未测 | 待映射 | 未测 |
-| src/config.zig:1976 | offscreen Direct2D surface depth configuration | 未测 | 待映射 | 未测 |
-| src/config.zig:1988 | sixel palette and decoder toggle validate independently | 未测 | 待映射 | 未测 |
-| src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 未测 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
-| src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 未测 | 待映射 | 未测 |
-| src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 未测 | config、software | 双端通过 |
-| src/config.zig:2047 | color aliases and numeric palette slots share validation | 未测 | config | 通过 |
-| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 未测 | 待映射 | 未测 |
+| src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边与居中模式未覆盖 |
+| src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | 待映射 | 未测 |
+| src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | 未测 |
+| src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | 待映射 | 未测 |
+| src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
+| src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | 待映射 | 未测 |
+| src/config.zig:1361 | text bindings decode literal UTF-8 and arbitrary bytes before validating shortcuts | 通过 | config、windows_reload、x11_target_primary | 双端解码、冲突和删除通过，ConPTY 读回中文、NUL、ESC [ A，Linux 另验 FF |
+| src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 通过 | 待映射 | 未测 |
+| src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 通过 | config、child_directory | 空值、中文等号、TERM、非法键和值及子进程覆盖顺序双端通过 |
+| src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 通过 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
+| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 通过 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
+| src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | 待映射 | 未测 |
+| src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
+| src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
+| src/config.zig:1492 | render workers default to automatic and accept nonnegative integers | 通过 | 待映射 | 未测 |
+| src/config.zig:1506 | interactive resizing accepts only integer delays and boolean switches | 通过 | 待映射 | 未测 |
+| src/config.zig:1520 | mouse defaults and strict boolean settings | 通过 | config、windows_reload、x11_wheel_reload | 两个鼠标选项默认值与严格布尔通过，Xvfb 指针图像和 Windows 模拟指针通过，触摸延迟待补 |
+| src/config.zig:1535 | OSC 52 requires explicit permissions | 通过 | 待映射 | 未测 |
+| src/config.zig:1544 | selection targets and Shift Insert respect explicit bindings | 通过 | config、control_keys、x11_target_* | 默认主选区、非法目标、显式改绑与禁用后 PTY 收到 Shift+Insert 通过 |
+| src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 通过 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
+| src/config.zig:1572 | history indicator validates position, single line text and color pair | 通过 | config | 双端通过 |
+| src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 通过 | config | 双端通过 |
+| src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 通过 | config_include | 部分覆盖 |
+| src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 通过 | config_include | 部分覆盖 |
+| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
+| src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | 待映射 | 未测 |
+| src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
+| src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | 待映射 | 未测 |
+| src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，变体和小数待测 |
+| src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | 待映射 | 未测 |
+| src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
+| src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | 待映射 | 未测 |
+| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
+| src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
+| src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | 待映射 | 未测 |
+| src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | 待映射 | 未测 |
+| src/config.zig:1955 | frame timer rejects unrecognized sinks | 通过 | 待映射 | 未测 |
+| src/config.zig:1963 | offscreen Direct2D bitmap scaling filter configuration | 通过 | 待映射 | 未测 |
+| src/config.zig:1976 | offscreen Direct2D surface depth configuration | 通过 | 待映射 | 未测 |
+| src/config.zig:1988 | sixel palette and decoder toggle validate independently | 通过 | 待映射 | 未测 |
+| src/config.zig:1999 | grapheme and overflow toggles default on and require boolean values | 通过 | config | 字素开关和宽度方法通过，overflowing-glyphs 待测 |
+| src/config.zig:2018 | box drawing options support font fallback, patterned shades and fractional strokes | 通过 | 待映射 | 未测 |
+| src/config.zig:2034 | bold and dim intensity settings follow theme boundaries | 通过 | config、software | 双端通过 |
+| src/config.zig:2047 | color aliases and numeric palette slots share validation | 通过 | config | 通过 |
+| src/config.zig:2062 | pipe action owns the command and requires a valid binding | 通过 | 待映射 | 未测 |
 | src/conpty.zig:146 | embedded console pair loads without the install directory | 未测 | 待映射 | 未测 |
 | src/main.zig:12 | 匿名导入测试 | 未测 | 待映射 | 未测 |
 | src/mouse_bindings.zig:131 | mouse defaults, overrides, counts and conflict handling | 未测 | 待映射 | 未测 |

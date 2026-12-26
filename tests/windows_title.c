@@ -46,6 +46,15 @@ int main(int argc, char **argv)
         wchar_t value[64];
         if (!GetEnvironmentVariableW(L"TERMOLE_ENV_TEST", value, ARRAYSIZE(value)) ||
             wcscmp(value, L"中文 a=b")) return 13;
+        if (!GetEnvironmentVariableW(L"config_var", value, ARRAYSIZE(value)) ||
+            wcscmp(value, L"中文=1")) return 16;
+        if (!GetEnvironmentVariableW(L"TERM", value, ARRAYSIZE(value)) ||
+            wcscmp(value, L"xterm-256color")) return 17;
+        if (!GetEnvironmentVariableW(L"SCRIPT_VAR", value, ARRAYSIZE(value)) ||
+            wcscmp(value, L"after")) return 18;
+        SetLastError(ERROR_SUCCESS);
+        if (GetEnvironmentVariableW(L"CONFIG_EMPTY", value, ARRAYSIZE(value)) ||
+            GetLastError() == ERROR_ENVVAR_NOT_FOUND) return 19;
         return GetFileAttributesW(L"cwd.marker")==INVALID_FILE_ATTRIBUTES ? 12 : 0;
     }
     if (argc == 1) {

@@ -569,6 +569,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
     startup_config *config = host->config;
     startup_config next = *config;
     const char *section = !strncmp(key, "main.", 5) ? "main" :
+                          !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
                           !strncmp(key, "bell.", 5) ? "bell" :
