@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充 Pipe 快捷键和窗口测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 39 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 185 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 80/80、Linux 77/77 通过，均无跳过，见 build/history/fresh-pipekeys.xml 和 build/pipeactions-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
+补充 Pipe 接收程序环境与启动失败测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 39 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 184 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 80/80、Linux 77/77 通过，均无跳过，见 build/history/fresh-pipeenv.xml 和 build/pipeenv-linux.xml。旧版 Direct2D 的 BMP 标签、空心光标、反色用例见 build/history/zig-bmpcursor-names.log。主题、URL 样式和滚动指示器用例见 build/history/zig-recolor-names.log。旧版 VT 的五项 XTGETTCAP 与 RIS 用例已逐名重跑通过，见 build/history/zig-caps-names.log。新版仅回应已实现的能力，完整名称表仍待核对。
 
 ### 第一轮先复现用户现场
 
@@ -204,7 +204,7 @@ scrollback.lines 按旧版仅在启动时生效，默认 1000，0 禁用。解�
 
 ## CLI、PTY、Session 与 Pipe
 
-文本动作的接收进程与写线程已在两端通过 pipe_job。5 路并发，正常、空输入、1 MiB 写入均收到 EOF 并返回 7，提前关闭和停读取消分别返回 42、9，未观察到接收程序的 stdout/stderr 标记。旧 C t25_pipe_runner 首次创建临时目录失败，见 build/history/old-pipe-runner.xml。仅将 TEMP、TMP 指向 build/history/tmp 后原版通过，见 old-pipe-runner-workspace.log。旧 Zig 两项用例见 zig-pjtest-names.log。四种来源已接入 TOML 键盘动作及窗口生命周期。Windows 和 X11 从 28 行输出中分别核对屏幕第 5 至 28 行、历史第 3 至 4 行、选区 27 和命令输出 28。接收进程返回 7 后会话继续交互。旧 C t25_pipe_e2e 的多行选区末行填充仍待对照。Windows 定向测试首次新终端参数探针失败，复跑与全套均通过，原因未确定。Linux 首轮窗口用例失败见 build/pipekeys-linux.log，输出同步由重复校验全调色板改为仅查询未变的背景色后通过。
+文本动作的接收进程与写线程已在两端通过 pipe_job。5 路并发，正常、空输入、1 MiB 写入均收到 EOF 并返回 7，提前关闭和停读取消分别返回 42、9，未观察到接收程序的 stdout/stderr 标记。旧 C t25_pipe_runner 首次创建临时目录失败，见 build/history/old-pipe-runner.xml。仅将 TEMP、TMP 指向 build/history/tmp 后原版通过，见 old-pipe-runner-workspace.log。旧 Zig 两项用例见 zig-pjtest-names.log。四种来源已接入 TOML 键盘动作及窗口生命周期。Windows 和 X11 从 28 行输出中分别核对屏幕第 5 至 28 行、历史第 3 至 4 行、选区 27 和命令输出 28。接收进程返回 7 后会话继续交互。Pipe 接收程序沿用本机 OSC 7 目录解析和配置环境，Windows 核对 C 盘根目录与宿主变量不变，X11 核对含中文和空格的目录，两端均用含中文和等号的值覆盖父进程同名变量。旧 Zig session.zig:1540 和 window.zig:3916 已逐名重跑，见 build/history/zig-empty-names.log。旧 C t25_pipe_e2e 要求选区每行补全未写入的空格，当前选区快照裁掉行尾未写入单元，待确认取舍。Windows 定向测试首次新终端参数探针失败，复跑与全套均通过，原因未确定。Linux 首轮窗口用例失败见 build/pipekeys-linux.log，输出同步由重复校验全调色板改为仅查询未变的背景色后通过。
 
 pipe_stream 在关闭输入前验证原始字节和诊断去向，关闭后检查尾字节与退出码。Windows 当前 Release 复跑旧 C t26_cli_pipelines 通过，临时脚本仅将 --stdio 替换为 --pipe -e，见 build/history/current-cli-pipelines.log。未覆盖旧别名和文本动作。Windows 首轮 session_contract 同步输出超时检查失败，见 build/history/pipe-sync-first.log。测试改用单调时钟确认等待满指定时长，保持 1000 ms 上限及模式查询断言，连续十次通过，见 build/history/sync-repeat.log。首次失败原因未独立证实。
 

@@ -8,7 +8,7 @@ static int pipe_received(int index)
     FILE *file=_wfopen(name,L"rb");
 #else
     char name[32];
-    snprintf(name,sizeof name,"probe.%d",index);
+    snprintf(name,sizeof name,"pipe 目录/probe.%d",index);
     FILE *file=fopen(name,"rb");
 #endif
     if (!file) return 0;

@@ -64,7 +64,9 @@ int main(int argc,char **argv)
     CHECK(data);
     for (size_t i=0;i<LARGE;++i) data[i]=(unsigned char)i;
 #ifdef _WIN32
-    CHECK(!pipe_job_start("termole-missing-pipe-recipient.exe",data,LARGE,&error) && error);
+    CHECK(!pipe_job_start("termole-missing-pipe-recipient.exe",data,LARGE,&error) &&
+          error && strstr(error,"could not start"));
+    CHECK(!pipe_job_start("",data,LARGE,&error) && error && strstr(error,"invalid pipe command"));
 #endif
     for (int i=0;i<5;++i) {
         char cmd[4096];

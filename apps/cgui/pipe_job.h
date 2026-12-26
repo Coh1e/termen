@@ -1,10 +1,12 @@
 #pragma once
+#include "config.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 typedef struct pipe_job pipe_job;
-void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size);
+void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size,
+                    const startup_config *cfg,const char *uri);
 void pipe_jobs_reap(pipe_job **jobs,bool closing);
 /* Copies the snapshot. The caller retains its data even when launch fails. */
 pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const char **error);

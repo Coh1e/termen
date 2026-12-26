@@ -41,7 +41,7 @@ static const struct {
     COLORREF background;
 } steps[] = {
     {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
-     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback='[windows_reload.exe pipe-sink 1] F2'\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
+     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback='[windows_reload.exe pipe-sink 1] F2'\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
@@ -178,7 +178,7 @@ static int child(void)
     for (int i=1;i<=28;++i)
         len+=snprintf(history+len,sizeof history-len,"%s%s\033[48;2;%d;80;90m    \033[0m%d",
                       i==1 ? "\033[H" : "\r\n",i==3 ? "\033[5;4;38;2;120;160;201m" : i==4 ? "\033]133;A\a" : "",i+20,i);
-    len+=snprintf(history+len,sizeof history-len,PIPE_MARK "\033]2;PipeReady\a");
+    len+=snprintf(history+len,sizeof history-len,PIPE_MARK "\033]7;file:///C:/\a\033]2;PipeReady\a");
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&received,1,&n,NULL) ||
         n!=1 || received!='~') return 39;
     len=snprintf(history,sizeof history,"\033[12;1Hhttps://termole.invalid\033[6;1H\033[2K" GESTURE_FIRST
@@ -587,6 +587,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         }
         while (next_pipe<4 && pipe_received(next_pipe)) next_pipe++;
         if (next_pipe==4) {
+            wchar_t original[32];
+            if (!GetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",original,32) || wcscmp(original,L"parent")) goto fail;
             next_pipe++;
             termole_cview_clear_selection(cv);
             SendMessageW(view,WM_CHAR,'~',1);
@@ -840,6 +842,9 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"pipe-sink")) {
         wchar_t name[MAX_PATH+8];
         if (!GetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path,MAX_PATH)) return 8;
+        wchar_t cwd[MAX_PATH],value[64];
+        if (!GetCurrentDirectoryW(MAX_PATH,cwd) || wcscmp(cwd,L"C:\\") ||
+            !GetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",value,64) || wcscmp(value,L"中文=ok")) return 10;
         swprintf(name,MAX_PATH+8,L"%ls.%d",path,atoi(argv[2]));
         _setmode(_fileno(stdin),_O_BINARY);
         char data[512];
@@ -875,7 +880,8 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1],"child")) return child();
     wchar_t dir[MAX_PATH], exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
-        !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path)) return 2;
+        !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path) ||
+        !SetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",L"parent")) return 2;
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
     physical_test=argc==2 && !strcmp(argv[1],"physical-reload");
     if (physical_test || (argc==2 && !strcmp(argv[1],"font-reload"))) {

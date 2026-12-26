@@ -264,6 +264,9 @@ static int wheel_probe(Display *d, Window win)
     for (int i=1;i<=28;++i)
         printf("%s%s\033[48;2;%d;80;90m    \033[0m%d",i==1 ? "\033[H" : "\r\n",
                i==3 ? "\033[5;4;38;2;120;160;201m" : "",i+20,i);
+    char pipe_dir[512];
+    if (!getcwd(pipe_dir,sizeof pipe_dir)) return 125;
+    printf("\033]7;file://%s/pipe%%20目录\a",pipe_dir);
     fputs(PIPE_MARK "\033]11;?\a",stdout);
     fflush(stdout);
     if (!expect_reply("\033]11;rgb:2828/2c2c/3434\a") || !send_chord(d,win,XK_F6,0)) return 121;
@@ -713,7 +716,8 @@ int main(int argc, char **argv)
         "jump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\n"
         "search-box-no-match='ffffff ab2345'\nscrollback-indicator='ffffff ff00ff'\n";
     char settings[2048];
-    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\npipe-visible='[cat > probe.0; exit 7] F1'\npipe-scrollback='[cat > probe.1; exit 7] F2'\npipe-selected='[cat > probe.2; exit 7] F3'\npipe-command-output='[cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
+    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2'\npipe-selected='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'",overlay);
+    if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
     if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
@@ -750,6 +754,7 @@ int main(int argc, char **argv)
         unlink("工作 目录/spawned.cwd");
         rmdir("工作 目录");
         unlink("spawned.cwd");
+        if (rmdir("pipe 目录")) ok=0;
         unlink("wheel.toml");
     }
     if (dpi) unlink("dpi.toml");

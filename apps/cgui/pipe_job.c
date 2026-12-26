@@ -94,7 +94,8 @@ void pipe_job_cancel(pipe_job *job)
     job->joined=true;
 }
 
-pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const char **error)
+static pipe_job *start_in(const char *command,const void *data,size_t size,const char **error,
+                          const startup_config *cfg,const config_char *cwd)
 {
     *error="invalid pipe command or snapshot";
     if (!command || !*command || (!data && size) || size>SIZE_MAX-sizeof(pipe_job)) return NULL;
@@ -110,7 +111,7 @@ pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const 
     if (SetHandleInformation(reader,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT))
         job->thread=CreateThread(NULL,0,deliver,job,0,NULL);
     if (!job->thread) { CloseHandle(reader); CloseHandle(job->writer); goto fail; }
-    bool ok=gui_spawn_hidden(command,reader,&job->process);
+    bool ok=gui_spawn_hidden(command,reader,&job->process,cfg,cwd);
     CloseHandle(reader);
 #else
     atomic_init(&job->stop,false);
@@ -128,7 +129,7 @@ pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const 
         close(fd[0]); close(fd[1]); goto fail;
     }
     char *args[]={"sh","-c",(char *)command,NULL};
-    bool ok=gui_spawn_redirected(&job->process,"/bin/sh",args,fd[0]);
+    bool ok=gui_spawn_redirected(&job->process,"/bin/sh",args,fd[0],cfg,cwd);
     close(fd[0]);
 #endif
     if (!ok) {
@@ -141,6 +142,11 @@ pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const 
 fail:
     free(job);
     return NULL;
+}
+
+pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const char **error)
+{
+    return start_in(command,data,size,error,NULL,NULL);
 }
 
 bool pipe_job_poll(pipe_job *job,uint32_t *status,bool *written)
@@ -186,12 +192,14 @@ void pipe_jobs_reap(pipe_job **jobs,bool closing)
     }
 }
 
-void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size)
+void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size,
+                    const startup_config *cfg,const char *uri)
 {
     if (!data || !*command) return;
     pipe_jobs_reap(jobs,false);
     const char *error=NULL;
-    pipe_job *job=pipe_job_start(command,data,size,&error);
+    config_char path[4096];
+    pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path));
     if (!job) { fprintf(stderr,"termole: %s\n",error); return; }
     job->next=*jobs;
     *jobs=job;

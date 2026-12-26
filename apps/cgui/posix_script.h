@@ -16,7 +16,9 @@ static void pipe_snapshot(posix_view *v,bell_state *bell,const startup_config *c
     size_t size=0;
     char *data=action==ACTION_PIPE_SCROLLBACK ? posix_history_text(v,&size) :
         script_snapshot(v,(enum script_text)source,&size);
-    pipe_jobs_send(&bell->pipes,cfg->pipe_command[source],data,size);
+    char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+    if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
+    pipe_jobs_send(&bell->pipes,cfg->pipe_command[source],data,size,cfg,uri);
     free(data);
 }
 

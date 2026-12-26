@@ -109,7 +109,7 @@ primary-paste = "F9"
 
 在 `[key-bindings]` 中设置 `pipe-visible = '[my-filter] Control+F7'`，按 Ctrl+F7 会启动你指定的程序，把当前可见文本以 UTF-8 写入它的标准输入。将 `my-filter` 换成实际命令。Windows 直接启动程序，使用重定向时需显式调用 `cmd.exe /d /c`。Linux 通过 `/bin/sh -c` 执行。接收程序的输出不会写回终端。
 
-同样的写法也适用于 `pipe-scrollback`（仅已滚出的历史）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序沿用 Termole 进程的工作目录和环境。
+同样的写法也适用于 `pipe-scrollback`（仅已滚出的历史）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序优先使用 Shell 通过 OSC 7 报告的有效本机目录，否则使用配置的工作目录或继承 Termole 的工作目录。`[environment]` 中的变量会覆盖接收程序继承的同名变量。
 
 按 Ctrl+Shift+U 输入 Unicode 码点。输入最多六位十六进制数字，按退格修改，按 Enter 或空格发送，按 Esc、Q、Ctrl+C、Ctrl+D 或 Ctrl+G 取消。例如输入 `4E08` 后按 Enter 会发送“丈”。空值、代理项和超出 U+10FFFF 的值不会发送。`0000` 会发送一个零字节。
 

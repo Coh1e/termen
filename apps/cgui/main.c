@@ -454,7 +454,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 if (action==ACTION_PIPE_SCROLLBACK)
                     termole_session_get_scrollback_text(g_session,&data,&size);
                 else data=script_snapshot(g_view,(enum script_text)source,&size);
-                pipe_jobs_send(&bell.pipes,current.pipe_command[source],data,size);
+                char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+                if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
+                pipe_jobs_send(&bell.pipes,current.pipe_command[source],data,size,&current,uri);
                 termole_free(data);
                 continue;
             }

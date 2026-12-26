@@ -94,20 +94,32 @@ static bool append_path(wchar_t *line,const wchar_t *flag,const wchar_t *path)
 }
 #endif
 
+const config_char *receiver_directory(const startup_config *cfg,const char *uri,config_char path[4096])
+{
+    char host[256]={0};
+#ifdef _WIN32
+    DWORD length=sizeof host;
+    if (!GetComputerNameA(host,&length)) host[0]=0;
+    if (local_directory(uri,host,path,4096)) {
+        DWORD attributes=GetFileAttributesW(path);
+        if (attributes!=INVALID_FILE_ATTRIBUTES && (attributes&FILE_ATTRIBUTE_DIRECTORY)) return path;
+    }
+#else
+    if (gethostname(host,sizeof host-1)) host[0]=0;
+    struct stat st;
+    if (local_directory(uri,host,path,4096) && !stat(path,&st) &&
+        S_ISDIR(st.st_mode) && !access(path,X_OK)) return path;
+#endif
+    return cfg->has_directory ? cfg->directory : NULL;
+}
+
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
                     const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode)
 {
-    const config_char *directory=cfg->has_directory ? cfg->directory : NULL;
     config_char path[4096];
-    char host[256]={0};
+    const config_char *directory=receiver_directory(cfg,uri,path);
 #ifdef _WIN32
     (void)children;
-    DWORD length=sizeof host;
-    if (!GetComputerNameA(host,&length)) host[0]=0;
-    if (local_directory(uri,host,path,ARRAYSIZE(path))) {
-        DWORD attributes=GetFileAttributesW(path);
-        if (attributes!=INVALID_FILE_ATTRIBUTES && (attributes&FILE_ATTRIBUTE_DIRECTORY)) directory=path;
-    }
     wchar_t exe[32768],line[32768]=L"termole.exe";
     DWORD n=GetModuleFileNameW(NULL,exe,ARRAYSIZE(exe));
     if (!n || n>=ARRAYSIZE(exe) || !append_path(line,L"--config",config) ||
@@ -124,10 +136,6 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     CloseHandle(child.hProcess);
     return true;
 #else
-    if (gethostname(host,sizeof host-1)) host[0]=0;
-    struct stat st;
-    if (local_directory(uri,host,path,sizeof path) && !stat(path,&st) &&
-        S_ISDIR(st.st_mode) && !access(path,X_OK)) directory=path;
 #ifdef __APPLE__
     char exe[4096];
     uint32_t length=sizeof exe;

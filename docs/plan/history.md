@@ -254,7 +254,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1493 | stream completion observed with exit is delivered once with final status | 通过 | 待映射 | 未测 |
 | src/session.zig:1517 | stream rejects input after client exit even before the first poll | 通过 | 待映射 | 未测 |
 | src/session.zig:1526 | stream input applies backpressure and cancellation releases blocked writers | 通过 | 待映射 | 未测 |
-| src/session.zig:1540 | failed external launch releases a prestarted writer larger than the pipe | 通过 | 待映射 | 未测 |
+| src/session.zig:1540 | failed external launch releases a prestarted writer larger than the pipe | 通过 | pipe_job | Windows 通过，1 MiB 写入前启动失败与空命令分别报告，限时退出 |
 | src/session.zig:1548 | external poll returns before a delayed reader starts its final drain | 通过 | 待映射 | 未测 |
 | src/session.zig:1589 | external exit drains buffered bytes without waiting for unrelated output writers | 通过 | 待映射 | 未测 |
 | src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | 待映射 | 未测 |
@@ -520,7 +520,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 未测 | 待映射 | 未测 |
-| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 未测 | 待映射 | 未测 |
+| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | 待映射 | 未测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 未测 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 未测 | 待映射 | 未测 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 未测 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
