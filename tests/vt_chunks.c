@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <uchar.h>
 
 #define CHECK(expr) do { if (!(expr)) { \
     fprintf(stderr,"line %d sample=%u split=%zu: %s\n",__LINE__,sample,split,#expr); \
@@ -47,6 +48,90 @@ static void compare(termole_vt *ref,termole_vt *vt)
     }
 }
 
+/* Recorded from v0.2.9 vt.zig. '_' is an untouched cell and '~' the
+ * continuation of a double-width glyph. Spaces are actual printed spaces.
+ * Rows end at the last occupied cell. Remaining cells must be blank. */
+static const struct {
+    unsigned x,y;
+    const char32_t *line[8];
+} grids[]={
+    {16,5,{U"0123456789abcdefghijklmn",U"INFO 中~文~é🙂~",U"color!",U"──────────────────",U"abc��Z",U"abcdefghijklmnop"}},
+    {0,2,{U"0123456789abcdefgh",U"ijklmnopqrstuvwxyz"}},
+    {0,1,{U"0123456789abcdefghijklmnopqrstuvwxyz"}},
+    {2,3,{U"中~文~终~端~测~试~ abc数~",U"据~123",U"一~二~三~四~五~六~七~八~九~",U"十~"}},
+    {20,1,{U"中~文~终~端~测~试~ abc数~据~123",U"一~二~三~四~五~六~七~八~九~十~"}},
+    {7,1,{U"一\u0301~二~🙂~三~ abcdefghi",U"jklmnop"}},
+    {25,0,{U"一\u0301~二~🙂~三~ abcdefghijklmnop"}},
+    {14,1,{U"xycdefghijklmnop一~",U"abcdefghi中~xyz"}},
+    {14,1,{U"xycdefghijklmnop一~",U"abcdefghi中~xyz"}},
+    {5,1,{U"1234567890123456�A",U"����X"}},
+    {23,0,{U"1234567890123456�A����X"}},
+    {17,0,{U"中~文~终~端~测~试~abcdep"}},
+    {28,0,{U"中~文~终~端~测~试~abcdefghijklmnop"}},
+    {9,1,{U"_中~文~终~端~测~试~ ",U"_abcdefgh"}},
+    {9,1,{U"_中~文~终~端~测~试~ ",U"_abcdefgh"}},
+    {4,0,{U"_abc三~四~五~六~七~八~九~",U"x"}},
+    {4,0,{U"_abc三~四~五~六~七~八~九~",U"x"}},
+    {0,3,{U"INFO plain color end",U"INFO plain color end",U"INFO plain color end"}},
+    {6,0,{U"A三~二~Z"}},
+    {3,1,{U"__FGHIJ",U"__X"}},
+    {4,1,{U"abcdefg",U"__hi"}},
+    {5,1,{U"__abcd",U"__中~y"}},
+    {3,1,{U"__B",U"__C"}},
+    {6,1,{U"___abcd",U"__efghi"}},
+    {6,1,{U"",U"______X"}},
+    {2,1,{U"12cdefg890",U"ab_____hij"}},
+    {1,1,{U"__12345",U"X"}},
+    {9,0,{U"123456789X"}},
+    {3,0,{U"12Y456X890",U"abcdefghij"}},
+    {6,0,{U"123456Q890",U"abcdefghij"}},
+    {4,0,{U"123Z567890",U"abcdefghij"}},
+    {3,1,{U"1234567890",U"abc__dehij"}},
+    {3,1,{U"1234567890",U"abcfg__hij"}},
+    {3,1,{U"1234567890",U"abc"}},
+    {2,0,{U"12_____890",U"ab34567hij"}},
+    {2,0,{U"12cdefg890",U"ab_____hij"}},
+    {3,0,{U"12Q4567890",U"abcdefghij"}},
+    {2,0,{U"123___7890",U"abc___ghij"}},
+    {9,0,{U"123456789Z",U"abcdefghij"}},
+    {9,0,{U"1234567890",U"abcdefghij"}},
+    {3,0,{U"12!4567890",U"abcdefghij"}},
+    {6,0,{U"123456!890",U"abcdefghij"}},
+    {6,0,{U"123456!890",U"abcdefghij"}},
+};
+
+static void check_grid(termole_vt *vt,unsigned index)
+{
+    const termole_frame *f;
+    CHECK(index<sizeof grids/sizeof *grids && !termole_vt_frame(vt,&f));
+    CHECK(f->cursor_column==grids[index].x && f->cursor_row==grids[index].y);
+    for (unsigned y=0;y<f->rows;++y) {
+        const char32_t *p=grids[index].line[y];
+        if (!p) p=U"";
+        for (unsigned x=0;x<f->columns;++x) {
+            const termole_cell *c=f->cells+y*f->columns+x;
+            uint32_t cp=*p ? *p++ : '_';
+            int tail=cp=='~';
+            if (cp=='_' || tail) cp=0;
+            uint32_t mark=*p==0x301 ? *p++ : 0;
+            unsigned width=*p=='~' ? 2 : 1;
+            int info=(index==0 && y==1 && x<4) || (index==17 && y<3 && x<4);
+            int color=(index==0 && y==2 && x<5) || (index==17 && y<3 && x>=11 && x<16);
+            int rgb=index==0 && y==2 && x==5;
+            if (c->codepoint_count!=(cp!=0)+(mark!=0) || c->codepoints[0]!=cp ||
+                c->codepoints[1]!=mark || c->continuation!=tail || (!tail && c->width!=width) ||
+                !!(c->attributes&TERMOLE_CELL_BOLD)!=info || !c->background_is_default ||
+                c->foreground_slot!=(info ? 3 : color ? 209 : 0) ||
+                c->foreground_is_default!=(!info && !color && !rgb) || (rgb && c->foreground!=0x05080c)) {
+                fprintf(stderr,"grid=%u row=%u column=%u expected=%u got=%u\n",
+                        index,y,x,cp,c->codepoints[0]);
+                CHECK(0);
+            }
+        }
+        CHECK(!*p);
+    }
+}
+
 static void check_row(termole_vt *vt,int row,int start)
 {
     const char text[]="INFO plain color end";
@@ -64,7 +149,7 @@ static void check_row(termole_vt *vt,int row,int start)
     }
 }
 
-static void run(const char *data,size_t n,unsigned cols,unsigned rows,int two_parts)
+static void run(const char *data,size_t n,unsigned cols,unsigned rows,int two_parts,unsigned grid)
 {
     termole_vt *ref=create(cols,rows),*vt=create(cols,rows);
     feed(ref,data,n);
@@ -75,6 +160,7 @@ static void run(const char *data,size_t n,unsigned cols,unsigned rows,int two_pa
     } else {
         for (size_t i=0;i<n;i+=split) feed(vt,data+i,n-i<split ? n-i : split);
     }
+    check_grid(vt,grid);
     compare(ref,vt);
     if (rows==4) {
         for (int i=0;i<800;++i) check_row(vt,i,i ? 0 : 16);
@@ -98,7 +184,7 @@ int main(void)
     const size_t chunks[]={1,2,7,16,23,64,sizeof printable-1};
     for (size_t i=0;i<sizeof chunks/sizeof *chunks;i++) {
         split=chunks[i];
-        run(printable,sizeof printable-1,28,8,0);
+        run(printable,sizeof printable-1,28,8,0,0);
     }
     const char *runs[]={
         "0123456789abcdefghijklmnopqrstuvwxyz\r\n",
@@ -110,13 +196,15 @@ int main(void)
         "\033[?69h\033[2;14s\033[?6h中文终端测试 abcdefgh",
         "一二三四五六七八九\r\nx\033[1;2Habc"
     };
+    unsigned grid=1;
     for (size_t i=0;i<sizeof runs/sizeof *runs;i++) {
         ++sample;
         size_t n=strlen(runs[i]);
         for (split=0;split<=n;++split) {
-            run(runs[i],n,18,5,1);
-            run(runs[i],n,64,5,1);
+            run(runs[i],n,18,5,1,grid);
+            run(runs[i],n,64,5,1,grid+1);
         }
+        grid+=2;
     }
     ++sample;
     const char row[]="\033[1;32mINFO\033[0m plain \033[38;5;208mcolor\033[m end\r\n";
@@ -127,7 +215,45 @@ int main(void)
     const size_t reads[]={16384,32768,sizeof data};
     for (size_t i=0;i<sizeof reads/sizeof *reads;i++) {
         split=reads[i];
-        run(data,sizeof data,48,4,0);
+        run(data,sizeof data,48,4,0,grid);
     }
+    ++grid;
+#define WINDOW "1234567890\r\nabcdefghij\033[?69h\033[3;7s\033[?6h"
+    const char *margins[]={
+        "A\ufe0f三\ufe0f二\ufe0eZ",
+        "\033[?69h\033[3;7s\033[?6habcdeFGHIJX",
+        "\033[?69h\033[3;7sabcdefghi",
+        "\033[?69h\033[3;7s\033[?6habcd中y",
+        "\033[?69h\033[3;7s\033[?6hA\rB\r\nC",
+        "\033[?69h\033[3;7s\033[?6h\033[2;2Habcdefghi",
+        "\033[?69h\033[3;7s\033[?6h\033[99;99HX",
+        "1234567890\r\nabcdefghij\033[?69h\033[3;7s\033[?6h\033[2;1H\n",
+        "\033[?69h\033[3;7s\033[?6h12345\033[?69lX",
+        "\033[?7l1234567890\033[?7hX",
+        WINDOW "\033[99CX\033[99DY",
+        WINDOW "\tQ",
+        WINDOW "\033[2GZ",
+        WINDOW "\033[2;2H\033[2@",
+        WINDOW "\033[2;2H\033[2P",
+        WINDOW "\033[2;2H\033[99X",
+        WINDOW "\033[1;2H\033[L",
+        WINDOW "\033[1;2H\033[M",
+        WINDOW "\033[2;2H\033[99FQ",
+        WINDOW "\033[1;2;2;4$z",
+        WINDOW "\033[?6l\033[10GZ",
+        WINDOW "\033[?6l\033[10G\033[3P",
+        WINDOW "\033[?6l\033[10G\033[99D!",
+        WINDOW "\033[?6l\033[99C!",
+        WINDOW "\033[?6l\033[5G\033[99C!",
+    };
+#undef WINDOW
+    for (size_t i=0;i<sizeof margins/sizeof *margins;i++) {
+        ++sample;
+        termole_vt *vt=create(10,2);
+        for (split=0;margins[i][split];++split) feed(vt,margins[i]+split,1);
+        check_grid(vt,grid++);
+        termole_vt_free(vt);
+    }
+    CHECK(grid==sizeof grids/sizeof *grids);
     return 0;
 }

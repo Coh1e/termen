@@ -49,7 +49,7 @@ uint32_t color_rgb(uint32_t color)
 
 Terminal::Terminal(uint16_t columns, uint16_t rows, uint32_t history_limit)
     : columns_(columns == 0 ? 80 : columns), rows_(rows == 0 ? 24 : rows),
-      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), prompts_(rows_), wraps_(rows_), scroll_bottom_(rows_ - 1)
+      cells_(static_cast<size_t>(columns_) * rows_, Cell{}), prompts_(rows_), wraps_(rows_), scroll_bottom_(rows_ - 1), right_(columns_ - 1)
 {
     reset_tabs();
     set_colors({nullptr,kDefaultForeground,kDefaultBackground});
@@ -83,14 +83,16 @@ void Terminal::reset_tabs()
 void Terminal::move_tabs(int direction,int count,bool fallback)
 {
     int target=cursor_column_;
-    for (int i=target+direction;i>=0 && i<columns_;i+=direction) {
+    const int first=target>=left_ ? left_ : 0;
+    const int end=line_limit();
+    for (int i=target+direction;i>=first && i<end;i+=direction) {
         if (!tabs_[i]) continue;
         target=i;
         if (!--count) break;
     }
     // HT falls back to the right margin. CHT and CBT only visit real stops.
     if (target==cursor_column_ && !fallback) return;
-    cursor_column_=static_cast<uint16_t>(fallback && count ? columns_-1 : target);
+    cursor_column_=static_cast<uint16_t>(fallback && count ? end-1 : target);
     wrap_pending_=false;
 }
 
@@ -101,7 +103,9 @@ void Terminal::reset_modes()
     leave_alternate_screen();
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
-    origin_mode_ = false;
+    left_ = 0;
+    right_ = columns_ - 1;
+    origin_mode_ = horizontal_margins_ = false;
     reverse_video_ = false;
     mouse_mode_ = 0;
     mouse_format_ = 0;
@@ -339,6 +343,8 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     cursor_row_ = std::min(cursor_row_, static_cast<uint16_t>(rows_ - 1));
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
+    left_ = 0;
+    right_ = columns_ - 1;
 }
 
 void Terminal::input(char32_t codepoint, bool malformed)
@@ -646,7 +652,7 @@ void Terminal::handle_escape(char32_t codepoint)
         linefeed();
         break;
     case U'E':
-        cursor_column_ = 0;
+        cursor_column_ = left_;
         linefeed();
         break;
     case U'M':
@@ -803,6 +809,8 @@ void Terminal::enter_alternate_screen()
     wrap_pending_ = false;
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
+    left_ = 0;
+    right_ = columns_ - 1;
 }
 
 void Terminal::leave_alternate_screen()
@@ -828,6 +836,14 @@ void Terminal::leave_alternate_screen()
     wrap_pending_ = primary_pending_;
     scroll_top_ = 0;
     scroll_bottom_ = static_cast<uint16_t>(rows_ - 1);
+    left_ = 0;
+    right_ = columns_ - 1;
+}
+
+int Terminal::absolute_column(int column) const
+{
+    if (origin_mode_) return std::clamp<int>(left_ + column, left_, right_);
+    return std::clamp(column, 0, columns_ - 1);
 }
 
 void Terminal::set_scroll_region(int top, int bottom)
@@ -840,7 +856,7 @@ void Terminal::set_scroll_region(int top, int bottom)
     }
     scroll_top_ = static_cast<uint16_t>(top);
     scroll_bottom_ = static_cast<uint16_t>(bottom);
-    cursor_column_ = 0;
+    cursor_column_ = absolute_column(0);
     cursor_row_ = origin_mode_ ? scroll_top_ : 0;
     wrap_pending_ = false;
 }
@@ -977,28 +993,29 @@ void Terminal::dispatch_csi(char32_t final)
     }
     case U'C':
         cursor_column_ = static_cast<uint16_t>(
-            std::clamp(static_cast<int>(cursor_column_) + std::max(1, param(0, 1)), 0, columns_ - 1));
+            std::clamp(static_cast<int>(cursor_column_) + std::max(1, param(0, 1)), 0, line_limit() - 1));
         wrap_pending_ = false;
         break;
     case U'D':
         cursor_column_ = static_cast<uint16_t>(
-            std::clamp(static_cast<int>(cursor_column_) - std::max(1, param(0, 1)), 0, columns_ - 1));
+            std::clamp(static_cast<int>(cursor_column_) - std::max(1, param(0, 1)),
+                       cursor_column_ >= left_ ? left_ : 0, columns_ - 1));
         wrap_pending_ = false;
         break;
     case U'E':
         cursor_row_ = static_cast<uint16_t>(
             std::clamp(static_cast<int>(cursor_row_) + std::max(1, param(0, 1)), 0, rows_ - 1));
-        cursor_column_ = 0;
+        cursor_column_ = left_;
         wrap_pending_ = false;
         break;
     case U'F':
         cursor_row_ = static_cast<uint16_t>(
             std::clamp(static_cast<int>(cursor_row_) - std::max(1, param(0, 1)), 0, rows_ - 1));
-        cursor_column_ = 0;
+        cursor_column_ = left_;
         wrap_pending_ = false;
         break;
     case U'G': case U'`':
-        cursor_column_ = static_cast<uint16_t>(std::clamp(param(0, 1) - 1, 0, columns_ - 1));
+        cursor_column_ = static_cast<uint16_t>(absolute_column(param(0, 1) - 1));
         wrap_pending_ = false;
         break;
     case U'H':
@@ -1008,7 +1025,7 @@ void Terminal::dispatch_csi(char32_t final)
                                            static_cast<int>(scroll_bottom_));
         else row = std::clamp(row, 0, static_cast<int>(rows_) - 1);
         cursor_row_ = static_cast<uint16_t>(row);
-        cursor_column_ = static_cast<uint16_t>(std::clamp(param(1, 1) - 1, 0, columns_ - 1));
+        cursor_column_ = static_cast<uint16_t>(absolute_column(param(1, 1) - 1));
         wrap_pending_ = false;
         break;
     }
@@ -1040,7 +1057,7 @@ void Terminal::dispatch_csi(char32_t final)
         break;
     case U'a':
         cursor_column_ = static_cast<uint16_t>(
-            std::clamp(static_cast<int>(cursor_column_) + std::max(1, param(0, 1)), 0, columns_ - 1));
+            std::clamp(static_cast<int>(cursor_column_) + std::max(1, param(0, 1)), 0, line_limit() - 1));
         wrap_pending_ = false;
         break;
     case U'b':
@@ -1104,7 +1121,8 @@ void Terminal::dispatch_csi(char32_t final)
             char buffer[32]{};
             int row = cursor_row_ + 1 - (origin_mode_ ? scroll_top_ : 0);
             std::snprintf(buffer, sizeof(buffer), "\x1b[%s%d;%dR",
-                          private_marker_ == U'?' ? "?" : "", std::max(1, row), cursor_column_ + 1);
+                          private_marker_ == U'?' ? "?" : "", std::max(1, row),
+                          std::max(1, cursor_column_ + 1 - (origin_mode_ ? left_ : 0)));
             respond(buffer);
         }
         break;
@@ -1123,7 +1141,18 @@ void Terminal::dispatch_csi(char32_t final)
         }
         break;
     case U's':
-        save_cursor();
+        if (!horizontal_margins_) save_cursor();
+        else if (params_.size() <= 2 && !private_marker_) {
+            const int left = std::max(1, param(0,1)) - 1;
+            const int end = param(1,0);
+            const int right = std::min<int>(columns_, end ? end : columns_) - 1;
+            if (left >= right) break;
+            left_ = left;
+            right_ = right;
+            cursor_column_ = absolute_column(0);
+            cursor_row_ = origin_mode_ ? scroll_top_ : 0;
+            wrap_pending_ = false;
+        }
         break;
     case U'u':
         restore_cursor();
@@ -1634,14 +1663,14 @@ void Terminal::execute_control(char32_t codepoint)
     case 0x8E: charsets_.single=2; break;
     case 0x8F: charsets_.single=3; break;
     case 0x0D: // CR
-        cursor_column_ = 0;
+        cursor_column_ = origin_mode_ || cursor_column_ >= left_ ? left_ : 0;
         wrap_pending_ = false;
         break;
     case 0x84: // IND (C1)
         linefeed();
         break;
     case 0x85: // NEL (C1)
-        cursor_column_ = 0;
+        cursor_column_ = left_;
         linefeed();
         break;
     case 0x8D: // RI (C1)
@@ -1669,12 +1698,15 @@ void Terminal::edit_rectangle(char32_t op)
     const int origin = origin_mode_ ? scroll_top_ : 0;
     const int rows = origin_mode_ ? scroll_bottom_ - origin + 1 : rows_;
     const int top = std::max(0, param(fill, 1) - 1);
-    const int left = std::max(0, param(fill + 1, 1) - 1);
+    const int start_column = origin_mode_ ? left_ : 0;
+    const int columns = origin_mode_ ? right_ + 1 - left_ : columns_;
+    const int left = std::max(0, param(fill + 1, 1) - 1) + start_column;
     const int bottom = param(fill + 2, 0), right = param(fill + 3, 0);
     const int y = copy ? std::max(0, param(5, 1) - 1) : top;
-    const int x = copy ? std::max(0, param(6, 1) - 1) : left;
+    const int x = copy ? std::max(0, param(6, 1) - 1) + start_column : left;
     const int height = std::min(rows - y, std::min(rows, bottom ? bottom : rows) - top);
-    const int width = std::min(columns_ - x, std::min<int>(columns_, right ? right : columns_) - left);
+    const int width = std::min(columns + start_column - x,
+        std::min(columns, right ? right : columns) + start_column - left);
     if (height <= 0 || width <= 0 || (copy && y == top && x == left)) return;
 
     uint16_t set = 0, clear = 0;
@@ -1763,10 +1795,11 @@ void Terminal::append_combining(char32_t codepoint)
     }
     while (column > 0 && at(column,row).continuation) --column;
     Cell& cell = at(static_cast<uint16_t>(column), static_cast<uint16_t>(row));
+    if ((codepoint == 0xfe0e || codepoint == 0xfe0f) && !termole_emoji_base(cell.character)) return;
     if (cell.combining.size() >= 16) return;
     cell.combining.push_back(codepoint);
     if (!cell.sized && grapheme_ && width_method_ == WidthMethod::DoubleWidth && codepoint == 0xfe0f &&
-        termole_emoji_base(cell.character) && cell.width == 1 && row == cursor_row_ && column + 1 < columns_) {
+        termole_emoji_base(cell.character) && cell.width == 1 && row == cursor_row_ && column + 1 < line_limit()) {
         clear_cell(static_cast<uint16_t>(column + 1), cursor_row_);
         cell.width = 2;
         Cell& tail = at(static_cast<uint16_t>(column + 1), cursor_row_);
@@ -1778,8 +1811,8 @@ void Terminal::append_combining(char32_t codepoint)
         tail.link = cell.link;
         tail.protected_cell = cell.protected_cell;
         tail.underline_color = cell.underline_color;
-        cursor_column_ = static_cast<uint16_t>(std::min(column + 2, columns_ - 1));
-        wrap_pending_ = auto_wrap_ && column + 2 >= columns_;
+        cursor_column_ = static_cast<uint16_t>(std::min(column + 2, line_limit() - 1));
+        wrap_pending_ = column + 2 >= line_limit();
     }
 }
 
@@ -1867,19 +1900,22 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
 {
     if (wrap_pending_) {
         if (auto_wrap_) {
-            cursor_column_ = 0;
-            linefeed(columns_);
+            const bool partial = left_ || right_ + 1 != columns_;
+            cursor_column_ = left_;
+            linefeed(partial ? 0 : columns_);
         }
         wrap_pending_ = false;
     }
 
     if (cursor_column_ >= columns_) cursor_column_ = static_cast<uint16_t>(columns_ - 1);
-    if (cursor_column_ + width > columns_) {
-        if (auto_wrap_ && columns_ >= width) {
-            auto used = cursor_column_;
-            cursor_column_ = 0;
+    int limit = line_limit();
+    if (cursor_column_ + width > limit) {
+        if (auto_wrap_ && right_ - left_ + 1 >= width) {
+            auto used = left_ || right_ + 1 != columns_ ? 0 : cursor_column_;
+            cursor_column_ = left_;
             linefeed(used);
-        } else width = columns_ - cursor_column_;
+            limit = line_limit();
+        } else width = limit - cursor_column_;
     }
 
     if (insert_mode_) insert_chars(width);
@@ -1906,13 +1942,9 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
     last_printed_ = codepoint;
 
     const int next = static_cast<int>(cursor_column_) + width;
-    if (next >= columns_) {
-        if (auto_wrap_) {
-            wrap_pending_ = true;
-            cursor_column_ = static_cast<uint16_t>(columns_ - 1);
-        } else {
-            cursor_column_ = static_cast<uint16_t>(columns_ - 1);
-        }
+    if (next >= limit) {
+        wrap_pending_ = true;
+        cursor_column_ = static_cast<uint16_t>(limit - 1);
     } else {
         cursor_column_ = static_cast<uint16_t>(next);
     }
@@ -1923,7 +1955,7 @@ void Terminal::linefeed(uint16_t wrapped)
     wrap_pending_ = false;
     wraps_[cursor_row_] = wrapped;
     if (cursor_row_ == scroll_bottom_) {
-        scroll_up(1);
+        if (in_columns()) scroll_up(1);
     } else if (cursor_row_ + 1 < rows_) {
         ++cursor_row_;
     }
@@ -1933,7 +1965,7 @@ void Terminal::reverse_index()
 {
     wrap_pending_ = false;
     if (cursor_row_ == scroll_top_) {
-        scroll_down(1);
+        if (in_columns()) scroll_down(1);
     } else if (cursor_row_ > 0) {
         --cursor_row_;
     }
@@ -1967,9 +1999,27 @@ void Terminal::shift_wraps(int first, int count, bool down)
     }
 }
 
+// A partial-width scroll leaves the surrounding columns in place. It cannot
+// transfer a whole row into history or retain a full-width soft wrap.
+void Terminal::scroll_columns(int first, int lines, bool down)
+{
+    for (int y = first; y <= scroll_bottom_; ++y) {
+        if (at(left_,y).continuation) clear_cell(left_,y);
+        if (right_+1 < columns_ && at(right_+1,y).continuation) clear_cell(right_+1,y);
+        wraps_[y] = 0;
+    }
+    for (int i = first; i <= scroll_bottom_; ++i) {
+        const int y = down ? scroll_bottom_ - (i-first) : i;
+        const int source = down ? y-lines : y+lines;
+        for (int x = left_; x <= right_; ++x)
+            at(x,y) = source < first || source > scroll_bottom_ ? blank() : std::move(at(x,source));
+    }
+}
+
 void Terminal::scroll_up(int lines)
 {
     if (lines <= 0) return;
+    if (left_ || right_+1 != columns_) return scroll_columns(scroll_top_, std::min<int>(lines,rows_), false);
     const int region_rows = static_cast<int>(scroll_bottom_) - static_cast<int>(scroll_top_) + 1;
     lines = std::min(lines, region_rows);
     const size_t stride = columns_;
@@ -2022,6 +2072,7 @@ void Terminal::scroll_up(int lines)
 void Terminal::scroll_down(int lines)
 {
     if (lines <= 0) return;
+    if (left_ || right_+1 != columns_) return scroll_columns(scroll_top_, std::min<int>(lines,rows_), true);
     const int region_rows = static_cast<int>(scroll_bottom_) - static_cast<int>(scroll_top_) + 1;
     lines = std::min(lines, region_rows);
     const size_t stride = columns_;
@@ -2102,9 +2153,10 @@ void Terminal::erase_in_line(int mode)
 
 void Terminal::insert_lines(int count)
 {
-    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_) return;
-    cursor_column_=0;
+    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_ || !in_columns()) return;
+    cursor_column_=left_;
     wrap_pending_=false;
+    if (left_ || right_+1 != columns_) return scroll_columns(cursor_row_,std::min<int>(count,rows_),true);
     count = std::min<int>(count, static_cast<int>(scroll_bottom_) - cursor_row_ + 1);
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
@@ -2119,9 +2171,10 @@ void Terminal::insert_lines(int count)
 
 void Terminal::delete_lines(int count)
 {
-    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_) return;
-    cursor_column_=0;
+    if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_ || !in_columns()) return;
+    cursor_column_=left_;
     wrap_pending_=false;
+    if (left_ || right_+1 != columns_) return scroll_columns(cursor_row_,std::min<int>(count,rows_),false);
     count = std::min<int>(count, static_cast<int>(scroll_bottom_) - cursor_row_ + 1);
     const size_t stride = columns_;
     const size_t first = static_cast<size_t>(cursor_row_) * stride;
@@ -2138,10 +2191,13 @@ void Terminal::delete_lines(int count)
 void Terminal::insert_chars(int count)
 {
     if (count <= 0) return;
-    count = std::min<int>(count, columns_ - cursor_column_);
+    if (!in_columns()) return;
+    const int end = right_ + 1;
+    count = std::min<int>(count, end - cursor_column_);
+    if (end < columns_ && at(end,cursor_row_).continuation) clear_cell(end,cursor_row_);
     if (at(cursor_column_,cursor_row_).continuation) clear_cell(cursor_column_,cursor_row_);
-    if (at(columns_-count,cursor_row_).continuation) clear_cell(columns_-count,cursor_row_);
-    for (uint16_t column = static_cast<uint16_t>(columns_ - 1); column >= cursor_column_ + count;
+    if (at(end-count,cursor_row_).continuation) clear_cell(end-count,cursor_row_);
+    for (uint16_t column = right_; column >= cursor_column_ + count;
          --column)
         at(column, cursor_row_) = at(static_cast<uint16_t>(column - count), cursor_row_);
     for (uint16_t column = cursor_column_; column < cursor_column_ + count; ++column)
@@ -2151,13 +2207,16 @@ void Terminal::insert_chars(int count)
 void Terminal::delete_chars(int count)
 {
     if (count <= 0) return;
-    count = std::min<int>(count, columns_ - cursor_column_);
+    if (!in_columns()) return;
+    const int end = right_ + 1;
+    count = std::min<int>(count, end - cursor_column_);
+    if (end < columns_ && at(end,cursor_row_).continuation) clear_cell(end,cursor_row_);
     if (at(cursor_column_,cursor_row_).continuation) clear_cell(cursor_column_,cursor_row_);
-    if (cursor_column_+count<columns_ && at(cursor_column_+count,cursor_row_).continuation)
+    if (cursor_column_+count<end && at(cursor_column_+count,cursor_row_).continuation)
         clear_cell(cursor_column_+count,cursor_row_);
-    for (uint16_t column = cursor_column_; column + count < columns_; ++column)
+    for (uint16_t column = cursor_column_; column + count < end; ++column)
         at(column, cursor_row_) = at(static_cast<uint16_t>(column + count), cursor_row_);
-    for (uint16_t column = static_cast<uint16_t>(columns_ - count); column < columns_; ++column)
+    for (uint16_t column = static_cast<uint16_t>(end - count); column < end; ++column)
         at(column, cursor_row_) = blank();
 }
 
@@ -2289,6 +2348,7 @@ int Terminal::private_status(int mode) const
     case 45: active = reverse_wrap_; break;
     case 66: active = application_keypad_; break;
     case 67: active = backspace_bs_; break;
+    case 69: active = horizontal_margins_; break;
     case 1034: active = meta_high_bit_; break;
     case 1035: active = num_lock_override_; break;
     case 1036: active = meta_escape_; break;
@@ -2321,7 +2381,7 @@ void Terminal::set_private_mode(int mode, bool enabled)
     case 5: reverse_video_ = enabled; break;
     case 6:
         origin_mode_ = enabled;
-        cursor_column_ = 0;
+        cursor_column_ = absolute_column(0);
         cursor_row_ = enabled ? scroll_top_ : 0;
         wrap_pending_ = false;
         break;
@@ -2334,6 +2394,13 @@ void Terminal::set_private_mode(int mode, bool enabled)
     case 45: reverse_wrap_ = enabled; break;
     case 66: application_keypad_ = enabled; break;
     case 67: backspace_bs_ = enabled; break;
+    case 69:
+        horizontal_margins_ = enabled;
+        if (!enabled) {
+            left_ = 0;
+            right_ = columns_ - 1;
+        }
+        break;
     case 1034: meta_high_bit_ = enabled; break;
     case 1035: num_lock_override_ = enabled; break;
     case 1036: meta_escape_ = enabled; break;

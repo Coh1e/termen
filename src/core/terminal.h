@@ -344,6 +344,12 @@ private:
     uint16_t scroll_top_ = 0;
     uint16_t scroll_bottom_ = 0;
     bool origin_mode_ = false;
+    bool horizontal_margins_ = false;
+    uint16_t left_ = 0, right_ = 0;
+    bool in_columns() const { return cursor_column_ >= left_ && cursor_column_ <= right_; }
+    int line_limit() const { return cursor_column_ <= right_ ? right_ + 1 : columns_; }
+    int absolute_column(int column) const;
+    void scroll_columns(int first, int lines, bool down);
     uint8_t mouse_mode_ = 0;
     int mouse_format_ = 0;
     bool focused_ = false;

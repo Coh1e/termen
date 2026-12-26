@@ -486,9 +486,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | terminal_modes | RIS 后 TN 和 name 都返回设置的会话名。 |
 | src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | sized_text | 双端检查 25 字节组合所在中间行的五列高亮及三行复制 |
 | src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | mouse | 双端通过 |
-| src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | vt_chunks | 双端七种分块核对整段输入的文本、光标、宽度及逐格样式。当前基准为本核心整段输入，未直接跨引擎比帧 |
-| src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | vt_chunks | 双端 8 组输入、18 与 64 列、全部字节切点，逐格核对宽字符和组合串，续写 REP 与可打印字符观察待换行状态 |
-| src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | vt_chunks | 双端 800 行按 16 KiB、32 KiB 及整段读取，逐行检查 INFO、普通文本、索引色与两种复位 |
+| src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | vt_chunks | 双端七种分块与 v0.2.9 固定画面比对，含文本、光标、宽度、粗体、索引色和真彩色 |
+| src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | vt_chunks | 双端 8 组输入、18 与 64 列、全部字节切点对照旧版，修复左右滚动边界、非 emoji 变体选择符。追加 25 个旧版边界画面。待换行用后续输入间接检查 |
+| src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | vt_chunks | 双端 800 行按 16 KiB、32 KiB 及整段读取，逐行检查 INFO、普通文本、索引色与两种复位，并核对旧版末屏逐格输出 |
 | src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 通过 | windows_reload | 两个 HWND 分别设置，修改和清空第一个，验证第二个不变，连续三轮通过。 |
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |
