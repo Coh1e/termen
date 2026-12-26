@@ -42,6 +42,16 @@ int main(int count,char **args)
     (void)count;
     (void)args;
 #endif
+    CHECK(!config_path_absolute(NULL));
+#ifdef _WIN32
+    const wchar_t *relative[]={L"",L"relative",L"D:relative",L"\\rooted",L"/rooted",L"~/cfg",L"\\\\",L"///server"};
+    const wchar_t *rooted[]={L"D:\\用户 配置",L"C:/data",L"\\\\server\\share",L"//server/share",L"\\/server/share"};
+#else
+    const char *relative[]={"","relative","D:relative","\\rooted","~/cfg","C:/data"};
+    const char *rooted[]={"/rooted","/用户 配置","//server/share"};
+#endif
+    for (size_t i=0;i<sizeof relative/sizeof *relative;i++) CHECK(!config_path_absolute(relative[i]));
+    for (size_t i=0;i<sizeof rooted/sizeof *rooted;i++) CHECK(config_path_absolute(rooted[i]));
     startup_config cfg = {0};
     char input[]="\xef\xbb\xbf[main]\nshell='pwsh.exe'\nfont='Consolas:size=15'\n"
                  "[colors]\nbackground='1234ff'\n[scrollback]\nmultiplier=1.5";

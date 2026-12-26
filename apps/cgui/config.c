@@ -1382,10 +1382,11 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
 #define PATH_TEXT(s) L##s
 #define path_env _wgetenv
 #define path_len wcslen
-static bool absolute(const wchar_t *p)
+bool config_path_absolute(const wchar_t *p)
 {
     if (!p || !*p) return false;
-    return (p[0] == L'\\' && p[1] == L'\\') ||
+    return ((p[0] == L'\\' || p[0] == L'/') && (p[1] == L'\\' || p[1] == L'/') &&
+            p[2] && p[2] != L'\\' && p[2] != L'/') ||
            (((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) &&
             p[1] == ':' && (p[2] == '/' || p[2] == L'\\'));
 }
@@ -1393,7 +1394,7 @@ static bool absolute(const wchar_t *p)
 #define PATH_TEXT(s) s
 #define path_env getenv
 #define path_len strlen
-static bool absolute(const char *p) { return p && *p == '/'; }
+bool config_path_absolute(const char *p) { return p && *p == '/'; }
 #endif
 
 /* Keep included files in postorder. Theme selection is resolved across
@@ -1414,8 +1415,8 @@ static bool include_path(config_loader *loader, const char *text, unsigned depth
     const config_char *home = PATH_TEXT("");
     if (text[0] == '~' && (text[1] == '/' || text[1] == '\\')) {
         home = path_env(PATH_TEXT("HOME"));
-        if (!absolute(home)) home = path_env(PATH_TEXT("USERPROFILE"));
-        if (!absolute(home)) return false;
+        if (!config_path_absolute(home)) home = path_env(PATH_TEXT("USERPROFILE"));
+        if (!config_path_absolute(home)) return false;
         ++text;
     }
     size_t prefix = path_len(home);
@@ -1428,10 +1429,10 @@ static bool include_path(config_loader *loader, const char *text, unsigned depth
         free(path);
         return false;
     }
-    FILE *file = absolute(path) ? _wfopen(path, L"rb") : NULL;
+    FILE *file = config_path_absolute(path) ? _wfopen(path, L"rb") : NULL;
 #else
     memcpy(path + prefix, text, length);
-    FILE *file = absolute(path) ? fopen(path, "rb") : NULL;
+    FILE *file = config_path_absolute(path) ? fopen(path, "rb") : NULL;
 #endif
     bool ok = file && load_file(loader, file, path, depth);
     if (file) fclose(file);
@@ -1527,7 +1528,7 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
     wchar_t path[4096];
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,val.u.s,-1,path,ARRAYSIZE(path))) return false;
     for (wchar_t *p=path;*p;p++) if (*p==L'/') *p=L'\\';
-    if (absolute(path)) return _wfullpath(out,path,cap)!=NULL;
+    if (config_path_absolute(path)) return _wfullpath(out,path,cap)!=NULL;
     if (path[0]==L'\\' || path[1]==L':') return false;
     /* script_path uses the final handle spelling, including the device prefix. */
     bool unc=!strncmp(source,"//?/UNC/",8);
@@ -1538,13 +1539,13 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
                               joined+offset,(int)ARRAYSIZE(joined)-offset);
     if (!n || offset+n+wcslen(path)>=ARRAYSIZE(joined)) return false;
     wcscpy(joined+offset+n,path);
-    return _wfullpath(out,joined,cap)!=NULL && absolute(out);
+    return _wfullpath(out,joined,cap)!=NULL && config_path_absolute(out);
 #else
-    if (absolute(val.u.s)) prefix=0;
+    if (config_path_absolute(val.u.s)) prefix=0;
     if (prefix+strlen(val.u.s)>=cap) return false;
     memcpy(out,source,prefix);
     strcpy(out+prefix,val.u.s);
-    return absolute(out);
+    return config_path_absolute(out);
 #endif
 }
 
@@ -1811,7 +1812,7 @@ static int read_path(const config_char *path, bool optional, startup_config *out
 
 static int read_default(const config_char *base, const config_char *suffix, startup_config *out)
 {
-    if (!absolute(base)) return 0;
+    if (!config_path_absolute(base)) return 0;
     size_t n = path_len(base), m = path_len(suffix) + 1;
     config_char *path = malloc((n + m) * sizeof(*path));
     if (!path) return -1;
@@ -1827,9 +1828,9 @@ bool config_load(const config_char *path, startup_config *out)
     if (path) return read_path(path, false, out) == 1;
     const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
     const config_char *suffix = PATH_TEXT("/termole/termole.toml");
-    if (!absolute(root)) {
+    if (!config_path_absolute(root)) {
         root = path_env(PATH_TEXT("HOME"));
-        if (!absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
+        if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
         suffix = PATH_TEXT("/.config/termole/termole.toml");
     }
     int result = read_default(root, suffix, out);

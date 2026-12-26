@@ -153,6 +153,7 @@ static inline double config_font_pixels(const startup_config *cfg,unsigned fallb
 }
 bool config_theme_action(startup_config *cfg, enum config_action action);
 bool config_read(FILE *file, startup_config *out);
+bool config_path_absolute(const config_char *path);
 bool config_load(const config_char *path, startup_config *out);
 bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods);
 unsigned config_key(const char *name,unsigned *mods);

@@ -267,7 +267,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 通过 | sixel | 双端通过缩放、叠印、显式行尾、空图及透明末带裁切 |
 | src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 通过 | sixel | 双端通过逐像素核对双轴缩放、倍率上限及放大后越界 |
 | src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 通过 | sixel | 双端通过宽高比、背景、非法重复、溢出、色号钳制及非图像 DCS |
-| src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 通过 | 待映射 | 未测 |
+| src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 通过 | config | 双端核对路径判定，Windows 覆盖驱动器相对路径、单斜线、UNC 和 Unicode |
 | src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | reflow_test | 双端通过，网格回放保留第 24 行提示符与 26 行历史 |
 | src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | sixel_frame | 逐字节核对色数、图像尺寸、上限、重置、越界丢弃及禁用时无回复 |
 | src/vt.zig:43 | disabling Sixel at every DCS split preserves queries and synchronized output | 通过 | sixel_frame | 逐切分点切换开关，DECRQSS、XTGETTCAP、2026 保持，半截图像丢弃 |
