@@ -552,6 +552,8 @@ static bool bind_mode(termole_shortcuts *keys,bool url,const char *key,const cha
 
 bool config_valid_settings(const startup_config *cfg)
 {
+    grid_layout checked;
+    if (!grid_scale(cfg->layout,96,&checked)) return false;
     if (cfg->render_upper_ns && cfg->render_lower_ns>=cfg->render_upper_ns) {
         app_log(APP_ERROR,"termole: delayed-render-lower must be below delayed-render-upper when enabled\n");
         return false;
@@ -836,7 +838,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 {
     if (!strcmp(key,"colors.blur")) cfg->effect.blur=value;
     else if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
-    else if (!strcmp(key,"csd.hide-when-maximized")) cfg->hide_when_maximized=value;
+    else if (!strcmp(key,"csd.hide-when-maximized")) cfg->layout.hide_maximized=value;
     else if (!strcmp(key,"csd.double-click-to-maximize")) cfg->double_click_maximize=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
@@ -863,7 +865,8 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
 
 static bool parse_padding(const char *s, grid_layout *layout)
 {
-    grid_layout p = {.snap = layout->snap, .delay_ms = layout->delay_ms};
+    grid_layout p = *layout;
+    p.align=GRID_START;
     s += strspn(s, " \t");
     uint16_t *side[] = {&p.left, &p.top, &p.right, &p.bottom};
     int count = 0;
@@ -1062,6 +1065,7 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
             else if (!strcmp(s,"client")) c->decorations=FRAME_CLIENT;
             else if (!strcmp(s,"server")) c->decorations=FRAME_SERVER;
             else return false;
+            c->layout.undecorated=c->decorations==FRAME_NONE;
             return true;
         }
         static const char *const keys[]={"color","button-color","border-color"};
@@ -1069,6 +1073,8 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         if (strlen(s)!=6 || !rgb_value(s,&rgb)) return false;
         for (unsigned i=0;i<3;i++) {
             if (strcmp(key,keys[i])) continue;
+            if (i==2 || (i==0 && c->frame_colors[2]==UINT32_MAX))
+                c->layout.border.color=0xff000000u|rgb;
             c->frame_colors[i]=((rgb&255)<<16)|(rgb&0xff00)|(rgb>>16);
             return true;
         }
@@ -1435,6 +1441,14 @@ static bool apply_table(toml_datum_t root, startup_config *out)
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
                     val.type==TOML_ARRAY && pipe_array(&next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
+                if (!strcmp(section,"csd") && !strcmp(key,"border-width")) {
+                    double width=val.type==TOML_INT64 ? (double)val.u.int64 :
+                                 val.type==TOML_FP64 ? val.u.fp64 : -1;
+                    if (width>=0 && width<=INT16_MAX && width==(uint16_t)width) {
+                        next.layout.border.width=(uint16_t)width;
+                        continue;
+                    }
+                }
                 if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
                     !strcmp(section,"colors") || !strcmp(section,"csd") ||
                     !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {

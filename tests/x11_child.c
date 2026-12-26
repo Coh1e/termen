@@ -199,14 +199,15 @@ int main(int argc, char **argv)
         XCloseDisplay(display);
         return ok ? 0 : 19;
     }
-    if (argc == 2 && !strcmp(argv[1], "padding")) {
+    int b=argc==2 && !strcmp(argv[1],"border") ? 3 : 0;
+    if (b || (argc == 2 && !strcmp(argv[1], "padding"))) {
         XSizeHints hints;
         XWindowAttributes attrs;
         long supplied;
         if (!XGetWMNormalHints(display, window, &hints, &supplied) ||
-            !(hints.flags & PResizeInc) || hints.base_width!=7 || hints.base_height!=11 ||
+            !(hints.flags & PResizeInc) || hints.base_width!=7+2*b || hints.base_height!=11+2*b ||
             !XGetWindowAttributes(display, window, &attrs) ||
-            attrs.width!=93*hints.width_inc+7 || attrs.height!=27*hints.height_inc+11) return 13;
+            attrs.width!=93*hints.width_inc+7+2*b || attrs.height!=27*hints.height_inc+11+2*b) return 13;
         XResizeWindow(display, window, attrs.width+4, attrs.height+6);
         XFlush(display);
         printf("\033[?25l\033[H\033[48;2;255;0;0m  \033[0m");
@@ -215,8 +216,10 @@ int main(int argc, char **argv)
             nanosleep(&(struct timespec){0,20000000},NULL);
             XImage *image=XGetImage(display,window,0,0,12,12,AllPlanes,ZPixmap);
             if (!image) return 14;
-            int aligned = XGetPixel(image,3,6)==0xff0000 &&
-                          XGetPixel(image,2,6)==0x123456 && XGetPixel(image,3,5)==0x123456;
+            int aligned = XGetPixel(image,3+b,6+b)==0xff0000 &&
+                          XGetPixel(image,2+b,6+b)==0x123456 && XGetPixel(image,3+b,5+b)==0x123456;
+            for (int j=0;j<b;j++)
+                aligned &= XGetPixel(image,j,8)==0x112233 && XGetPixel(image,8,j)==0x112233;
             XDestroyImage(image);
             if (aligned) {
                 XResizeWindow(display,window,attrs.width+hints.width_inc,attrs.height+hints.height_inc);

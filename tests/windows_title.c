@@ -41,7 +41,7 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
     return FALSE;
 }
 
-static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
+static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen,int border)
 {
     HWND view = FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
     RECT r;
@@ -49,6 +49,8 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
     int dpi=GetDpiForWindow(view), w=r.right, h=r.bottom;
     int left=MulDiv(mode ? 1 : 8,dpi,96), top=MulDiv(mode ? 3 : 8,dpi,96);
     int right=MulDiv(mode ? 6 : 8,dpi,96), bottom=MulDiv(8,dpi,96);
+    int b=MulDiv(border,dpi,96);
+    left+=b; top+=b; right+=b; bottom+=b;
     int available_w=w-left-right, available_h=h-top-bottom;
     if (cols<2 || rows<2 || available_w<cols || available_h<rows) return 0;
     int cw=available_w/cols, ch=available_h/rows;
@@ -77,9 +79,9 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen)
         int dx=side ? right : left, dy=side ? bottom : top;
         int px=x+step*dx, py=y+step*dy;
         for (int i=0;i<=dx+cw;i++)
-            if (GetPixel(copy,x+i*step,py)!=(i>=dx && i<dx+cw ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
+            if (GetPixel(copy,x+i*step,py)!=(i<b ? RGB(17,34,51) : i>=dx && i<dx+cw ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
         for (int i=0;i<=dy+ch;i++)
-            if (GetPixel(copy,px,y+i*step)!=(i>=dy && i<dy+ch ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
+            if (GetPixel(copy,px,y+i*step)!=(i<b ? RGB(17,34,51) : i>=dy && i<dy+ch ? RGB(1,221,33) : RGB(40,44,52))) ok=0;
     }
     if (!ok && !mode) {
         RECT bounds={0};
@@ -579,7 +581,7 @@ int main(int argc, char **argv)
     if (edges) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" -e \"%ls\" verify-edges",exe,config,child);
     if (full || maximized) swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,hidden ? L"-m -o csd.hide-when-maximized=true" :
+        L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,hidden ? L"-m -o csd.hide-when-maximized=true -o csd.border-width=3" :
         undecorated ? L"-m -o csd.preferred=none" : caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
@@ -645,7 +647,7 @@ int main(int argc, char **argv)
                 HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
                 int cols,rows;
                 if (!view || swscanf(p.title,L"Mode %dx%d",&cols,&rows)!=2 ||
-                    !check_edges(p.window,cols,rows,1,full)) continue;
+                    !check_edges(p.window,cols,rows,1,full,0)) continue;
                 ++samples;
                 if (full) {
                     PostMessageW(view,WM_KEYDOWN,VK_F9,1);
@@ -666,7 +668,7 @@ int main(int argc, char **argv)
                     if (!caption) PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
                 }
             } else if (samples>changed && !is_full && !IsZoomed(p.window) &&
-                       !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0)) {
+                       !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0,hidden ? 3 : 0)) {
                 if (!!(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION)==undecorated) break;
                 if (++changed==1) {
                     if (full) {
@@ -699,7 +701,7 @@ int main(int argc, char **argv)
                 continue;
             }
             if (wcscmp(p.title,L"Grid ready") || !p.placed) continue;
-            if ((!samples || (samples==1 && minimized)) && check_edges(p.window,120,30,0,0)) {
+            if ((!samples || (samples==1 && minimized)) && check_edges(p.window,120,30,0,0,0)) {
                 if (++samples==1) ShowWindowAsync(p.window,SW_SHOWMINNOACTIVE);
             }
             continue;

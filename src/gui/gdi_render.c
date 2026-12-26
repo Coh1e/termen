@@ -57,6 +57,7 @@ struct termole_gdi_renderer {
     strike_entry strikes[32][4];
     unsigned next[32];
     termole_style style;
+    grid_border border;
     ID2D1DCRenderTarget *dc_target;
     ID2D1SolidColorBrush *brush;
     IDWriteBitmapRenderTarget *target;
@@ -396,6 +397,11 @@ void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg
 {
     if (fg <= 0xffffff) renderer->default_foreground = fg;
     if (bg <= 0xffffff) renderer->default_background = bg;
+}
+
+void termole_gdi_border(termole_gdi_renderer *renderer,grid_border border)
+{
+    renderer->border=border;
 }
 
 void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style)
@@ -868,7 +874,7 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
         goto present;
     }
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
-                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb};
+                         r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb, r->border};
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

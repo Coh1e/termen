@@ -957,7 +957,7 @@ static void resize_grid(termole_cview* view, int width, int height)
     }
     HWND parent = GetParent(view->window);
     bool fullscreen = false;
-    if (view->layout.align >= GRID_FULLSCREEN) {
+    if (view->layout.align >= GRID_FULLSCREEN || view->layout.border.width) {
         MONITORINFO info = {0};
         RECT bounds;
         info.cbSize = sizeof info;
@@ -969,8 +969,10 @@ static void resize_grid(termole_cview* view, int width, int height)
                (int)termole_gdi_cell_width(view->renderer), (int)termole_gdi_cell_height(view->renderer),
                fullscreen, IsZoomed(parent));
     termole_gdi_style(view->renderer, &view->style);
-    width -= grid_horizontal(view->layout);
-    height -= grid_vertical(view->layout);
+    grid_layout active=grid_active(view->layout,fullscreen,IsZoomed(parent));
+    termole_gdi_border(view->renderer,active.border);
+    width -= grid_horizontal(active);
+    height -= grid_vertical(active);
     int columns = grid_cells(width,(int)termole_gdi_cell_width(view->renderer));
     int rows = grid_cells(height,(int)termole_gdi_cell_height(view->renderer));
     view->resize_pending = false;
@@ -1142,8 +1144,9 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
     view->resize_due = 0;
     view->logical_layout = logical;
     view->layout = scaled;
-    view->style.pad_x = scaled.left;
-    view->style.pad_y = scaled.top;
+    view->style.pad_x = scaled.left+scaled.border.width;
+    view->style.pad_y = scaled.top+scaled.border.width;
+    termole_gdi_border(next,scaled.border);
     termole_gdi_style(next, &view->style);
     termole_gdi_colors(next, options->foreground, options->background);
     termole_gdi_destroy(view->renderer);

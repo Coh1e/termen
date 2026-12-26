@@ -94,6 +94,8 @@ Windows 原生窗口支持在 `[csd]` 中设置 `double-click-to-maximize = fals
 
 在 `[csd]` 中设置 `preferred = "none"` 可请求无装饰窗口。默认的 `"server"` 和 `"client"` 目前都使用原生装饰。设置 `hide-when-maximized = true` 可在最大化时隐藏标题栏，还原时恢复。X11 上这些请求由窗口管理器执行。
 
+`[csd]` 下的 `border-width = 3` 会在内边距外绘制三单位宽的边框，Windows 按 DPI 缩放。颜色依次取 `border-color`、`color`、终端前景色。全屏、无装饰以及配置了 `hide-when-maximized` 的最大化窗口不绘制这圈边框。
+
 在 `[main]` 中可以单独调整字符网格和字形位置。裸数字按点计算，带 `px` 的字符串使用设备像素。下例将每行设为 32 像素，字距增加 3 像素，文字左移 1.5 点并下移 3 像素。
 
 ```toml

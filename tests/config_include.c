@@ -22,9 +22,9 @@ int main(void)
     startup_config cfg = {0};
     CHECK(config_read_text("[csd]",&cfg) && cfg.double_click_maximize);
     for (unsigned i=0;i<3;i++) CHECK(cfg.frame_colors[i]==UINT32_MAX);
-    CHECK(cfg.decorations==FRAME_SERVER && !cfg.hide_when_maximized);
+    CHECK(cfg.decorations==FRAME_SERVER && !cfg.layout.hide_maximized);
     CHECK(config_read_text("[csd]\npreferred='client'\nhide-when-maximized=true",&cfg));
-    CHECK(cfg.decorations==FRAME_CLIENT && cfg.hide_when_maximized);
+    CHECK(cfg.decorations==FRAME_CLIENT && cfg.layout.hide_maximized);
     CHECK(config_read_text("[csd]\npreferred='none'",&cfg) && cfg.decorations==FRAME_NONE);
     CHECK(!config_read_text("[csd]\npreferred='other'",&cfg));
     CHECK(!config_read_text("[csd]\nhide-when-maximized='yes'",&cfg));

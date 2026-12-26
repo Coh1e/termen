@@ -1,5 +1,6 @@
 #pragma once
 #include <termole/core.h>
+#include <termole/grid.h>
 #include <stdbool.h>
 #include "font_geometry.h"
 #include "opacity.h"
@@ -26,6 +27,8 @@ typedef struct {
     /* Request a premultiplied ARGB surface instead of XRGB. */
     background_effect effect;
     bool argb;
+    grid_border border;
+    bool row_slice;
 } termole_font;
 
 typedef struct {
@@ -36,6 +39,7 @@ typedef struct {
     uint16_t columns,rows,x,y;
     uint8_t dim,code,visible;
     bool focused,argb;
+    grid_border border;
     background_effect effect;
 } render_cache;
 

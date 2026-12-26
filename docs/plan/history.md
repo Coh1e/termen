@@ -124,7 +124,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | bitmap | 2×2 到 1×1，十种滤镜逐一验证最近邻与面积采样的 alpha 和红色通道 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | config、login_shell | 默认关闭、布尔值开启、拒绝字符串和整数通过 |
-| src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | config_include、windows_maximized、windows_caption 已测原生颜色转换、类型拒绝及双击开关。windows_hidden、windows_undecorated、x11_window_manager 已验装饰模式与还原。实际颜色、自绘标题栏、尺寸和字体未验 |
+| src/config.zig:668 | native frame colors and caption double click | 通过 | 待映射 | config_include、windows_maximized、windows_caption 已测原生颜色转换、类型拒绝及双击开关。windows_hidden、windows_undecorated、x11_window_manager 已验装饰模式与还原。software 已验边框宽度和非法值。原生 DWM 颜色、自绘标题栏、按钮尺寸和字体未验 |
 | src/config.zig:781 | app-id uses the Windows UTF-16 limit | 通过 | config、config_cli_app_id、config_cli_invalid_id、windows_reload、x11_reload_window | 64 个补充平面字符通过，再加一个 ASCII 字符拒绝。验证默认空值、类型、控制字符、截断 UTF-8、窗口属性重载与清除。 |
 | src/config.zig:869 | light and dark settings are independent and legacy colors configure dark | 通过 | config | 双端通过 |
 | src/config.zig:897 | TOML data survives parser cleanup and invalid settings are rejected | 通过 | config | 双端 BOM、解析器释放后数据、八字体上限和无效设置回滚通过 |
@@ -513,7 +513,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:2937 | offscreen Direct2D reduces a Calibri bitmap strike onto a transparent glyph layer | 通过 | gdi_render | Calibri 10px 最近邻和 Lanczos3 区分、蓝底保留、换色及重绘像素通过。缓存仅存覆盖率，原按前景色轮换的内部槽位断言不适用 |
 | src/window.zig:3010 | offscreen Direct2D caption font inherits the primary list independently of grid zoom | 通过 | 待映射 | 未测 |
 | src/window.zig:3027 | offscreen Direct2D caption pixels and Win32 button commands share scaled bounds | 通过 | 待映射 | 未测 |
-| src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 通过 | 待映射 | 未测 |
+| src/window.zig:3108 | offscreen Direct2D scaled client border follows window state and padding | 通过 | software、windows_hidden、x11_border | 共享软件渲染器按 144 DPI 验证 96×72 全图、局部重绘、全屏和最大化往返、无装饰及溢出拒绝。Windows 实窗验证还原后的四边颜色及网格，X11 验证边框、居中、调整大小和 PTY |
 | src/window.zig:3144 | offscreen Direct2D point spacing, offsets and decorations scale across DPI | 通过 | gdi_render、ft_font | GDI 和 FreeType 在 96、144、192 DPI 实测 I 字形左上角及每个装饰线像素，字距增加 4、6、8px |
 | src/window.zig:3208 | offscreen Direct2D overlay defaults follow OSC palette changes and explicit theme colors win | 通过 | software、windows_overlay_palette、x11_overlay_palette、windows_reload、x11_wheel_reload | 原版见 build/history/zig-overlay-names.log。双端逐像素检查链接标签、搜索框命中与未命中、滚动指示器的 OSC 4 动态色、主题显式覆盖及 OSC 104 单槽复位。另用 Windows 隐藏窗口和 Xvfb 核对动态色与显式色，X11 同时验证链接确认框。 |
 | src/window.zig:3269 | offscreen Direct2D URL labels draw BMP suffixes after prefix filtering | 通过 | gdi_render、software | GDI 逐像素比较 ä、é 和筛选 äé 后的 é，未命中标签无红色墨迹。双端检查中文双宽后缀、邻格和最终 URI。 |

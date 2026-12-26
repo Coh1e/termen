@@ -839,8 +839,46 @@ static int opacity(void)
     return 0;
 }
 
+static int client_border(void)
+{
+    startup_config cfg;
+    CHECK(config_read_text("[csd]\nborder-width=2\nborder-color='ff0000'\nhide-when-maximized=true\n[main]\npad='2x4'",&cfg));
+    grid_layout p;
+    CHECK(grid_scale(cfg.layout,144,&p) && p.border.width==3);
+    termole_font font={.width=2,.height=4,.glyph=mask};
+    termole_cell cells[3]={0};
+    termole_frame frame={.columns=1,.rows=3,.cells=cells};
+    uint32_t pixels[96*72];
+    render_cache cache={0};
+    for (int mode=0;mode<4;mode++) {
+        int b=mode==1 || mode==2 ? 0 : 3;
+        grid_align(p,&font.style,96,72,2,4,mode==1,mode==2);
+        font.border=grid_active(p,mode==1,mode==2).border;
+        CHECK(font.style.pad_x==3+b && font.style.pad_y==6+b);
+        CHECK(render_cached(&cache,pixels,96,72,&font,&frame,false));
+        cells[1].foreground^=1;
+        CHECK(render_cached(&cache,pixels,96,72,&font,&frame,false));
+        CHECK(cache.bottom-cache.top==4);
+        for (int y=0;y<72;y++) for (int x=0;x<96;x++) {
+            bool edge=x<b || x+b>=96 || y<b || y+b>=72;
+            CHECK((pixels[y*96+x]&0xffffffu)==(edge ? 0xff0000u : 0));
+        }
+    }
+    render_cache_reset(&cache);
+    CHECK(config_read_text("[csd]\npreferred='none'\nborder-width=32767",&cfg));
+    CHECK(grid_scale(cfg.layout,144,&p) && !p.border.width);
+    CHECK(config_read_text("[csd]\npreferred='client'\nborder-width=32767",&cfg));
+    CHECK(!grid_scale(cfg.layout,144,&p));
+    CHECK(!config_read_text("[csd]\nborder-width=1.5",&cfg));
+    CHECK(!config_read_text("[csd]\nborder-width=-1",&cfg));
+    CHECK(!config_read_text("[csd]\nborder-width=32768",&cfg));
+    CHECK(!config_read_text("[csd]\nborder-width='1'",&cfg));
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!client_border());
     CHECK(!opacity());
     CHECK(!overhang());
     CHECK(!geometry());

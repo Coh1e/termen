@@ -118,7 +118,7 @@ static void configure_frame(const startup_config *cfg,bool borderless)
 {
     normal_frame=borderless ? WS_POPUP : cfg->decorations==FRAME_NONE ?
         WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX : WS_OVERLAPPEDWINDOW;
-    hide_maximized=cfg->hide_when_maximized;
+    hide_maximized=cfg->layout.hide_maximized;
 }
 
 static DWORD frame_style(DWORD style,bool maximized)

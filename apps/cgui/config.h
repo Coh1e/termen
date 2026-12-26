@@ -62,7 +62,6 @@ typedef struct {
     enum { STEP_POINTS, STEP_PIXELS, STEP_PERCENT } step_unit;
     bool resize_keep_grid;
     enum { FRAME_SERVER, FRAME_CLIENT, FRAME_NONE } decorations;
-    bool hide_when_maximized;
     bool double_click_maximize;
     uint32_t frame_colors[3]; /* caption, text, border in COLORREF order */
     grid_layout layout;

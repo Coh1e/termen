@@ -573,7 +573,7 @@ static void grid_hints(Display *d, Window win, grid_layout p, const termole_font
 static void frame_hints(Display *d,Window win,bool borderless,const startup_config *cfg,bool maximized)
 {
     Atom hints=XInternAtom(d,"_MOTIF_WM_HINTS",False);
-    if (borderless || cfg->decorations==FRAME_NONE || (maximized && cfg->hide_when_maximized)) {
+    if (borderless || cfg->decorations==FRAME_NONE || (maximized && cfg->layout.hide_maximized)) {
         unsigned long values[5]={2,0,0,0,0};
         XChangeProperty(d,win,hints,hints,32,PropModeReplace,(unsigned char *)values,5);
     } else XDeleteProperty(d,win,hints);
@@ -738,7 +738,9 @@ static int window_entry(int argc, char **argv)
         XChangeProperty(d,win,state,XA_ATOM,32,PropModeReplace,(unsigned char *)modes,fullscreen ? 1 : 2);
     }
     frame_hints(d,win,options.borderless,&options.config,maximized);
-    grid_hints(d, win, options.config.layout, &f.font);
+    grid_layout active_grid=grid_active(options.config.layout,fullscreen,maximized);
+    grid_align(active_grid,&f.font.style,w,h,f.font.width,f.font.height,fullscreen,maximized);
+    grid_hints(d, win, active_grid, &f.font);
     XSelectInput(d, win, PropertyChangeMask | ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
@@ -774,7 +776,7 @@ static int window_entry(int argc, char **argv)
     selection_owner primary={.atom=XA_PRIMARY}, copied={.atom=clipboard};
     unsigned dragging=0;
     int edge_x=0,edge_y=0;
-    int64_t edge_due=0, resize_due=0;
+    int64_t edge_due=0, resize_due=active_grid.border.width!=grid_border_width(options.config.layout) ? monotonic_ms() : 0;
     mouse_clicks clicks={0};
     unsigned last_button=0,last_mods=0;
     selection_transfer transfers[transfer_count]={0};
@@ -862,7 +864,13 @@ static int window_entry(int argc, char **argv)
                 if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
                     bool was_maximized=maximized;
                     grid_state(d, win, state, &fullscreen, &maximized);
-                    if (maximized!=was_maximized && options.config.hide_when_maximized)
+                    grid_layout updated=grid_active(options.config.layout,fullscreen,maximized);
+                    if (updated.border.width!=active_grid.border.width) {
+                        active_grid=updated;
+                        grid_hints(d,win,active_grid,&f.font);
+                        resize_due=monotonic_ms();
+                    }
+                    if (maximized!=was_maximized && options.config.layout.hide_maximized)
                         frame_hints(d,win,options.borderless,&options.config,maximized);
                     grid_align(options.config.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                     dirty = true;
@@ -1178,7 +1186,8 @@ static int window_entry(int argc, char **argv)
                     app_log(APP_ERROR,"termole: could not reload font\n");
                     continue;
                 }
-                int c = grid_cells(w - grid_horizontal(next.layout), candidate.font.width), r = grid_cells(h - grid_vertical(next.layout), candidate.font.height);
+                grid_layout next_grid=grid_active(next.layout,fullscreen,maximized);
+                int c = grid_cells(w - grid_horizontal(next_grid), candidate.font.width), r = grid_cells(h - grid_vertical(next_grid), candidate.font.height);
                 if (next.resize_keep_grid && !fullscreen && !maximized &&
                     (candidate.font.width != f.font.width || candidate.font.height != f.font.height ||
                      grid_horizontal(next.layout)!=grid_horizontal(options.config.layout) ||
@@ -1205,7 +1214,8 @@ static int window_entry(int argc, char **argv)
                 f = candidate;
                 f.font.context = &f;
                 frame_hints(d,win,options.borderless,&next,maximized);
-                grid_hints(d, win, next.layout, &f.font);
+                active_grid=next_grid;
+                grid_hints(d, win, active_grid, &f.font);
                 grid_align(next.layout, &f.font.style, w,h,f.font.width,f.font.height,fullscreen,maximized);
                 if (memcmp(&options.config.width_policy, &next.width_policy, sizeof next.width_policy))
                     posix_set_width(v, next.width_policy);
@@ -1317,8 +1327,8 @@ static int window_entry(int argc, char **argv)
         }
         if (resize_due && monotonic_ms() >= resize_due) {
             resize_due = 0;
-            int c = grid_cells(w - grid_horizontal(options.config.layout), f.font.width);
-            int r = grid_cells(h - grid_vertical(options.config.layout), f.font.height);
+            int c = grid_cells(w - grid_horizontal(active_grid), f.font.width);
+            int r = grid_cells(h - grid_vertical(active_grid), f.font.height);
             if ((c != cols || r != rows) && posix_resize(v, c, r, f.font.width, f.font.height)) {
                 link_close(&links);
                 cols=c;
@@ -1388,6 +1398,7 @@ static int window_entry(int argc, char **argv)
                 else XDeleteProperty(d,win,region);
                 blur=want_blur;
             }
+            f.font.border=active_grid.border;
             bool rendered = render_cached(&cache,rgb30 ? xrgb : (uint32_t *)image->data, w, h, &f.font, &shown, focused);
             if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;

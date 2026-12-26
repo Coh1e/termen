@@ -570,7 +570,9 @@ int main(int argc, char **argv)
         }
         CGRect bounds = object_rect(view,SEL_OF("bounds"));
         bool fullscreen = (SEND(unsigned long)(window, SEL_OF("styleMask")) & (1UL << 14)) != 0;
-        grid_align(options.config.layout, &font.font.style, (int)bounds.size.width, (int)bounds.size.height,
+        grid_layout active_grid=grid_active(options.config.layout,fullscreen,SEND(BOOL)(window, SEL_OF("isZoomed")));
+        font.font.border=active_grid.border;
+        grid_align(active_grid, &font.font.style, (int)bounds.size.width, (int)bounds.size.height,
                    font.font.width, font.font.height, fullscreen, SEND(BOOL)(window, SEL_OF("isZoomed")));
         id screen=GET(window,"screen");
         CGSize monitor=screen ? object_rect(screen,SEL_OF("frame")).size : CGSizeZero;
@@ -596,8 +598,8 @@ int main(int argc, char **argv)
         if (reloaded || (resize_due && (!dragging || ms >= resize_due))) {
             resize_due = 0;
             dirty = true;
-            int cols = (int)fmin(1000, fmax(1, (bounds.size.width - grid_horizontal(options.config.layout)) / font.font.width));
-            int rows = (int)fmin(1000, fmax(1, (bounds.size.height - grid_vertical(options.config.layout)) / font.font.height));
+            int cols = (int)fmin(1000, fmax(1, (bounds.size.width - grid_horizontal(active_grid)) / font.font.width));
+            int rows = (int)fmin(1000, fmax(1, (bounds.size.height - grid_vertical(active_grid)) / font.font.height));
             if (posix_resize(v,cols,rows,font.font.width,font.font.height) && (cols!=grid_cols || rows!=grid_rows)) {
                 grid_cols=cols;
                 grid_rows=rows;

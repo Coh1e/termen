@@ -678,6 +678,20 @@ overlay:
         render_rows(flash_rows,&job,count/stride,count/65536,font->placement.workers);
     }
     if (font->argb) for (size_t i=0;i<count;++i) surface[i]^=0xff000000u;
+    int b=font->border.width;
+    if (b) {
+        uint32_t color=font->border.color ? font->border.color : font->foreground;
+        color=(color&0xffffffu)|(font->argb ? 0xff000000u : 0);
+        int rows=(int)(count/stride);
+        for (int y=0;y<rows;y++) {
+            uint32_t *line=surface+(size_t)y*stride;
+            if ((!font->row_slice && (y<b || y>=rows-b)) || 2*b>=stride) {
+                for (int x=0;x<stride;x++) line[x]=color;
+            } else {
+                for (int x=0;x<b;x++) line[x]=line[stride-1-x]=color;
+            }
+        }
+    }
     return true;
 }
 
@@ -706,6 +720,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
     bool reuse=cache->cells && cache->argb==font->argb &&
         (!font->argb || (cache->effect.mode==font->effect.mode &&
          background_opacity(cache->effect,NULL)==background_opacity(font->effect,NULL))) &&
+        cache->border.width==font->border.width && cache->border.color==font->border.color &&
         cache->width==width && cache->height==height &&
         cache->rows==frame->rows && cache->columns==frame->columns &&
         cache->fg==font->foreground && cache->bg==font->background &&
@@ -739,6 +754,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         else slice.cursor_row-=first;
         termole_font local=*font;
         local.style.pad_y=0;
+        local.row_slice=true;
         ok=termole_render(pixels+(size_t)cache->top*width,width,(end-first)*ch,&local,&slice,focused);
     } else {
         render_cache_reset(cache);
@@ -749,6 +765,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         cache->argb=font->argb;
         cache->effect=font->effect;
         cache->style=font->style;
+        cache->border=font->border;
         cache->fg=font->foreground;
         cache->bg=font->background;
         cache->width=width;

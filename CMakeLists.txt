@@ -330,6 +330,8 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(x11_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> padding)
+    add_test(NAME x11_border COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -o csd.border-width=3 -o csd.border-color=112233 -e $<TARGET_FILE:x11_child> border)
     add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-pixels.js"
       -e $<TARGET_FILE:x11_child> client)
@@ -341,7 +343,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.hide-when-maximized=true -e $<TARGET_FILE:x11_child> hidden)
     add_test(NAME x11_undecorated COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.preferred=none -e $<TARGET_FILE:x11_child> undecorated)
-    set_tests_properties(x11_padding x11_client_size x11_fullscreen x11_maximized x11_hidden x11_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
+    set_tests_properties(x11_padding x11_border x11_client_size x11_fullscreen x11_maximized x11_hidden x11_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
     set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
