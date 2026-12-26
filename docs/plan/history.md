@@ -262,11 +262,11 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | 待映射 | 未测 |
 | src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |
 | src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
-| src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | 待映射 | 未测 |
-| src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 通过 | 待映射 | 未测 |
-| src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 通过 | 待映射 | 未测 |
-| src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 通过 | 待映射 | 未测 |
-| src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 通过 | 待映射 | 未测 |
+| src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | sixel | 双端通过透明叠印、重复列、RGB 和 DEC 蓝色起点 |
+| src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 通过 | sixel | 双端通过零号寄存器填充、跨图共享及显式黑底，失败不提交色表 |
+| src/sixel.zig:224 | transparent trim respects scaled bands, overprinting and explicit line endings | 通过 | sixel | 双端通过缩放、叠印、显式行尾、空图及透明末带裁切 |
+| src/sixel.zig:241 | raster attributes scale each axis independently and bound both factors | 通过 | sixel | 双端通过逐像素核对双轴缩放、倍率上限及放大后越界 |
+| src/sixel.zig:260 | sixel aspect, opaque background and invalid dimensions | 通过 | sixel | 双端通过宽高比、背景、非法重复、溢出、色号钳制及非图像 DCS |
 | src/user_paths.zig:27 | XDG roots are independent of the working directory and current drive | 通过 | 待映射 | 未测 |
 | src/vt.zig:6 | growing a scrolled ConPTY grid keeps the prompt at its active row | 通过 | reflow_test | 双端通过，网格回放保留第 24 行提示符与 26 行历史 |
 | src/vt.zig:23 | XTSMGRAPHICS reports and enforces per-terminal limits across read boundaries | 通过 | 待映射 | 未测 |

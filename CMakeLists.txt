@@ -32,6 +32,7 @@ add_library(termole_core STATIC
   src/core/vt_bridge.cpp
   src/core/links.cpp
   src/core/search.cpp
+  src/core/sixel.c
   src/core/terminal.cpp
   src/core/clipboard.cpp
   src/core/clipboard_reply.c
@@ -109,6 +110,10 @@ if(BUILD_TESTING)
   target_include_directories(reflow_test PRIVATE src)
   target_link_libraries(reflow_test PRIVATE termole_core)
   add_test(NAME reflow COMMAND reflow_test)
+  add_executable(sixel_test tests/sixel_test.c)
+  target_include_directories(sixel_test PRIVATE src)
+  target_link_libraries(sixel_test PRIVATE termole_core)
+  add_test(NAME sixel COMMAND sixel_test)
   add_executable(rectangle_test tests/rectangle_test.cpp)
   target_include_directories(rectangle_test PRIVATE src)
   target_link_libraries(rectangle_test PRIVATE termole_core)
