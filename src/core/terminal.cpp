@@ -268,6 +268,9 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
             current.cells.back().width = static_cast<uint8_t>(span);
             for (int j=1;j<span;++j) {
                 Cell tail = c;
+                // Image fragments belong to physical cells, including the
+                // tail of a wide glyph. Never duplicate the head's fragment.
+                tail.tile=i+j<length ? src[i+j].tile : nullptr;
                 tail.character = 0;
                 tail.combining.clear();
                 tail.width = 1;
@@ -1729,7 +1732,7 @@ void Terminal::dispatch_osc(bool bell)
             }
             for (size_t i = split + 1; i < osc_payload_.size(); ++i) append_utf8(next->uri, osc_payload_[i]);
             link_ = next->uri.empty() ? nullptr : std::move(next);
-        }
+        } else link_.reset();
     } else if (!osc_payload_.empty()) {
         size_t separator = 0;
         while (separator < osc_payload_.size() && osc_payload_[separator] >= U'0' && osc_payload_[separator] <= U'9')
@@ -1985,14 +1988,38 @@ void Terminal::print(char32_t codepoint)
 
     if (codepoint == 0x200D) {
         append_combining(codepoint);
-        join_next_ = grapheme_ && width_method_ != WidthMethod::Wcswidth;
+        join_next_ = grapheme_;
         return;
     }
     if (join_next_) {
         join_next_ = false;
         if (termole_emoji_base(codepoint) && termole_emoji_base(last_printed_)) {
-            append_combining(codepoint);
-            return;
+            if (width_method_ != WidthMethod::Wcswidth) {
+                append_combining(codepoint);
+                return;
+            }
+            // A ZWJ sequence occupies the sum of its component widths but
+            // remains a single selection, wrap and repeat unit. Re-place
+            // the prefix when the next component crosses a feed boundary.
+            int head=int(cursor_column_)-(wrap_pending_ ? 0 : 1);
+            while (head>0 && at(head,cursor_row_).continuation) --head;
+            if (head>=0) {
+                auto& prefix=at(head,cursor_row_);
+                const int span=prefix.width+termole_codepoint_width(codepoint);
+                if (!prefix.sized && prefix.character==last_printed_ &&
+                    !prefix.combining.empty() && prefix.combining.back()==0x200d &&
+                    prefix.combining.size()<16 && span<=right_-left_+1) {
+                    auto suffix=prefix.combining;
+                    suffix.push_back(codepoint);
+                    const auto base=prefix.character;
+                    cursor_column_=static_cast<uint16_t>(head);
+                    wrap_pending_=false;
+                    if (insert_mode_) delete_chars(prefix.width);
+                    else clear_cell(cursor_column_,cursor_row_);
+                    place(base,span,suffix);
+                    return;
+                }
+            }
         }
     }
 

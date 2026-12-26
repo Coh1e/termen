@@ -512,13 +512,25 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             bool draw = visible && cell->codepoint_count &&
                 cell->codepoint_count <= TERMOLE_CELL_MAX_CODEPOINTS &&
                 !(cell->codepoint_count == 1 && cell->codepoints[0] == ' ');
-            int columns=cell->width>=1 && cell->width<=7 ? cell->width : 1;
+            /* A summed cluster can hold nine double-width bases and eight
+               joiners. Explicit OSC 66 widths are still limited to seven. */
+            enum { max_columns=18 };
+            int columns=cell->width>=1 && cell->width<=max_columns ? cell->width : 1;
             if (columns>frame->columns-col) columns=frame->columns-col;
             int span=columns*cw;
             unsigned box=draw && !font->placement.box_font && cell->codepoint_count==1 &&
                 box_supported(cell->codepoints[0]) ? cell->codepoints[0] : 0;
             if (box) draw=false;
-            bool sized=draw && (cell->sized || columns>2);
+            bool sized=draw && cell->sized;
+            /* A summed ZWJ sequence has one natural glyph and a longer
+               advance. Keep the provider's two-column scratch contract. */
+            termole_cell natural;
+            const termole_cell *glyph=cell;
+            if (draw && !sized && columns>2) {
+                natural=*cell;
+                natural.width=2;
+                glyph=&natural;
+            }
             size_t point_count=0;
             const uint32_t *points=sized || (draw && frame->extended && cell->codepoint_count==TERMOLE_CELL_MAX_CODEPOINTS) ?
                 termole_frame_codepoints(frame,(size_t)row*frame->columns+col,&point_count) : NULL;
@@ -539,9 +551,9 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 paper=ink^0xffffff;
             }
             const uint32_t *opaque=draw && !sized && font->opaque ?
-                font->opaque(font->context,cell,ink,paper) : NULL;
+                font->opaque(font->context,glyph,ink,paper) : NULL;
             bool colored=false;
-            const uint32_t *image=draw && !sized && !opaque ? draw_cluster(font,cell,points,point_count,&colored) : NULL;
+            const uint32_t *image=draw && !sized && !opaque ? draw_cluster(font,glyph,points,point_count,&colored) : NULL;
             if (dim && colored) image=NULL;
             const uint32_t *color=colored ? image : NULL, *mask=colored ? NULL : image;
             uint32_t line_color=fg;
@@ -565,8 +577,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                bearing. Keep it under the next glyph, never over a selection,
                cursor or a change of background. Do not extend decorations. */
             bool under=spill_col==col && spill_bg==bg && !cursor && !cell->selected && !sized;
-            const uint32_t *tiles[7]={0};
-            unsigned tw[7],th[7];
+            const uint32_t *tiles[max_columns]={0};
+            unsigned tw[max_columns],th[max_columns];
             if (frame->extended && !cell->selected && !(cursor && shape==3)) {
                 for (int i=0;i<columns;i++)
                     tiles[i]=frame_tile(frame,(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
@@ -591,7 +603,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                             if (sample>>24) base=sample&0xffffff;
                         }
                     }
-                    uint32_t coverage = mask ? mask[(size_t)y * cw * 2 + x] : 0;
+                    uint32_t coverage = mask && x<2*cw ? mask[(size_t)y * cw * 2 + x] : 0;
                     bool edge = shape == 1 ? x < beam :
                                 shape == 2 ? y >= cursor_top && y < cursor_top+underline :
                                 shape == 3 ? false :
@@ -605,7 +617,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         unsigned alpha=box_coverage(box,x,y,span,ch,stroke,font->placement.box_pattern);
                         dst[x]=blend(base,fg,alpha);
                     }
-                    else if (opaque) {
+                    else if (opaque && x<2*cw) {
                         uint32_t sample=opaque[(size_t)y*cw*2+x]&0xffffff;
                         dst[x]=font->placement.gamma_correct ? glyph_pixel(font,base,fg,sample^paper) :
                                sample==bg ? base : sample;
@@ -615,7 +627,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         dst[x]=color_pixel(font,base,src);
                     } else if (color) {
                         int sx=x-font->placement.dx,sy=y-font->placement.dy;
-                        uint32_t src=sx>=0 && sx<(spill ? 2*cw : span) && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
+                        uint32_t src=sx>=0 && sx<2*cw && (spill || sx<span) && sy>=0 && sy<ch ? color[(size_t)sy*cw*2+sx] : 0;
                         dst[x] = color_pixel(font,base,src);
                     } else dst[x] = coverage ? glyph_pixel(font, base, fg, coverage) : base;
                 }

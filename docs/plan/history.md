@@ -297,7 +297,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | keyboard、x11_layout | 双平台编码通过，Xvfb 美式与俄语布局通过，Windows 布局切换待测 |
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 编码及双端 PTY 退出后上箭头通过，双层出栈另测 |
 | src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
-| src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
+| src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | terminal_modes | 3000 字节 ID 与长 URI 经换行和 DECCARA 保留，双会话隔离，超过 1 Mi 码点后终止旧链接并可重试。直接存储，无 Zig 内部名称表 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | rectangle | 双端保留 2049 个 4 KiB 路径链接，逐格核对历史与当前链接，RIS 后弱引用全部失效。当前实现按单元格持有，不维护旧版名称表 |
 | src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，分配器释放待测 |
@@ -346,7 +346,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6654 | DECCARA and DECRARA style unwritten cells without overwriting wide halves | 通过 | rectangle | 双端通过 |
 | src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | rectangle | 双端核心样式通过 |
 | src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | rectangle | 双端通过 |
-| src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | rectangle | 双端文本、边距、非法参数通过，Sixel 裁剪待补 |
+| src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | rectangle、sixel_frame | 双端文本、边距、非法参数通过，Sixel 逐格验证矩形擦除、填充及整屏清除 |
 | src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
 | src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | mouse | 双端通过 |
@@ -370,15 +370,15 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | 待映射 | 未测 |
 | src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索 xyz! 命中完整组合，去重存储待验 |
 | src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖、文本和后续 OSC 2 标题 |
-| src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | 待映射 | 未测 |
-| src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | 待映射 | 未测 |
+| src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | sized_text | 插入模式下合并 👩‍💻，保留 left 和 Right，后缀无重复移动 |
+| src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | sized_text | 12 列下家庭表情占 8 列，整簇换行、尾格复制、单次绘制及改用 max 后光标和全文 |
 | src/vt.zig:7182 | DECRQM 2027 reflects width policy without changing saved grapheme shaping | 通过 | terminal_modes | 通过 |
 | src/vt.zig:7195 | width methods use codepoint widths across split emoji and respect VT state | 通过 | terminal_modes、sized_text | 双端通过三种宽度、OSC 2 标题、可见文本、复位和 DEC 2027 |
 | src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | sized_text | 双端通过单字、中文、组合重音、OSC 66、连字及变体选择符 |
 | src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | sized_text | 双端通过重设为 6×3 后逐字节超长参数，含历史共 19 个原字形及一个感叹号 |
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | sized_text | 双端通过待折行、26 字符载荷、缺省与零次数、过大次数及 65535 上限 |
 | src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
-| src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | 待映射 | 未测 |
+| src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | sized_text | 逆向矩形跨显式五列组合、数字与双宽字，逐行复制和首行高亮边界 |
 | src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，五列逐格选择、完整复制及整段重排通过，重排后反向选区待验 |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | sized_text | 双端通过，DEC 2027 两种模式下保留空格和 NBSP，重排后搜索忽略占位 |
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
@@ -423,13 +423,13 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8186 | duplicate command end after prompt redraw retains completed output | 通过 | command_output | 双端通过 |
 | src/vt.zig:8196 | command output starting at pending wrap excludes preceding cell | 通过 | command_output | 双端通过 |
 | src/vt.zig:8208 | command boundary at right margin preserves hard breaks and follows reflow | 通过 | command_output | 双端通过 |
-| src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | 待映射 | 未测 |
-| src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | terminal_modes | 双端通过备屏文本及 2004，未验 Sixel |
+| src/vt.zig:8230 | restoring a saved alternate screen mode switches grids and retires Sixel | 通过 | sixel_frame | 逐字节恢复 1049，释放备屏像素，主屏文字和光标第 5 列保留 |
+| src/vt.zig:8242 | repeated DECSET 1049 preserves the active alternate screen | 通过 | terminal_modes、sixel_frame | 重复进入 1049 后保留备屏文本、2004 和未覆盖的图块 |
 | src/vt.zig:8254 | screen switches cancel active selections on both grids, repeated entry preserves them | 通过 | reflow | 双端通过 |
 | src/vt.zig:8280 | DECRQM reports the active screen through all three switch aliases | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8293 | 47 and 1047 carry cursor coordinates both ways without borrowing DECSC | 通过 | terminal_modes | 通过 |
-| src/vt.zig:8306 | alternate switches retire only alternate Sixel images | 通过 | 待映射 | 未测 |
-| src/vt.zig:8323 | 47 retires alternate images on exit and 1047 starts clean | 通过 | 待映射 | 未测 |
+| src/vt.zig:8306 | alternate switches retire only alternate Sixel images | 通过 | sixel_frame | 47、1047、1049 各测重复进入及离开后的图块存储量与主屏像素 |
+| src/vt.zig:8323 | 47 retires alternate images on exit and 1047 starts clean | 通过 | sixel_frame | 退出 47 后图块释放，1047 清除旧文字与命令记录，重复进入保留新内容 |
 | src/vt.zig:8347 | DEC 47 shares the saved screen with 1047 and 1049 and reenters a clean grid | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8361 | XTRESTORE 1048 saves the current cursor in parameter order | 通过 | terminal_modes | 通过 |
 | src/vt.zig:8377 | 1047 and 1049 share saved screen state and ignore oversized switch lists | 通过 | terminal_modes | 通过 |
@@ -465,7 +465,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |
 | src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes（部分） | 验证 128 字节上限、双会话隔离、cup、cr 和 ind。Ms 暂回不支持，未对齐旧版剪贴板能力。 |
 | src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | terminal_modes（部分） | 取消、非法十六进制、跨段、大小写、TN、Co、RGB、kcuu1 和未知项逐字节核对。旧版中途切换 Sixel 的步骤未覆盖。 |
-| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes | 双端通过输入模式、标题栈、响铃、IME 状态、文本及调色板，未验 Sixel 和 IME 事件 |
+| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes、sixel_frame | 双端通过输入模式、标题栈、响铃、IME 状态、文本、调色板及 Sixel 存储释放，未验 IME 事件 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
 | src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |

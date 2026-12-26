@@ -692,5 +692,27 @@ int main()
     feed("\033[?2033h\033[!p\033[?2033$p");
     t.visibility(true);
     reply("\033[?999;2n\033[?2033;2$y");
+
+    // Long OSC 8 identifiers and URIs survive wrapping and a DECCARA edit.
+    termole::Terminal a(8,4), b(8,4);
+    auto emit=[](termole::Terminal& term,std::string_view data){
+        for (unsigned char byte:data) term.input(byte);
+    };
+    std::string pad(3000,'q'),uri="https://example.org/"+pad;
+    std::string open="\033]8;id="+pad+";"+uri+"\a";
+    emit(a,open+"123456789"+open+"X\033[2;1;2;2;1$rY");
+    auto grid=a.snapshot();
+    for (int i:{7,8,9,10}) {
+        auto link=grid.cells[i].link;
+        check(link && link->uri==uri && link->id==pad,"wrapped OSC 8 identity");
+    }
+    emit(b,"\033]8;;"+pad+"\aA");
+    auto literal=b.snapshot().cells[0].link;
+    check(literal && literal->uri==pad && literal->id.empty(),"other terminal uses literal URI");
+    emit(a,"\033]8;;https://other/"+std::string(1024*1024,'r')+"\aZ");
+    check(!a.snapshot().cells[11].link,"oversized replacement ends the previous OSC 8 link");
+    emit(a,"\033]8;;https://valid/\aW");
+    auto next=a.snapshot().cells[12].link;
+    check(next && next->uri=="https://valid/","OSC 8 recovers after overflow");
     return failures != 0;
 }

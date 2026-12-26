@@ -103,6 +103,49 @@ static void check_unit(int cols,int anchor,int tip,int unit,const char *expected
     CHECK(termole_vt_drag(vt,0,0,TERMOLE_DRAG_END)==TERMOLE_CORE_OK);
 }
 
+static const uint32_t *joined_ink(void *ctx,const termole_cell *cell)
+{
+    static const uint32_t ink[2]={255,255};
+    if (cell->codepoints[0]<128) return NULL;
+    CHECK(cell->width==2 && cell->codepoint_count==7);
+    ++*(int*)ctx;
+    return ink;
+}
+
+static void summed_and_rectangular(void)
+{
+    CHECK(!termole_vt_create(12,4,&vt));
+    feed("a\033]66;w=5;组合\az\r\n0123456\r\n中a文z");
+    CHECK(!termole_vt_select_range(vt,2,3,0,2,1));
+    char copy[128];
+    CHECK(!termole_vt_selected_text(vt,copy,sizeof copy,NULL));
+    CHECK(!strcmp(copy,"组合\n23\na文"));
+    const termole_frame *f=feed("");
+    CHECK(f->cells[1].width==5);
+    for (int i=0;i<7;i++) CHECK(f->cells[i].selected==(i>=1 && i<=5));
+    termole_vt_set_width(vt,(termole_width_policy){.method=2});
+    CHECK(!termole_vt_resize(vt,20,3));
+    feed("\033cleftRight\033[5G\033[4h👩‍💻\033[4l");
+    text("left👩‍💻Right");
+    CHECK(!termole_vt_resize(vt,12,4));
+    f=feed("\033c123456👨‍👩‍👧‍👦!");
+    CHECK(f->cursor_column==9 && f->cursor_row==1);
+    CHECK(f->cells[12].width==8 && f->cells[19].continuation);
+    int calls=0;
+    termole_font font={.width=1,.height=1,.glyph=joined_ink,.context=&calls,.foreground=0xffffff};
+    uint32_t pixels[48];
+    CHECK(termole_render(pixels,12,4,&font,f,false));
+    CHECK(calls==1 && pixels[12] && pixels[13]);
+    for (int x=2;x<8;x++) CHECK(!pixels[12+x]);
+    CHECK(!termole_vt_select(vt,1,7,1,7));
+    CHECK(!termole_vt_selected_text(vt,copy,sizeof copy,NULL));
+    CHECK(!strcmp(copy,"👨‍👩‍👧‍👦"));
+    termole_vt_set_width(vt,(termole_width_policy){.method=1});
+    CHECK(feed("👩‍💻")->cursor_column==11);
+    text("123456👨‍👩‍👧‍👦!👩‍💻");
+    termole_vt_free(vt);
+}
+
 static void sized_selection(void)
 {
     CHECK(termole_vt_create(24,3,&vt)==TERMOLE_CORE_OK);
@@ -390,6 +433,7 @@ int main(void)
 {
     grid_clusters();
     repeat_character();
+    summed_and_rectangular();
     sized_selection();
     for (int clusters=0;clusters<2;++clusters) {
         CHECK(!termole_vt_create(20,3,&vt));

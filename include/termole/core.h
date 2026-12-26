@@ -92,7 +92,7 @@ typedef struct termole_style {
 typedef struct termole_cell {
     uint32_t codepoints[TERMOLE_CELL_MAX_CODEPOINTS];
     uint8_t codepoint_count;
-    uint8_t width;       /* 1..7 cells */
+    uint8_t width;       /* Cell span, up to 7 for OSC 66 or 18 for summed ZWJ sequences. */
     uint8_t continuation; /* 1 when this is the tail of a wide cell */
     uint8_t sized; /* Explicit OSC 66 width. */
     uint16_t attributes; /* TERMOLE_CELL_* bits */

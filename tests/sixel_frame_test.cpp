@@ -80,6 +80,79 @@ static int controls()
     return 0;
 }
 
+static int screen_changes()
+{
+    termole::Terminal t(8,3);
+    t.commit_size(2,3,false);
+    auto write=[&](std::string_view s){ for (unsigned char c:s) t.input(c); };
+    constexpr auto image="\033[H\033P7q#2!6~\033\\";
+    write("main\033[?1049s\033[?1049h");
+    write(image);
+    auto bytes=t.snapshot().cells[0].tile->bytes;
+    auto cost=bytes->load();
+    CHECK(cost && t.alternate_screen());
+    write("\033[?1049r");
+    CHECK(!t.alternate_screen() && !bytes->load() && t.text().starts_with("main"));
+    CHECK(t.snapshot().cursor_column==4 && t.snapshot().cursor_row==0);
+    write("\033[?1049h");
+    write(image);
+    write("\033[Halt\033[?1049;2004h");
+    CHECK(t.bracketed_paste() && t.text().starts_with("alt") && bytes->load());
+    write("\033[?1049l");
+    CHECK(!bytes->load());
+    t.resize(12,5);
+    write(image);
+    CHECK(bytes->load()==cost);
+    for (std::string mode:{"47","1047","1049"}) {
+        write("\033[?"+mode+"h");
+        write(image);
+        write("\033[?47h");
+        CHECK(t.alternate_screen() && bytes->load()==2*cost);
+        write("\033[?"+mode+"l");
+        CHECK(!t.alternate_screen() && bytes->load()==cost);
+        CHECK(t.snapshot().cells[0].tile && t.snapshot().cells[0].tile->pixels[0]==0xffcc2121);
+    }
+    write("\033cmain\033[?47h\033[H\033]133;C\007stale\033]133;D\007\033P7q#2!6~\033\\\033[?47h");
+    CHECK(bytes->load() && t.command_output()=="stale");
+    write("\033[?47l");
+    CHECK(!bytes->load());
+    write("\033[?1047h");
+    CHECK(t.command_output().empty() && t.text().find("stale")==std::string::npos && !bytes->load());
+    write("\033[Hfresh\033[?1047h");
+    CHECK(t.text().starts_with("fresh"));
+    write("\033[?1047l");
+    CHECK(t.text().starts_with("main"));
+
+    t.resize(8,4);
+    write("\033c");
+    write(image);
+    write("\033[1;2;1;2$z\033[88;2;3;2;3$x");
+    {
+        auto s=t.snapshot();
+        for (unsigned i:{0,1,2,8,9,10}) {
+            if (i==1 || i==10) CHECK(!s.cells[i].tile);
+            else CHECK(s.cells[i].tile && s.cells[i].tile->pixels[0]==0xffcc2121);
+        }
+        CHECK(s.cells[10].character=='X');
+    }
+    write("\033[$z");
+    CHECK(!bytes->load());
+    write("\033ckeep\033P7q#1~\033\\");
+    CHECK(bytes->load());
+    write("\033[!p");
+    CHECK(!bytes->load() && t.text().starts_with("keep"));
+
+    // Reflow rebuilds wide character tails, but each one has its own pixels.
+    write("\033c");
+    t.input(U'中');
+    write("\033[H\033P7q#1!2~#2!2~\033\\");
+    t.resize(10,4);
+    auto resized=t.snapshot();
+    CHECK(resized.cells[0].tile && resized.cells[1].tile && resized.cells[1].continuation);
+    CHECK(resized.cells[0].tile->pixels[0]==0xff3333cc && resized.cells[1].tile->pixels[0]==0xffcc2121);
+    return 0;
+}
+
 static int snapshots()
 {
     using termole::Terminal;
@@ -127,6 +200,7 @@ static int snapshots()
 
 int main()
 {
+    CHECK(!screen_changes());
     CHECK(!snapshots());
     CHECK(!controls());
     termole_vt *vt=nullptr;
