@@ -407,8 +407,13 @@ static int check_fastfetch(HWND window,int mono)
     HGDIOBJ old=SelectObject(copy,image);
     int ok=PrintWindow(view,copy,PW_CLIENTONLY);
     int ink[2]={0}, chinese[3]={0}, marker=0;
+    unsigned shapes[3]={0};
     for (int y=0; ok && y<h; ++y) for (int x=0; x<w; ++x) {
         COLORREF c=GetPixel(copy,x,y);
+        if (y>=pad && y<pad+ch && x>=pad+15*cw && x<pad+21*cw) {
+            unsigned *hash=&shapes[((x-pad)/cw-15)/2];
+            *hash=(*hash ^ (unsigned)c)*16777619u;
+        }
         if (c==RGB(40,44,52)) continue;
         if (x<pad || y<pad || c==CLR_INVALID) { ok=0; break; }
         int col=(x-pad)/cw, row=(y-pad)/ch;
@@ -429,7 +434,9 @@ static int check_fastfetch(HWND window,int mono)
     ReleaseDC(view,dc);
     if (marker) fprintf(stderr,"fetch mono=%d padding=%d labels=%d,%d CJK=%d,%d,%d marker=%d\n",
         mono,ok,ink[0],ink[1],chinese[0],chinese[1],chinese[2],marker);
-    return ok && ink[0]>=4 && ink[1]>=4 && chinese[0] && chinese[1] && chinese[2] && marker;
+    if (marker) fprintf(stderr,"CJK shapes: %08x %08x %08x\n",shapes[0],shapes[1],shapes[2]);
+    return ok && ink[0]>=4 && ink[1]>=4 && chinese[0] && chinese[1] && chinese[2] && marker &&
+        shapes[0]!=shapes[1] && shapes[1]!=shapes[2] && shapes[0]!=shapes[2];
 }
 
 int main(int argc, char **argv)

@@ -27,6 +27,36 @@ static int nerd_icons(const char *path)
     return !ink[0] || !ink[1] || ink[0]==ink[1];
 }
 
+static int missing_family_probe(void)
+{
+    const char *specs[]={
+        "monospace", "TermoleMissingA,TermoleMissingB",
+        "TermoleMissingA,DejaVu Sans", "TermoleMissingA,DejaVu Sans Mono",
+        "monospace,DejaVu Sans"
+    };
+    char fallback[256]={0};
+    int width=0;
+    for (int i=0;i<5;++i) {
+        typeface f={0};
+        startup_config cfg={0};
+        char text[192];
+        snprintf(text,sizeof text,"[main]\nfont='%s:pixelsize=20'",specs[i]);
+        if (!config_read_text(text,&cfg) || !load_font(&f,&cfg,96)) return 0;
+        FT_Face face=face_for(&f,'M');
+        if (!face || !face->family_name) { release_font(&f); return 0; }
+        if (!i) {
+            snprintf(fallback,sizeof fallback,"%s",face->family_name);
+            width=f.font.width;
+        }
+        fprintf(stderr,"%s -> %s width=%d\n",specs[i],face->family_name,f.font.width);
+        const char *expected=(i<2 || i==4) ? fallback : i==2 ? "DejaVu Sans" : "DejaVu Sans Mono";
+        int ok=!strcmp(face->family_name,expected) && (expected!=fallback || width==f.font.width);
+        release_font(&f);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 static int feature_probe(void)
 {
     uint64_t hash[2]={0};
@@ -57,6 +87,7 @@ int main(int argc, char **argv)
 {
     if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    if (!missing_family_probe()) return 25;
     if (!feature_probe()) return 24;
     if (!width_warning_probe()) return 22;
     if (!timer_probe()) return 23;

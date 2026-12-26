@@ -258,6 +258,10 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
     char *rest = NULL;
     for (char *name = strtok_r(families, ",", &rest); name; name = strtok_r(NULL, ",", &rest))
         FcPatternAddString(pattern, FC_FAMILY, (const FcChar8 *)name);
+    /* Keep explicit families first. If none are installed, Fontconfig's
+       implicit sans-serif default can triple the terminal's cell width. */
+    if (config->families[0])
+        FcPatternAddString(pattern, FC_FAMILY, (const FcChar8 *)"monospace");
     FcPatternAddBool(pattern, FC_SCALABLE, FcTrue);
     FcConfigSubstitute(NULL, pattern, FcMatchPattern);
     FcDefaultSubstitute(pattern);
@@ -291,7 +295,9 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
             }
         }
     }
-    bool styled=individual;
+    /* Fontconfig ranks concrete names above generic aliases. Resolve
+       explicit lists in order before consulting its system fallback set. */
+    bool styled=individual || strchr(config->families,',')!=NULL;
     for (unsigned i=0;i<8;++i)
         if (regular->faces[i].weight || regular->faces[i].slant || regular->faces[i].no_antialias || regular->faces[i].feature_count) styled=true;
     for (unsigned s=0;s<4;++s) {

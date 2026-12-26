@@ -29,7 +29,7 @@ int main(int argc, char **argv)
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return 1;
     struct winsize size;
     int pixels=argc==2 && !strcmp(argv[1],"client");
-    int fetch=argc==2 && !strcmp(argv[1],"fetch-replay");
+    int fetch=argc==2 && (!strcmp(argv[1],"fetch-replay") || !strcmp(argv[1],"fetch-cjk"));
     if (ioctl(STDIN_FILENO, TIOCGWINSZ, &size) ||
         (!pixels && (size.ws_col != (fetch ? 40 : 93) || size.ws_row != (fetch ? 8 : 27)))) return 7;
     Display *display = XOpenDisplay(NULL);
@@ -94,16 +94,27 @@ int main(int argc, char **argv)
             XImage *image=XGetImage(display,window,0,0,8+23*cw,8+2*ch,AllPlanes,ZPixmap);
             if (!image) return 28;
             int label[2]={0}, glyphs=0, pad=1;
+            unsigned shapes[3]={0};
             for (int y=0;y<image->height;y++) for (int x=0;x<image->width;x++) {
                 unsigned long c=XGetPixel(image,x,y);
                 if (x<8 || y<8) { if (c!=0x282c34) pad=0; continue; }
                 int col=(x-8)/cw, row=(y-8)/ch;
                 if (col<2+row && c==(row ? 0x12f084 : 0xf0bb12)) ++label[row];
+                if (!row && col>=15 && col<21) {
+                    unsigned *hash=&shapes[(col-15)/2];
+                    *hash=(*hash ^ (unsigned)c)*16777619u;
+                }
                 if (!row && col>=15 && col<=21 && (c&0x808080)==0x808080)
                     glyphs |= 1<<((col-15)/2);
             }
             XDestroyImage(image);
-            if (pad && label[0] && label[1] && glyphs==15) { XCloseDisplay(display); return 0; }
+            if (pad && label[0] && label[1] && glyphs==15) {
+                fprintf(stderr,"CJK shapes: %08x %08x %08x, cell=%dx%d\n",shapes[0],shapes[1],shapes[2],cw,ch);
+                XCloseDisplay(display);
+                if (!strcmp(argv[1],"fetch-cjk") &&
+                    (shapes[0]==shapes[1] || shapes[1]==shapes[2] || shapes[0]==shapes[2])) return 30;
+                return 0;
+            }
             if (!i || i==99) fprintf(stderr,"pad=%d labels=%d,%d glyphs=%d\n",pad,label[0],label[1],glyphs);
         }
         return 29;
