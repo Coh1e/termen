@@ -396,7 +396,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7571 | focus reports are opt-in and do not move the viewport | 通过 | vt_adapter、control_keys、x11_layout | 双端通过，逐格核对历史视口和焦点字节 |
 | src/vt.zig:7593 | OSC 176 updates only the requesting terminal and never answers queries | 通过 | 待映射 | 未测 |
 | src/vt.zig:7615 | OSC 22 pointer and OSC 555 flash are independent of BEL and other sessions | 通过 | vt_adapter、config、windows_reload、x11_wheel_reload | 双端核心通过，Xvfb 已验证闪烁和指针恢复 |
-| src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | 待映射 | 未测 |
+| src/vt.zig:7642 | OSC 7 supplies a directory for new terminals | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端 URI 和传参通过，Linux 验证第二窗口 Shell 目录 |
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | 待映射 | 未测 |
 | src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | 待映射 | 未测 |
@@ -557,7 +557,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 未测 | 待映射 | 未测 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 未测 | 待映射 | 未测 |
 | src/window.zig:6524 | Unicode entry edits six hex digits, rejects non-scalars and cancels | 未测 | 待映射 | 未测 |
-| src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | 待映射 | 未测 |
+| src/window.zig:6570 | OSC 7 local file URI and Windows path arguments | 未测 | config、windows_reload | 本地主机、路径解码、拒绝非法 URI 和盘符根目录引号通过，配置文件名带空格逐字回读通过 |
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 未测 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 未测 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 未测 | 待映射 | 未测 |

@@ -215,6 +215,16 @@ static void test_alerts(void)
           termole_vt_create(40,4,&two)==TERMOLE_CORE_OK,"alert terminals");
     if (!one || !two) return;
     termole_shell_batch batch;
+    char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+    check(termole_vt_directory_uri(one,uri,sizeof uri)==TERMOLE_CORE_INVALID_STATE,"directory initially absent");
+    alert_bytes(one,"\033]7;file:///D:/my%20folder\033\\");
+    check(termole_vt_directory_uri(one,uri,sizeof uri)==TERMOLE_CORE_OK && !strcmp(uri,"file:///D:/my%20folder"),"OSC 7 raw URI");
+    check(termole_vt_directory_uri(one,uri,3)==TERMOLE_CORE_OUT_OF_SPACE && !*uri,"no truncated directory");
+    check(termole_vt_directory_uri(two,uri,sizeof uri)==TERMOLE_CORE_INVALID_STATE,"directory session isolation");
+    alert_bytes(one,"\033]7;file:///tmp/目录\a\033]7;bad\030");
+    check(termole_vt_directory_uri(one,uri,sizeof uri)==TERMOLE_CORE_OK && !strcmp(uri,"file:///tmp/目录"),"UTF8 URI and cancellation");
+    alert_bytes(one,"\033]7;\a");
+    check(termole_vt_directory_uri(one,uri,sizeof uri)==TERMOLE_CORE_INVALID_STATE,"empty directory clears");
     alert_bytes(one,"\033[?1042l\033]22;point");
     alert_bytes(one,"er\a\033]55");
     termole_vt_take_shell_events(one,&batch);

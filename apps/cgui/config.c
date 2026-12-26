@@ -377,6 +377,7 @@ static bool bind_function(startup_config *cfg, const char *key, const char *s)
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
+        {"spawn-terminal",ACTION_SPAWN_TERMINAL},
         {"noop",ACTION_NOOP},{"quit",ACTION_QUIT},{"reload-config",ACTION_RELOAD},
         {"scrollback-up-page",ACTION_SCROLL_UP_PAGE},
         {"scrollback-down-page",ACTION_SCROLL_DOWN_PAGE},

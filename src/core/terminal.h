@@ -111,6 +111,7 @@ public:
         }
         out.pointer_shape = pointer_shape_;
     }
+    [[nodiscard]] const std::string& directory_uri() const { return directory_uri_; }
     [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
@@ -187,6 +188,7 @@ private:
     };
     CommandRange commands_[2];
     bool shell_enabled_ = false;
+    std::string directory_uri_;
     termole_shell_batch shell_{};
     uint8_t pointer_shape_ = TERMOLE_POINTER_TEXT;
     struct PendingNotification {

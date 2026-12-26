@@ -252,6 +252,8 @@ TERMOLE_API void TERMOLE_CALL
 termole_session_reset_shell_events(termole_session* session, int enable);
 TERMOLE_API void TERMOLE_CALL
 termole_session_take_shell_events(termole_session* session, termole_shell_batch* batch);
+TERMOLE_API int TERMOLE_CALL
+termole_session_directory_uri(termole_session *session,char *buffer,size_t capacity);
 TERMOLE_API void TERMOLE_CALL
 termole_session_set_cursor_default(termole_session* session, uint8_t code);
 TERMOLE_API void TERMOLE_CALL

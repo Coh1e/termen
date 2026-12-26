@@ -518,6 +518,12 @@ void NativeSession::reset_shell_events(bool enable)
     termole_vt_reset_shell_events(vt_, enable);
 }
 
+bool NativeSession::directory_uri(char *buffer,size_t capacity) const
+{
+    std::lock_guard lock(mutex_);
+    return termole_vt_directory_uri(vt_,buffer,capacity)==TERMOLE_CORE_OK;
+}
+
 void NativeSession::take_shell_events(termole_shell_batch& batch)
 {
     std::lock_guard lock(mutex_);

@@ -1,7 +1,7 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
-#include "bell.h"
+#include "terminal_spawn.h"
 #include <stdlib.h>
 
 #ifdef _WIN32
@@ -94,7 +94,7 @@ void bell_close(bell_state *state)
     }
 }
 
-static bool launch(bell_state *state,const char *command)
+bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
 {
     struct bell_child *child=malloc(sizeof *child);
     if (!child) return false;
@@ -117,14 +117,19 @@ static bool launch(bell_state *state,const char *command)
     if (!error) error=posix_spawn_file_actions_addclosefrom_np(&actions,3);
 #endif
 #endif
-    char *args[]={"sh","-c",(char *)command,NULL};
-    if (!error) error=posix_spawn(&child->pid,"/bin/sh",&actions,&attributes,args,BELL_ENV);
+    if (!error) error=posix_spawn(&child->pid,program,&actions,&attributes,args,BELL_ENV);
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
     if (error) { free(child); return false; }
     child->next=state->children;
     state->children=child;
     return true;
+}
+
+static bool launch(bell_state *state,const char *command)
+{
+    char *args[]={"sh","-c",(char *)command,NULL};
+    return gui_spawn_process(state,"/bin/sh",args);
 }
 #endif
 

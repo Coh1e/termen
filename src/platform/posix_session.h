@@ -57,6 +57,7 @@ public:
     void set_colors(termole_color_defaults colors);
     void active_notification(const termole_notification *notice);
     void reset_shell_events(bool enable);
+    bool directory_uri(char *buffer,size_t capacity) const;
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);

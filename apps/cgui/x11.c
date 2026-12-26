@@ -651,6 +651,10 @@ int main(int argc, char **argv)
                     if (action && !(options.tui.path && action==TERMOLE_SHORTCUT_COPY)) {
                         consumed[k]=1;
                         if (action==ACTION_QUIT) goto done;
+                        if (action==ACTION_SPAWN_TERMINAL) {
+                            open_terminal(v,&bell,&options);
+                            continue;
+                        }
                         int delta=termole_scroll_delta(action,rows);
                         if (action==ACTION_PROMPT_PREV || action==ACTION_PROMPT_NEXT)
                             posix_scroll_prompt(v,action==ACTION_PROMPT_PREV ? -1 : 1);

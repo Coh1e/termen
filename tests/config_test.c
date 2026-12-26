@@ -1,11 +1,26 @@
 #include "config.h"
-#include "bell.h"
+#include "terminal_spawn.h"
 #include <string.h>
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed at line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
 int main(void)
 {
     startup_config cfg = {0};
+    config_char path[128];
+#ifdef _WIN32
+    CHECK(local_directory("file://PC/D:/项目%20a%23b/","pc",path,128) && !wcscmp(path,L"D:\\项目 a#b\\"));
+    CHECK(!local_directory("file:///D:/%22","pc",path,128));
+    CHECK(!local_directory("file:///relative","pc",path,128));
+#else
+    CHECK(local_directory("file://PC/tmp/项目%20a%23b/","pc",path,128) && !strcmp(path,"/tmp/项目 a#b/"));
+#endif
+    const char *invalid_uri[]={"file://remote/C:/dir","file:////host/share","file:///D:/%00",
+        "file:///D:/bad%","file:///D:/%ff","https://localhost/C:/dir","file:///D:/bad#fragment"};
+    for (size_t i=0;i<sizeof invalid_uri/sizeof *invalid_uri;i++)
+        CHECK(!local_directory(invalid_uri[i],"pc",path,128));
+    CHECK(termole_shortcut(&cfg.shortcuts,'N',5)==ACTION_SPAWN_TERMINAL);
+    CHECK(config_read_text("[key-bindings]\nspawn-terminal='F7'",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,'N',5) && termole_shortcut(&cfg.shortcuts,118,0)==ACTION_SPAWN_TERMINAL);
     CHECK(config_read_text("[main]\nfont-size-adjustment=0.75\nresize-keep-grid=false",&cfg));
     CHECK(!cfg.resize_keep_grid && cfg.step_unit==STEP_POINTS && cfg.font_step==0.75);
     const char *invalid_steps[]={"0","-1","'0px'","'nan%'","'%'","'10em'","false","32768","'0.5'"};

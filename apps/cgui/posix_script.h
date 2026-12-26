@@ -1,6 +1,6 @@
 #pragma once
 #include "host.h"
-#include "bell.h"
+#include "terminal_spawn.h"
 #include "platform/posix_view.h"
 #include <stdlib.h>
 
@@ -18,6 +18,14 @@ static bool script_input(void *v,const char *data,size_t size)
 static bool script_select(void *v,const int *coords,bool block)
 {
     return posix_select_visible(v,coords,block);
+}
+
+static void open_terminal(posix_view *v,bell_state *bell,const cli_options *options)
+{
+    char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+    if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
+    if (!spawn_terminal(bell,&options->config,uri,options->path,options->script,options->grid))
+        fputs("termole: cannot open new terminal\n",stderr);
 }
 
 typedef void (*notice_handler)(void *,const termole_shell_batch *,int);

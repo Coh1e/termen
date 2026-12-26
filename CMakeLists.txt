@@ -289,8 +289,8 @@ if(APPLE)
 endif()
 
 
-add_library(termole_config STATIC apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/modules.c third_party/tomlc17/src/tomlc17.c)
-target_include_directories(termole_config PUBLIC apps/cgui include PRIVATE third_party/tomlc17/src)
+add_library(termole_config STATIC apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/modules.c third_party/tomlc17/src/tomlc17.c)
+target_include_directories(termole_config PUBLIC apps/cgui include PRIVATE src third_party/tomlc17/src)
 target_link_libraries(termole PRIVATE termole_config)
 if(BUILD_TESTING)
   set(include_test_dir "${CMAKE_CURRENT_BINARY_DIR}/config-imports")
@@ -430,7 +430,7 @@ if(MINGW)
 elseif(UNIX)
   target_link_libraries(termole_quickjs PUBLIC m Threads::Threads)
 endif()
-target_link_libraries(termole_config PRIVATE termole_quickjs)
+target_link_libraries(termole_config PRIVATE termole_quickjs termole_unicode)
 
 # Keep the single-file executable self-contained, including license texts.
 set(license_header "static const unsigned char termole_licenses[] = {\n")

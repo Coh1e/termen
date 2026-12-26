@@ -94,6 +94,7 @@ void Terminal::reset()
     report_theme_ = false;
     report_focus_ = false;
     bell_enabled_ = true;
+    directory_uri_.clear();
     pointer_shape_ = TERMOLE_POINTER_TEXT;
     shell_ = {};
     reset_notifications();
@@ -972,14 +973,15 @@ void Terminal::reset_osc()
 
 void Terminal::append_osc(char32_t cp)
 {
+    const bool directory = osc_payload_.starts_with(U"7;");
     const bool link = osc_payload_.starts_with(U"8;");
     const bool notice = osc_payload_.starts_with(U"99;") || osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
     if ((cp < 32 || (cp >= 127 && cp < 160)) &&
         !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
-        if (link || notice) osc_overflow_ = true;
+        if (link || notice || directory) osc_overflow_ = true;
         return;
     }
-    const size_t limit = link ? 1024u * 1024 : notice ? 8192u + 11 :
+    const size_t limit = directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
                          osc_payload_.starts_with(U"133;") ? 16384u : 512u;
     if (osc_payload_.size() < limit) osc_payload_.push_back(cp);
     else osc_overflow_ = true;
@@ -1334,6 +1336,11 @@ void Terminal::dispatch_osc(bool bell)
         palette_command(std::u32string_view(osc_payload_).substr(2),false,bell);
     } else if (!osc_overflow_ && (osc_payload_ == U"104" || osc_payload_.starts_with(U"104;"))) {
         palette_command(std::u32string_view(osc_payload_).substr(3),true,bell);
+    } else if (osc_payload_.starts_with(U"7;")) {
+        directory_uri_.clear();
+        if (!osc_overflow_) {
+            for (auto cp : std::u32string_view(osc_payload_).substr(2)) append_utf8(directory_uri_,cp);
+        }
     } else if (osc_payload_.starts_with(U"8;")) {
         auto split = osc_payload_.find(U';', 2);
         if (!osc_overflow_ && split != std::u32string::npos) {

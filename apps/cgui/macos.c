@@ -339,6 +339,7 @@ int main(int argc, char **argv)
                     if (SEND(unsigned short)(event, SEL_OF("keyCode")) == function_codes[i])
                         identity=112+i;
                 unsigned short code=SEND(unsigned short)(event, SEL_OF("keyCode"));
+                if (code==45) identity='N';
                 if (code==24) identity=187;
                 if (code==27) identity=189;
                 if (code==29) identity='0';
@@ -360,7 +361,9 @@ int main(int argc, char **argv)
                     if (bytes && !SEND(BOOL)(event, SEL_OF("isARepeat"))) posix_send(v,bytes,length);
                 } else if (action>=ACTION_THEME_TOGGLE && action!=ACTION_RELOAD) {
                     if (action == ACTION_QUIT) break;
-                    if (action>=ACTION_FONT_INCREASE) zoom_action=action;
+                    if (action==ACTION_SPAWN_TERMINAL) {
+                        if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
+                    } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
                     if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                         font.font.style = options.config.style;
                         posix_set_colors(v,config_colors(&options.config));

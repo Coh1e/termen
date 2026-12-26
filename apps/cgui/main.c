@@ -1,5 +1,5 @@
 #include "main.h"
-#include "bell.h"
+#include "terminal_spawn.h"
 #include "tray.h"
 #include "cli.h"
 #include <termole/cview.h>
@@ -295,6 +295,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
+            if (action==ACTION_SPAWN_TERMINAL) {
+                char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+                if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
+                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid))
+                    fputs("termole: cannot open new terminal\n",stderr);
+                continue;
+            }
             script_host *replacement=NULL;
             bool zooming=false;
             if (action!=ACTION_RELOAD) {
@@ -386,6 +393,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options cli,script_host **host)
     options.path = cli.path;
     options.script = cli.script;
     options.directory = cli.directory;
+    options.grid = cli.grid;
     wchar_t title[1024], family[256];
     if (cli.config.has_title) {
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli.config.title, -1, title, 1024)) return 2;

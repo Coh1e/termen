@@ -504,6 +504,17 @@ void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch) {
     if (vt && batch) vt->screen.take_shell_events(*batch);
 }
 
+termole_core_status termole_vt_directory_uri(termole_vt *vt,char *buffer,size_t capacity)
+{
+    if (!vt || !buffer || !capacity) return TERMOLE_CORE_INVALID_ARGUMENT;
+    const auto& uri=vt->screen.directory_uri();
+    *buffer=0;
+    if (uri.empty()) return TERMOLE_CORE_INVALID_STATE;
+    if (capacity<=uri.size()) return TERMOLE_CORE_OUT_OF_SPACE;
+    std::copy_n(uri.c_str(),uri.size()+1,buffer);
+    return TERMOLE_CORE_OK;
+}
+
 termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
     const auto& output = vt->screen.command_output();

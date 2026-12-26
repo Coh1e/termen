@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <termios.h>
@@ -334,6 +335,28 @@ static int wheel_probe(Display *d, Window win)
     fflush(stdout);
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
 #endif
+    char folder[512],expected_path[600],received_path[600];
+    if (!getcwd(folder,sizeof folder) || mkdir("工作 目录",0700)) return 105;
+    snprintf(expected_path,sizeof expected_path,"%s/工作 目录\n",folder);
+    printf("\033]7;file://%s/工作%%20目录\a",folder);
+    fflush(stdout);
+    /* Wait for an ordered VT reply before requesting the new window. */
+    printf("\033[5n");
+    fflush(stdout);
+    if (!expect_reply("\033[0n")) return 106;
+    if (!send_chord(d,win,XK_n,ControlMask|ShiftMask)) return 107;
+    int spawned=0;
+    for (int retry=0;retry<150 && !spawned;retry++) {
+        FILE *result=fopen("工作 目录/spawned.cwd","rb");
+        if (result) {
+            spawned=fgets(received_path,sizeof received_path,result) && !strcmp(received_path,expected_path);
+            fclose(result);
+        }
+        if (!spawned) nanosleep(&(struct timespec){0,10000000},NULL);
+    }
+    if (!spawned) return 108;
+    XRaiseWindow(d,win);
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
     page.xkey.state=ControlMask|ShiftMask;
     for (int i=0;i<2;++i) {
         page.xkey.keycode=XKeysymToKeycode(d,i ? XK_x : XK_z);
@@ -482,7 +505,7 @@ int main(int argc, char **argv)
     if (!save("app.js", "import './theme.js';") ||
         !save("theme.js", "termole.set('main.title','Before');"
                           "termole.set('colors.background','080808');")) return 12;
-    if (wheel && !save("wheel.toml","[main]\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
+    if (wheel && !save("wheel.toml","[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\nscrollback-indicator='ffffff ff00ff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[key-bindings]\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[colors-light]\nbackground='f7f4ed'")) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
         "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
         "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
@@ -513,6 +536,9 @@ int main(int argc, char **argv)
         }
         if (result) fclose(result);
         unlink("bell.result");
+        unlink("工作 目录/spawned.cwd");
+        rmdir("工作 目录");
+        unlink("spawned.cwd");
         unlink("wheel.toml");
     }
     unlink("app.js");

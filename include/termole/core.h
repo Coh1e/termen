@@ -307,6 +307,10 @@ int termole_notification_allowed(const termole_notification* message, int inhibi
 void termole_vt_reset_shell_events(termole_vt* vt, int enable);
 void termole_vt_take_shell_events(termole_vt* vt, termole_shell_batch* batch);
 
+/* Raw OSC 7 report. Treat as untrusted metadata. */
+enum { TERMOLE_DIRECTORY_URI_CAPACITY=16385 };
+termole_core_status termole_vt_directory_uri(termole_vt *vt,char *buffer,size_t capacity);
+
 /* Last completed OSC 133 output on the active screen. Empty or absent returns INVALID_STATE. */
 termole_core_status termole_vt_command_output(termole_vt* vt, char* buffer, size_t capacity, size_t* length);
 termole_core_status termole_vt_history_text(termole_vt* vt, char* buffer, size_t capacity, size_t* length);

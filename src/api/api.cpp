@@ -290,6 +290,11 @@ void TERMOLE_CALL termole_session_take_shell_events(termole_session* session, te
     if (session && session->implementation && batch) session->implementation->take_shell_events(*batch);
 }
 
+int TERMOLE_CALL termole_session_directory_uri(termole_session *session,char *buffer,size_t capacity)
+{
+    return session && session->implementation && session->implementation->directory_uri(buffer,capacity);
+}
+
 void TERMOLE_CALL termole_session_set_cursor_default(termole_session* session, uint8_t code)
 {
     if (session && session->implementation) session->implementation->set_cursor_default(code);

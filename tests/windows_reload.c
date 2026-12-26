@@ -107,7 +107,7 @@ static int child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char start[] = "\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
+    const char start[] = "\033]7;file:///C:/\a\033]22;pointer\a\033[?1049h\033]11;?\a\033[?996n\033[?2031h\033[H\033[41m    \033[0m\033[1;9Hdir/file:abc\033[1;5H\033[?25h\033[0 q\033]2;WheelReady\a";
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 10;
     char queries[4096], expected[8192], actual[8192];
@@ -579,6 +579,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         chord[VK_CONTROL]=chord[VK_SHIFT]=0x80;
         SetKeyboardState(chord);
         switched=1;
+        PostMessageW(view,WM_KEYDOWN,'N',1);
+        PostMessageW(view,WM_KEYUP,'N',1L<<30);
         PostMessageW(view,WM_KEYDOWN,VK_F7,1);
         PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
         PostMessageW(view,WM_KEYDOWN,'J',1);
@@ -622,6 +624,22 @@ fail:
 
 int main(int argc, char **argv)
 {
+    if (argc>1 && !strcmp(argv[1],"--config")) {
+        int count=0;
+        wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
+        char name[96];
+        wchar_t expected[MAX_PATH];
+        if (!GetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",expected,MAX_PATH) ||
+            !args || count!=7 || wcscmp(args[2],expected) || !wcschr(args[2],L' ') ||
+            wcscmp(args[3],L"--script") || wcscmp(args[5],L"-D") ||
+            wcscmp(args[6],L"C:\\") || !GetEnvironmentVariableA("TERMOLE_TEST_NEW",name,sizeof name)) return 95;
+        LocalFree(args);
+        HANDLE ready=OpenSemaphoreA(SEMAPHORE_MODIFY_STATE,FALSE,name);
+        if (!ready) return 96;
+        BOOL sent=ReleaseSemaphore(ready,1,NULL);
+        CloseHandle(ready);
+        return sent ? 0 : 97;
+    }
     if (argc==4 && !strcmp(argv[1],"bell-probe") && !strcmp(argv[3],"two words")) {
         HANDLE signal=OpenSemaphoreA(SEMAPHORE_MODIFY_STATE,FALSE,argv[2]);
         if (!signal) return 90;
@@ -632,7 +650,7 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1],"child")) return child();
     wchar_t dir[MAX_PATH], exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
-        !GetTempFileNameW(dir,L"trl",0,path)) return 2;
+        !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path)) return 2;
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
     const wchar_t *args[]={L"child"};
     termole_notification labels={.button_count=2,.labels="A&B\0打开",.label_offsets={0,4}};
@@ -675,6 +693,10 @@ int main(int argc, char **argv)
     snprintf(bell_name,sizeof bell_name,"TermoleBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
     if (!signal || GetLastError()==ERROR_ALREADY_EXISTS) return 7;
+    char spawn_name[96];
+    snprintf(spawn_name,sizeof spawn_name,"TermoleSpawn-%lu",(unsigned long)GetCurrentProcessId());
+    HANDLE spawned=CreateSemaphoreA(NULL,0,8,spawn_name);
+    if (!spawned || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_TEST_NEW",spawn_name)) return 94;
     if (save() && config_prepare_live(path,script_path,NULL,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
@@ -688,6 +710,11 @@ int main(int argc, char **argv)
         failed=1;
     }
     CloseHandle(signal);
+    if (WaitForSingleObject(spawned,1000)!=WAIT_OBJECT_0 || WaitForSingleObject(spawned,0)!=WAIT_TIMEOUT) {
+        fputs("new terminal argument probe failed\n",stderr);
+        failed=1;
+    }
+    CloseHandle(spawned);
     if (adds!=2 || deletes!=2) {
         fprintf(stderr,"tray add=%u delete=%u\n",adds,deletes);
         failed=1;

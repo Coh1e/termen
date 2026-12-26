@@ -73,6 +73,8 @@ background = "123456"
 
 Windows 和 Linux 下，双击按词选择，Ctrl 加双击只按空白分词。三击选择成对引号内的内容，没有匹配时选择逻辑行。四击直接选择逻辑行。Ctrl 加左键拖动可框选，右键拖动可调整选区。拖选时把指针停在文本区域上方或下方可自动滚动，离边缘越远滚动越快。
 
+Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal`。新窗口沿用显式配置文件、启动脚本和 `-W` 网格参数，启动默认 Shell。若 Shell 通过 OSC 7 报告了仍可用的本机 `file://` 目录，新窗口优先使用它。缺失、远程或无效的报告回退到启动目录设置。原窗口的 `-e` 命令不会重放。
+
 用 `-D DIR`、`--working-directory DIR` 或 `--working-directory=DIR` 设置 PTY 子进程的启动目录。也可以在 `[main]` 中设置 `working-directory`。命令行优先于启动脚本的 `termole.set("main.working-directory", path)`，脚本优先于 TOML。相对路径从启动 Termole 时的工作目录解析。最终目录必须存在，不能是普通文件。重载不会切换已运行 Shell 的目录。
 
 运行 `termole --check-config -c FILE` 时，`inactive option` 后面会列出已识别但尚未生效的配置项。目前深浅主题中的 `jump-labels`、`search-box-match` 和 `search-box-no-match` 仍未接入对应界面。仅出现这些提示时退出码为 0。

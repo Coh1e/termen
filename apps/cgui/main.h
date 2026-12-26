@@ -21,7 +21,7 @@ typedef struct termole_cgui_options {
     uint32_t theme;
     startup_config config;
     script_host **host;
-    const wchar_t *path, *script, *directory;
+    const wchar_t *path, *script, *directory, *grid;
 } termole_cgui_options;
 
 int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, int show);
