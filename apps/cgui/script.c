@@ -653,6 +653,14 @@ static JSValue start_process(JSContext *ctx,const char *command,JSValueConst cal
 }
 
 // Called only after the replacement has passed configuration and window checks.
+bool script_can_transfer(const script_host *old,const script_host *next)
+{
+    if (!old || (next && old->runtime==next->runtime)) return true;
+    for (const script_process *task=old->processes;task;task=task->next)
+        if (task->stream) return false;
+    return true;
+}
+
 void script_transfer_streams(script_host *old,script_host *next)
 {
     if (!old || !next || next==old || old->runtime!=next->runtime) return;

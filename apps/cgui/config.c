@@ -1984,6 +1984,11 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
     }
     script_host *loaded=NULL;
     if (script && !script_load_peer(active,script,&candidate,&loaded)) return false;
+    if (!script_can_transfer(active,host ? loaded : NULL)) {
+        app_log(APP_ERROR,"termole: cannot reload without a script context while Pipe tasks are active\n");
+        script_close(loaded);
+        return false;
+    }
     candidate.overrides=count ? items : NULL;
     candidate.override_count=count;
     for (size_t i=0;i<count;++i) {

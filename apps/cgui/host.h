@@ -23,6 +23,7 @@ typedef struct script_io {
 } script_io;
 
 enum { SCRIPT_HTTP_LIMIT=16, SCRIPT_PROCESS_LIMIT=16 };
+bool script_can_transfer(const script_host *old,const script_host *next);
 void script_transfer_streams(script_host *old,script_host *next);
 #ifdef _WIN32
 unsigned script_stream_handles(script_host *host,void **handles);
