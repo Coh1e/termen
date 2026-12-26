@@ -1,4 +1,5 @@
 #include "main.h"
+#include "gui/gdi_render.h"
 #include "tray.h"
 #include "window_app_id.h"
 #include <termole/cview.h>
@@ -684,6 +685,90 @@ fail:
     PostMessageW(window,WM_CLOSE,0,0);
 }
 
+static int font_child(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 11;
+    DWORD n;
+    for (int i=0;i<4;++i) {
+        wchar_t ack;
+        if (i && (!ReadConsoleW(in,&ack,1,&n,NULL) || n!=1 || ack!='.')) return 12;
+        const char *osc=i==0 ? "\033]176;Termole.BeforeReload\a" : i==3 ? "\033]176;\a" : "";
+        if (*osc && !WriteFile(out,osc,(DWORD)strlen(osc),&n,NULL)) return 13;
+        for (;;) {
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            if (!GetConsoleScreenBufferInfo(out,&info)) return 14;
+            char text[96];
+            int len=snprintf(text,sizeof text,"\033]2;Grid%d-%dx%d\a",i,info.dwSize.X,info.dwSize.Y);
+            if (!WriteFile(out,text,len,&n,NULL)) return 15;
+            if (WaitForSingleObject(in,40)==WAIT_OBJECT_0) {
+                INPUT_RECORD record;
+                if (!PeekConsoleInputW(in,&record,1,&n) || !n) continue;
+                if (record.EventType==KEY_EVENT && record.Event.KeyEvent.bKeyDown) break;
+                if (!ReadConsoleInputW(in,&record,1,&n)) return 16;
+            }
+        }
+    }
+    return 0;
+}
+
+static bool font_file(int size)
+{
+    FILE *file=_wfopen(path,L"wb");
+    if (!file) return false;
+    int n=fprintf(file,"[main]\nfont='TermoleMissingFont:pixelsize=16, Consolas:pixelsize=%d'\n"
+        "app-id='Termole.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
+        "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",size);
+    return !fclose(file) && n>0;
+}
+
+static void CALLBACK font_tick(HWND unused,UINT msg,UINT_PTR timer,DWORD now)
+{
+    (void)unused; (void)msg; (void)now;
+    if (!window) EnumThreadWindows(GetCurrentThreadId(),locate,0);
+    if (!window) return;
+    HWND view=GetWindow(window,GW_CHILD);
+    if (!view) return;
+    static RECT original;
+    static const int em[]={18,20,16,14};
+    RECT client;
+    GetClientRect(view,&client);
+    if (!stage) original=client;
+    if (!EqualRect(&client,&original)) goto fail;
+    termole_gdi_renderer *font=termole_gdi_create(L"Consolas",em[stage],0);
+    if (!font) goto fail;
+    int cols=client.right/(int)termole_gdi_cell_width(font);
+    int rows=client.bottom/(int)termole_gdi_cell_height(font);
+    termole_gdi_destroy(font);
+    wchar_t title[128],expected[128];
+    GetWindowTextW(window,title,128);
+    swprintf(expected,128,L"Grid%d-%dx%d",stage,cols,rows);
+    if (wcscmp(title,expected) || !has_app_id(window,stage==3 ? L"Termole.AfterReload" : L"Termole.BeforeReload")) {
+        if (++ticks<80) return;
+        fprintf(stderr,"expected %ls got %ls or wrong app-id\n",expected,title);
+        goto fail;
+    }
+    fprintf(stderr,"%dpx %ls\n",em[stage],title);
+    if (stage==1 && !font_file(14)) goto fail;
+    if (stage<3) {
+        BYTE keys[256]={0};
+        keys[VK_CONTROL]=0x80;
+        if (stage==1) keys[VK_SHIFT]=0x80;
+        if (!SetKeyboardState(keys)) goto fail;
+        WPARAM key=stage==0 ? VK_OEM_PLUS : stage==1 ? VK_F5 : VK_NUMPAD0;
+        PostMessageW(view,WM_KEYDOWN,key,1);
+        PostMessageW(view,WM_KEYUP,key,1L<<30);
+    }
+    if (++stage==4) KillTimer(NULL,timer);
+    PostMessageW(view,WM_CHAR,'.',1);
+    return;
+fail:
+    failed=1;
+    KillTimer(NULL,timer);
+    PostMessageW(window,WM_CLOSE,0,0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc>1 && !strcmp(argv[1],"--config")) {
@@ -709,11 +794,36 @@ int main(int argc, char **argv)
         CloseHandle(signal);
         return sent ? 0 : 91;
     }
+    if (argc==2 && !strcmp(argv[1],"font-child")) return font_child();
     if (argc == 2 && !strcmp(argv[1],"child")) return child();
     wchar_t dir[MAX_PATH], exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
         !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path)) return 2;
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
+    if (argc==2 && !strcmp(argv[1],"font-reload")) {
+        const wchar_t *child_args[]={L"font-child"};
+        options.path=path;
+        options.session.program=exe;
+        options.session.arguments=child_args;
+        options.session.argument_count=1;
+        script_host *host=NULL;
+        options.host=&host;
+        int result=1;
+        if (font_file(18) && config_prepare_live(path,NULL,NULL,NULL,&options.config,NULL,&host) &&
+            GetKeyboardState(saved)) {
+            options.font=L"TermoleMissingFont,Consolas";
+            options.font_size=options.config.pixels;
+            UINT_PTR timer=SetTimer(NULL,0,80,font_tick);
+            if (timer) {
+                result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);
+                KillTimer(NULL,timer);
+                SetKeyboardState(saved);
+            }
+        }
+        script_close(host);
+        DeleteFileW(path);
+        return result || failed || stage!=4;
+    }
     const wchar_t *args[]={L"child"};
     termole_notification labels={.button_count=2,.labels="A&B\0打开",.label_offsets={0,4}};
     HMENU menu=tray_menu(&labels);

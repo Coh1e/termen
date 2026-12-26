@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <termole/core.h>
+#include <termole/zoom.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,6 +13,8 @@ typedef struct termole_gdi_renderer termole_gdi_renderer;
 
 /* Theme 0 = dark, 1 = light. Returns NULL on allocation or GDI failure. */
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme);
+termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *family,double em,int theme,
+    const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi);
 void termole_gdi_colors(termole_gdi_renderer *renderer, uint32_t fg, uint32_t bg);
 void termole_gdi_style(termole_gdi_renderer *renderer, const termole_style *style);
 void termole_gdi_destroy(termole_gdi_renderer* renderer);

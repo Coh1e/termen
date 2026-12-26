@@ -36,6 +36,19 @@ int main(void)
     const termole_frame* frame = NULL;
     check(termole_vt_frame(vt, &frame) == TERMOLE_CORE_OK && frame != NULL, "frame");
 
+    termole_face_sizes sizes={.points={12,0,9},.pixels={0,18}};
+    for (int pass=0;pass<4;++pass) {
+        sizes.pixels[1]=pass<2 ? 18 : 14;
+        termole_zoom zoom={.pixels=pass==1 || pass==2 ? 2 : 0};
+        termole_gdi_renderer *actual=termole_gdi_create_sized(L"TermoleMissingFont,Consolas,Courier New",
+            32,0,&sizes,zoom,192);
+        termole_gdi_renderer *expected=termole_gdi_create(L"Consolas",sizes.pixels[1]+zoom.pixels,0);
+        check(actual && expected && termole_gdi_cell_width(actual)==termole_gdi_cell_width(expected) &&
+              termole_gdi_cell_height(actual)==termole_gdi_cell_height(expected) &&
+              termole_face_em(&sizes,2,zoom,192,32)==24+zoom.pixels,"missing primary preserves face size and zoom");
+        termole_gdi_destroy(actual);
+        termole_gdi_destroy(expected);
+    }
     termole_gdi_renderer* renderer = termole_gdi_create(L"Consolas", 20, 0);
     check(renderer != NULL, "create GDI renderer");
     if (!renderer) {

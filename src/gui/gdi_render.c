@@ -12,6 +12,7 @@
 #include <string.h>
 
 typedef struct {
+    double em;
     WCHAR name[LF_FACESIZE];
     IDWriteFont *coverage[4];
     HFONT handles[4];
@@ -43,8 +44,9 @@ static HFONT make_font(const wchar_t* family, int size, int weight, BOOL italic)
 }
 
 static void add_family(termole_gdi_renderer *r, IDWriteFontCollection *collection,
-                       const WCHAR *name, int size)
+                       const WCHAR *name, double em)
 {
+    int size=(int)(em+0.5);
     if (r->count >= 128 || wcslen(name) >= LF_FACESIZE) return;
     for (unsigned i = 0; i < r->count; ++i)
         if (!_wcsicmp(r->families[i].name, name)) return;
@@ -54,6 +56,7 @@ static void add_family(termole_gdi_renderer *r, IDWriteFontCollection *collectio
     IDWriteFontFamily *family = NULL;
     if (FAILED(IDWriteFontCollection_GetFontFamily(collection, index, &family))) return;
     font_family entry = {0};
+    entry.em=em;
     wcscpy(entry.name, name);
     for (unsigned s = 0; s < 4; ++s) {
         if (FAILED(IDWriteFontFamily_GetFirstMatchingFont(family,
@@ -71,8 +74,10 @@ static void add_family(termole_gdi_renderer *r, IDWriteFontCollection *collectio
     }
 }
 
-static void load_families(termole_gdi_renderer *r, const WCHAR *list, int size)
+static void load_families(termole_gdi_renderer *r, const WCHAR *list, double size,
+                          const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi)
 {
+    unsigned index=0;
     IDWriteFactory *factory = NULL;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory,
                                     (IUnknown **)&factory))) return;
@@ -86,9 +91,10 @@ static void load_families(termole_gdi_renderer *r, const WCHAR *list, int size)
             if (end > list && end - list < LF_FACESIZE) {
                 WCHAR name[LF_FACESIZE] = {0};
                 wmemcpy(name, list, end - list);
-                add_family(r, collection, name, size);
+                add_family(r, collection, name, termole_face_em(sizes,index,zoom,dpi,size));
             }
             if (!comma) break;
+            ++index;
             list = comma + 1;
         }
         if (!r->count) add_family(r, collection, L"Consolas", size);
@@ -130,20 +136,27 @@ const wchar_t *termole_gdi_family(termole_gdi_renderer *r, uint32_t cp, unsigned
 
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme)
 {
+    return termole_gdi_create_sized(font_family,em,theme,NULL,(termole_zoom){0},96);
+}
+
+termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double em,int theme,
+    const termole_face_sizes *sizes,termole_zoom zoom,unsigned dpi)
+{
     if (!(em >= 6)) em = 6;
     if (em > 96) em = 96;
-    int font_size = (int)(em + 0.5);
     const wchar_t* family = (font_family && *font_family) ? font_family : L"Consolas";
 
     termole_gdi_renderer* renderer = calloc(1, sizeof(*renderer));
     if (!renderer) return NULL;
 
-    load_families(renderer, family, font_size);
+    load_families(renderer,family,termole_face_em(sizes,0,zoom,dpi,em),sizes,zoom,dpi);
     if (!renderer->count) {
         termole_gdi_destroy(renderer);
         return NULL;
     }
 
+    em=renderer->families[0].em;
+    int font_size=(int)(em+0.5);
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) {
         termole_gdi_destroy(renderer);

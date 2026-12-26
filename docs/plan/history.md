@@ -493,12 +493,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
-| src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
+| src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | 待映射 | 未测 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
-| src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 未测 | 待映射 | 未测 |
-| src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 未测 | 待映射 | 未测 |
-| src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 未测 | 待映射 | 未测 |
-| src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 未测 | 待映射 | 未测 |
+| src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | 待映射 | 未测 |
+| src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | 待映射 | 未测 |
+| src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | 待映射 | config、gdi_render 和 ft_font 验证常规字体按位置取字号，独立 font-bold 列表尚未覆盖。 |
+| src/window.zig:500 | raw monitor DPI sizes points independently of shell scaling and pixel variants | 通过 | 待映射 | 未测 |
 | src/window.zig:524 | font overrides preserve the base grid and allow a regular face in bold cells | 通过 | 待映射 | gdi_render、ft_font 已检查组合字符覆盖，独立样式字体配置仍缺失 |
 | src/window.zig:815 | scrollback indicator uses the first visible row and disappears at bottom | 未测 | software | 双端通过 |
 | src/window.zig:897 | output coalescing respects idle gaps and the first write's upper bound | 未测 | 待映射 | 未测 |
@@ -532,7 +532,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 未测 | 待映射 | 未测 |
 | src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 未测 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 未测 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 未测 |
-| src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | 待映射 | X11 已覆盖临时标识跨重载，Windows 字体回退与临时标识组合待测。 |
+| src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | windows_font_reload、gdi_render | 缺失首选字体时按 Consolas 的 18、20、16、14px 核对固定窗口内 PTY 行列，跨重载保留临时标识并恢复新值。 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 未测 | 待映射 | 未测 |
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 未测 | 待映射 | 未测 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | 部分覆盖 |

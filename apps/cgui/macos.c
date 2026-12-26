@@ -96,14 +96,17 @@ static bool load_font(mac_font *f, CGColorSpaceRef rgb, const startup_config *co
     if (next) {
         CFMutableArrayRef cascade = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
         if (!cascade) return false;
+        unsigned slot=0;
         while (next) {
+            ++slot;
             const char *start = next + 1;
             next = strchr(start, ',');
             CFIndex length = next ? (CFIndex)(next - start) : (CFIndex)strlen(start);
             CFStringRef item = CFStringCreateWithBytes(NULL, (const UInt8 *)start, length,
                                                        kCFStringEncodingUTF8, false);
             if (!item) continue;
-            CTFontDescriptorRef desc = CTFontDescriptorCreateWithNameAndSize(item, size);
+            CTFontDescriptorRef desc = CTFontDescriptorCreateWithNameAndSize(item,
+                termole_face_em(&config->face_sizes,slot,config->zoom,96,size));
             CFRelease(item);
             if (desc) {
                 CFArrayAppendValue(cascade, desc);

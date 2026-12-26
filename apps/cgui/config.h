@@ -45,6 +45,7 @@ typedef struct {
     uint16_t client_width, client_height;
     char families[256];
     unsigned pixels, points;
+    termole_face_sizes face_sizes;
     termole_zoom zoom;
     double font_step;
     enum { STEP_POINTS, STEP_PIXELS, STEP_PERCENT } step_unit;

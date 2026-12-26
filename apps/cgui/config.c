@@ -51,37 +51,55 @@ static bool number(const char **text, unsigned *out)
 
 static bool parse_font(startup_config *c, const char *text)
 {
-    size_t suffix = strcspn(text, ":");
-    const char *end = text + suffix;
-    size_t used = 0;
+    char names[sizeof c->families];
+    size_t used=0;
+    unsigned count=0;
+    termole_face_sizes sizes={0};
+    const char *last_comma=strrchr(text,',');
+    const char *first_colon=strchr(text,':');
+    bool individual=last_comma && first_colon && first_colon<last_comma;
     for (;;) {
-        const char *comma = memchr(text, ',', (size_t)(end - text));
-        const char *last = comma ? comma : end;
-        while (text < last && (*text == ' ' || *text == '\t')) ++text;
-        while (last > text && (last[-1] == ' ' || last[-1] == '\t')) --last;
-        size_t len = (size_t)(last - text);
-        if (!len || used + len + (used != 0) >= sizeof(c->families)) return false;
-        if (!used) {
-            memcpy(c->family, text, len);
-            c->family[len] = 0;
-        } else c->families[used++] = ',';
-        memcpy(c->families + used, text, len);
-        used += len;
+        const char *comma=strchr(text,',');
+        const char *end=comma ? comma : text+strlen(text);
+        while (end>text && (end[-1]==' ' || end[-1]=='\t')) --end;
+        while (text<end && (*text==' ' || *text=='\t')) ++text;
+        const char *suffix=memchr(text,':',(size_t)(end-text));
+        const char *last=suffix ? suffix : end;
+        while (last>text && (last[-1]==' ' || last[-1]=='\t')) --last;
+        size_t len=(size_t)(last-text);
+        if (!len || (individual && count>=8) || used+len+(count!=0)>=sizeof names) return false;
+        if (count) names[used++]=',';
+        memcpy(names+used,text,len);
+        used+=len;
+        if (suffix) {
+            bool points=!strncmp(suffix,":size=",6);
+            if (points) suffix+=6;
+            else if (!strncmp(suffix,":pixelsize=",11)) suffix+=11;
+            else return false;
+            unsigned size;
+            if (!number(&suffix,&size) || suffix!=end) return false;
+            unsigned pixels=points ? (size*4+1)/3 : size;
+            if (pixels<6 || pixels>96) return false;
+            unsigned slot=individual ? count : 0;
+            if (points) sizes.points[slot]=size;
+            else sizes.pixels[slot]=size;
+        }
+        ++count;
         if (!comma) break;
-        text = comma + 1;
+        text=comma+1;
     }
-    c->families[used] = 0;
-    text = end;
-    if (!*text) return true;
-    bool points = !strncmp(text, ":size=", 6);
-    if (points) text += 6;
-    else if (!strncmp(text, ":pixelsize=", 11)) text += 11;
-    else return false;
-    unsigned size;
-    if (!number(&text, &size) || *text) return false;
-    c->points = points ? size : 0;
-    c->pixels = points ? (size * 4 + 1) / 3 : size;
-    return c->pixels >= 6 && c->pixels <= 96;
+    names[used]=0;
+    strcpy(c->families,names);
+    size_t first=strcspn(names,",");
+    memcpy(c->family,names,first);
+    c->family[first]=0;
+    if (sizes.points[0] || sizes.pixels[0]) {
+        c->points=sizes.points[0];
+        c->pixels=c->points ? (c->points*4+1)/3 : sizes.pixels[0];
+    }
+    if (!individual) sizes=(termole_face_sizes){0};
+    c->face_sizes=sizes;
+    return true;
 }
 
 static bool rgb_value(const char *s, uint32_t *value)
@@ -165,7 +183,12 @@ bool config_zoom_action(startup_config *cfg,unsigned action,unsigned dpi,unsigne
     } else if (cfg->step_unit==STEP_PIXELS) z.pixels+=sign*step;
     else z.points+=sign*step;
     double base=cfg->points ? cfg->points*96.0/72 : cfg->pixels ? cfg->pixels : fallback;
-    if (termole_font_pixels(z,base,dpi)==termole_font_pixels(cfg->zoom,base,dpi)) return false;
+    double before=termole_font_pixels(cfg->zoom,base,dpi), after=termole_font_pixels(z,base,dpi);
+    unsigned i=0;
+    /* The first installed family can be a later entry with a different size. */
+    while (i<8 && termole_face_em(&cfg->face_sizes,i,z,dpi,after)==
+                  termole_face_em(&cfg->face_sizes,i,cfg->zoom,dpi,before)) ++i;
+    if (i==8) return false;
     cfg->zoom=z;
     return true;
 }

@@ -515,7 +515,17 @@ int main(void)
         CHECK(!config_read_text(bad[i], &cfg));
         CHECK(cfg.columns == 93 && cfg.foreground == 0xabcdef);
     }
+    CHECK(config_read_text("[main]\nfont='TermoleMissingFont:size=12, Consolas:pixelsize=18, Courier New:size=9'",&cfg));
+    CHECK(!strcmp(cfg.families,"TermoleMissingFont,Consolas,Courier New"));
+    CHECK(cfg.points==12 && cfg.face_sizes.pixels[1]==18 && cfg.face_sizes.points[2]==9);
+    CHECK(!config_assign(&cfg,"main","font","Consolas:size=10,Courier New:pixelsize=0"));
+    CHECK(!strcmp(cfg.family,"TermoleMissingFont") && cfg.face_sizes.points[2]==9);
+    CHECK(config_assign(&cfg,"main","font","Missing:pixelsize=96,Consolas:pixelsize=18"));
+    CHECK(config_assign(&cfg,"main","font-size-adjustment","2px"));
+    CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
+    CHECK(termole_face_em(&cfg.face_sizes,1,cfg.zoom,144,0)==20);
     CHECK(config_read_text("[main]\nfont='monospace:pixelsize=18'", &cfg));
+    CHECK(!cfg.face_sizes.points[2] && !cfg.face_sizes.pixels[1]);
     CHECK(cfg.pixels == 18);
 #ifdef _WIN32
 #define FILE_NAME(s) L##s

@@ -142,7 +142,7 @@ static void resize_probe(HWND parent, termole_session *session)
     opts.rows = 24;
     grid_layout layout = {.left=1, .top=3, .right=6, .bottom=8, .snap=true, .delay_ms=60000};
     termole_cview *view = NULL;
-    check(!cview_create_layout(parent, session, &opts, &layout, &view), "resize host");
+    check(!cview_create_layout(parent, session, &opts, &layout, NULL, &view), "resize host");
     if (!view) return;
     HWND child = termole_cview_hwnd(view);
     pump();
@@ -166,7 +166,7 @@ static void resize_probe(HWND parent, termole_session *session)
           "release commits the latest pending grid");
     layout.delay_ms=0;
     layout.snap=false;
-    check(!cview_scale_layout(view,&opts,&layout,(termole_zoom){0},0), "disable resize delay");
+    check(!cview_scale_layout(view,&opts,&layout,NULL,(termole_zoom){0},0), "disable resize delay");
     RECT proposed = {0,0,123,456};
     check(!cview_snap_rect(view,parent,WMSZ_BOTTOMRIGHT,&proposed) &&
           proposed.right==123 && proposed.bottom==456, "disabled snapping leaves both edges untouched");
@@ -176,7 +176,7 @@ static void resize_probe(HWND parent, termole_session *session)
           "zero delay resizes immediately");
     cview_sizing(view,false);
     layout.delay_ms=100;
-    check(!cview_scale_layout(view,&opts,&layout,(termole_zoom){0},0), "restore resize delay");
+    check(!cview_scale_layout(view,&opts,&layout,NULL,(termole_zoom){0},0), "restore resize delay");
     cview_sizing(view,true);
     MoveWindow(child,0,0,w+cw,h,TRUE);
     ULONGLONG start=GetTickCount64();

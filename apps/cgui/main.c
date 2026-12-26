@@ -268,8 +268,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             return 1;
         }
         double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
-        termole_gdi_renderer *metrics=termole_gdi_create(view_options.font_family,
-            termole_font_pixels((termole_zoom){0},base,dpi),view_options.theme);
+        termole_gdi_renderer *metrics=termole_gdi_create_sized(view_options.font_family,
+            termole_font_pixels((termole_zoom){0},base,dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,dpi);
         if (!metrics) { DestroyWindow(window); return 1; }
         session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(metrics));
         session_options.rows=grid_cells(area.bottom-grid_vertical(layout),(int)termole_gdi_cell_height(metrics));
@@ -293,7 +293,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
-    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &g_view) != TERMOLE_STATUS_OK) {
+    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &options->config.face_sizes, &g_view) != TERMOLE_STATUS_OK) {
         fputs("termole: cannot create window\n", stderr);
         termole_session_destroy(g_session);
         g_session=NULL;
@@ -468,7 +468,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 fputs("termole: cannot reload app-id\n",stderr);
                 continue;
             }
-            if (cview_scale_layout(g_view,&style,&next.layout,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
+            if (cview_scale_layout(g_view,&style,&next.layout,&next.face_sizes,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
                 script_close(replacement);
                 if (change_id) set_window_app_id(window,current.app_id);
                 fputs("termole: could not reload font\n", stderr);

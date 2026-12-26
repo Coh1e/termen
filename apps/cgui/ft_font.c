@@ -22,7 +22,7 @@ static FT_Face find_face(typeface *f, uint32_t cp, bool color, const uint32_t *p
             if (FcPatternGetString(p, FC_FILE, 0, &file) != FcResultMatch) continue;
             FT_Face face = NULL;
             if (FT_New_Face(f->library, (char *)file, index, &face)) continue;
-            if (FT_Set_Pixel_Sizes(face, 0, f->pixels) &&
+            if (FT_Set_Pixel_Sizes(face, 0, f->face_pixels[i]) &&
                 (!face->num_fixed_sizes || FT_Select_Size(face, 0))) {
                 FT_Done_Face(face);
                 continue;
@@ -146,6 +146,28 @@ bool load_font(typeface *f, const startup_config *config)
     f->faces = calloc((size_t)f->matches->nfont, sizeof(*f->faces));
     if (!f->faces) return false;
     f->pixels = (unsigned)(config_font_pixels(config,18)+0.5);
+    f->face_pixels=calloc((size_t)f->matches->nfont,sizeof(*f->face_pixels));
+    if (!f->face_pixels) return false;
+    /* Fontconfig may omit or reorder families. Match sizes by requested name. */
+    bool individual=false;
+    for (unsigned i=0;i<8;++i)
+        if (config->face_sizes.points[i] || config->face_sizes.pixels[i]) individual=true;
+    for (int i=0;i<f->matches->nfont;++i) {
+        f->face_pixels[i]=f->pixels;
+        if (!individual) continue;
+        strcpy(families,config->families);
+        unsigned slot=0;
+        for (char *name=strtok_r(families,",",&rest);name;name=strtok_r(NULL,",",&rest),++slot) {
+            FcChar8 *family=NULL;
+            bool found=false;
+            for (int j=0;FcPatternGetString(f->matches->fonts[i],FC_FAMILY,j,&family)==FcResultMatch;++j)
+                if (!FcStrCmpIgnoreCase(family,(const FcChar8 *)name)) { found=true; break; }
+            if (found) {
+                f->face_pixels[i]=(unsigned)(termole_face_em(&config->face_sizes,slot,config->zoom,96,f->pixels)+0.5);
+                break;
+            }
+        }
+    }
     FT_Face primary = face_for(f, 'M');
     if (!primary) return false;
     FT_Size_Metrics m = primary->size->metrics;
@@ -166,5 +188,6 @@ void release_font(typeface *f)
     }
     if (f->matches) FcFontSetDestroy(f->matches);
     if (f->library) FT_Done_FreeType(f->library);
+    free(f->face_pixels);
     free(f->mask);
 }

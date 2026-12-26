@@ -25,7 +25,7 @@
 
 ## 对齐验收操作表
 
-补充窗口应用标识测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 203 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 75/75、Linux 74/74 通过，均无跳过，见 build/history/fresh-osc176.xml 和 build/osc176-linux.xml。
+补充固定窗口字体重载测试后，[历史测试映射](history.md) 中旧 C 的 84 条记录还有 41 条待映射，Zig 的 15 个构建入口还有 14 个待映射，473 个源码用例还有 202 个待映射。入口会执行多个源码用例，三组分别统计。已填入测试名的行仍须检查断言、平台和实测结果。当前回归套件 Windows 76/76、Linux 74/74 通过，均无跳过，见 build/history/fresh-face-size.xml 和 build/face-size-linux.xml。
 
 ### 第一轮先复现用户现场
 
@@ -76,7 +76,7 @@ DEC 1004 已由 vt_adapter 验证开启、恢复、查询与滚动位置，Windo
 
 ## TOML 与重载
 
-main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 使用独立的内部通道，保持公开事件结构布局。vt_adapter 验证会话隔离与复位，X11 在覆盖期间重载，清除后恢复新配置。Windows 在双窗口测试加入后单独复跑 windows_reload 三轮通过，见 build/history/osc176-repeat.log。旧 Zig 用测试名称筛选原版 window.zig:56、4823 和 vt.zig:7593，3/3 通过，见 build/history/zig-id-audit.log。
+main.app-id 按 128 个 UTF-16 代码单元校验。Windows 用 IPropertyStore 读取窗口标识，Linux 用 XGetClassHint 检查 WM_CLASS，两端覆盖设置、重载和移除。OSC 176 使用独立的内部通道，保持公开事件结构布局。vt_adapter 验证会话隔离与复位，X11 在覆盖期间重载，清除后恢复新配置。Windows 在双窗口测试加入后单独复跑 windows_reload 三轮通过，见 build/history/osc176-repeat.log。旧 Zig 逐项日志 build/history/zig-id-names.log 确认 window.zig:56、4823 通过，第三项是 main.test_0。vt.zig:7593 从 VT 模块单独运行通过，见 build/history/zig-osc-names.log。
 
 独立复制 v0.2.9 源码和本地依赖，复用 test-script 的模块和工作目录，仅将测试过滤器改为 config.test.，入口名 test-config-audit。build/history/zig-config-audit.log 和 zig-config-names.log 记录 46/46 通过，包括 main.test_0 与 45 条逐名匹配的 config.zig 测试。源码与历史副本哈希一致。原版结果和迁移结果分列。
 
@@ -110,6 +110,8 @@ Windows 41/41、Linux 46/46 通过。用户 TOML 中的 `font-size-adjustment = 
 Windows 44/44、Linux 49/49 通过。Windows 使用实际 TOML 执行 `--check-config`，退出码 0。接入码点输入框后未生效提示从六条降到两条，剩下深浅主题各自的 `jump-labels`。诊断回归见 `config_cli_inactive`。`search-box-match` 和 `search-box-no-match` 已用于码点输入，完整历史搜索仍待实现。
 
 ## 视觉与字体
+
+Windows 固定窗口的首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。子进程三轮均回报 48×32、43×30、53×37、60×42，临时标识跨重载保留，见 build/history/face-reload-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合未完成。
 
 Windows 的 cview_test 复现 WM_PRINTCLIENT 提前绘制待处理的选区并增加绘制计数。改为复用可见窗口同尺寸的已绘像素后通过。visual_preview_redraw 用子进程分段发送备用屏内容，检查隐藏光标期间的标题、选区、提交和恢复。仅在备用屏光标由可见变为隐藏且仍有旧文字时短暂等待，每 320 ms 检查旧字是否继续减少，最长 1600 ms。按用户确认恢复 ABI 3 的 termole_view_get_cell_metrics 像素语义，新增 termole_view_get_cell_metrics_dip。cview_test 验证 96 至 192 DPI 下两种单位和字体网格更新。首次全量 windows_ime 的第 7 个 UTF-16 单元为普通 a，预期 Ctrl+A。逐键设置模拟修饰键后全量通过，另连续通过 10 次，见 build/history/ime-repeat.log。未修改 v0.1.1 的 visual_test、termole.hpp 和采样逻辑，链接当前库后 alt-screen 通过，preview-redraw 从 13 条失败恢复为 34/34，日志见 build/history/current-{alt-screen,preview-redraw}.log。模拟 WM_DPICHANGED 不代表真实跨显示器验证。当前 GDI 路径没有运行旧版的 Direct2D 故障注入，旧程序仍在 09 阶段出现桌面采样与 WM_PRINTCLIENT 不符，见 fresh-visual.log。
 

@@ -5,6 +5,13 @@
 int main(int argc, char **argv)
 {
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
+    typeface sized={0};
+    startup_config multiple={.families="TermoleMissingFont,DejaVu Sans Mono,DejaVu Sans",
+        .pixels=16,.face_sizes={.points={12,0,9},.pixels={0,18}},.zoom={.pixels=2}};
+    if (!load_font(&sized,&multiple)) return 4;
+    FT_Face primary=face_for(&sized,'M'), secondary=face_for(&sized,0x1f600);
+    if (!primary || !secondary || primary->size->metrics.y_ppem!=20 || secondary->size->metrics.y_ppem!=14) return 5;
+    release_font(&sized);
     typeface font = {0};
     startup_config config = { .families = "DejaVu Sans Mono,DejaVu Sans", .pixels = 18 };
     if (!load_font(&font, &config)) return 1;

@@ -10,6 +10,7 @@ typedef struct {
     FcFontSet *matches;
     FT_Face *faces;
     unsigned pixels;
+    unsigned *face_pixels;
     int ascent;
     uint32_t *mask;
     termole_font font;
