@@ -132,6 +132,26 @@ int main()
     }
     {
         Terminal t(40,3);
+        // Keep every link reachable, including those that have scrolled into history.
+        const std::string path(4096,'x');
+        auto uri_for=[&](int i) { return "https://example.org/"+std::to_string(i)+"/"+path; };
+        std::vector<std::weak_ptr<const Hyperlink>> links;
+        for (int i=0;i<2049;++i) {
+            feed(t,"\033]8;;https://example.org/"+std::to_string(i)+"/");
+            feed(t,path);
+            feed(t,"\aA");
+        }
+        for (int i=0;i<2049;++i) {
+            const auto& cell=t.document_cell(i/40,i%40);
+            check(cell.link && cell.link->uri==uri_for(i),"distinct OSC 8 link in document");
+            links.emplace_back(cell.link);
+        }
+        feed(t,"\033cB");
+        check(!t.document_cell(0,0).link && !t.scrollback_line_count(),"RIS clears active link");
+        for (const auto& link : links) check(link.expired(),"RIS releases OSC 8 link storage");
+    }
+    {
+        Terminal t(40,3);
         for (std::string params : {"","id=abc"}) {
             size_t max = 2046 - params.size();
             for (size_t size : std::array<size_t,6>{max,max+1,4093-params.size(),5000,16385,65537}) {

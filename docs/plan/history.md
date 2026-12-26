@@ -299,7 +299,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:932 | keyboard follows cursor mode and modifiers without intercepting text | 通过 | keyboard、control_keys、x11_keys | 应用小键盘和修饰键通过，释放事件待测 |
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | 待映射 | 未测 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | 待映射 | 未测 |
-| src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | 待映射 | 未测 |
+| src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | rectangle | 双端保留 2049 个 4 KiB 路径链接，逐格核对历史与当前链接，RIS 后弱引用全部失效。当前实现按单元格持有，不维护旧版名称表 |
 | src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，分配器释放待测 |
 | src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
 | src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
@@ -481,14 +481,14 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9326 | alternate scroll configuration sets the initial and reset mode without locking it | 通过 | terminal_modes | 双端通过 |
 | src/vt.zig:9339 | alternate scrolling obeys mode 1007 and application cursor keys | 通过 | terminal_modes、control_keys、x11_keys | 双端核心通过，X11 实测应用光标滚轮，Windows 实测普通滚轮 |
 | src/vt.zig:9361 | alternate screen and independent sessions preserve primary text | 通过 | vt_adapter | 两个实例并存，验证备用屏、恢复主屏和独立文本 |
-| src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | 待映射 | 未测 |
-| src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | 待映射 | 未测 |
+| src/vt.zig:9381 | bottom scroll is idle until the viewport leaves the active screen | 通过 | search | 双端从顶部返回底部后再滚 64 次，输出序号、代际、历史和视口稳定，后续输出跟随。当前无压缩活动计数器 |
+| src/vt.zig:9394 | submitting the same native query advances the existing search | 通过 | search | 双端通过 find_apply 重复触发搜索，位置 1→2，向新结果返回 1。底层 UPDATE 保留指定锚点的语义 |
 | src/vt.zig:9408 | RIS preserves session terminfo name for native and local queries | 通过 | terminal_modes | RIS 后 TN 和 name 都返回设置的会话名。 |
 | src/vt.zig:9416 | OSC 66 longest inline glyph expands selection on a middle row | 通过 | sized_text | 双端检查 25 字节组合所在中间行的五列高亮及三行复制 |
 | src/vt.zig:9433 | mouse reports before layout have valid default geometry | 通过 | mouse | 双端通过 |
-| src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | 待映射 | 未测 |
-| src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | 待映射 | 未测 |
-| src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
+| src/vt.zig:9444 | printable runs and simple SGR match Ghostty across chunk boundaries | 通过 | vt_chunks | 双端七种分块核对整段输入的文本、光标、宽度及逐格样式。当前基准为本核心整段输入，未直接跨引擎比帧 |
+| src/vt.zig:9472 | blank row runs preserve wide cells, graphemes, right margin and CR | 通过 | vt_chunks | 双端 8 组输入、18 与 64 列、全部字节切点，逐格核对宽字符和组合串，续写 REP 与可打印字符观察待换行状态 |
+| src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | vt_chunks | 双端 800 行按 16 KiB、32 KiB 及整段读取，逐行检查 INFO、普通文本、索引色与两种复位 |
 | src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 通过 | windows_reload | 两个 HWND 分别设置，修改和清空第一个，验证第二个不变，连续三轮通过。 |
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |

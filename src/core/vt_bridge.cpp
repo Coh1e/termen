@@ -344,6 +344,7 @@ termole_core_status termole_vt_search(termole_vt* vt, termole_search_action acti
 
 termole_core_status termole_vt_scroll(termole_vt* vt, int32_t lines) {
     if (!vt) return TERMOLE_CORE_INVALID_ARGUMENT;
+    if (!lines || (!vt->offset && lines > 0)) return TERMOLE_CORE_OK;
     vt->offset = static_cast<int>(std::clamp<int64_t>(
         int64_t(vt->offset) - lines, 0, vt->screen.scrollback_line_count()));
     return TERMOLE_CORE_OK;

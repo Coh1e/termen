@@ -153,6 +153,36 @@ static void restoration() {
     CHECK(b.visible() == "last\nnew");
 }
 
+static void repeat_search() {
+    Fixture t(20,3);
+    t.feed("find\r\nfind");
+    termole_find f{};
+    CHECK(find_apply(t.vt,&f,FIND_BEGIN,nullptr,0,-1));
+    CHECK(find_apply(t.vt,&f,FIND_INSERT,"find",4,-1));
+    CHECK(f.hit.total==2 && f.hit.position==1 && f.hit.first==20);
+    CHECK(find_apply(t.vt,&f,FIND_BEGIN,nullptr,0,-1));
+    CHECK(f.hit.position==2 && f.hit.first==0 && t.selected()=="find");
+    CHECK(find_apply(t.vt,&f,MODE_FIND_NEXT,nullptr,0,-1));
+    CHECK(f.hit.position==1 && f.hit.first==20 && t.selected()=="find");
+}
+
+static void bottom_scroll() {
+    Fixture t(12,2);
+    t.feed("1\r\n2\r\n3");
+    CHECK(!termole_vt_scroll(t.vt,INT32_MIN));
+    CHECK(t.visible()=="1\n2");
+    CHECK(!termole_vt_scroll(t.vt,INT32_MAX));
+    CHECK(t.visible()=="2\n3");
+    termole_document_state before{},after{};
+    CHECK(!termole_vt_document_state(t.vt,&before));
+    for (int i=0;i<64;++i) CHECK(!termole_vt_scroll(t.vt,INT32_MAX));
+    CHECK(!termole_vt_document_state(t.vt,&after));
+    CHECK(before.output_serial==after.output_serial && before.generation==after.generation &&
+          before.history==after.history && before.evicted==after.evicted && t.visible()=="2\n3");
+    t.feed("\r\n4");
+    CHECK(t.visible()=="3\n4");
+}
+
 static void editor() {
     Fixture t(24, 4);
     termole_find f{};
@@ -239,6 +269,8 @@ static void editor() {
 }
 
 int main() {
+    repeat_search();
+    bottom_scroll();
     editor();
     extensions();
     restoration();
