@@ -8,7 +8,7 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType 和 Fontconfig 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release

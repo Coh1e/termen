@@ -147,7 +147,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 通过 | config_include | 部分覆盖 |
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 通过 | config_include | 部分覆盖 |
 | src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
-| src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求 |
+| src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求，x11_window_manager 验证 Fluxbox 实际切换、还原和 PTY 尺寸 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | 待映射 | 未测 |
 | src/config.zig:1778 | font pixel units survive family replacement and trigger remeasurement | 通过 | config | 替换字体保留单位，变体和小数待测 |
@@ -491,7 +491,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9514 | large ConPTY batches preserve SGR resets split at read boundaries | 通过 | 待映射 | 未测 |
 | src/window.zig:56 | taskbar identities can change independently and return to shell defaults | 未测 | 待映射 | 未测 |
 | src/window.zig:310 | resize snaps only dragged edges with DPI and asymmetric padding | 通过 | config、windows_reload | 144 DPI 四边不等，验证仅移动拖动边 |
-| src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，未测桌面全屏往返 |
+| src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，x11_window_manager 检查 Fluxbox 全屏往返的对称边距，未验四边不等时的全屏往返 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 未测 | 待映射 | 未测 |
 | src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
