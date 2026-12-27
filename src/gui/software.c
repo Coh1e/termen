@@ -212,7 +212,7 @@ static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uin
 }
 
 static void indicator(uint32_t *pixels, int stride, int width, int height,
-                      const termole_font *font, const termole_frame *frame)
+                      const termole_font *font, const termole_frame *frame,draw_item *area)
 {
     const termole_style *s = &font->style;
     if (s->indicator_position == TERMOLE_INDICATOR_NONE || !frame->scroll_offset ||
@@ -246,6 +246,8 @@ static void indicator(uint32_t *pixels, int stride, int width, int height,
         span += advance;
     }
     int x = width - 2*margin - span;
+    *area=(draw_item){.width=span+2*margin,.height=ch+2*margin,.kind=DRAW_COLOR,
+        .source=pixels+(size_t)(y-margin)*stride+x-margin,.pitch=stride};
     uint32_t fg = s->has_indicator_colors ? s->indicator_fg :
                   frame_overlay_color(frame,s,0);
     uint32_t bg = s->has_indicator_colors ? s->indicator_bg :
@@ -278,7 +280,7 @@ static const uint32_t *draw_cluster(const termole_font *,const termole_cell *,
                                     const uint32_t *,size_t,bool *);
 
 static void input_box(uint32_t *pixels,int stride,int width,int height,
-                        const termole_font *font,const termole_frame *frame)
+                        const termole_font *font,const termole_frame *frame,draw_item *area)
 {
     termole_unicode_input entry=frame->unicode_input;
     const termole_find *find=entry.active ? NULL : frame->find;
@@ -315,6 +317,8 @@ static void input_box(uint32_t *pixels,int stride,int width,int height,
             if (frame->cells[(size_t)r*frame->columns+c].selected) { top=0; break; }
         if (!top) break;
     }
+    *area=(draw_item){.width=span,.height=h,.kind=DRAW_COLOR,
+        .source=pixels+(size_t)top*stride+left,.pitch=stride};
     for (int y=top;y<top+h;++y)
         for (int x=left;x<width;++x) pixels[(size_t)y*stride+x]=bg;
     if (find) {
@@ -569,13 +573,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         ((255u-alpha)<<24) | blend(0,font->background,alpha);
     const pixel_ops *ops=pixel_ops_native();
     ops->fill(pixels,count,canvas);
+    draw_item overlays[2]={0};
     draw_list *scene=font->scene;
     if (scene) {
         draw_list_begin(scene,width,height,canvas);
         scene->argb=font->argb;
-        if (font->row_slice || alpha<255 || font->border.width || timer ||
-            frame->unicode_input.active || frame->find || frame->flash_argb ||
-            (frame->scroll_offset && style->indicator_position!=TERMOLE_INDICATOR_NONE))
+        if (font->row_slice || timer || frame->flash_argb)
             scene->valid=false;
     }
     width -= 2 * left;
@@ -714,7 +717,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             spill_bg=bg;
             // A uniform paper color lets us blend a whole mask row at once.
             // LCD on translucent paper needs the scalar grayscale conversion.
-            bool plain=mask && (!under || (scene && scene->valid && !overhang)) && !box && !cursor && !frame->extended &&
+            bool plain=mask && (!under || (scene && scene->valid && !overhang)) && !box && !cursor && !tiles[0] && !tiles[1] &&
                 !font->placement.gamma_correct && !font->center_coverage &&
                 !(font->rgb_coverage && (bg>>24)) && span<=2*cw &&
                 !(attrs&(TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_OVERLINE|TERMOLE_CELL_STRIKETHROUGH));
@@ -792,8 +795,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             free(scaled);
         }
     }
-    indicator(pixels, stride, width, height, font, frame);
-    if (frame->unicode_input.active) input_box(pixels,stride,width,height,font,frame);
+    indicator(pixels, stride, width, height, font, frame,&overlays[0]);
+    if (frame->unicode_input.active) input_box(pixels,stride,width,height,font,frame,&overlays[1]);
 overlay:
     if (frame->find && !frame->unicode_input.active) {
         // The Windows caption occupies a separate strip above this canvas.
@@ -801,7 +804,17 @@ overlay:
         int b=font->border.width, first=font->border.open_top ? 0 : b;
         int usable=stride-2*b, rows=(int)(count/stride)-first-b;
         if (usable>0 && rows>0)
-            input_box(surface+(size_t)first*stride+b,stride,usable,rows,font,frame);
+            input_box(surface+(size_t)first*stride+b,stride,usable,rows,font,frame,&overlays[1]);
+    }
+    if (scene && scene->valid) {
+        // Overlay rasterization can move to avoid a selection. Reuse its
+        // final rectangle so the recorded layer follows the same placement.
+        for (int i=0;i<2;i++) if (overlays[i].source) {
+            size_t offset=overlays[i].source-surface;
+            overlays[i].x=offset%stride;
+            overlays[i].y=offset/stride;
+            draw_list_add(scene,&overlays[i],0);
+        }
     }
     if (timer) {
         uint64_t end=render_ticks();
@@ -823,6 +836,23 @@ overlay:
         uint32_t color=font->border.color ? font->border.color : font->foreground;
         color=(color&0xffffffu)|(font->argb ? 0xff000000u : 0);
         int rows=(int)(count/stride);
+        if (scene && scene->valid) {
+            draw_item edge={.width=stride,.height=b,.paper=color&0xffffff,.kind=DRAW_PAPER};
+            if (b>=rows || 2*b>=stride) {
+                edge.height=rows;
+                draw_list_add(scene,&edge,0);
+            } else {
+                if (!font->border.open_top) draw_list_add(scene,&edge,0);
+                edge.y=rows-b;
+                draw_list_add(scene,&edge,0);
+                edge.y=0;
+                edge.width=b;
+                edge.height=rows;
+                draw_list_add(scene,&edge,0);
+                edge.x=stride-b;
+                draw_list_add(scene,&edge,0);
+            }
+        }
         for (int y=0;y<rows;y++) {
             uint32_t *line=surface+(size_t)y*stride;
             if ((!font->row_slice && ((y<b && !font->border.open_top) || y>=rows-b)) || 2*b>=stride) {

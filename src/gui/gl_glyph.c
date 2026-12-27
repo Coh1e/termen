@@ -37,13 +37,14 @@ static const char fragment[]=
     "out vec4 result;"
     "uvec3 rgb(uint p){return uvec3(p>>16,p>>8,p)&255u;}"
     "void main(){"
-    "  uvec3 c=rgb(tile.w);"
+    "  uvec3 c=rgb(tile.w); uint clear=tile.w>>24;"
     "  if(kind!=0u){"
     "    uvec2 pos=uvec2(gl_FragCoord.x,size.y-gl_FragCoord.y);"
     "    uint p=texelFetch(atlas,ivec2(tile.xy+pos-origin),0).r;"
     "    uvec3 a=kind==1u ? uvec3(p&255u) : rgb(p);"
     "    c=kind==3u ? rgb(p) : (c*(255u-a)+rgb(tile.z)*a+127u)/255u;"
-    "  } result=vec4(vec3(c)/255.0,1);}";
+    "    clear=kind==3u ? p>>24 : (clear*(255u-(kind==1u ? a.r : p>>24))+127u)/255u;"
+    "  } result=vec4(vec3(c),255u-clear)/255.0;}";
 
 static bool attach(GLuint program, GLenum type,const char *source)
 {
@@ -152,7 +153,7 @@ bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
     glViewport(0,0,list->width,list->height);
     glUniform2f(g->size,list->width,list->height);
     uint32_t c=list->canvas;
-    glClearColor(((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f,1);
+    glClearColor(((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f,1.f-(c>>24)/255.f);
     glClear(GL_COLOR_BUFFER_BIT);
     if (list->count) {
         glBufferData(GL_ARRAY_BUFFER,list->count*sizeof(draw_instance),list->items,GL_STREAM_DRAW);

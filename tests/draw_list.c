@@ -3,6 +3,7 @@
 #endif
 #include "gui/gpu_retry.h"
 #include "gui/software.h"
+#include "gui/find.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -49,7 +50,29 @@ int main(void)
         cells[i]=(termole_cell){.width=1,.codepoints={'A'+i%10},.codepoint_count=1,
                                 .foreground=0x01fe87,.background=0x143658};
     uint32_t ref[w*h],output[w*h],replay[w*h];
-    for (int step=0;step<9;++step) {
+    termole_find find={.query="term",.length=4};
+    for (int step=0;step<14;++step) {
+        if (step==9) {
+            font.border.width=2;
+            f.find=&find;
+        }
+        if (step==10) {
+            f.find=NULL;
+            f.unicode_input=(termole_unicode_input){.active=true,.value=0x4e2d,.digits=4};
+            font.border.open_top=true;
+        }
+        if (step==11) {
+            f.unicode_input.active=false;
+            f.scroll_offset=7;
+            f.history_rows=40;
+            font.style.indicator_position=TERMOLE_INDICATOR_RELATIVE;
+            strcpy(font.style.indicator_format,"42");
+        }
+        if (step==12) {
+            font.effect.alpha=0.5f;
+            font.effect.mode=ALPHA_ALL;
+        }
+        if (step==13) font.rgb_coverage=false;
         if (step==2) font.rgb_coverage=true;
         if (step==3) variant=1;
         if (step==4) cells[3].selected=1;

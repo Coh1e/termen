@@ -727,6 +727,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc96 重建设备按需等待 100/400/1600 ms，连续成功 60 帧恢复预算。rc96c Windows 8/8、Linux 4/4，尺寸故障重建后 AMD 两端、WARP、llvmpipe 像素一致。rc96b Xvfb 与 rc96hw-326 WSLg 创建、图集、上下文解绑、提交四类注入各 23 个观测通过，后者逐项 XPutImage→GL 交换帧数 2→30、22→5、2→30、2→30。rc96w Windows 创建、图集、提交三轮 23 个观测均通过，GDI 后再次调用 D3D11 仍为遮挡。待验证可见硬件恢复、显示器切换及实际设备丢失。
 
+  - rc97b 统一绘制列表覆盖搜索、Unicode 输入、滚动提示、边框和预乘透明，Windows 8/8、Xvfb 11/11、ASan/UBSan 5/5。WSLg rc97hw-2080 首轮窗口定位竞态、无中文字形退出 30。rc97hw-4597 私有 Fontconfig 只读加入微软雅黑，临时探针按唯一标题等待窗口并核对不透明 Alpha，透明切换、fastfetch 回放、三字形区分通过（GL 7/5/6 帧，无 XPutImage）。全套实验构建已发现 x11_damage 整窗交换覆盖哨兵和 Windows editor_nvim_direct 退出等待失败，保留追踪。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
