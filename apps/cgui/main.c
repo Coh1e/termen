@@ -41,6 +41,11 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
 static _Thread_local bool closed_by_user;
 static _Thread_local HANDLE pipe_caller;
 
+static bool pipe_caller_gone(void)
+{
+    return pipe_caller && WaitForSingleObject(pipe_caller, 0) != WAIT_TIMEOUT;
+}
+
 static bool open_url(const launch_command *cmd)
 {
     bool ok=launch_prepared(NULL,cmd);
@@ -331,7 +336,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_TIMER:
         if (wparam == 1) {
             if ((hosted_mode && !hosted_mode->alive(hosted_mode->context)) ||
-                (pipe_caller && WaitForSingleObject(pipe_caller,0)==WAIT_OBJECT_0)) {
+                pipe_caller_gone()) {
                 SendMessageW(window,WM_CANCELMODE,0,0);
                 DestroyWindow(window);
                 return 0;
@@ -474,6 +479,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(prepared));
             session_options.rows=grid_cells(area.bottom-grid_window_height(layout),(int)termole_gdi_cell_height(prepared));
         }
+    }
+    // The caller can exit while the startup script or window initialization runs.
+    if (pipe_caller_gone()) {
+        termole_gdi_destroy(prepared);
+        DestroyWindow(window);
+        return 1;
     }
     if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_graphics(&options->config),hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);

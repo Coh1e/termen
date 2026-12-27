@@ -761,6 +761,12 @@ static unsigned font_dpi(Display *d,int screen,const startup_config *cfg)
     return termole_font_dpi(1,96,physical);
 }
 
+static bool owner_alive(bool pipe_io, pid_t caller)
+{
+    // Hosted windows follow their client connection, not the server's parent.
+    return hosted_mode ? hosted_mode->alive(hosted_mode->context) : !pipe_io || getppid() == caller;
+}
+
 static int window_entry(int argc, char **argv)
 {
     const pid_t caller = getppid();
@@ -858,7 +864,7 @@ static int window_entry(int argc, char **argv)
     XFlush(d);
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
     // A client can exit while configuration scripts or fonts are loading.
-    bool connected = !hosted_mode || hosted_mode->alive(hosted_mode->context);
+    bool connected = owner_alive(options.pipe_io, caller);
     posix_view *v = connected ? posix_open(argv + options.first,
                                argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
@@ -906,9 +912,7 @@ static int window_entry(int argc, char **argv)
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
-        if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) break;
-        // Hosted windows follow their client connection, not the server's parent.
-        if (!hosted_mode && options.pipe_io && getppid() != caller) break;
+        if (!owner_alive(options.pipe_io, caller)) break;
         for (int i=0;i<transfer_count;++i)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);

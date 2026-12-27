@@ -95,6 +95,39 @@ with tempfile.TemporaryDirectory() as directory:
                     break
                 time.sleep(.01)
             assert (root / "released").exists()
+        # Stop a standalone --pipe launch inside configuration, before fork.
+        startup = root / "startup"
+        startup.mkdir()
+        (startup / "gate.js").write_bytes((root / "gate.js").read_bytes())
+        (startup / "release").write_text("wait")
+        launcher = """
+import subprocess as sp, sys
+with open("startup.log", "wb") as log:
+    p = sp.Popen(sys.argv[1:], stdin=sp.PIPE, stdout=sp.PIPE, stderr=log)
+print(p.pid, flush=True)
+sys.exit(12 if input() == 'exit' else 13)
+"""
+        with sp.Popen([sys.executable, "-c", launcher, exe, "-dinfo", "--pipe", "--script", "gate.js",
+                       "--", "/usr/bin/touch", "abandoned"], cwd=startup, env=env,
+                      stdin=sp.PIPE, stdout=sp.PIPE) as caller:
+            assert select.select([caller.stdout], [], [], 4)[0]
+            pending_pid = int(caller.stdout.readline())
+            for _ in range(200):
+                if (startup / "waiting").exists():
+                    break
+                time.sleep(.01)
+            assert (startup / "waiting").exists() and alive(pending_pid)
+            caller.stdin.write(b"exit\n")
+            caller.stdin.flush()
+            assert caller.wait(timeout=2) == 12
+            (startup / "release").write_text("go")
+            for _ in range(250):
+                if not alive(pending_pid):
+                    break
+                time.sleep(.02)
+            assert (startup / "released").exists() and not alive(pending_pid)
+            assert b"pipe started" not in (startup / "startup.log").read_bytes()
+            assert not (startup / "abandoned").exists(), "command started after caller exit"
         probe = Path(sys.argv[2]).resolve()
         (root / "geometry.toml").write_text(
             "[main]\ninitial-window-size-pixels='643x359'\ninitial-window-mode='windowed'")

@@ -672,6 +672,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - `8ca0fa3` 干净 Release（`build/history/rc76pack-*`）。Windows 直接 173 项通过，锁屏跳过的字体、WARP、硬件恢复、合成在隔离桌面通过 4/4（backdrop=1，未验证真实 Acrylic）。安装副本 12/12，另通过宿主 I/O（独立和托管回收分别 55、71 ms）与 120 DPI 几何检查。Linux 123/123，解包后冒烟 7/7、配套测试 63/63，两个调用方退出场景均无存活进程。`candidate-8ca0fa3` 下 exe SHA256 `a55a4842d8bf2e26da2ae8c28bead214656efde56273ab90f5d239b07aa831ec`，tar.gz `5e7147c84504b596b2d356814363eb4a003789c59230b073e196cc870f10357d`。宿主桌面探针返回 77，未复测宿主 P95。
 
+  - rc77 在独立 --pipe 的启动脚本中等待，调用方正常返回 12 后放行。修复前两端都进入 `pipe started`（rc77-hosted.log、rc77d-linux-all.log），命令可能在回收前已执行。创建会话前复查调用方，修复后 Windows 与 Linux hosted_io 通过，核对未进入启动日志、未生成命令标记、窗口进程已退出，保留原托管客户端断开测试。Linux ASan/UBSan 同样通过（关闭泄漏检测）。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

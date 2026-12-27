@@ -133,6 +133,51 @@ fullscreen='F7'
         $visual.Dispose()
     }
     if (Test-Path "$root/orphan") { throw 'command started after client disconnect' }
+    # Keep the exited caller's process object alive. Opening its handle can
+    # still succeed, so the window must check the signaled state before spawn.
+    $startup = [IO.Directory]::CreateDirectory("$root/startup").FullName
+    Copy-Item "$PSScriptRoot/hosted_gate.js" "$startup/gate.js"
+    [IO.File]::WriteAllText("$startup/release","wait")
+    $launch = @'
+$info = [Diagnostics.ProcessStartInfo]::new($env:TEST_EXE,
+    '-dinfo --pipe --script gate.js -- cmd.exe /d /c echo unexpected>abandoned')
+$info.UseShellExecute = $false
+$info.RedirectStandardInput = $true
+$info.RedirectStandardOutput = $true
+$child = [Diagnostics.Process]::Start($info)
+[Console]::WriteLine($child.Id)
+if ([Console]::ReadLine() -eq 'exit') { exit 12 }
+exit 13
+'@
+    $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',
+        '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launch)))
+    $info.UseShellExecute = $false
+    $info.WorkingDirectory = $startup
+    $info.Environment['TEST_EXE'] = $Exe
+    $info.Environment['XDG_CONFIG_HOME'] = $startup
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $launcher = [Diagnostics.Process]::Start($info)
+    $clients += $launcher
+    $line = $launcher.StandardOutput.ReadLineAsync()
+    if (!$line.Wait(5000) -or !$line.Result) { throw 'missing gated process' }
+    $gated = [Diagnostics.Process]::GetProcessById([int]$line.Result)
+    $clients += $gated
+    for ($n=0; $n -lt 200 -and !(Test-Path "$startup/waiting"); ++$n) { Start-Sleep -Milliseconds 10 }
+    if (!(Test-Path "$startup/waiting") -or $gated.HasExited) { throw 'missing standalone gate' }
+    $launcher.StandardInput.WriteLine('exit')
+    $launcher.StandardInput.Flush()
+    if (!$launcher.WaitForExit(2000) -or $launcher.ExitCode -ne 12) { throw 'caller failed to exit' }
+    [IO.File]::WriteAllText("$startup/release","go")
+    if (!$gated.WaitForExit(5000) -or !(Test-Path "$startup/released")) { throw 'gate failed to release' }
+    $startupLog = $launcher.StandardError.ReadToEnd()
+    if ($startupLog -match 'pipe started' -or (Test-Path "$startup/abandoned")) {
+        throw "pipe started after caller exit: $startupLog"
+    }
+    $clients = @($clients | Where-Object { $_ -ne $launcher -and $_ -ne $gated })
+    $launcher.Dispose()
+    $gated.Dispose()
     foreach ($i in 0,1,2) {
         $token = "TUI-$PID-$i"
         $p = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--stderr','-T',$token,
