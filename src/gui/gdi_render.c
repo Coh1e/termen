@@ -8,6 +8,7 @@
 #include "gui/color_font.h"
 #include "gui/software.h"
 #include "gui/win_surface.h"
+#include "gui/gpu_retry.h"
 #include "gui/bitmap.h"
 #include "gui/font_coverage.h"
 #include "common/diagnostic.h"
@@ -54,6 +55,7 @@ struct termole_gdi_renderer {
     win_surface surface;
 #ifdef TERMOLE_GPU_GLYPHS
     draw_list scene;
+    gpu_retry retry;
 #endif
     background_effect effect;
     bool argb;
@@ -951,10 +953,12 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
 #ifdef TERMOLE_GPU_GLYPHS
     // Experimental opaque surface only. Keep the same platform rasterizer
     // but request coverage so the shader can apply cell colors.
-    if (window && !r->depth && !r->argb && !r->surface.failed &&
-        (r->scene.pixels || draw_list_init(&r->scene,2048))) {
-        font.scene=&r->scene;
-        font.opaque=NULL;
+    if (window && !r->depth && !r->argb && gpu_ready(&r->retry,GetTickCount64())) {
+        if (r->scene.pixels || draw_list_init(&r->scene,2048)) {
+            if (r->surface.failed) win_surface_close(&r->surface);
+            font.scene=&r->scene;
+            font.opaque=NULL;
+        } else gpu_lost(&r->retry,GetTickCount64());
     }
 #endif
     if (width != r->width || height != r->height) {
@@ -979,9 +983,14 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
     r->height = height;
 #ifdef TERMOLE_GPU_GLYPHS
     if (font.scene) {
-        if (font.scene->valid &&
-            win_surface_glyphs(&r->surface,window,font.scene,D3D_DRIVER_TYPE_HARDWARE) &&
-            r->surface.synced) return;
+        if (font.scene->valid) {
+            if (!win_surface_glyphs(&r->surface,window,font.scene,D3D_DRIVER_TYPE_HARDWARE))
+                gpu_lost(&r->retry,GetTickCount64());
+            else if (r->surface.synced) {
+                gpu_presented(&r->retry);
+                return;
+            }
+        }
         // DXGI_STATUS_OCCLUDED leaves the window DC stale on inactive desktops.
         // Replay the shadow in full, including when leaving a GPU-only frame.
         incremental=false;

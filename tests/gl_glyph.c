@@ -7,7 +7,8 @@
 
 int main(int argc,char **argv)
 {
-    CHECK(argc==2);
+    CHECK(argc==2 || (argc==3 && !strcmp(argv[2],"resize")));
+    bool recovery=argc==3;
     Display *d=XOpenDisplay(NULL);
     CHECK(d);
     Window window=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,320,180,0,0,0);
@@ -45,9 +46,16 @@ int main(int argc,char **argv)
         CHECK(list.valid && list.count==64);
         draw_list_software(&list,expected);
         uint64_t bytes;
+        bool lost=recovery && iteration==2;
+        if (lost) {
+            CHECK(!gl_glyph_render(g,&list,&bytes));
+            gl_glyph_close(g);
+            g=gl_glyph_open(d,window);
+            CHECK(g && strstr((const char *)glGetString(GL_RENDERER),argv[1]));
+        }
         CHECK(gl_glyph_render(g,&list,&bytes));
         printf("frame=%d atlas_bytes=%llu\n",iteration,(unsigned long long)bytes);
-        CHECK(bytes==((!iteration || iteration==3) ? 3072 : 0));
+        CHECK(bytes==((!iteration || lost || iteration==3) ? 3072 : 0));
         glReadBuffer(GL_BACK);
         glReadPixels(0,0,width,180,GL_BGRA,GL_UNSIGNED_BYTE,actual);
         CHECK(glGetError()==GL_NO_ERROR);

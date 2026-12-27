@@ -35,7 +35,8 @@ static int compare(win_surface *s,const uint32_t *ref)
 
 int main(int argc,char **argv)
 {
-    CHECK(argc==2);
+    CHECK(argc==2 || (argc==3 && !strcmp(argv[2],"resize")));
+    bool recovery=argc==3;
     D3D_DRIVER_TYPE driver=!strcmp(argv[1],"warp") ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
     HWND window=CreateWindowW(L"STATIC",L"Termole glyph probe",WS_POPUP,
                               0,0,320,180,NULL,NULL,GetModuleHandleW(NULL),NULL);
@@ -55,10 +56,16 @@ int main(int argc,char **argv)
         }
         CHECK(list.valid && list.count==64);
         draw_list_software(&list,expected);
+        bool lost=recovery && iteration==2;
+        if (lost) {
+            CHECK(!win_surface_glyphs(&surface,window,&list,driver));
+            CHECK(surface.failed && !surface.device && !surface.chain && !surface.glyphs);
+            win_surface_close(&surface);
+        }
         uint64_t prior=surface.atlas_bytes;
         CHECK(win_surface_glyphs(&surface,window,&list,driver));
         CHECK(surface.driver==driver && surface.glyph_batches);
-        CHECK(surface.atlas_bytes-prior==((!iteration || iteration==3) ? 3072 : 0));
+        CHECK(surface.atlas_bytes-prior==((!iteration || lost || iteration==3) ? 3072 : 0));
         CHECK(!compare(&surface,expected));
         printf("%s frame=%d atlas_bytes=%llu batches=%llu\n",argv[1],iteration,
                (unsigned long long)(surface.atlas_bytes-prior),(unsigned long long)surface.glyph_batches);

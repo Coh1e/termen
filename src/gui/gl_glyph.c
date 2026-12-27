@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define GL_GLEXT_PROTOTYPES
 #include "gui/gl_glyph.h"
+#include "gui/gpu_retry.h"
 #include "common/render_trace.h"
 #include <GL/glx.h>
 #include <stdlib.h>
@@ -12,6 +13,7 @@ struct gl_glyph {
     GLuint program,atlas,instances,vao;
     GLint size;
     unsigned side,epoch,uploaded;
+    int width,height;
     const draw_list *source;
 };
 
@@ -122,7 +124,11 @@ bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
 {
     if (!g || !list->valid || glXGetCurrentContext()!=g->context) return false;
     TRACE_TIME(start);
+    if (g->width && (g->width!=list->width || g->height!=list->height) && gpu_fault("resize")) return false;
+    g->width=list->width;
+    g->height=list->height;
     if (g->side!=list->side) {
+        if (gpu_fault("atlas")) return false;
         g->side=list->side;
         glTexImage2D(GL_TEXTURE_2D,0,GL_R32UI,g->side,g->side,0,GL_RED_INTEGER,GL_UNSIGNED_INT,NULL);
         g->uploaded=0;
@@ -159,6 +165,8 @@ bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
 bool gl_glyph_swap(gl_glyph *g)
 {
     TRACE_TIME(start);
+    if (gpu_fault("context")) glXMakeCurrent(g->display,None,NULL);
+    if (glXGetCurrentContext()!=g->context || gpu_fault("present")) return false;
     glXSwapBuffers(g->display,g->window);
     TRACE_SPAN("glswap",start,render_ticks(),0);
     return glGetError()==GL_NO_ERROR;

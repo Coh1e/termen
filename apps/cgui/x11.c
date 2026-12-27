@@ -13,6 +13,7 @@
 #include "gui/software.h"
 #ifdef TERMOLE_GPU_GLYPHS
 #include "gui/gl_glyph.h"
+#include "gui/gpu_retry.h"
 #endif
 #include "gui/surface.h"
 #include "gui/keyboard.h"
@@ -906,7 +907,7 @@ static int window_entry(int argc, char **argv)
 #ifdef TERMOLE_GPU_GLYPHS
     gl_glyph *gpu=NULL;
     draw_list scene={0};
-    bool gpu_failed=false;
+    gpu_retry retry={0};
 #endif
     bool exposed=true;
     bell_state bell={0};
@@ -1589,10 +1590,14 @@ static int window_entry(int argc, char **argv)
             f.font.border=active_grid.border;
 #ifdef TERMOLE_GPU_GLYPHS
             f.font.scene=NULL;
-            if (!gpu_failed && !rgb30) {
-                if (!gpu) gpu=gl_glyph_open(d,win);
+            if (!rgb30 && gpu_ready(&retry,monotonic_ms())) {
+                if (!gpu && !gpu_fault("create")) gpu=gl_glyph_open(d,win);
                 if (gpu && (scene.pixels || draw_list_init(&scene,2048))) f.font.scene=&scene;
-                else gpu_failed=true;
+                else {
+                    gl_glyph_close(gpu);
+                    gpu=NULL;
+                    gpu_lost(&retry,monotonic_ms());
+                }
             }
 #endif
 #ifdef TERMOLE_RENDER_TRACE
@@ -1618,12 +1623,13 @@ static int window_entry(int argc, char **argv)
             if (f.font.scene) {
                 uint64_t bytes;
                 if (scene.valid && gl_glyph_render(gpu,&scene,&bytes) && gl_glyph_swap(gpu)) {
+                    gpu_presented(&retry);
                     bottom=top;
                 } else {
                     if (scene.valid) {
                         gl_glyph_close(gpu);
                         gpu=NULL;
-                        gpu_failed=true;
+                        gpu_lost(&retry,monotonic_ms());
                     }
                     top=0;
                     bottom=h;

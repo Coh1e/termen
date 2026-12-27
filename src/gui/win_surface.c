@@ -1,5 +1,6 @@
 #define COBJMACROS
 #include "gui/win_surface.h"
+#include "gui/gpu_retry.h"
 #include "gui/surface.h"
 #include "common/diagnostic.h"
 #include "common/render_trace.h"
@@ -108,16 +109,17 @@ bool win_surface_glyphs(win_surface *s,HWND window,const draw_list *list,D3D_DRI
     const DXGI_FORMAT format=DXGI_FORMAT_B8G8R8A8_UNORM;
     if (s->window!=window || s->depth!=8 || s->driver!=driver) win_surface_close(s);
     if (!s->chain) {
-        if (FAILED(create_chain(s,window,list->width,list->height,format,driver))) goto failed;
+        if (gpu_fault("create") || FAILED(create_chain(s,window,list->width,list->height,format,driver))) goto failed;
         s->window=window;
         s->depth=8;
     } else if ((s->width!=list->width || s->height!=list->height) &&
-               FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,list->width,list->height,format,0))) goto failed;
+               (gpu_fault("resize") || FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,list->width,list->height,format,0)))) goto failed;
     s->width=list->width;
     s->height=list->height;
     s->argb=false;
     s->band=(RECT){0,0,s->width,s->height};
-    if (!win_glyph_render(s,list)) goto failed;
+    if ((!s->glyphs && gpu_fault("atlas")) || !win_glyph_render(s,list)) goto failed;
+    if (gpu_fault("present")) goto failed;
     TRACE_TIME(start);
     HRESULT status=IDXGISwapChain_Present(s->chain,0,0);
     TRACE_SPAN("present",start,render_ticks(),(uint32_t)status);

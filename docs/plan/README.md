@@ -725,6 +725,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc95 内部 GLX 3.3 实例绘制。llvmpipe 与 WSLg D3D12 (AMD Radeon 780M Graphics) 分测，四帧像素和上传量均与 rc94 一致。rc95f Xvfb 绘制列表、GL、X11 延迟通过。WSLg 首轮根窗口查找失败，改用唯一标题后发现 depth 32 实际为 ff1e37dc，临时探针按 32 位校验不透明 Alpha，产品允许不透明 ARGB 视觉走 GL。rc95hw-310 23/23 观测，33 帧无 XPutImage，29 帧图集零上传，共 15488 字节。启动含 xdotool 定位，不纳入性能结论。
 
+  - rc96 重建设备按需等待 100/400/1600 ms，连续成功 60 帧恢复预算。rc96c Windows 8/8、Linux 4/4，尺寸故障重建后 AMD 两端、WARP、llvmpipe 像素一致。rc96b Xvfb 与 rc96hw-326 WSLg 创建、图集、上下文解绑、提交四类注入各 23 个观测通过，后者逐项 XPutImage→GL 交换帧数 2→30、22→5、2→30、2→30。rc96w Windows 创建、图集、提交三轮 23 个观测均通过，GDI 后再次调用 D3D11 仍为遮挡。待验证可见硬件恢复、显示器切换及实际设备丢失。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

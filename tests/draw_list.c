@@ -1,3 +1,7 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include "gui/gpu_retry.h"
 #include "gui/software.h"
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +25,20 @@ static const uint32_t *mask(void *ctx,const termole_cell *c)
 
 int main(void)
 {
+    gpu_retry r={0};
+    CHECK(gpu_ready(&r,0));
+    for (unsigned i=0;i<3;i++) {
+        uint64_t now=r.due, next=now+(100u<<(2*i));
+        gpu_lost(&r,now);
+        CHECK(!gpu_ready(&r,next-1) && gpu_ready(&r,next));
+        gpu_presented(&r);
+    }
+    gpu_lost(&r,r.due);
+    CHECK(!gpu_ready(&r,UINT64_MAX));
+    r=(gpu_retry){0};
+    gpu_lost(&r,0);
+    for (unsigned i=0;i<60;i++) gpu_presented(&r);
+    CHECK(!r.failures && !r.due);
     draw_list list;
     CHECK(draw_list_init(&list,512));
     termole_cell cells[40];
