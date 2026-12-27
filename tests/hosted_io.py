@@ -101,6 +101,11 @@ with tempfile.TemporaryDirectory() as directory:
                     title = f"geometry-{hosted}-{pipe}-{mode}"
                     args = [exe] + (["--client", str(server.pid)] if hosted else [])
                     args += ["-c", "geometry.toml", "-T", title, "-o", "locked-title=true"] + flags
+                    option = {"normal": "-a", "maximized": "--app-id", "fullscreen": "--class"}[mode]
+                    if pipe and option != "-a":
+                        args.append(option + "=Termole.Geometry")
+                    else:
+                        args += [option, "Termole.Geometry"]
                     if pipe:
                         args.append("--pipe")
                     args += ["--", "/bin/sh", "-c", 'while ! test -e "$1"; do sleep .03; done; exit 37',
@@ -152,6 +157,19 @@ with tempfile.TemporaryDirectory() as directory:
         work = root / "目录 space"
         work.mkdir()
         (work / "marker").touch()
+        login = Path(sys.argv[5]).resolve() if len(sys.argv) > 5 else probe.with_name("login probe")
+        (work / "login.toml").write_text("[main]\nlogin-shell=true")
+        for flags, expected in [([], "regular"), (["-c", "login.toml"], "login"),
+                                (["-L"], "login"), (["--login-shell"], "login"),
+                                (["--login-shell", "--pipe"], "regular")]:
+            output = work / "login.result"
+            output.write_text("missing")
+            separator = "-e" if "-L" in flags else "--"
+            result = sp.run([exe, "--client", str(server.pid), "--env", f"TERMOLE_TEST_IMAGE={login}",
+                             *flags, separator, login, "中文 a", "", 'a"b', "tail\\"],
+                            cwd=work, env=env, input=b"", capture_output=True, timeout=5)
+            assert result.returncode == 0 and output.read_text() == expected, (
+                flags, result.returncode, output.read_text(), result.stderr)
         (work / "配置=a.toml").write_text("[environment]\nTERMOLE_PATH_MARK='config'\n")
         (work / "sub=dir").mkdir()
         (work / "sub=dir" / "inside").touch()

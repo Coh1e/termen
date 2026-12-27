@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mandatory)][string]$WindowProbe,
-      [string]$StreamProbe, [string]$StreamScript, [switch]$GeometryOnly)
+      [string]$StreamProbe, [string]$StreamScript, [switch]$GeometryOnly, [string]$LoginProbe)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
@@ -63,6 +63,12 @@ fullscreen='F7'
                     $options = @()
                     if ($hosted) { $options += @('--client',"$($server.Id)") }
                     $options += @('-c',"$root/geometry.toml",'-T',$title,'-o','locked-title=true')
+                    if ($mode -eq 'normal') { $options += @('-a','Termole.Geometry') }
+                    elseif ($mode -eq 'maximized') {
+                        if ($pipe) { $options += '--app-id=Termole.Geometry' }
+                        else { $options += @('--app-id','Termole.Geometry') }
+                    } elseif ($pipe) { $options += '--class=Termole.Geometry' }
+                    else { $options += @('--class','Termole.Geometry') }
                     if ($mode -eq 'maximized') { $options += @('-w','671x373','-F','--maximized') }
                     if ($mode -eq 'fullscreen') { $options += @('--window-size-pixels=671x373','-m','--fullscreen') }
                     if ($pipe) { $options += '--pipe' }
@@ -156,6 +162,28 @@ fullscreen='F7'
     if ($timed.StandardOutput.BaseStream.ReadByte() -ne -1) { throw 'timing leaked to stdout' }
     $work = New-Item -ItemType Directory -Path "$root/目录 space"
     Set-Content "$work/marker" 'ok'
+    if (!$LoginProbe) { $LoginProbe = Join-Path (Split-Path $WindowProbe) 'login probe.exe' }
+    $LoginProbe = (Resolve-Path $LoginProbe).Path
+    Set-Content "$work/login.toml" "[main]`nlogin-shell=true"
+    foreach ($case in 'default','toml','short','long','pipe') {
+        $options = @('--client',"$($server.Id)",'--env',"TERMOLE_TEST_IMAGE=$LoginProbe")
+        switch ($case) {
+            toml { $options += @('-c','login.toml') }
+            short { $options += '-L' }
+            long { $options += '--login-shell' }
+            pipe { $options += @('--login-shell','--pipe') }
+        }
+        $separator = if ($case -eq 'short') { '-e' } else { '--' }
+        $expected = if ($case -in 'default','pipe') { 'regular' } else { 'login' }
+        Set-Content "$work/login.result" 'missing'
+        $probe = Start-HostedProbe ($options + @($separator,$LoginProbe,'中文 a','','a"b','tail\')) $work.FullName
+        $clients += $probe
+        $probe.StandardInput.Close()
+        if (!$probe.WaitForExit(5000) -or $probe.ExitCode -ne 0 -or
+            (Get-Content "$work/login.result" -Raw) -ne $expected) {
+            throw "hosted login $case exit=$($probe.ExitCode) expected=$expected"
+        }
+    }
     Set-Content "$work/配置=a.toml" "[environment]`nTERMOLE_PATH_MARK='config'"
     $null = New-Item -ItemType Directory "$work/sub=dir"
     Set-Content "$work/sub=dir/inside" ok

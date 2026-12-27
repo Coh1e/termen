@@ -8,6 +8,9 @@
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
+#include <propsys.h>
+#include <propkey.h>
 #else
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -158,6 +161,12 @@ static int geometry(const char *title,std::string_view mode)
             (mode=="fullscreen" ? count==1 && values[0]==full :
              count==2 && ((values[0]==horiz && values[1]==vert) || (values[1]==horiz && values[0]==vert)));
         if (data) XFree(data);
+        XClassHint hint{};
+        if (!XGetClassHint(display,view,&hint)) return 9;
+        ok=ok && hint.res_name && hint.res_class && std::string_view(hint.res_name)=="termole" &&
+            std::string_view(hint.res_class)=="Termole.Geometry";
+        XFree(hint.res_name);
+        XFree(hint.res_class);
         std::fprintf(stderr,"%s %dx%d state count=%lu\n",title,attr.width,attr.height,count);
         return ok ? 0 : 7;
     }
@@ -196,6 +205,18 @@ static bool sample(uint32_t,const char *title,bool red,char key)
 #endif
 
 #ifdef _WIN32
+static bool geometry_app_id(HWND window)
+{
+    IPropertyStore *store=nullptr;
+    if (FAILED(SHGetPropertyStoreForWindow(window,IID_PPV_ARGS(&store)))) return false;
+    PROPVARIANT id{};
+    bool ok=SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID,&id)) && id.vt==VT_LPWSTR &&
+        id.pwszVal && std::wstring_view(id.pwszVal)==L"Termole.Geometry";
+    PropVariantClear(&id);
+    store->Release();
+    return ok;
+}
+
 static int geometry(DWORD pid,const char *title,std::string_view mode)
 {
     bool restored=false;
@@ -230,6 +251,7 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
             continue;
         }
         if (!full && !IsZoomed(window) && !IsIconic(window) && client.right==width && client.bottom==height) {
+            if (!geometry_app_id(window)) return 10;
             std::printf("%s %ldx%ld at %u DPI\n",title,client.right,client.bottom,dpi);
             return PostMessageW(window,WM_CLOSE,0,0) ? 0 : 8;
         }

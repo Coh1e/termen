@@ -990,7 +990,7 @@ if(BUILD_TESTING)
       set_tests_properties(hosted_geometry PROPERTIES TIMEOUT 110 LABELS desktop)
       add_test(NAME hosted_io COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termole>
-        -WindowProbe $<TARGET_FILE:hosted_window> -StreamProbe $<TARGET_FILE:process_reload_test>
+        -WindowProbe $<TARGET_FILE:hosted_window> -LoginProbe $<TARGET_FILE:login_probe> -StreamProbe $<TARGET_FILE:process_reload_test>
         -StreamScript "${CMAKE_CURRENT_BINARY_DIR}/stream.js")
       add_test(NAME server_ready COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.ps1" -Exe $<TARGET_FILE:termole>)
@@ -999,7 +999,7 @@ if(BUILD_TESTING)
     if(TARGET process_reload_test AND XVFB_RUN AND EXISTS "/usr/bin/python3")
       add_test(NAME hosted_io COMMAND ${XVFB_RUN} -a /usr/bin/python3
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.py" $<TARGET_FILE:termole> $<TARGET_FILE:hosted_window>
-        $<TARGET_FILE:process_reload_test> "${CMAKE_CURRENT_BINARY_DIR}/stream.js")
+        $<TARGET_FILE:process_reload_test> "${CMAKE_CURRENT_BINARY_DIR}/stream.js" $<TARGET_FILE:login_probe>)
     endif()
     add_test(NAME server_ready COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.sh"
       $<TARGET_FILE:termole>)
@@ -1008,7 +1008,7 @@ if(BUILD_TESTING)
     add_executable(hosted_window tests/hosted_window.cpp)
     target_link_libraries(hosted_window PRIVATE termole_share)
     if(WIN32)
-      target_link_libraries(hosted_window PRIVATE gdi32 user32)
+      target_link_libraries(hosted_window PRIVATE gdi32 user32 shell32 uuid ole32)
     else()
       target_link_libraries(hosted_window PRIVATE X11::X11)
       set_tests_properties(hosted_io PROPERTIES ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")

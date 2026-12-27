@@ -137,7 +137,8 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
             if (errors) return false;
             errors=true;
         }
-        else if (arg==ARG("--borderless") || arg==ARG("-m") || arg==ARG("--maximized") ||
+        else if (arg==ARG("--borderless") || arg==ARG("-L") || arg==ARG("--login-shell") ||
+                 arg==ARG("-m") || arg==ARG("--maximized") ||
                  arg==ARG("-F") || arg==ARG("--fullscreen")) continue;
         else if (arg==ARG("-E") || arg==ARG("--client-environment")) {
             if (forward) return false;
@@ -171,9 +172,11 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
         else if (arg==ARG("--env") || arg==ARG("-t") || arg==ARG("--term") || arg==ARG("-o") || arg==ARG("--override")) ++i;
         else if (arg.starts_with(ARG("--override=")) || arg.starts_with(ARG("--term="))) continue;
-        else if (arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
+        else if (arg==ARG("-a") || arg==ARG("--app-id") || arg==ARG("--class") ||
+                 arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
                  arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;
-        else if (arg.starts_with(ARG("--window-size-chars=")) ||
+        else if (arg.starts_with(ARG("--app-id=")) || arg.starts_with(ARG("--class=")) ||
+                 arg.starts_with(ARG("--window-size-chars=")) ||
                  arg.starts_with(ARG("--window-size-pixels="))) continue;
         else if (!arg.empty() && arg.front()!='-' && arg!=ARG("cli")) {
             external_pipe=pipe;

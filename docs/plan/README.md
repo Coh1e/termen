@@ -604,6 +604,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc57pack 干净 94c4d07 Release。Linux 122/122，归档 SHA256 B987843B854E33C453E0286DD0E11AA1CCF1779FADD87BF721063A5A1D871141 解包独立 7/7、带夹具 62/62。Windows 编辑器 6 项及其他 167 项通过，锁屏跳过的 4 项在隔离桌面通过（backdrop=1，仅透明回退）。EXE SHA256 B0C6EDB66C1F1606C11E630387D1A1B64C1A20EF1007C69A541E3A6513B1FF1E，最小 PATH 安装副本通过 12 项、hosted_io 和 12 组窗口几何。见 build/history/rc57pack-*、smoke-rc57pack-min、candidate-94c4d07。
 
+  - rc58 复现双端托管 -L 返回 2，独立应用标识正确但托管无法启动。共用参数校验补上 -L/--login-shell、-a/--app-id/--class 及已有等号形式。登录探针验证默认、TOML、短长参数、管道不改 argv[0]，保留中文、空参数、引号和尾反斜杠。几何矩阵增加 Windows IPropertyStore 与 X11 WM_CLASS 实测。双端各三轮通过，见 build/history/rc58-before-*、rc58id-*、rc58fix-geo.log、rc58fix-linux-geo.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
