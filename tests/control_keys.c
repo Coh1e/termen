@@ -572,7 +572,8 @@ static const struct { const char *sequence; int disabled; } ime_steps[]={
     {"\033[?737769l",1}, {"\033[!p",0},
     {"\033[?737769s\033[?1034;737769l",1}, {"\033[?737769;1034r",0},
     {"\033[?7377690l\033[?99999999999999999999l\033[?737769:0l",0},
-    {"\033[?737769l",1}, {"\033c",0}
+    {"\033[?737769l",1}, {"\033c",0},
+    {"https://a.org",0}, {"\033[?737769l",1}, {"\033[?737769h",0}, {"\033c",0}
 };
 
 static int ime_child(void)
@@ -593,8 +594,25 @@ static int ime_child(void)
     return child();
 }
 
-static int ime_reset(termole_session *session,HWND hwnd)
+static int hint_key(termole_cview *view,unsigned key,int shift,int ctrl);
+
+static int ime_context(HWND hwnd,HIMC expected)
 {
+    HIMC current=ImmGetContext(hwnd);
+    if (current) ImmReleaseContext(hwnd,current);
+    return current==expected;
+}
+
+static int ime_reset(termole_session *session,termole_cview *view)
+{
+    HWND hwnd=termole_cview_hwnd(view);
+    static startup_config cfg;
+    BYTE original[256];
+    if (!GetKeyboardState(original) || !config_read_text(
+        "[key-bindings]\nregex-copy='[domain] F6'\nshow-urls-copy='F8'\n"
+        "[search-bindings]\nunicode-input='F7'\n['regex:domain']\nregex='(a[.]org)'",&cfg)) return 0;
+    termole_cview_set_shortcuts(view,&cfg.shortcuts);
+    cview_regex_rules(view,&cfg.rules,NULL);
     HIMC owned=ImmCreateContext();
     if (!owned) return 0;
     HIMC previous=ImmAssociateContext(hwnd,owned);
@@ -613,14 +631,29 @@ static int ime_reset(termole_session *session,HWND hwnd)
             Sleep(10);
         }
         SendMessageW(hwnd,WM_TIMER,1,0);
-        HIMC current=ImmGetContext(hwnd);
         ok=ready && termole_session_get_modes(session,&modes)==TERMOLE_STATUS_OK &&
            modes.ime_disabled==ime_steps[stage].disabled &&
-           current==(ime_steps[stage].disabled ? NULL : owned);
-        if (current) ImmReleaseContext(hwnd,current);
-        if (!ok) fprintf(stderr,"IME stage %u ready=%d disabled=%d restored=%d\n",stage,ready,modes.ime_disabled,current==owned);
+           ime_context(hwnd,ime_steps[stage].disabled || stage==9 ? NULL : owned);
+        if (ok && stage==0) {
+            ok=hint_key(view,'R',1,1) && ime_context(hwnd,owned);
+            SendMessageW(hwnd,WM_TIMER,1,0);
+            ok=ok && ime_context(hwnd,owned) && hint_key(view,VK_ESCAPE,0,0) && ime_context(hwnd,NULL);
+        }
+        if (ok && stage==4) SendMessageW(hwnd,WM_IME_STARTCOMPOSITION,0,0);
+        if (ok && stage==6) ok=hint_key(view,VK_F8,0,0) && ime_context(hwnd,owned);
+        if (ok && stage==7) ok=hint_key(view,VK_F8,0,0) && ime_context(hwnd,NULL);
+        if (ok && stage==8) ok=hint_key(view,VK_ESCAPE,0,0) && ime_context(hwnd,NULL) &&
+            hint_key(view,VK_F6,0,0) && ime_context(hwnd,NULL);
+        if (ok && stage==9) ok=hint_key(view,VK_ESCAPE,0,0) && ime_context(hwnd,owned) &&
+            hint_key(view,'R',1,1) && hint_key(view,VK_F7,0,0) && ime_context(hwnd,NULL) &&
+            hint_key(view,VK_ESCAPE,0,0) && ime_context(hwnd,owned) &&
+            hint_key(view,VK_ESCAPE,0,0) && ime_context(hwnd,owned);
+        if (!ok) fprintf(stderr,"IME stage %u ready=%d disabled=%d restored=%d\n",stage,ready,modes.ime_disabled,ime_context(hwnd,owned));
         else ok=termole_session_write(session,&ack,1)==TERMOLE_STATUS_OK;
     }
+    SetKeyboardState(original);
+    termole_cview_set_shortcuts(view,&(termole_shortcuts){.replaced=ACTION_RELOAD});
+    cview_regex_rules(view,NULL,NULL);
     ImmAssociateContext(hwnd,previous);
     ImmDestroyContext(owned);
     return ok;
@@ -1153,7 +1186,7 @@ int main(int argc, char **argv)
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
-    if (test_ime && !ime_reset(s,hwnd)) return 1;
+    if (test_ime && !ime_reset(s,view)) return 1;
     if (test_system || test_layout || test_wheel || test_touch || test_regex || test_hint) {
         int rc = test_system ? system_window(s, view) :
                  test_layout ? layout_window(s, view) :

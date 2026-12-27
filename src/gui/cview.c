@@ -188,10 +188,14 @@ static void sync_document(termole_cview* view);
 
 static void publish_selection(termole_cview*,termole_selection_target);
 
+static void sync_ime(termole_cview *view);
+
 static void find_event(termole_cview *view,int op,const char *text,size_t size)
 {
     sync_document(view);
+    bool was_active=view->find.active;
     if (!termole_session_find(view->session,&view->find,op,text,size,view->scroll_offset)) return;
+    if (was_active!=view->find.active) sync_ime(view);
     const termole_search_result *r=&view->find.hit;
     view->scroll_offset=(int)r->scroll_offset;
     view->selection_unit=view->selection_block=0;
@@ -256,8 +260,6 @@ int termole_cview_paste_pending(const termole_cview *view)
 {
     return view && view->paste.text;
 }
-
-static void sync_ime(termole_cview *view);
 
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
@@ -570,7 +572,8 @@ static void sync_ime(termole_cview* view)
 {
     termole_modes modes = {0};
     if (termole_session_get_modes(view->session, &modes) != TERMOLE_STATUS_OK) return;
-    bool disabled=modes.ime_disabled || view->unicode_input.active || view->links.snapshot;
+    bool disabled=(modes.ime_disabled && !view->find.active) ||
+                  view->unicode_input.active || view->links.snapshot;
     if (disabled && !view->detached_ime) {
         view->composing = 0;
         view->detached_ime = ImmAssociateContext(view->window, NULL);

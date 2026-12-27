@@ -98,6 +98,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
+  - rc33 复现应用禁用 IME 后本地搜索无法组字，Windows windows_ime 在阶段 0 失败。X11 的组合输入探针先在搜索选区失败（115），同步同批事件的输入上下文后又在恢复输入失败（118）。修复 XIM 零键码提交无释放导致的后续吞键。Windows 七项窗口回归各 3/3，Clink、control_keys、keyboard 各 5/5。Linux 八项窗口回归及 Fcitx 拼音各 3/3。后者初次缺动态库，补齐 rc17-xim/runtime/usr 的库、插件和数据路径后通过。见 build/history/rc33-{clink,x11,pinyin-env}.xml。Windows 用 IMM 上下文及候选框断言，未以此替代真人选词。
+
 `http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。
 
 Windows 的 windows_clink 在独立桌面和临时历史目录中启动真实 Clink，通过 C 视图向 ConPTY 发送 Ctrl+R，确认两次出现反向搜索及命中唯一命令。首次 Ctrl+G 取消后可正常输入，第二次回车仅执行一次。与 control_keys、keyboard 连续五轮通过，见 build/history/clink-target.log。未加载个人启动脚本。

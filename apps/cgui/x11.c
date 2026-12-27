@@ -478,6 +478,17 @@ static XIC create_input_context(XIM im,Window win,XFontSet *preedit_font)
                      XNClientWindow,win,NULL);
 }
 
+static void sync_input_context(XIC ic, bool focused, bool *disabled, bool block)
+{
+    if (!ic || *disabled == block) return;
+    if (block) {
+        char *uncommitted = Xutf8ResetIC(ic);
+        if (uncommitted) XFree(uncommitted);
+        XUnsetICFocus(ic);
+    } else if (focused) XSetICFocus(ic);
+    *disabled = block;
+}
+
 static void update_input_spot(XIC ic,XPoint *previous,int x,int y)
 {
     if (x<0 || y<0 || x>32767 || y>32767 || (previous->x==x && previous->y==y)) return;
@@ -879,15 +890,9 @@ static int window_entry(int argc, char **argv)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
         if (request.window && monotonic_seconds() - request.last >= 10) selection_cancel(d, &request);
-        bool disabled = dialog.app || links.snapshot || unicode_input.active || posix_modes(v).ime_disabled != 0;
-        if (ic && disabled != ime_disabled) {
-            if (disabled) {
-                char *uncommitted = Xutf8ResetIC(ic);
-                if (uncommitted) XFree(uncommitted);
-                XUnsetICFocus(ic);
-            } else if (focused) XSetICFocus(ic);
-            ime_disabled = disabled;
-        }
+        bool terminal_blocks_ime = posix_modes(v).ime_disabled;
+        sync_input_context(ic, focused, &ime_disabled, dialog.app || links.snapshot ||
+                           unicode_input.active || (!find.active && terminal_blocks_ime));
         desktop.host=options.host;
         desktop.cols=cols;
         desktop.rows=rows;
@@ -946,8 +951,13 @@ static int window_entry(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
-                if ((e.type==KeyPress || e.type==KeyRelease) &&
-                    !links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e,None)) continue;
+                if (e.type==KeyPress || e.type==KeyRelease) {
+                    /* A preceding event in this same batch may have opened local search. */
+                    bool block = dialog.app || links.snapshot || unicode_input.active ||
+                                 (!find.active && terminal_blocks_ime);
+                    sync_input_context(ic, focused, &ime_disabled, block);
+                    if (!block && XFilterEvent(&e,None)) continue;
+                }
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
                     bool was_maximized=maximized;
@@ -998,7 +1008,8 @@ static int window_entry(int argc, char **argv)
                     continue;
                 }
                 if (e.type==KeyRelease && find.active) { held[k]=0; continue; }
-                if (e.type == KeyPress && consumed[k] && !find.active) continue;
+                /* XIM commits use keycode zero and have no matching release. */
+                if (e.type == KeyPress && k && consumed[k] && !find.active) continue;
                 KeySym sym = XLookupKeysym(&e.xkey, 0);
                 if (paste.text && e.type == KeyPress) {
                     consumed[k] = 1;
@@ -1354,7 +1365,7 @@ static int window_entry(int argc, char **argv)
             if (e.type == KeyPress || e.type == KeyRelease) {
                 unsigned k = e.xkey.keycode & 255;
                 enum key_action action = e.type == KeyRelease ? KEY_RELEASE : held[k] ? KEY_REPEAT : KEY_PRESS;
-                held[k] = e.type == KeyPress;
+                held[k] = k && e.type == KeyPress;
                 if (keypress(v,ime_disabled ? NULL : ic,&e.xkey,action) && focused &&
                     options.config.hide_when_typing && !pointer_hidden) {
                     Window root,child;

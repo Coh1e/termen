@@ -499,6 +499,39 @@ static int dialog_probe(Display *d,Window win,int cw,int ch,const char *mode)
     return 0;
 }
 
+static void compose_pair(Display *d, Window win)
+{
+    chord(d,win,XK_q,0);
+    chord(d,win,XK_x,0);
+}
+
+static int search_ime(Display *d, Window win)
+{
+    XSetInputFocus(d,win,RevertToParent,CurrentTime);
+    XSync(d,False);
+    fputs("中\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 111;
+    compose_pair(d,win);
+    if (!osc_expect("中")) return 112;
+    fputs("\033[?737769l\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 113;
+    compose_pair(d,win);
+    if (!osc_expect("qx")) return 114;
+    shortcut(d,win,XK_r);
+    compose_pair(d,win);
+    chord(d,win,XK_Return,0);
+    if (!clipboard_text(d,win,XA_PRIMARY,"中")) return 115;
+    compose_pair(d,win);
+    if (!osc_expect("qx")) return 116;
+    fputs("\033[?737769h\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 117;
+    compose_pair(d,win);
+    return osc_expect("中") ? 0 : 118;
+}
+
 static int close_owner(const char *app,const char *config,const char *self)
 {
     pid_t pid=fork();
@@ -608,6 +641,7 @@ int main(int argc,char **argv)
     XWindowAttributes a;
     if (!XGetWindowAttributes(d,win,&a)) return 7;
     int cw=a.width/93;
+    if (argc==2 && !strcmp(argv[1],"search-ime")) return search_ime(d,win);
     if (argc==2 && !strcmp(argv[1],"regex")) return regex_probe(d,win);
     if (argc==2 && !strncmp(argv[1],"dialog",6)) return dialog_probe(d,win,cw,a.height/27,argv[1]);
     scripted_osc=argc==2 && !strcmp(argv[1],"osc52_dialog");
