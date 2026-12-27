@@ -43,6 +43,44 @@ static void output(const char *expected)
     }
 }
 
+static void count_title(void *data)
+{
+    ++*(unsigned *)data;
+}
+
+static void session_titles(void)
+{
+    grid(20,3,100);
+    termole_vt *other=NULL;
+    REQUIRE(termole_vt_create(20,3,&other)==TERMOLE_CORE_OK);
+    unsigned first=0,second=0;
+    termole_vt_callbacks hooks={.userdata=&first,.title_changed=count_title};
+    REQUIRE(termole_vt_set_callbacks(vt,&hooks)==TERMOLE_CORE_OK);
+    hooks.userdata=&second;
+    REQUIRE(termole_vt_set_callbacks(other,&hooks)==TERMOLE_CORE_OK);
+    char saved[32],title[32];
+    feed("\033]2;项目");
+    REQUIRE(!first && !second);
+    feed("一\033\\");
+    REQUIRE(first==1 && termole_vt_title(vt,saved,sizeof saved,NULL)==TERMOLE_CORE_OK);
+    feed("\033]0;new\a");
+    REQUIRE(first==2 && !strcmp(saved,"项目一"));
+    REQUIRE(termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK && !strcmp(title,"new"));
+    REQUIRE(!second && termole_vt_title(other,title,sizeof title,NULL)==TERMOLE_CORE_OK && !*title);
+    feed("\033]2;\a");
+    REQUIRE(first==3 && termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK && !*title);
+    feed("\033]2;active\a" START "old output\033]133;D\a");
+    REQUIRE(first==4);
+    output("old output");
+    feed("\033c");
+    REQUIRE(first==5 && termole_vt_title(vt,title,sizeof title,NULL)==TERMOLE_CORE_OK && !*title);
+    output(NULL);
+    REQUIRE(!second);
+    termole_vt_free(other);
+    termole_vt_free(vt);
+    vt=NULL;
+}
+
 static void prompt(int direction,const char *expected)
 {
     char text[128];
@@ -56,6 +94,7 @@ static void prompt(int direction,const char *expected)
 
 int main(void)
 {
+    session_titles();
     grid(16,2,100);
     feed(PROMPT "first\r\noutput1\r\n" PROMPT "second\r\noutput2\r\nend");
     prompt(-1,"second\noutput2");

@@ -225,6 +225,8 @@ Windows 42/42、Linux 47/47 通过。`vt_adapter` 逐字节复现 v0.2.9 vt.zig:
 
   - Zig window.zig:5733 三行图像在 WARP 四档色深连续三轮通过。逐像素核对中间色带擦除后露出的选区、光标显隐、其余行不变及移除图像后全帧恢复。现版仍走全帧合成（build/history/rc20-warp.log）。
 
+  - `command_output` 复用 Zig vt.zig:7492 的字节序列，验证两会话标题回调隔离、旧副本所有权和复位后无命令输出，Windows/Linux 各连续三轮通过（rc25-title-win.log、rc25-title-linux.log）。
+
 - [ ] 设备应答、鼠标、括号粘贴、焦点、同步输出、标题、链接、剪贴板、通知、OSC 133、Sixel、非法和截断输入、资源限制。流式用例按切分位置验证屏幕、属性、光标、模式、历史、应答和图文位置。
   - C 解码器的 sixel 用例复跑 v0.2.9 src/sixel.zig 五组原始输入，原版 build/history/zig-sixel-direct.log 5/5。双端同时跑 vt_chunks、rectangle、terminal_modes 和 sixel 各 4/4，见 build/history/sixel-decode.xml 和 build/sixel-decode-linux.xml。WSL 使用 cc -std=c11 -fsanitize=address,undefined 检查 tests/sixel_test.c，另用 build/sixel-random.c 对 5 万条固定种子输入检查尺寸及失败时不改变共享状态，见 build/sixel-{sanitize,stress}.log。现已接入 DCS、主题调色板、图块快照、历史及备屏。sixel_frame 逐字节覆盖 XTSMGRAPHICS、80/1070/8452、滚动边距、透明末行、1 MiB 跨 resize 输入、1024² 图像 128 次快照和跨线程释放。Windows 用 windows_sixel、windows_console_sixel 分别测内置 TUI 和 ConPTY，Linux 用 x11_sixel 测 PTY，均检查背景、自定义色号 15 和叠印后的实际窗口像素。图块按引用持有，估算存储上限 96 MiB。达到上限后拒绝新图，和旧版按图淘汰不同。sixel_frame 已核对备屏 47/1047/1049 和软重置后的图块释放、矩形擦除及填充。修复重排时将双宽字符首格图块错误复制到尾格的问题，双色图块各自保留。字体改变后跨格拼接、极限资源回收和图文重叠仍需验证。
 
@@ -496,6 +498,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - `e493ab3` 独立构建。Windows 主机 170 项通过，三项跳过的恢复与桌面合成在 rc20-anchor 沙盒通过。独立包 8/8、个人 TOML 4/4（smoke-rc20）。Linux 初测 119/121，旧候选 b75f09e 同样失败。X11 探针在管道接收文件刚创建仍为空时往被测 PTY 打印诊断，使预期第 3、4 行滚成第 4、5 或 5、6 行。隔离子进程 stderr 并区分退出码后两项各连续三轮通过，仅替换探针全量 121/121，解包 6/6。原始与复测见 rc20-linux.xml、rc20-control.log、rc20-pending.log、rc20-fixed.log、rc20-linux-final.xml。
   - `build/history/candidate-e493ab3` Windows EXE SHA256 ff8c143ee0ebc921c59acae08e3d3cc36b0327703bc503effbffa8cb3b11b101，Linux tar.gz SHA256 9f6f3a0b61c210726461bfc1b9679ce3b8a11108c59bd2028f563f8e54c1bad7。rc20-anchor 80×24 轮换 63 次全为 0，1386 帧命中。旧 C/Zig/新版 P95（ms）暖启动 684.22/815.09/390.73，按键 95.19/94.78/94.95，万行 537.47/389.95/407.70，均满足较快旧版的 1.2 倍上限。未正式发布。
+
+  - Linux 在原 20 项 ASan、UBSan、泄漏检查上加入 ft_font，首次发现 320 字节残留（rc25-san.log）。无项目代码的 Fontconfig 最小程序复现，FcFini 后归零（fc25.c、fc25-default.log、fc25-finalize.log）。仅在独立测试进程退出时清理全局配置，未抑制泄漏报告。复跑 21/21，加入标题用例后再跑 21/21（rc25-san-final.xml、rc25-san-title.xml）。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

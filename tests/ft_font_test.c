@@ -85,6 +85,9 @@ static int feature_probe(void)
 
 int main(int argc, char **argv)
 {
+    /* This standalone probe owns Fontconfig's process-wide configuration.
+       Release it after the last face, including on early test returns. */
+    if (atexit(FcFini)!=0) return 26;
     if (argc==3 && !strcmp(argv[1],"--nerd")) return nerd_icons(argv[2]);
     if (argc == 2 && !FcConfigAppFontAddFile(NULL, (const FcChar8 *)argv[1])) return 3;
     if (!missing_family_probe()) return 25;
