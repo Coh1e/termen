@@ -1168,6 +1168,7 @@ args=[4]
   add_test(NAME windows_osc52_dialog COMMAND control_keys --osc52-dialog)
   set_tests_properties(windows_osc52 windows_osc52_dialog PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
+  add_test(NAME windows_system_keys COMMAND control_keys --system-keys)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   find_program(TERMOLE_CLINK NAMES clink clink.cmd)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dialog-test.toml" "[main]\ninitial-window-size-chars='40x10'\npad='0x0'\nselection-target='primary'\n[tui]\npaste='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")

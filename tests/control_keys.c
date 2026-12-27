@@ -309,11 +309,93 @@ static int layout_child(void)
 static int wait_kitty_flags(termole_session *s, unsigned flags)
 {
     termole_modes modes = {0};
-    for (int i = 0; i < 200 && modes.kitty_flags != flags; ++i) {
+    for (int i = 0; i < 200; ++i) {
+        if (termole_session_get_modes(s, &modes) == TERMOLE_STATUS_OK && modes.kitty_flags == flags)
+            return 1;
         Sleep(10);
-        termole_session_get_modes(s, &modes);
     }
-    return modes.kitty_flags == flags;
+    return 0;
+}
+
+static const struct { UINT vk, id; } system_keys[] = {
+    {VK_PAUSE,57362}, {VK_SNAPSHOT,57361}, {VK_APPS,57363},
+    {VK_VOLUME_MUTE,57440}, {VK_VOLUME_DOWN,57438}, {VK_VOLUME_UP,57439},
+    {VK_MEDIA_NEXT_TRACK,57435}, {VK_MEDIA_PREV_TRACK,57436},
+    {VK_MEDIA_STOP,57432}, {VK_MEDIA_PLAY_PAUSE,57430}
+};
+
+static int system_child(void)
+{
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD n;
+    if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 2;
+    const char *modes[] = {"\033[>11u", "\033[<u"};
+    for (unsigned stage = 0; stage < 2; ++stage) {
+        if (!WriteFile(out, modes[stage], (DWORD)strlen(modes[stage]), &n, NULL)) return 3;
+        if (!stage) for (unsigned i = 0; i < ARRAYSIZE(system_keys); ++i) {
+            wchar_t expected[64];
+            unsigned id = system_keys[i].id;
+            swprintf(expected, ARRAYSIZE(expected), L"\033[%u;5u\033[%u;5:2u\033[%u;5:3u", id, id, id);
+            for (int j = 0; expected[j]; ++j) {
+                wchar_t ch;
+                if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != expected[j]) return 30 + i;
+            }
+        }
+        wchar_t end;
+        if (!ReadConsoleW(in, &end, 1, &n, NULL) || n != 1 || end != '.') return 4;
+    }
+    return 0;
+}
+
+static int input_child_exit(termole_session *s)
+{
+    for (int i = 0; i < 200; ++i) {
+        int32_t code = -1;
+        if (termole_session_get_exit_code(s, &code) == TERMOLE_STATUS_OK) return (int)code;
+        Sleep(10);
+    }
+    return 11;
+}
+
+static int system_window(termole_session *s, termole_cview *view)
+{
+    HWND hwnd = termole_cview_hwnd(view);
+    BYTE original[256], state[256] = {0};
+    if (!GetKeyboardState(original)) return 5;
+    int result = 0;
+    for (unsigned stage = 0; stage < 2 && !result; ++stage) {
+        state[VK_CONTROL] = stage ? 0 : 0x80;
+        if (!wait_kitty_flags(s, stage ? 0 : 11) || !SetKeyboardState(state)) {
+            result = 7;
+            break;
+        }
+        for (unsigned i = 0; i < ARRAYSIZE(system_keys); ++i) {
+            UINT vk = system_keys[i].vk;
+            UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
+            MSG key = {hwnd, WM_KEYDOWN, vk, 1 | ((scan & 255) << 16) | (scan > 255 ? 1 << 24 : 0)};
+            for (int action = 0; action < 3; ++action) {
+                if (action == 1) key.lParam |= 1L << 30;
+                if (action == 2) {
+                    key.message = WM_KEYUP;
+                    key.lParam |= 0x80000000u;
+                }
+                int handled = termole_cview_filter_key(view, &key);
+                if (!!handled != !stage) {
+                    fprintf(stderr, "stage=%u vk=%u action=%d handled=%d\n", stage, vk, action, handled);
+                    result = 8;
+                }
+                if (!handled) {
+                    TranslateMessage(&key);
+                    DispatchMessageW(&key);
+                }
+            }
+        }
+        SendMessageW(hwnd, WM_CHAR, '.', 1);
+    }
+    if (!SetKeyboardState(original)) return 10;
+    if (result) return result;
+    return input_child_exit(s);
 }
 
 static int layout_window(termole_session *s, termole_cview *view)
@@ -366,12 +448,7 @@ static int layout_window(termole_session *s, termole_cview *view)
     if (!SetKeyboardState(original)) return 10;
     if (result) return result;
     SendMessageW(hwnd, WM_CHAR, '.', 1);
-    for (int i = 0; i < 200; ++i) {
-        int32_t code = -1;
-        if (termole_session_get_exit_code(s, &code) == TERMOLE_STATUS_OK) return (int)code;
-        Sleep(10);
-    }
-    return 11;
+    return input_child_exit(s);
 }
 
 
@@ -1034,17 +1111,20 @@ int main(int argc, char **argv)
     int test_osc=scripted_osc || (argc>1 && !strcmp(argv[1],"--osc52"));
     if (argc > 1 && !strcmp(argv[1], "layout-child")) return layout_child();
     int test_layout = argc > 1 && !strcmp(argv[1], "--layout");
+    if (argc > 1 && !strcmp(argv[1], "system-child")) return system_child();
+    int test_system = argc > 1 && !strcmp(argv[1], "--system-keys");
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     /* Physical modifiers must not alter the synthetic keyboard state. */
-    if ((argc == 1 || test_layout || test_ime || test_osc) && !isolate_test_desktop()) return 1;
+    if ((argc == 1 || test_system || test_layout || test_ime || test_osc) && !isolate_test_desktop()) return 1;
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
     const wchar_t *args[] = {test_wheel ? L"wheel-child" : test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : test_ime ? L"ime-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     if (test_layout) args[0] = L"layout-child";
+    if (test_system) args[0] = L"system-child";
     o.arguments = args;
     o.argument_count = 1;
     o.columns = 80;
@@ -1074,8 +1154,9 @@ int main(int argc, char **argv)
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
     if (test_ime && !ime_reset(s,hwnd)) return 1;
-    if (test_layout || test_wheel || test_touch || test_regex || test_hint) {
-        int rc = test_layout ? layout_window(s, view) :
+    if (test_system || test_layout || test_wheel || test_touch || test_regex || test_hint) {
+        int rc = test_system ? system_window(s, view) :
+                 test_layout ? layout_window(s, view) :
                  test_wheel ? wheel_window(s, view) :
                  test_touch ? touch_window(s, view) :
                  test_hint ? hint_window(s, view, options) : regex_window(s, view, path, options);

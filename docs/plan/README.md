@@ -94,6 +94,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 
   - rc29 Windows Sandbox 独立布局探针 3/3，接入 TERMOLE_TEST_WINDOWS_SANDBOX 后 windows_layout、windows_private_clipboard、control_keys 3/3，Linux x11_layout 连续 3/3。访客系统最初因漏带 CMake 配套的 osc-decision.js 导致启动器弹窗检查失败，补齐脚本后完整 control_keys 连续 3/3。新增美式句点、俄语逗号的 Windows 原生字符分发和 Kitty 按下、重复、释放断言后，keyboard、windows_layout、control_keys 各连续 3/3。
 
+  - rc30 Windows Release 的 windows_system_keys、keyboard、windows_layout、control_keys 各连续 3/3。修正等待函数把初始零误判为 Kitty 已关闭的问题。沙盒前台对照曾失焦，改为每组核对前台归属和焦点后连续 3/3（build/history/rc30-keys/out-d5802d06-00ab-4939-a550-0988b0488788）。七个键各两次按下、一次释放，原生与 Termole 的四个播放键各收到一次 WM_APPCOMMAND，三个音量键均未收到窗口命令。探针截获命令，未验证音量实际变化。常规回归只在隔离桌面分发消息。
+
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
 `http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。

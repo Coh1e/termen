@@ -292,7 +292,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | keyboard | 编码通过，模式切换另测 |
 | src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | keyboard | 传统模式及 Kitty 按下和释放编码通过，传统模式重复与释放待联测 |
 | src/vt.zig:839 | Kitty report-all distinguishes modifier sides and tracks locks | 通过 | keyboard、control_keys、x11_keys | 双平台编码及左 Shift 事件通过 |
-| src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | keyboard | 双平台编码通过，真实系统键交还桌面待测 |
+| src/vt.zig:857 | Kitty system keys report press repeat release and restore Windows handling | 通过 | keyboard、windows_system_keys | 十个系统键在 Kitty 11 下经 ConPTY 核对 Ctrl 修饰的按下、重复、释放，弹栈后窗口过滤器放行且无额外字节。另在沙盒前台对照七个媒体键的原生窗口消息。 |
 | src/vt.zig:886 | Kitty associated text excludes shortcuts and releases but preserves shifted alternates | 通过 | keyboard、control_keys、x11_keys | 双平台编码通过，PTY 核验 Ctrl+B 与 Shift+B |
 | src/vt.zig:901 | Kitty alternate keys distinguish active and base layouts | 通过 | keyboard、x11_layout、windows_layout | 双平台编码含补充平面字符。Xvfb 和 Windows Sandbox 实测俄语 ф、Ф 对应美式 a 基础键位，切回美式后 PTY 收到 a。 |
 | src/vt.zig:914 | Kitty printable events and reset before navigation | 通过 | keyboard、control_keys、x11_keys、terminal_modes | 编码及双端 PTY 退出后上箭头通过，双层出栈另测 |
