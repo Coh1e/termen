@@ -603,8 +603,6 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 fg = style->has_cursor ? style->cursor_text : bg;
                 bg = cursor_color;
             }
-            /* ClearType adjusts its coverage to ink polarity. For linear blending
-               request a high-contrast mask with the same polarity per channel. */
             uint32_t ink=fg,paper=bg;
             if (font->opaque && font->placement.gamma_correct) {
                 /* DirectWrite can change edge coverage when drawing dark

@@ -341,7 +341,9 @@ static void weight_frames(HWND window,HDC dc,uint32_t *pixels,int w,int h,termol
 static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_vt *vt,
                         uint32_t *software,uint32_t *original)
 {
-    const char text[]="\033c\033[?25lH \033[1mH \033[0m😀\033[1m😀";
+    const char text[]="\033c\033[?25lH \033[1mH \033[0m😀\033[1m😀"
+        "\033[2;1H\033[0;1;38;2;24;116;67;48;2;24;116;67mHH"
+        "\033[4;58;2;255;0;0mH\033[24;38;2;255;255;255mH";
     const termole_frame *frame=NULL;
 
     for (int gamma=0;gamma<2;gamma++) {
@@ -396,6 +398,15 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
         }
         check(solid && !aliased && smooth,"mixed regular and bold smoothing");
         check(yellow[0]>=4 && yellow[1]>=4,"configured and fallback color emoji");
+        int uniform=1,underline=0,contrast=0;
+        for (int y=ch;y<2*ch;y++) for (int x=0;x<cw;x++) {
+            for (int col=0;col<2;col++)
+                if ((pixels[y*w+col*cw+x]&0xffffff)!=0x187443) uniform=0;
+            underline+=(pixels[y*w+2*cw+x]&0xffffff)==0xff0000;
+            contrast+=(pixels[y*w+3*cw+x]&0xffffff)==0xffffff;
+        }
+        check(uniform && underline>=cw && contrast>0,
+              "equal ink and paper preserve decoration and subsequent contrast");
         check_software_window(r,frame,software,w,h);
         win_surface *s=termole_gdi_surface(r);
         if (win_surface_draw(s,window,pixels,w,h,8,1,D3D_DRIVER_TYPE_WARP)) {
