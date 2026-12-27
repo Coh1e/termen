@@ -24,10 +24,15 @@ termole.set("mouse-bindings.pipe-visible","[alternate.exe] Alt+BTN_RIGHT");
 termole.set("cursor.beam-thickness","1px");
 termole.on("ready",()=>termole.set("cursor.beam-thickness","4px"));
 termole.on("promptStart",()=>{
+    termole.set("main.locked-title",true);
     termole.set("cursor.beam-thickness","1px");
     termole.set("cursor.beam-thickness","-1px");
 });
-termole.on("inputStart",()=>termole.set("main.title","native title only"));
+termole.on("inputStart",()=>{
+    rejects(()=>termole.set("main.locked-title","true"));
+    termole.set("main.locked-title",true);
+    termole.set("main.title","input-queued");
+});
 for (const value of [-1,2**31,NaN,Infinity,"10"]) rejects(() => setTimeout(()=>{},value));
 rejects(() => setInterval(null));
 const handled=Promise.reject("handled later");

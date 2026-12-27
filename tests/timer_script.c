@@ -96,10 +96,11 @@ int main(void)
     cfg=next;
     CHECK(script_queue(host,"promptStart",80,24));
     script_tick(host,&io);
-    CHECK(script_take(host,&next)==SCRIPT_NONE && cfg.style.beam==4);
+    CHECK(script_take(host,&next)==SCRIPT_NONE && cfg.style.beam==4 && !cfg.locked_title);
     CHECK(script_queue(host,"inputStart",80,24));
     script_tick(host,&io);
-    CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.has_title && next.style.beam==4);
+    CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.has_title && next.style.beam==4 &&
+          next.locked_title && !strcmp(next.title,"input-queued"));
     CHECK(script_queue(host,"reload",80,24));
     script_tick(host,&io);
     CHECK(script_take(host,&next)==SCRIPT_NONE);

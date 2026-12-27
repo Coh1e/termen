@@ -339,6 +339,8 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
 
   - `session.zig:985` 退出组合已迁入 `tests/windows_pty_test.cpp`。使用退出码 42 的真实进程句柄和当前存活进程，在 `ResumeThread` 前检查仅 caller 退出、仅 client 退出、两者并存且分别退出，四次均返回 INVALID_STATE 且命令启动事件未触发。仅存活 client 的对照触发事件并返回 7。两种 ConPTY、无效缓存和真实 hosted_io 各连续三次通过，见 `build/history/rc10-owners/win.xml`。
 
+  - `hosted.zig` 的 concurrentInput 使用 `build.zig` 原脚本与旧 `--slow-input`、`--fast-input` 子进程。JS `main.locked-title` 已与 TOML 共用布尔解析，成功提交与失败回滚由 `config`、`timer_script`、`config_discovery` 双端三轮验证。`rc10-fixed-pressure.log` 能收到 input-queued，但运行时分离，快窗口等共享值 15 秒超时。`rc10-fixed-title-control.log` 仅将共享值同步改为驱动等待标题后启动快窗口，快窗口 32 轮返回 52，放行后慢窗口按序收到 1 MiB 返回 51。再次阻塞时正常 WM_CLOSE 在 5 秒内回收，返回 130，旧 Zig 期望 1。原例仍未通过。
+
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 
 ## 应用验收

@@ -922,6 +922,7 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
     else if (!strcmp(key,"csd.hide-when-maximized")) cfg->layout.hide_maximized=value;
     else if (!strcmp(key,"csd.double-click-to-maximize")) cfg->double_click_maximize=value;
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
+    else if (!strcmp(key,"main.locked-title")) cfg->locked_title=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
     else if (!strcmp(key,"tweak.overflowing-glyphs")) cfg->face_sizes.clip_glyphs=!value;
     else if (!strcmp(key,"tweak.damage-whole-window")) cfg->face_sizes.damage_whole_window=value;
@@ -1699,10 +1700,6 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                 }
                 if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
                     next->width_policy.disable_shaping = !val.u.boolean;
-                    continue;
-                }
-                if (!strcmp(section, "main") && !strcmp(key, "locked-title") && val.type == TOML_BOOLEAN) {
-                    next->locked_title = val.u.boolean;
                     continue;
                 }
                 if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
