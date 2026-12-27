@@ -81,6 +81,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 
   - `c18a0a0` 在禁用主机剪贴板重定向的 Windows Sandbox 中，保留旧输入探针，另编译独立副本将首次 Ctrl+C/V 改为 WM_APPCOMMAND COPY/PASTE。原独立启动参数将粘贴替换为单一 Shift+Insert，故应用命令复制通过、粘贴断言失败（`build/history/rc9-appcmd`）。显式绑定 `clipboard-paste="Shift+Insert XF86Paste"` 后原宿主默认配置 104/104，独立 EXE 101/101，各 27 帧，系统剪贴板和括号粘贴字节逐项通过。源码、日志和图片见 `build/history/rc9-appcmd-both`。
 
+  - rc27 Windows、Linux Release 的 keyboard、terminal_modes 各 2/2。补测旧 Zig vt.zig:9207 两种模式同时启用时 Ctrl+A 仅生成 Kitty 编码，并区分单码点和原始字节输入的测试范围，详见历史映射。
+
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
   - `efd7089` Linux 全套 120/120，但解包首次 5/6，Zsh Ctrl+R 少执行一次（`candidate-efd7089/linux/smoke-six.log`）。原样复跑 40/40。独立 PTY 绕开 Termole 向同一 Zsh 分块发送原序列，200 次中 10 次同样缺行，输出含 ^R 和 command not found: termole3308。仅在对照 PTY 禁用 VREPRINT 时 0/200 失败，见 build/history/rc13-zsh*.py 和日志。测试改由隔离的 zle-line-init 报告编辑器就绪再发 Ctrl+R，不改用户行规程，保留取消、命中、逐字节日志及退出 37 断言。同一包同步后 6/6，另连续 40/40（sync-six.log、sync-zsh-*.log）。
 

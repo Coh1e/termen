@@ -132,6 +132,19 @@ int main(void)
         if (n != strlen(texts[i].expected) || memcmp(out, texts[i].expected, n)) ++failures;
     }
     if (encode_modified_text('a', KM_CTRL, modes, out, 1)) ++failures;
+    {
+        const uint32_t invalid[] = {0, 31, 0xd800, 0xdfff, 0x110000, UINT32_MAX};
+        for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i)
+            if (encode_modified_text(invalid[i], KM_CTRL, modes, out, sizeof out)) ++failures;
+        if (encode_modified_text('a', 0, modes, out, sizeof out)) ++failures;
+        termole_modes both = modes;
+        both.kitty_flags = KITTY_DISAMBIGUATE | KITTY_EVENTS;
+        if (encode_modified_text('a', KM_CTRL, both, out, sizeof out)) ++failures;
+        const char ctrl_a[] = "\033[97;5u";
+        size_t n = encode_kitty_text('a', 'a', 'a', KM_CTRL, both.kitty_flags,
+                                     KEY_PRESS, out, sizeof out);
+        if (n != sizeof ctrl_a - 1 || memcmp(out, ctrl_a, n)) ++failures;
+    }
     const struct { unsigned active, text, mods, flags; enum key_action action; const char *expected; } kitty[] = {
         {'a','a',4,31,KEY_PRESS,"\033[97;5u"}, {'a','A',5,31,KEY_REPEAT,"\033[97:65;6:2u"},
         {'a','A',1,31,KEY_PRESS,"\033[97:65;2;65u"}, {'a','A',1,31,KEY_RELEASE,"\033[97:65;2:3u"},
