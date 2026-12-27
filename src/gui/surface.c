@@ -1,4 +1,5 @@
 #include "gui/surface.h"
+#include "gui/pixel_ops.h"
 #include <string.h>
 #include <math.h>
 
@@ -80,19 +81,19 @@ typedef struct {
 static void convert_rows(void *data,size_t first,size_t end)
 {
     const convert_job *job=data;
+    if (job->depth!=16) {
+        size_t offset=first*job->width;
+        pixel_ops_native()->rgb30((uint32_t *)job->dst+offset,job->src+offset,
+                                  (end-first)*job->width,job->x11);
+        return;
+    }
     for (size_t i=first*job->width;i<end*job->width;++i) {
         uint32_t rgb=job->src[i];
-        if (job->depth==16) {
-            uint16_t *out=(uint16_t *)job->dst+4*i;
-            out[0]=job->linear[(rgb>>16)&255];
-            out[1]=job->linear[(rgb>>8)&255];
-            out[2]=job->linear[rgb&255];
-            out[3]=0x3c00;
-        } else {
-            uint32_t color=xrgb_to_rgb30(rgb);
-            ((uint32_t *)job->dst)[i]=job->x11 ? color :
-                0xc0000000u|(color>>20)|(color&0xffc00)|((color&1023)<<20);
-        }
+        uint16_t *out=(uint16_t *)job->dst+4*i;
+        out[0]=job->linear[(rgb>>16)&255];
+        out[1]=job->linear[(rgb>>8)&255];
+        out[2]=job->linear[rgb&255];
+        out[3]=0x3c00;
     }
 }
 

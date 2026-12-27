@@ -17,9 +17,11 @@
 ## 优化现有 CPU 路径
 
 - [x] 先保留标量参考，再让 `vt_bridge.cpp` 和 `Terminal::input_ascii` 复用连续可打印 ASCII 范围。SIMD 遇控制字节或非 ASCII 即停止。UTF-8 未完成、特殊字符集、插入、宽格、边距与换行继续遵守原状态机。逐切分位置比较屏幕、属性、历史、光标和应答。
-  - rc88d Windows、Linux Release 与 Linux ASan/UBSan 各 4/4（ascii_scan、vt_chunks、vt_adapter、reflow）。按字节解码对照所有切分位置，滚回各页核对属性与历史，检查光标和设备应答。标量、SSE2、AVX2 各自验证页尾 0 至 96 字节、任意位置 256 种字节。NEON 未实测。见 build/history/rc88d*。
-- [ ] 按热点增加灰度遮罩混合、背景填充、RGB 覆盖率和色深转换内核。标量、SSE2、AVX2、NEON 分开编译，运行时检查 CPU 与操作系统能力，禁止全局 native 编译。测试非对齐地址、短块、跨页尾部、透明与预乘、舍入和非法指令回退。对支持的机器强制逐路径比较，未实测架构单列。
-- [ ] 复用现有脏行和字形缓存。X11 验证局部 XPutImage，Windows 核对 GDI 与 Present1 的有效区域。窗口暴露、遮挡恢复、尺寸、字体或透明度变化时重建完整画面。用逐帧全绘参照检查滚动、选区、光标旧位置和边缘，无变化时不循环提交。
+  - rc88d Windows、Linux Release 与 Linux ASan/UBSan 各 4/4（ascii_scan、vt_chunks、vt_adapter、reflow）。按字节解码对照所有切分位置，滚回各页核对属性与历史，检查光标和设备应答。标量、SSE2、AVX2 各自验证页尾 0 至 96 字节、任意位置 256 种字节。后续 NEON 模拟验证见 rc91。见 build/history/rc88d*。
+- [x] 按热点增加灰度遮罩混合、背景填充、RGB 覆盖率和色深转换内核。标量、SSE2、AVX2、NEON 分开编译，运行时检查 CPU 与操作系统能力，禁止全局 native 编译。测试非对齐地址、短块、跨页尾部、透明与预乘、舍入和非法指令回退。对支持的机器强制逐路径比较，未实测架构单列。
+  - rc91b 独立编译与运行时选择标量、SSE2、AVX2、AArch64 NEON。自然对齐但非向量对齐、原地、保护页尾、0 至 65 像素、256 组透明度与掩码，逐位核对填充、灰度、RGB、X11 RGB30 与 Windows 10 位输出。Windows、Linux 各 7/7，ASan/UBSan 4/4。QEMU AArch64 下 NEON 和标量通过，未在 ARM 真机上测量。见 build/history/rc91b* 与 rc91-arm/probe-final.log。
+- [x] 复用现有脏行和字形缓存。X11 验证局部 XPutImage，Windows 核对 GDI 与 Present1 的有效区域。窗口暴露、遮挡恢复、尺寸、字体或透明度变化时重建完整画面。用逐帧全绘参照检查滚动、选区、光标旧位置和边缘，无变化时不循环提交。
+  - X11 6549c9b，GDI bca9228。对照旧窗口像素、完整软件帧与 Present1 行范围，结果和隔离复验见主计划 rc89、rc90。
 - [ ] 用剖析数据决定是否改 Cell 和历史行存储。先做隔离原型，比较内存、吞吐、快照与重排。若无收益，保留现布局并记录对照。不得丢失组合字符、链接、Sixel、宽字符或行尾属性。
 
 ## 共享绘制数据与硬件合成

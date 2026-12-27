@@ -29,7 +29,9 @@ add_library(termole_core STATIC
   src/gui/paste.c
   src/gui/launch_command.c
   src/core/cell.c
-  src/core/ascii.cpp
+  src/common/simd.cpp
+  src/core/ascii.c
+  src/gui/pixel_ops.cpp
   src/core/capabilities.c
   src/ipc/session_protocol.c
   src/core/vt_bridge.cpp
@@ -49,20 +51,22 @@ elseif(MSVC AND CMAKE_C_COMPILER_ARCHITECTURE_ID)
   string(TOLOWER "${CMAKE_C_COMPILER_ARCHITECTURE_ID}" termole_cpu)
 endif()
 if(termole_cpu MATCHES "^(amd64|x86_64|x64|i[3-6]86|x86)$")
-  target_sources(termole_core PRIVATE src/core/ascii_sse2.c src/core/ascii_avx2.c)
-  target_compile_definitions(termole_core PRIVATE TERMOLE_X86_SCAN)
+  set(termole_sse2 src/core/ascii_sse2.c src/gui/pixel_sse2.c)
+  set(termole_avx2 src/core/ascii_avx2.c src/gui/pixel_avx2.c)
+  target_sources(termole_core PRIVATE ${termole_sse2} ${termole_avx2})
+  target_compile_definitions(termole_core PRIVATE TERMOLE_X86_SIMD)
   if(MSVC)
-    set_source_files_properties(src/core/ascii_avx2.c PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    set_source_files_properties(${termole_avx2} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
     if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-      set_source_files_properties(src/core/ascii_sse2.c PROPERTIES COMPILE_OPTIONS "/arch:SSE2")
+      set_source_files_properties(${termole_sse2} PROPERTIES COMPILE_OPTIONS "/arch:SSE2")
     endif()
   else()
-    set_source_files_properties(src/core/ascii_sse2.c PROPERTIES COMPILE_OPTIONS "-msse2")
-    set_source_files_properties(src/core/ascii_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2")
+    set_source_files_properties(${termole_sse2} PROPERTIES COMPILE_OPTIONS "-msse2")
+    set_source_files_properties(${termole_avx2} PROPERTIES COMPILE_OPTIONS "-mavx2")
   endif()
 elseif(termole_cpu MATCHES "^(aarch64|arm64)$" AND NOT MSVC)
-  target_sources(termole_core PRIVATE src/core/ascii_neon.c)
-  target_compile_definitions(termole_core PRIVATE TERMOLE_ARM64_SCAN)
+  target_sources(termole_core PRIVATE src/core/ascii_neon.c src/gui/pixel_neon.c)
+  target_compile_definitions(termole_core PRIVATE TERMOLE_ARM64_SIMD)
 endif()
 find_package(Threads REQUIRED)
 target_link_libraries(termole_core PUBLIC termole_unicode PRIVATE Threads::Threads)
@@ -141,6 +145,7 @@ if(BUILD_TESTING)
   target_include_directories(ascii_scan_test PRIVATE src)
   target_link_libraries(ascii_scan_test PRIVATE termole_core)
   add_test(NAME ascii_scan COMMAND ascii_scan_test)
+  add_test(NAME pixel_ops COMMAND ascii_scan_test pixels)
   add_executable(command_output_test tests/command_output.c)
   target_link_libraries(command_output_test PRIVATE termole_core)
   add_test(NAME command_output COMMAND command_output_test)

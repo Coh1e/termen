@@ -717,6 +717,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc90 仅在输出触发且无系统失效区域时向 GDI 提交变化行，保留 WM_PAINT 暴露和 PrintWindow 全图。未变帧、邻行、选区和移动光标与全帧逐像素对照通过，Windows 定向 8/8。rc90full 174 项直接通过，4 项锁屏。首次补测误取 e1cb45c 的 EXE，10 位 0.5 合成得到 127 而非 85，不计为当前结果。rc90verify 核对程序 SHA256 B3A646360F8A7695305D920440CFEC4CBAEDDA3E19DD377E8BC9ADB8094424F9 与全量一致，隔离补跑四项均通过，含三轮合成（backdrop=1）。
 
+  - rc91b 核对每种内核 2400 万像素。10 像素灰度行标量/SSE2/AVX2 为 57.51/13.22/9.08 ms，20 像素 RGB 行 39.09/7.94/4.95 ms，10 位转换 14.37/12.47/6.22 ms。独立源的尾部覆盖最后一个向量，原地转换保留标量尾。此为内核测量。WSLg 默认 llvmpipe；只给探针指定 GALLIUM_DRIVER 和 MESA_LOADER_DRIVER_OVERRIDE 为 d3d12、LD_LIBRARY_PATH 包含 /usr/lib/wsl/lib 后，GLX 报告 AMD Radeon 780M、Mesa 26.0.3、OpenGL 4.6、Accelerated yes（rc91-arm/gpu-hw.txt）。待 Termole 实际字形合成验收。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

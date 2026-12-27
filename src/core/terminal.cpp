@@ -2124,7 +2124,7 @@ size_t Terminal::input_ascii(std::string_view bytes,const char *&printable_end)
             ++n;
         }
         if (n==8 && n<limit) {
-            static const ascii_scan scan=ascii_scanner(ASCII_AUTO);
+            static const ascii_scan scan=ascii_scanner(SIMD_AUTO);
             printable_end=bytes.data()+n+scan(bytes.data()+n,bytes.size()-n);
         }
     }

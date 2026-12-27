@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "gui/software.h"
+#include "gui/pixel_ops.h"
 #include "common/render_batch.h"
 #include "common/diagnostic.h"
 #include "gui/box.h"
@@ -566,7 +567,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     }
     uint32_t canvas=alpha==255 ? font->background :
         ((255u-alpha)<<24) | blend(0,font->background,alpha);
-    for (size_t i = 0; i < count; ++i) pixels[i] = canvas;
+    const pixel_ops *ops=pixel_ops_native();
+    ops->fill(pixels,count,canvas);
     width -= 2 * left;
     height -= 2 * top;
     if (width <= 0 || height <= 0) goto overlay;
@@ -700,8 +702,20 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 tiles[1]=frame_tile(frame,font->tile_offset+(size_t)row*frame->columns+col+1,&tw[1],&th[1]);
             spill_col=spill ? col+1 : -1;
             spill_bg=bg;
+            // A uniform paper color lets us blend a whole mask row at once.
+            // LCD on translucent paper needs the scalar grayscale conversion.
+            bool plain=mask && !under && !box && !cursor && !frame->extended &&
+                !font->placement.gamma_correct && !font->center_coverage &&
+                !(font->rgb_coverage && (bg>>24)) && span<=2*cw &&
+                !(attrs&(TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_OVERLINE|TERMOLE_CELL_STRIKETHROUGH));
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
+                if (plain) {
+                    int n=spill ? 2*cw : span;
+                    if (n>width-col*cw) n=width-col*cw;
+                    if (n>0) ops->ink(dst,mask+(size_t)y*cw*2,n,bg,fg,font->rgb_coverage);
+                    continue;
+                }
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < (spill ? 2*cw : span) && col * cw + x < width; ++x) {
