@@ -2,6 +2,7 @@
 #include "core/app_id.h"
 #include "core/capabilities.h"
 #include "core/terminal.h"
+#include "core/ascii.h"
 
 #include "common/limits.h"
 #include "core/utf8.h"
@@ -2081,7 +2082,14 @@ void Terminal::repeat_character(int requested)
     for (int i=0;i<count;++i) print(last_printed_);
 }
 
-void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool sized)
+// Keep reference-count updates off the common path through a plain row.
+static void replace_extras(Cell& cell,const std::shared_ptr<const Hyperlink>& link)
+{
+    cell.link=link;
+    cell.combining.clear();
+}
+
+inline void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool sized)
 {
     // Replace only the text layer. Leave the Sixel tile in place.
     cell.character=cp;
@@ -2091,13 +2099,12 @@ void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool sized)
     cell.continuation=false;
     cell.underline_color=underline_color_;
     cell.protected_cell=protected_;
-    cell.link=link_;
     cell.width=width;
     cell.sized=sized;
-    if (!cell.combining.empty()) cell.combining.clear();
+    if (cell.link!=link_ || !cell.combining.empty()) replace_extras(cell,link_);
 }
 
-size_t Terminal::input_ascii(std::string_view bytes)
+size_t Terminal::input_ascii(std::string_view bytes,const char *&printable_end)
 {
     // Leave margin handling, shift sequences and overlapping glyphs to input().
     if (state_!=State::Ground || wrap_pending_ || insert_mode_ || join_next_ ||
@@ -2107,11 +2114,27 @@ size_t Terminal::input_ascii(std::string_view bytes)
     size_t limit=std::min(bytes.size(),static_cast<size_t>(available));
     Cell *row=&at(cursor_column_,cursor_row_);
     size_t n=0;
-    while (n<limit) {
-        unsigned char ch=bytes[n];
-        if (ch<0x20 || ch>=0x7f || row[n].continuation || row[n].width!=1) break;
-        write_head(row[n],ch,1,false);
-        ++n;
+    if (bytes.data()>=printable_end) {
+        // Short text interspersed with SGR should not pay for a second
+        // pass or a scanner call. Only dispatch for a sustained run.
+        while (n<limit && n<8) {
+            unsigned char ch=bytes[n];
+            if (ch<32 || ch>=127 || row[n].continuation || row[n].width!=1) break;
+            write_head(row[n],ch,1,false);
+            ++n;
+        }
+        if (n==8 && n<limit) {
+            static const ascii_scan scan=ascii_scanner(ASCII_AUTO);
+            printable_end=bytes.data()+n+scan(bytes.data()+n,bytes.size()-n);
+        }
+    }
+    if (bytes.data()<printable_end) {
+        limit=std::min(limit,static_cast<size_t>(printable_end-bytes.data()));
+        while (n<limit) {
+            if (row[n].continuation || row[n].width!=1) break;
+            write_head(row[n],bytes[n],1,false);
+            ++n;
+        }
     }
     if (n) {
         last_printed_=bytes[n-1];

@@ -94,10 +94,11 @@ termole_core_status termole_vt_feed(termole_vt* vt, const void* data, size_t siz
         const auto evicted = vt->screen.evicted_lines();
         const int top = vt->viewport_row();
         const char *bytes=static_cast<const char*>(data);
+        const char *printable_end=bytes;
         while (size) {
             if (size>=2 && *bytes>=0x20 && static_cast<unsigned char>(*bytes)<0x7f &&
                 !vt->decoder.pending()) {
-                size_t n=vt->screen.input_ascii({bytes,size});
+                size_t n=vt->screen.input_ascii({bytes,size},printable_end);
                 bytes+=n;
                 size-=n;
                 if (!size) break;

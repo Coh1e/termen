@@ -204,8 +204,57 @@ static void compare_ascii_runs(void)
     sample=0;
 }
 
+struct replies { unsigned char data[256]; size_t length; };
+
+static void collect(void *user,const void *bytes,size_t count)
+{
+    struct replies *r=user;
+    CHECK(count<=sizeof r->data-r->length);
+    memcpy(r->data+r->length,bytes,count);
+    r->length+=count;
+}
+
+static void check_printable_splits(void)
+{
+#define RUN " !0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~"
+    static const char stream[]=
+        RUN RUN "\033[6n\r\n\033[1;34m" RUN "\x7f" RUN "\033[m\r\n"
+        "中🙂\r" RUN "\033[2;1H\033[4h" RUN "\033[4l\033[6n"
+        "\033(0" RUN "\033(B\033[?69h\033[4;40s\033[?6h" RUN "\033[?69l"
+        "\r\n\xe4" RUN "\xc2\xa3" RUN "\033[6n";
+#undef RUN
+    const size_t n=sizeof stream-1;
+    struct replies expected={0};
+    termole_vt_callbacks cb={.userdata=&expected,.write_pty=collect};
+    termole_vt *scalar=create(48,3);
+    CHECK(termole_vt_set_callbacks(scalar,&cb)==TERMOLE_CORE_OK);
+    for (size_t i=0;i<n;++i) feed(scalar,stream+i,1);
+    CHECK(expected.length>0);
+    uint32_t history=0;
+    CHECK(termole_vt_history_rows(scalar,&history)==TERMOLE_CORE_OK && history>0);
+    for (split=0;split<=n;++split) {
+        termole_vt *vt=create(48,3);
+        struct replies actual={0};
+        termole_vt_callbacks sink={.userdata=&actual,.write_pty=collect};
+        CHECK(termole_vt_set_callbacks(vt,&sink)==TERMOLE_CORE_OK);
+        feed(vt,stream,split);
+        feed(vt,stream+split,n-split);
+        compare(scalar,vt);
+        for (uint32_t offset=0;offset<history;offset+=3) {
+            CHECK(termole_vt_scroll(vt,-3)==TERMOLE_CORE_OK);
+            CHECK(termole_vt_scroll(scalar,-3)==TERMOLE_CORE_OK);
+            compare(scalar,vt);
+        }
+        CHECK(termole_vt_scroll(scalar,(int32_t)history)==TERMOLE_CORE_OK);
+        CHECK(actual.length==expected.length && !memcmp(actual.data,expected.data,expected.length));
+        termole_vt_free(vt);
+    }
+    termole_vt_free(scalar);
+}
+
 int main(void)
 {
+    check_printable_splits();
     compare_ascii_runs();
     const char printable[]="0123456789abcdefghijklmn\r\n\033[1;32mINFO\033[0m 中文é🙂\r\n"
         "\033[38;5;208mcolor\033[0m\033[38:2::5:8:12m!\033[m\r\n"

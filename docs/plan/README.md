@@ -711,6 +711,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - rc86pack 干净 b4965c5。Windows 177/177 直接通过，其中 legacy_input 242.11 秒，安装副本 12/12、托管树回收及 120 DPI 几何通过，隔离桌面 4 项通过（backdrop=1）。EXE SHA256 77471ACA4B6EF4DB4F8C6C96E87D6AF8389647754AF7A87E8CE5C29F96D722D2。Linux 123/123、解包 7/7、带夹具 63/63，归档 SHA256 805B2888DE43D54D38C2D472F425737A702FE4C1322CD6AA82054D25230A51B1。日志 build/history/rc86pack*。
   - rc87 仅诊断构建用 -DTERMOLE_RENDER_TRACE=ON，TERMOLE_RENDER_TRACE_PREFIX 设为独立可写的文件前缀，正常退出生成前缀-PID.csv。ctest -V -R '^visual_t21_latency-standalone$' 或 '^x11_latency$'，python3 tests/render_trace.py 追踪.csv --probe 窗口.log。私有桌面 GDI 与 Xvfb XPutImage 各 23 次观测通过，零丢样（build/history/rc87v-win/summary.log、rc87w-linux-summary.log），默认构建两项通过且无追踪文件。窗口读取只给出可见时间上界，XPutImage 返回前首行可能已显示。多次提交保留候选范围。尚未证明硬件、显存占用和所有场景。
 
+  - rc88d WSL Release 对照 b4965c5，每类输入 4.68 MB、各十轮，VT CPU 中位毫秒重复行 60.191→58.448、变化行 50.094→47.530、SGR 48.550→50.210、中文 69.732→71.422、密集控制码 60.901→59.513（build/history/rc88dbench.csv）。预扫描全部短串的原型在密集控制码上 64.465→71.783，改为前八字节走标量、仅长段向量扫描且跨行复用。未证明所有工作负载都有收益。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

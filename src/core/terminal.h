@@ -135,7 +135,8 @@ public:
     void reset();
     void resize(uint16_t columns, uint16_t rows, int* tracked_row = nullptr);
     void input(char32_t codepoint, bool malformed = false);
-    size_t input_ascii(std::string_view bytes);
+    // printable_end belongs to this feed only and survives wraps in the same buffer.
+    size_t input_ascii(std::string_view bytes,const char *&printable_end);
     enum class WidthMethod { DoubleWidth, Max, Wcswidth };
     void width_method(WidthMethod method) { width_method_ = method; }
     void grapheme_default(bool enabled) {
