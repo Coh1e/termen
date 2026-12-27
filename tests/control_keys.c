@@ -397,19 +397,28 @@ static int child(void)
     return 0;
 }
 
+static const struct { const char *sequence; int disabled; } ime_steps[]={
+    {"\033[?737769l",1}, {"\033[!p",0},
+    {"\033[?737769s\033[?1034;737769l",1}, {"\033[?737769;1034r",0},
+    {"\033[?7377690l\033[?99999999999999999999l\033[?737769:0l",0},
+    {"\033[?737769l",1}, {"\033c",0}
+};
+
 static int ime_child(void)
 {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
-    const char disable[]="\033[?737769l",reset[]="\033[!p";
     DWORD n;
     wchar_t key;
     if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
-        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(out,disable,sizeof disable-1,&n,NULL) ||
-        !ReadConsoleW(in,&key,1,&n,NULL) || n!=1 || key!='r') return 246;
-    for (size_t i=0;i<sizeof reset-1;++i)
-        if (!WriteFile(out,reset+i,1,&n,NULL) || n!=1) return 247;
-    if (!ReadConsoleW(in,&key,1,&n,NULL) || n!=1 || key!='g') return 248;
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 246;
+    for (unsigned i=0;i<ARRAYSIZE(ime_steps);++i) {
+        for (const char *p=ime_steps[i].sequence;*p;++p)
+            if (!WriteFile(out,p,1,&n,NULL) || n!=1) return 247;
+        char title[32];
+        int len=snprintf(title,sizeof title,"\033]2;ime-%u\a",i);
+        if (!WriteFile(out,title,len,&n,NULL) || n!=(DWORD)len ||
+            !ReadConsoleW(in,&key,1,&n,NULL) || n!=1 || key!='0'+i) return 248;
+    }
     return child();
 }
 
@@ -419,19 +428,27 @@ static int ime_reset(termole_session *session,HWND hwnd)
     if (!owned) return 0;
     HIMC previous=ImmAssociateContext(hwnd,owned);
     int ok=1;
-    for (int stage=0;stage<2 && ok;++stage) {
+    for (unsigned stage=0;stage<ARRAYSIZE(ime_steps) && ok;++stage) {
         termole_modes modes={0};
+        char expected[32],ack=(char)('0'+stage);
+        snprintf(expected,sizeof expected,"ime-%u",stage);
+        int ready=0;
         for (int i=0;i<200;++i) {
-            if (termole_session_get_modes(session,&modes)==TERMOLE_STATUS_OK &&
-                modes.ime_disabled==!stage) break;
+            char *title=NULL;
+            ready=termole_session_get_title(session,&title,NULL)==TERMOLE_STATUS_OK &&
+                  title && !strcmp(title,expected);
+            termole_free(title);
+            if (ready) break;
             Sleep(10);
         }
         SendMessageW(hwnd,WM_TIMER,1,0);
         HIMC current=ImmGetContext(hwnd);
-        ok=modes.ime_disabled==!stage && current==(stage ? owned : NULL);
+        ok=ready && termole_session_get_modes(session,&modes)==TERMOLE_STATUS_OK &&
+           modes.ime_disabled==ime_steps[stage].disabled &&
+           current==(ime_steps[stage].disabled ? NULL : owned);
         if (current) ImmReleaseContext(hwnd,current);
-        if (!ok) fprintf(stderr,"IME reset stage %d disabled=%d restored=%d\n",stage,modes.ime_disabled,current==owned);
-        else ok=termole_session_write(session,stage ? "g" : "r",1)==TERMOLE_STATUS_OK;
+        if (!ok) fprintf(stderr,"IME stage %u ready=%d disabled=%d restored=%d\n",stage,ready,modes.ime_disabled,current==owned);
+        else ok=termole_session_write(session,&ack,1)==TERMOLE_STATUS_OK;
     }
     ImmAssociateContext(hwnd,previous);
     ImmDestroyContext(owned);

@@ -347,7 +347,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6669 | DECCARA and DECRARA change only requested attributes within bounds | 通过 | rectangle | 双端核心样式通过 |
 | src/vt.zig:6685 | DECFRA and DECERA cross read boundaries and preserve cursor and saved position | 通过 | rectangle | 双端通过 |
 | src/vt.zig:6697 | rectangles respect origin margins, insertion, invalid requests and Sixel clipping | 通过 | rectangle、sixel_frame | 双端文本、边距、非法参数通过，Sixel 逐格验证矩形擦除、填充及整屏清除 |
-| src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过，提醒事件待核对 |
+| src/vt.zig:6716 | DEC 737769 IME mode survives split parameters, save and restore and resets on RIS | 通过 | vt_adapter | 模式与应答通过。windows_ime 实测 HIMC 解绑与原上下文恢复，rc16-xime 实测 X11 XIC 重置和焦点变化，均覆盖七阶段。现版窗口读取模式，不提供 Zig 内部提醒队列 |
 | src/vt.zig:6739 | XTSAVE 1048 saves the cursor in the DECSC slot alongside other modes | 通过 | terminal_modes | 通过 |
 | src/vt.zig:6757 | DECRQM tracks additional X10, DECBKM and UTF-8 mouse modes | 通过 | mouse | 双端通过 |
 | src/vt.zig:6767 | highlight tracking stays permanently reset without disturbing normal mouse tracking | 通过 | terminal_modes | 通过 |

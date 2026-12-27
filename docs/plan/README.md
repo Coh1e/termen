@@ -84,6 +84,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
   - `efd7089` Linux 全套 120/120，但解包首次 5/6，Zsh Ctrl+R 少执行一次（`candidate-efd7089/linux/smoke-six.log`）。原样复跑 40/40。独立 PTY 绕开 Termole 向同一 Zsh 分块发送原序列，200 次中 10 次同样缺行，输出含 ^R 和 command not found: termole3308。仅在对照 PTY 禁用 VREPRINT 时 0/200 失败，见 build/history/rc13-zsh*.py 和日志。测试改由隔离的 zle-line-init 报告编辑器就绪再发 Ctrl+R，不改用户行规程，保留取消、命中、逐字节日志及退出 37 断言。同一包同步后 6/6，另连续 40/40（sync-six.log、sync-zsh-*.log）。
 
+  - `rc16-ime-repeat.log` Windows 3/3，ConPTY 逐字节发送 737769 禁用、软复位、保存和多参数禁用、恢复、三种非法参数、再次禁用和 RIS，各阶段以 OSC 2 同步后核对模式和 HIMC。Linux `build/history/rc16-xime` 将 83550d4 的 Release 对象与记录器链接，独立 Xvfb 中调用真实 Xutf8ResetIC、XUnsetICFocus、XSetICFocus，分别记 R、U、S。最初假设初始 S，三次均实际 US，在初始条件处失败；计入起始焦点移出后 3/3 得到 USRUSRUSRUS。使用 XMODIFIERS=@im=none，不代表真实中文选词已验。
+
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
 `http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。
