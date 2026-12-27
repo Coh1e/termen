@@ -29,6 +29,30 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    {
+        Terminal t(8,4);
+        auto rows = [&](std::u32string_view expected) {
+            const auto s = t.snapshot();
+            validate(s);
+            for (size_t i=0;i<expected.size();++i)
+                check(s.cells[i*s.columns].character==expected[i],"logical row after scroll");
+        };
+        feed(t,"a\r\nb\r\nc\r\nd\r\ne");
+        rows(U"bcde");
+        check(t.snapshot(1).cells[0].character=='a',"rotated history");
+        feed(t,"\033[2S");
+        rows(U"de");
+        check(t.snapshot(2).cells[0].character=='b',"multi-line scroll history");
+        feed(t,"\033[3;1Hf\r\ng\033[2;4r\033[S");
+        rows(U"dfg");
+        feed(t,"\033[r\033[4;1Hh\r\ni\033[?1049h1\r\n2\r\n3\r\n4\r\n5");
+        rows(U"2345");
+        feed(t,"\033[?1049l");
+        rows(U"fghi");
+        feed(t,"\033[4;1H\r\nj");
+        t.resize(9,4);
+        rows(U"ghij");
+    }
     for (int width : {80,210}) {
         Terminal t(80,24);
         for (int i=0;i<26;++i) feed(t,"history\r\n");

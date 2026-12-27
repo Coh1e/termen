@@ -99,8 +99,8 @@ static int contrast(HWND bg,int mode)
         }
         if (ready) break;
         UINT flags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE;
-        if (!SetWindowPos(root,HWND_TOPMOST,0,0,0,0,flags) ||
-            !SetWindowPos(bg,root,0,0,0,0,flags)) return 0;
+        if (!SetWindowPos(bg,HWND_TOPMOST,0,0,0,0,flags) ||
+            !SetWindowPos(root,HWND_TOPMOST,0,0,0,0,flags)) return 0;
         Sleep(30);
     }
     pattern_origin=origin;

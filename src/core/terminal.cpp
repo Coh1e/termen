@@ -70,12 +70,19 @@ Cell Terminal::blank() const
 
 Cell& Terminal::at(uint16_t column, uint16_t row)
 {
-    return cells_[static_cast<size_t>(row) * columns_ + column];
+    return cells_[row_offset(row) + column];
 }
 
 const Cell& Terminal::at(uint16_t column, uint16_t row) const
 {
-    return cells_[static_cast<size_t>(row) * columns_ + column];
+    return cells_[row_offset(row) + column];
+}
+
+void Terminal::linearize_rows()
+{
+    if (!first_row_) return;
+    std::rotate(cells_.begin(), cells_.begin() + row_offset(0), cells_.end());
+    first_row_ = 0;
 }
 
 void Terminal::reset_tabs()
@@ -150,6 +157,7 @@ void Terminal::reset_modes()
 
 void Terminal::reset()
 {
+    first_row_ = 0;
     cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
     ++generation_;
     scrollback_.clear();
@@ -202,6 +210,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
     render_deadline_ = {};
 
+    linearize_rows();
     // Repack the primary screen and its history as one stream of logical
     // lines. The alternate screen stays a fixed grid for full-screen apps.
     const auto& source = alternate_ ? primary_cells_ : cells_;
@@ -609,7 +618,7 @@ void Terminal::place_sixel()
         if (row>=rows_) break;
         unsigned h=std::min(ch,image.height-band*ch);
         for (unsigned col=0;col<across;col++) {
-            auto& previous=cells_[size_t(row)*columns_+start+col].tile;
+            auto& previous=cells_[row_offset(row)+start+col].tile;
             unsigned w=std::min(cw,image.width-col*cw);
             unsigned tw=previous ? std::max(w,std::min(cw,previous->width)) : w;
             unsigned th=previous ? std::max(h,std::min(ch,previous->height)) : h;
@@ -902,6 +911,7 @@ void Terminal::enter_alternate_screen()
 {
     if (alternate_) return;
     ++generation_;
+    linearize_rows();
     primary_cells_ = cells_;
     primary_prompts_ = prompts_;
     primary_wraps_ = wraps_;
@@ -920,6 +930,7 @@ void Terminal::enter_alternate_screen()
     primary_background_ = background_;
     primary_attributes_ = attributes_;
     alternate_ = true;
+    first_row_ = 0;
     cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
     cursor_column_ = 0;
     cursor_row_ = 0;
@@ -935,6 +946,7 @@ void Terminal::leave_alternate_screen()
     if (!alternate_) return;
     ++generation_;
     commands_[1] = {};
+    first_row_ = 0;
     cells_ = std::move(primary_cells_);
     prompts_ = std::move(primary_prompts_);
     wraps_ = std::move(primary_wraps_);
@@ -2185,13 +2197,14 @@ void Terminal::scroll_up(int lines)
     const size_t region_end = (static_cast<size_t>(scroll_bottom_) + 1) * stride;
     const bool full_region = scroll_top_ == 0 && scroll_bottom_ == rows_ - 1;
 
+    if (!full_region) linearize_rows();
     const int previous_start = commands_[0].row;
     const auto previous_evicted = evicted_;
     if (full_region && !alternate_) {
         if (!history_limit_) evicted_ += lines;
         for (int row = 0; history_limit_ && row < lines; ++row) {
             const auto first =
-                cells_.begin() + static_cast<std::ptrdiff_t>(region_begin + row * stride);
+                cells_.begin() + static_cast<std::ptrdiff_t>(row_offset(row));
             auto end = first + stride;
             // Keep wrapped widths and styled blanks, but avoid allocating a
             // full grid row for every short line in a large history.
@@ -2215,6 +2228,15 @@ void Terminal::scroll_up(int lines)
         const int dropped = static_cast<int>(evicted_-previous_evicted);
         commands_[0].row = std::max(-1,previous_start-dropped);
     }
+    if (full_region) {
+        // Reuse only the outgoing rows, without moving every surviving Cell.
+        for (int row = 0; row < lines; ++row) {
+            const size_t begin = row_offset(row);
+            for (size_t col = 0; col < stride; ++col) cells_[begin + col] = blank();
+        }
+        first_row_ = static_cast<uint16_t>((first_row_ + lines) % rows_);
+        return;
+    }
     if (lines >= region_rows) {
         for (size_t index = region_begin; index < region_end; ++index) cells_[index] = blank();
     } else {
@@ -2229,6 +2251,7 @@ void Terminal::scroll_up(int lines)
 
 void Terminal::scroll_down(int lines)
 {
+    linearize_rows();
     if (lines <= 0) return;
     if (left_ || right_+1 != columns_) return scroll_columns(scroll_top_, std::min<int>(lines,rows_), true);
     const int region_rows = static_cast<int>(scroll_bottom_) - static_cast<int>(scroll_top_) + 1;
@@ -2257,7 +2280,7 @@ void Terminal::selective_erase(bool line, int mode)
     const size_t start = line ? cursor - cursor_column_ : 0;
     const size_t end = line ? start + columns_ : cells_.size();
     for (size_t i = mode == 0 ? cursor : start; i < (mode == 1 ? cursor + 1 : end); ++i) {
-        if (!cells_[i].protected_cell) clear_cell(i % columns_, i / columns_);
+        if (!at(i % columns_, i / columns_).protected_cell) clear_cell(i % columns_, i / columns_);
     }
 }
 
@@ -2311,6 +2334,7 @@ void Terminal::erase_in_line(int mode)
 
 void Terminal::insert_lines(int count)
 {
+    linearize_rows();
     if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_ || !in_columns()) return;
     cursor_column_=left_;
     wrap_pending_=false;
@@ -2329,6 +2353,7 @@ void Terminal::insert_lines(int count)
 
 void Terminal::delete_lines(int count)
 {
+    linearize_rows();
     if (count<=0 || cursor_row_<scroll_top_ || cursor_row_>scroll_bottom_ || !in_columns()) return;
     cursor_column_=left_;
     wrap_pending_=false;
@@ -2699,7 +2724,7 @@ const Cell& Terminal::document_cell(int row, int column) const
         const auto& line = scrollback_[row].cells;
         return static_cast<size_t>(column) < line.size() ? line[column] : empty;
     }
-    return cells_[static_cast<size_t>(row - history) * columns_ + column];
+    return cells_[row_offset(row - history) + column];
 }
 
 Snapshot Terminal::snapshot(int scroll_offset) const
@@ -2797,7 +2822,7 @@ std::string Terminal::text(int offset) const
         const int absolute = top + row;
         const auto wrap = document_wrap(absolute);
         const auto* cells = absolute < history ? scrollback_[absolute].cells.data() :
-            cells_.data() + static_cast<size_t>(absolute - history) * columns_;
+            cells_.data() + row_offset(absolute - history);
         const size_t count = absolute < history ? scrollback_[absolute].cells.size() : columns_;
         std::string line = line_text(cells, wrap ? wrap : count, !wrap);
         if (!line.empty()) last_content_row = static_cast<int>(row);

@@ -359,6 +359,10 @@ static int host_mouse(void)
             termole_free(event.text);
             event.text=NULL;
         }
+        /* The isolated host thread may still inherit Alt from its creator.
+           The wire fixture sends unmodified input in every phase. */
+        BYTE neutral[256]={0};
+        if (phase==sent+1 && !SetKeyboardState(neutral)) goto done;
         if (phase==sent+1 && send_mouse_phase(parent,phase)) {
             if (phase==7) MoveWindow(view,0,0,(int)cw*93,(int)ch*27,TRUE);
             ++sent;

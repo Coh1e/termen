@@ -886,7 +886,12 @@ static int window_entry(int argc, char **argv)
             XEvent e={0};
             if (!reload_requested) {
                 XNextEvent(d, &e);
-                if (x11_confirmation_event(d,&dialog,&e,close)) continue;
+                if (x11_confirmation_event(d,&dialog,&e,close)) {
+                    /* Apply the new TUI layout before a queued click can
+                       reach buttons at their old coordinates. */
+                    if (e.type==ConfigureNotify) break;
+                    continue;
+                }
                 if (e.xany.window!=win && (e.type==FocusIn || e.type==FocusOut ||
                     e.type==ConfigureNotify || e.type==ClientMessage)) continue;
                 if (pointer_hidden && (e.type==MotionNotify || e.type==ButtonPress ||

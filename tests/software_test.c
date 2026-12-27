@@ -16,7 +16,8 @@ static const uint32_t *mask(void *ctx, const termole_cell *cell)
 {
     (void)ctx;
     (void)cell;
-    static const uint32_t dots[16] = {255, 128, 0, 255};
+    /* Glyph callbacks supply two cell widths for every scanline. */
+    static const uint32_t dots[2*8*12] = {255, 128, 0, 255};
     return dots;
 }
 

@@ -324,6 +324,14 @@ private:
     uint16_t columns_;
     uint16_t rows_;
     std::vector<Cell> cells_;
+    // Only cell storage rotates. Wrap and prompt metadata stay in logical order.
+    uint16_t first_row_ = 0;
+    size_t row_offset(unsigned row) const
+    {
+        const unsigned physical = first_row_ + row;
+        return static_cast<size_t>(physical >= rows_ ? physical - rows_ : physical) * columns_;
+    }
+    void linearize_rows();
     // Zero ends a logical line. Otherwise the value excludes any spacer
     // before a double-width character that moved to the next physical row.
     struct HistoryRow {
