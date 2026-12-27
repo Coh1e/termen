@@ -175,7 +175,7 @@ Windows 启动前用实际字体计算客户区，超出 1 至 32767 像素时�
 
 Windows 固定窗口开启 dpi-aware 且首选字体缺失时，实际主字体 Consolas 从 18px 放大到 20px，重载为 14px 后保留 2px 缩放，再重置。PerMonitorV2 下子进程三轮均回报 60×40、54×37、66×47、75×52，临时标识跨重载保留，见 build/history/physical-repeat.log。Linux ft_font 核对实际加载的两个字体字号。旧 Zig 五项字体与 DPI 原始用例逐名通过，见 build/history/zig-face-names.log。独立粗体列表和物理 DPI 组合已由 gdi_render 验证。
 
-Windows MinGW 指定 TERMOLE_LEGACY_TEST_ROOT 后，T22 在构建目录用当前静态库组装测试包。原 C++ 包装器分别配当前 C 头与 v0.1.1 原始 C 头，外部 CMake 项目编译示例并运行独立消费者。首次出现结构体截短未拒绝和清除选区后查询失败（build/history/sdk-client.log）。现保留旧版完整前缀，拒绝未对齐的截短结构体，ABI 3 清空选区后返回可释放的空串。两套各通过 90 项，View 捕获 9435 个非背景像素，见 build/history/t22_{sdk_consumer,original_headers}.log 与 fresh-abi-verified.xml。复制粘贴使用进程内 HGLOBAL，运行前由 objdump 排除系统剪贴板导入。此项不覆盖真实系统剪贴板、旧版安装器和文档清单。
+Windows MinGW 指定 TERMOLE_LEGACY_TEST_ROOT 后，T22 在构建目录用当前静态库组装测试包。原 C++ 包装器分别配当前 C 头与 v0.1.1 原始 C 头，外部 CMake 项目编译示例并运行独立消费者。首次出现结构体截短未拒绝和清除选区后查询失败（build/history/sdk-client.log）。现保留旧版完整前缀，拒绝未对齐的截短结构体，ABI 3 清空选区后返回可释放的空串。两套各通过 90 项，View 捕获 9435 个非背景像素，见 build/history/t22_{sdk_consumer,original_headers}.log 与 fresh-abi-verified.xml。复制粘贴使用进程内 HGLOBAL，运行前由 objdump 排除系统剪贴板导入。此项不覆盖真实系统剪贴板和旧版安装器。文档清单与链接见 rc74。
 
   T22 复测曾出现子窗口全黑（fresh-launcher-streams.log、fresh-launcher-final.log）。六次同窗口对照中 PW_RENDERFULLCONTENT 返回 0、5667 或 9853 个不同于首像素的点，PW_CLIENTONLY 与标志 0 均稳定为 9853（probe22-{1..6}.log）。故测试副本只对 WS_CHILD 使用 PW_CLIENTONLY，父窗口保留完整抓取。两套各三次独立复验，原阈值下每轮 90 项通过、9435 个文字像素，见 build/history/t22_*-client-*.log。未证明桌面合成无黑帧。
 
@@ -663,6 +663,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - `6095add` 干净 Release（`build/history/rc72pack-*`）。Windows 173 项直接通过，锁屏跳过的字体、WARP、硬件恢复和合成在隔离桌面补跑 4/4（backdrop=1，未证明真实 Acrylic）。安装副本 Ctrl+R、fastfetch、配置与边缘等 12/12，另通过宿主及 120 DPI 几何检查。Linux 123/123，解包后冒烟 7/7、配套测试 63/63。`candidate-6095add` 下 exe SHA256 `ba3a8ad7bb55d36f98a8973f1f17a51ec9aa1bb443a11656977fa07bd5f0f9fc`，tar.gz `9202fe50dfc3c347843cf23b74a55047fd094dbbf050be334b89a44f5c29468e`。宿主输入桌面探针返回 77，本轮未重测宿主 P95。
 
   - rc73 补齐 `src/vt.zig:7728` 搜索缓存内部断言。Windows、Linux Release 和 Linux ASan/UBSan（含泄漏检测）各通过 search。仅新增测试及内部友元声明，未改变产品行为。
+
+  - rc74 恢复 T22 历史文档清单、原版链接检查与失效锚点反例。首次失败定位 `docs/sdk.md:165` 指向缺失的 `script.h`，原版头文件组改用完整目录。全新目录两套各 90 项通过、各核对 18 份 Markdown（`build/history/rc74c-fresh.log`，详见对应 ROOT 下 consumer.log 和 markdown-links.log）。测试包单独校验现版静态库内容，不打包旧 VT 依赖，不作为公开 SDK。
 
 ---
 

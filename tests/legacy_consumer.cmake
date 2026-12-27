@@ -4,8 +4,7 @@ set(example "${prefix}/share/termole/examples/sdk-host")
 set(client "${ROOT}/consumer")
 file(MAKE_DIRECTORY "${prefix}/lib/cmake/termole" "${prefix}/include/termole" "${example}" "${client}")
 if("${TEST}" STREQUAL "t22_original_headers")
-  file(COPY "${OLD}/include/termole/termole.h" "${OLD}/include/termole/core.h"
-    DESTINATION "${prefix}/include/termole")
+  file(COPY "${OLD}/include/termole" DESTINATION "${prefix}/include")
 else()
   file(COPY "${SRC}/include/termole" DESTINATION "${prefix}/include")
 endif()
@@ -78,6 +77,53 @@ function(run label)
     message(FATAL_ERROR "${label} failed (${result}): ${detail}")
   endif()
 endfunction()
+
+# Recreate the documentation fixture only in the legacy test package.
+# An old SDK manual must never be installed by the product build.
+foreach(path IN ITEMS README.md GLOSSARY.md THIRD_PARTY_NOTICES.md LICENSE
+    docs/README.md docs/cli.md docs/config.md docs/sdk.md docs/cross-platform-build.md
+    docs/agents/testing.md)
+  get_filename_component(dir "${path}" DIRECTORY)
+  file(COPY "${OLD}/${path}" DESTINATION "${prefix}/${dir}")
+endforeach()
+file(COPY "${OLD}/docs/adr" DESTINATION "${prefix}/docs" FILES_MATCHING PATTERN "*.md")
+foreach(path IN ITEMS include/termole/termole.h include/termole/core.h include/termole/termole.hpp
+    include/termole/script.h include/termole/cview.h
+    lib/cmake/termole/TermoleConfig.cmake share/termole/examples/sdk-host/CMakeLists.txt
+    share/termole/examples/sdk-host/main.cpp share/termole/examples/sdk-host/README.md
+    docs/README.md docs/cli.md docs/config.md docs/sdk.md docs/cross-platform-build.md
+    docs/adr/README.md docs/adr/0007-console-launcher-wait.md)
+  if(NOT EXISTS "${prefix}/${path}")
+    message(FATAL_ERROR "Missing test package file: ${path}")
+  endif()
+endforeach()
+foreach(lib IN LISTS LIBS)
+  get_filename_component(name "${lib}" NAME)
+  file(SHA256 "${lib}" source_hash)
+  file(SHA256 "${prefix}/lib/${name}" package_hash)
+  if(NOT source_hash STREQUAL package_hash)
+    message(FATAL_ERROR "Stale test package library: ${name}")
+  endif()
+endforeach()
+file(GLOB_RECURSE obsolete "${prefix}/lib/*ghostty*" "${prefix}/lib/*zig*")
+if(obsolete)
+  message(FATAL_ERROR "Unexpected legacy dependency: ${obsolete}")
+endif()
+
+find_program(powershell powershell.exe REQUIRED)
+set(check_markdown "${CMAKE_COMMAND}" -E env --unset=PSModulePath --
+  "${powershell}" -NoProfile -ExecutionPolicy Bypass -File "${OLD}/tests/check_package_markdown.ps1")
+set(fixture "${ROOT}/markdown-anchor-fixture")
+file(MAKE_DIRECTORY "${fixture}")
+file(WRITE "${fixture}/README.md" "[valid](target.md#present)\n[invalid](target.md#missing)\n")
+file(WRITE "${fixture}/target.md" "# Present\n")
+execute_process(COMMAND ${check_markdown} -Root "${fixture}"
+  RESULT_VARIABLE result OUTPUT_VARIABLE diagnostic ERROR_VARIABLE diagnostic)
+string(STRIP "${diagnostic}" diagnostic)
+if(NOT result STREQUAL "1" OR NOT diagnostic STREQUAL "README.md:2: target.md#missing: missing anchor #missing")
+  message(FATAL_ERROR "Unexpected anchor check (${result}): ${diagnostic}")
+endif()
+run(markdown-links ${check_markdown} -Root "${prefix}")
 
 foreach(name IN ITEMS client example)
   run(${name}-configure "${CMAKE_COMMAND}" -S "${${name}}" -B "${name}-build" -G "${GENERATOR}"
