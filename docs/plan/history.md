@@ -120,7 +120,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
 | src/bindings.zig:453 | XKB quote and function bank names share binding identities | 通过 | config、control_keys | 两端验证引号别名、L1 至 L10、R1 至 R4、非法键及重复绑定，Windows 注入 F24 |
-| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名与小键盘身份及文本别名冲突通过，搜索待补 |
+| src/bindings.zig:472 | OEM aliases normalize shift and keypad keys have separate binding identities | 通过 | config、control_keys、x11_target_clipboard | 两端按键别名、小键盘身份及别名冲突通过。config_test.c 的搜索绑定验证 Control+ISO_Left_Tab 映射及 Shift+Control+Tab 重复拒绝 |
 | src/bitmap_filter.zig:132 | offscreen Direct2D bitmap filters preserve alpha and distinguish area from nearest | 通过 | bitmap | 2×2 到 1×1，十种滤镜逐一验证最近邻与面积采样的 alpha 和红色通道 |
 | src/config.zig:345 | padding syntax | 通过 | config | 双端 8x6 和 8 个非法输入通过，失败不修改旧边距。四边、居中模式及越界检查通过 |
 | src/config.zig:497 | login shell defaults off and accepts only booleans | 通过 | config、login_shell | 默认关闭、布尔值开启、拒绝字符串和整数通过 |
@@ -540,7 +540,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
-| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | software、windows_opacity | 通过。四组开关组合验证模糊条件，窗口检查 DWM 属性和预乘背景。另有 windows_composition 检查最终合成效果，本轮锁屏未测。 |
+| src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | software、windows_opacity | 通过。四组开关组合验证模糊条件，窗口检查 DWM 属性和预乘背景。6f9e94a 在独立 Windows 沙盒通过 windows_composition，透明模式两组细/粗对比 127/127，不透明模式 0/0。 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font（部分） | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。Windows gdi_render 用独立 Direct2D 目标核对笑脸、心形与 VS16、背景切换及还原，另测私用区缺字在不同底色上的像素。尚未对照原版双渲染路径和 gamma 开关的窗口像素。 |
 | src/window.zig:5400 | offscreen Direct2D cursor thickness and underline position follow font metrics | 通过 | software、gdi_render、ft_font | 40px 行高独立验证默认、3px、20px 下划线光标和 3px 竖线。两端实际字体在 96、144、192 DPI 逐像素检查 3px 光标和正文装饰线 |
 | src/window.zig:5445 | offscreen Direct2D short rows contain decorations and cursor through partial erasure | 通过 | software | Windows 和 Linux 共享软件渲染。1、2、3px 行高分别检查双线、波浪线、URL、下划线与空心光标，擦除与还原仅重绘目标行，逐像素对照整帧，另测跨行移动、背景切换 |
