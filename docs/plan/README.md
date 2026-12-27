@@ -341,7 +341,7 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
 
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。Applet 别名待裁定。
 
-  Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。完整对照剩三条失败（build/history/t26-compare.log），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。
+  Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 首轮重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。旧契约对照有三条失败（build/history/t26-compare.log，现版契约复验见 rc80），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。
   - **禁止发布 `c18a0a0` 及此前含此缺陷的候选包**。Windows 托管高位退出码被 CLI 当作继续启动窗口，导致同一客户端递归。`rc10-exit.log` 末组超时，临时副本改名阻止新实例，进程链自行退出后核实剩余 0。另四组未提供空配置而发生 GridMismatch。修复将启动标志与退出码分开。`rc10-exitfix/` 在两端各连续三次通过托管与服务检查，Windows 新增重复启动保护和八种退出组合。另在限制进程数的作业中提供空配置，旧 Zig `hosted-test.exe --exit-probe` 独立/托管、默认/自定义、控制台/管道 8/8，核对 0、259、0x81234567、FF0080 与 diagnostic。改为 0xffffffff 再跑 8/8。
 
   - Windows `--pipe` 默认 stderr 原先传出 ConPTY 的传输管道，旧 Zig 子进程无法设置控制台模式。改为让系统提供真实控制台句柄，仅在 `--stderr` 时继承第三条流。`pipe_stream` 对两类句柄增加 Win32 查询，修复前失败，修复后两端管道、托管与定时器各三轮通过。`build/history/rc12-eof` 复用 v0.2.9 `--eof-probe` 与三段脚本。初测默认两组退出 1，重定向两组诊断不匹配；修复后独立/托管 × 默认/重定向全部返回 52，0..255、FF6B00、诊断字节正确。通过现版窗口 F6 触发失败重载，F8 验证旧回调，F6 和 F7 成功重载后 F8 回传 k，窗口身份未变。此处未验证旧版专用 IPC 重载和截图接口。
@@ -685,6 +685,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - `da7428e` 干净 Release（rc79pack）。Windows 173 项直接通过，锁屏跳过 4 项在隔离桌面补跑通过（backdrop=1，未证实真实 Acrylic），安装副本 12/12、宿主 I/O 和 120 DPI 几何通过。Linux 全套 123/123，解包 7/7 与 63/63。`candidate-da7428e` 的 exe SHA256 `50ee8bbc3d2f3149c6a4fdfcd184261b166e90358682bb1ce694b419d3c9ced1`，tar.gz `97237538069d09e44c615756691530ccd4b037bf0814d8ae2e01fb99173a4d94`。
   - rc79、rc79b、rc79c 三组性能程序哈希均与以上 Windows 包一致，宿主 77，vGPU 轮换 189/189，4158 帧。合并 P95 毫秒启动 389.175 ≤ 907.3572、按键 94.703 ≤ 113.7060、万行 446.155 ≤ 498.9300。三组万行 446.155/468.958/250.275，第二组上限 466.5408，12 项通过 11 项，验收返回 1。新版首批与次批分开 P95 468.958/179.844，第二批后进程累计 CPU P95 旧 C/Zig/新版 359.375/343.75/218.75。与 rc78 之间存在环境波动，不将差值全部归因于优化。见 build/history/rc79-{p95,resources,trace}.csv。
+
+  - rc80 T26 按已确认契约补回两组。独立 `-- PROGRAM` 传入含空格参数，目标停留 3500 ms，等待期间按旧 1000×640 捕获、至少 8 色及明暗像素各超过 100 的阈值验图，然后核对自然退出、时长、状态 0 和窗口消失。CREATE_NEW_CONSOLE 下 `--pipe -e` 返回 0，旧 `--stdio` 返回 2。15 组本地 90/90，`da7428e` 候选安装副本仅系统 PATH 连续 3 轮 270/270，见 build/history/rc80-{t26,package}.log。
 
 ---
 

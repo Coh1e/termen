@@ -49,7 +49,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效参数另测见 build/history/applet-rc3。--center 两版均返回 0 并写入报告。--icon src/termole.ico 和 --x 90 --y 120 旧 C 均成功启动 40×12，3b29a71 均返回 2 和 unknown option，待确认 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | t14_cli_config、legacy_window | Windows 原脚本通过，档案 44×9、CLI 50×10、坏配置回退、跳过配置与管道诊断。另测中文与空参数、命令绑定和错误回滚 |
-| tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams（部分） | 保留 13 组原始探针，以 --pipe -e 调用。完整语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），见 build/history/t26-compare.log。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。原测试三处差异保留。 |
+| tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams | 原语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），保留 build/history/t26-compare.log。按已确认契约覆盖全部 15 组，13 组复用原探针，另验独立 -- PROGRAM 等待期间窗口像素、退出清理、--pipe 接受控制台和 --stdio 返回 2。候选安装副本 3 轮各 90 项通过。 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
