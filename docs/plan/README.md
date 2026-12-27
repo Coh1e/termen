@@ -588,6 +588,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - rc68、rc68b、rc68c 三组独立 vGPU 沙箱复验 a75e087（宿主输入桌面探针返回 77）。rc44 原版程序、bench 和 run.cmd，189/189 次 80×24 轮换、4158/4158 个按键及输出帧。每版暖启动 60 次、按键 1200 次、万行 120 批。合并 P95 毫秒启动 386.092 ≤ 880.8588、按键 94.641 ≤ 113.6544、万行 526.598 ≤ 562.8192。分组万行 501.127 > 428.1144、571.845 > 537.4116、510.414 > 465.2712，验收脚本退出 1，不能放行。
   - tests/compare_latency.ps1 -TraceCsv 可导出子进程分段，rc68 全部 12 行统计与原计算一致，rc47 旧宿主记录仍返回 0。build/history/rc68-timings.csv 中首批与次批新版耗时 P95 分别 571.845、180.083，写完标记至观测分别 547.474、160.559，包含终端处理、合成和读屏，未扣减。rc68-resources.csv 第二批后旧 C/Zig/新版累计 CPU P95 毫秒 359.375/328.125/218.750，私有内存 MiB 24.883/59.914/17.594。
 
+  - rc69 系列在独立 a75e087 工作树加 QPC 内存探针，五组 80×24 各 21/21 成功，诊断不替代 rc68。每组排除首轮。rc69b 静置后首批 VT 累计 P95 22.679 ms，最终帧绘制返回 P95 417.659 ms，读屏命中 P95 495.060 ms。rc69c 同色字形省绘使栅格化 P95 从 412.929 降至 7.892 ms，但 SetDIBitsToDevice 累计 P95 从 3.249 增至 327.681 ms。rc69d 加 8 位 DXGI 仍需 498.862 ms 才观测到，未采用这两项实验改动。
+  - rc69e 恢复原 GDI 和字形逻辑，终端 .text 与 rc69b 哈希相同。仅探针延后 80 ms 开始读屏，首批绘制返回 P95 421.330 ms，次批 29.807 ms。第 2 轮首批 SetDIBitsToDevice 在 7.834 ms 进入、461.238 ms 返回，首次读屏 84.208 ms 才开始。证据指向静置后首个图形调用阻塞，不能把延迟全部归因于探针或 VT。详见 build/history/rc69-probe、rc69-analyze.ps1、rc69[b-e]-phases.csv。宿主输入桌面仍返回 77。
+
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
   - rc48 从干净工作树 52f7bc6 生成 0.3.0 候选，build/history/candidate-52f7bc6。Windows EXE SHA256 64c7f89346c904a4a5b767c659b69653b476bd83d7f6aa095a940cf8ed00495a，Linux tar.gz 97089cbf1bcc30731fe7124d41ce81e55ddf38664b48acf2af5191fbdc3032e0。两端校验通过，Linux 122/122，解包后 7 项与含夹具的 62 项均通过，见 rc48-linux-all.log 和 linux/{smoke-seven,package-with-fixtures}.log。Windows 独立 EXE 12/12，含 Clink、两种 PowerShell 默认与绑定、个人 TOML 显式与自动发现、fastfetch 和边缘，见 smoke-rc48-min/results.txt。
