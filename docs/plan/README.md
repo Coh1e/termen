@@ -696,6 +696,10 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc84 Linux 外部托管 --pipe 在 da7428e 安装包强杀 Server 后仍有任务运行。改为由同组兄弟进程监测 Server，正常结束时回收，客户端转交后释放 stdin/stdout。SIGTERM 和 SIGKILL 均在 5 秒内停止两组任务及忽略 SIGHUP 的后代。验证命令 wait 不见监护进程、启动失败回收、退出前 EOF 和 POLLERR。posix_pty_c、hosted_io、server_ready 连续三轮通过，ASan/UBSan（关闭泄漏检测）3/3，见 build/history/rc84{e,esan}-linux-all.log。
 
+  - rc84pack 从干净 ac3c62e 构建。Linux 123/123，解包 7/7、带夹具 63/63，归档 SHA256 5978AB00B81D1AE9CCB8DFC9450777A7EBC592BBB4974F7C4835D8767D0965C3。Windows 173 项直接通过（windows_legacy_input 193.38 秒），锁屏跳过的 4 项隔离补测通过，backdrop=1，真实 Acrylic 仍未验证。安装副本 12/12，托管回收与 120 DPI 几何通过。EXE SHA256 A7A29F76D8665104547F59EB27BFE388B3F8657007607FFA6B1BA0866E666B1E。日志见 build/history/rc84pack*，产物在 build/history/candidate-ac3c62e。
+
+  - ac3c62e 隔离 vGPU 三版 80×24 轮换 189/189，三组及合并 12/12 达标。合并 P95 毫秒启动 394.393、按键 94.810、万行 400.300，见 build/history/rc84-p95.csv。宿主恢复后补跑字体、WARP、硬件恢复、合成 4/4（rc85-desktop.log，仍为 backdrop=1）。宿主 rc85、rc85b 各 2 轮超时，Zig 12/19 与候选 17 未观测首帧，候选 20 第三次按键未观测更新。保留失败，不合并。rc85c 63/63，启动 253.381 ≤ 387.7236，按键 56.801 ≤ 63.8208，万行 146.334 > 125.1528。宿主性能未过。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
