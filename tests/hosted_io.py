@@ -163,6 +163,7 @@ with tempfile.TemporaryDirectory() as directory:
         source = Path(__file__).with_name("hosted_directory.js").read_text(encoding="utf-8")
         scripts = root / "scripts"
         scripts.mkdir()
+        (scripts / "phase").write_text("initial")
         (scripts / "init.js").write_text('if (globalThis.loaded) throw Error("duplicate"); globalThis.loaded=true;')
         directories = []
         for code, args in ((43, prefix), (44, prefix + ["-E"]), (45, [exe])):
@@ -179,6 +180,7 @@ with tempfile.TemporaryDirectory() as directory:
         for code, probe in directories:
             _, errors = probe.communicate(timeout=6)
             assert probe.returncode == code, (code, probe.returncode, errors)
+        assert (scripts / "phase").read_text() == "committed"
         client_env = dict(env, TERMOLE_CLIENT_MARK="第一=one", TERMOLE_OVERRIDE="client",
                           TERMOLE_EMPTY="not-empty")
         client_env.pop("TERMOLE_SERVER_ONLY", None)

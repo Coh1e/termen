@@ -23,6 +23,7 @@ function Start-HostedProbe([string[]]$Arguments, [string]$Directory = $root) {
     $si.UseShellExecute = $false
     $si.WorkingDirectory = $Directory
     $si.Environment['XDG_CONFIG_HOME'] = $root
+    $si.Environment['APPDATA'] = $root
     if ($Arguments[0] -eq '--server') {
         $si.Environment['TERMOLE_CLIENT_MARK'] = 'server'
         $si.Environment['TERMOLE_SERVER_ONLY'] = 'yes'
@@ -108,6 +109,7 @@ try {
     Set-Content "$work/cwd.cmd" '@exit /b 42' -Encoding ascii
     $source = Get-Content "$PSScriptRoot/hosted_directory.js" -Raw -Encoding utf8
     $scripts = New-Item -ItemType Directory -Path "$root/scripts"
+    [IO.File]::WriteAllText("$scripts/phase", "initial")
     Set-Content "$scripts/init.js" 'if (globalThis.loaded) throw Error("duplicate"); globalThis.loaded=true;'
     $directories = @{}
     foreach ($code in 43,44,45) {
@@ -130,6 +132,7 @@ try {
             throw "directory probe expected=$code exit=$($probe.ExitCode) $($probe.StandardError.ReadToEnd())"
         }
     }
+    if ([IO.File]::ReadAllText("$scripts/phase") -cne 'committed') { throw 'hosted reload did not commit' }
     $checked = Start-HostedProbe @('-dinfo','-C','-o','title=1024','--override=locked-title=true')
     $clients += $checked
     if (!$checked.WaitForExit(3000) -or $checked.ExitCode -or

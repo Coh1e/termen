@@ -418,6 +418,9 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
   - rc53 对照 hosted.zig 的 checkClientDirectory 和 checkScriptDirectory。两端修复前第一次 termole.run 均返回测试失败码 71。带 --script 的内部窗口请求附带客户端绝对基准目录，服务端按窗口线程保存，未改进程工作目录。旧客户端缺少该字段时沿用原行为，新客户端托管脚本需配套新版服务端。回调内设置的相对目录在启动子进程前解析，连续两次访问中文目录返回 42，切回点目录后两个托管客户端（含 -E）及独立窗口各得 43、44、45。脚本从兄弟目录加载，项目同名模块不得执行，Windows 大小写别名、Linux 点路径别名均只执行一次。用 termole.reload 验证重载，未代替旧版外部 reload PID。
   - rc53-san.log 发现 Linux 托管及独立进程退出时各有 320 字节 Fontconfig 残留。在主入口等全部窗口任务返回后调用 FcFini，未抑制泄漏。rc53final-san.log 的 hosted_io 开启 ASan、UBSan 和泄漏检测连续三轮通过。Linux rc53final-linux-all.log 122/122，Windows rc53-editors、rc53-other 共 172 项通过，锁屏四项在 rc53-desktop 补验通过。
 
+  - rc54 实测旧 Zig Windows reload PID，见 build/history/rc54-isolated.ps1 和同名日志。非法参数返回 2，空服务端及只有无配置源窗口分别返回 1（WindowNotFound、NoConfigSource）。混合三个窗口时逐一损坏两份 TOML 均返回 1 且两标题保持原值。修复后返回 0，两标题更新，无源窗口仍在。独立脚本出错时保留旧标题，恢复后收到 reload。仅设 XDG 不能排除用户目录回退，-T 也计入覆盖项。外部命令的公开接口尚待确认。
+  - 现版 hosted_io 验证脚本内重载失败后保留旧定时器和共享值，并从旧定时器重试。以文件标记确认候选实际执行并拒绝，重试成功后共享值清空，三窗口目录断言继续通过。Windows 测试同时隔离 APPDATA。双端 Release 各三轮，Linux ASan/UBSan 含泄漏检测三轮通过，见 rc54-multi-{win,linux}.log 和 rc54-san.log。未据此判定跨窗口原子重载通过。
+
 ## 应用验收
 
 Windows editor_helix_shell 曾在启动前因临时目录重名失败（build/history/appid-first.log）。编辑器测试改为独占新建目录，遇到残留的同名目录时尝试新后缀，避免复用其他测试的数据。双端复跑通过。

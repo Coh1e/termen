@@ -15,5 +15,28 @@ function checkDirectory() {
         });
     });
 }
-termole.on("ready", () => expected === 44 ? termole.reload() : checkDirectory());
-termole.on("reload", checkDirectory);
+// Only the -E client reloads. A failed candidate must leave the original
+// timer and shared value intact. Its marker proves evaluation actually ran.
+if (expected === 44 && termole.readTextFile("phase") === "reject") {
+    termole.writeFile("phase", "rejected");
+    throw Error("intentional hosted reload failure");
+}
+termole.on("ready", () => {
+    if (expected !== 44) return checkDirectory();
+    termole.sharedSet("before", 44);
+    termole.writeFile("phase", "reject");
+    const retry = setInterval(() => {
+        if (termole.readTextFile("phase") !== "rejected") return;
+        clearInterval(retry);
+        if (termole.sharedGet("before") !== 44) return termole.send("exit 74\r");
+        termole.writeFile("phase", "retry");
+        termole.reload();
+    }, 25);
+    termole.reload();
+});
+termole.on("reload", () => {
+    if (expected !== 44 || termole.readTextFile("phase") !== "retry" ||
+        termole.sharedGet("before") !== undefined) return termole.send("exit 75\r");
+    termole.writeFile("phase", "committed");
+    checkDirectory();
+});
