@@ -515,6 +515,14 @@ int main()
     t.set_light_theme(false);
     reply("\033[?997;2n");
     feed("\033c");
+    const std::string caps = "\033]99;i=0:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible";
+    const std::string sounds = ":u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question";
+    t.allow_focused_notifications(true);
+    feed("\033c\033]99;p=?;\a");
+    reply(caps + ",always" + sounds + "\a");
+    t.allow_focused_notifications(false);
+    feed("\033]99;p=?;\033\\");
+    reply(caps + sounds + "\033\\");
     t.set_cursor_default(3);
     check(t.cursor_code()==3,"blinking underline default");
     feed("\033[?12l\033[?12$p\033P$q q\033\\");

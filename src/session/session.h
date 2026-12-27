@@ -75,6 +75,7 @@ public:
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);
+    void allow_focused_notifications(bool allow);
     void set_alternate_scroll(bool enabled);
     bool alternate_scroll(int lines);
     bool report_mouse(const termole_mouse_event* event);

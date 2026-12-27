@@ -3,6 +3,7 @@
 #include "core/terminal.h"
 #include "core/clipboard.h"
 #include "core/app_id.h"
+#include "core/notification_policy.h"
 #include "core/terminfo.h"
 #include "core/links.h"
 #include "core/legacy_selection.h"
@@ -171,6 +172,10 @@ void termole_vt_set_colors(termole_vt* vt,termole_color_defaults colors) {
 
 void termole_vt_set_cursor_default(termole_vt* vt, uint8_t code) {
     if (vt && code >= 1 && code <= 8) vt->screen.set_cursor_default(code);
+}
+
+void vt_allow_focused_notifications(termole_vt *vt, bool allow) {
+    if (vt) vt->screen.allow_focused_notifications(allow);
 }
 
 void termole_vt_set_light_theme(termole_vt* vt, int light) {

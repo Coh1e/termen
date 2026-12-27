@@ -263,7 +263,7 @@ int main(int argc, char **argv)
                                argc - options.first, options.config.directory, options.environment, options.environment_count,
                                options.config.columns, options.config.rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll, options.config.light,
+                               options.config.disable_alternate_scroll, options.config.light, options.config.allow_focused_notifications,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config),config_sixel(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL,
                                options.config.login_shell, configured ? options.config.shell : NULL);
     free(options.owned_environment);
@@ -551,6 +551,7 @@ int main(int argc, char **argv)
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next),config_sixel(&next));
                 posix_set_light_theme(v,next.light);
+                posix_allow_focused_notifications(v,next.allow_focused_notifications);
                 if (options.config.hide_when_typing && !next.hide_when_typing)
                     SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),NO);
                 options.config = next;

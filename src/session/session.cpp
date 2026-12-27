@@ -1,6 +1,7 @@
 #include "session/session.h"
 #include "session/tray_session.h"
 #include "core/app_id.h"
+#include "core/notification_policy.h"
 #include "core/terminfo.h"
 #include "core/legacy_selection.h"
 #include "core/utf8.h"
@@ -141,6 +142,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
         if (entry.starts_with(L"TERM="))
             termole_vt_set_terminfo(session->vt_,win::wide_to_utf8(entry.substr(5)).c_str());
     termole_vt_set_light_theme(session->vt_, options.light_theme);
+    vt_allow_focused_notifications(session->vt_, options.allow_focused_notifications);
     termole_vt_set_colors(session->vt_,options.colors);
     vt_configure_sixel(session->vt_,options.sixel,options.colors.background);
     if (options.tray_controls) termole_vt_use_tray(session->vt_,&session->tray_);
@@ -660,6 +662,12 @@ void NativeSession::set_cursor_default(uint8_t code)
     std::lock_guard lock(mutex_);
     termole_vt_set_cursor_default(vt_, code);
     ++revision_;
+}
+
+void NativeSession::allow_focused_notifications(bool allow)
+{
+    std::lock_guard lock(mutex_);
+    vt_allow_focused_notifications(vt_, allow);
 }
 
 void NativeSession::set_light_theme(bool light)

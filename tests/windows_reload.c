@@ -248,6 +248,15 @@ static int child(void)
         if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 34;
         if (memcmp(actual+used,expected+used,n)) return 35;
     }
+    const char caps[]="\033]99;p=?;\a";
+    const char prefix[]="\033]99;i=0:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible";
+    const char suffix[]=":u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question\a";
+    length=snprintf(expected,sizeof expected,"%s,always%s",prefix,suffix);
+    if (!WriteFile(out,caps,sizeof caps-1,&n,NULL)) return 84;
+    for (int used=0;used<length;used+=(int)n) {
+        if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 85;
+        if (memcmp(actual+used,expected+used,n)) return 86;
+    }
     const char visibility[]="\033[?998n\033[?2033h\033[?2033l";
     if (!WriteFile(out,visibility,sizeof visibility-1,&n,NULL)) return 41;
     for (const wchar_t *p=L"\033[?999;2n\033[?999;2n";*p;++p) {
@@ -327,6 +336,12 @@ static int child(void)
         CONSOLE_SCREEN_BUFFER_INFO info;
         if (!GetConsoleScreenBufferInfo(out,&info)) return 30;
         width[i]=info.dwSize.X;
+    }
+    length=snprintf(expected,sizeof expected,"%s%s",prefix,suffix);
+    if (!WriteFile(out,caps,sizeof caps-1,&n,NULL)) return 87;
+    for (int used=0;used<length;used+=(int)n) {
+        if (!ReadFile(in,actual+used,length-used,&n,NULL) || !n) return 88;
+        if (memcmp(actual+used,expected+used,n)) return 89;
     }
     return width[0] == width[1] && width[1] == width[2] && width[3] > width[0] && width[4] < width[3] ? 0 : 31;
 }

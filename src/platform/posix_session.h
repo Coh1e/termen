@@ -41,6 +41,7 @@ struct PosixSessionOptions {
     sixel_config sixel{};
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
+    bool allow_focused_notifications = false;
     bool disable_alternate_scroll = false;
     bool shell_events = false;
 };
@@ -81,6 +82,7 @@ public:
     void take_shell_events(termole_shell_batch& batch);
     void set_cursor_default(uint8_t code);
     void set_light_theme(bool light);
+    void allow_focused_notifications(bool allow);
     void set_alternate_scroll(bool enabled);
     void scroll_prompt(int direction);
     void scroll(int lines, bool wheel=true);

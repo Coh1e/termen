@@ -22,6 +22,7 @@ struct WindowsPtyOptions {
     sixel_config sixel{};
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
+    bool allow_focused_notifications = false;
     bool disable_alternate_scroll = false;
     bool shell_events = false;
     bool tray_controls = false;

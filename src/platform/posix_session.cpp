@@ -1,6 +1,7 @@
 #include "common/diagnostic.h"
 #include "platform/posix_session.h"
 #include "core/app_id.h"
+#include "core/notification_policy.h"
 #include "core/terminfo.h"
 
 #include <utility>
@@ -33,6 +34,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
         if (entry.starts_with("TERM="))
             termole_vt_set_terminfo(session->vt_,entry.c_str()+5);
     termole_vt_set_light_theme(session->vt_, options.light_theme);
+    vt_allow_focused_notifications(session->vt_, options.allow_focused_notifications);
     termole_vt_set_colors(session->vt_,options.colors);
     vt_configure_sixel(session->vt_,options.sixel,options.colors.background);
     termole_vt_reset_shell_events(session->vt_, options.shell_events);
@@ -300,6 +302,12 @@ void PosixSession::set_cursor_default(uint8_t code)
     ++revision_;
 }
 
+void PosixSession::allow_focused_notifications(bool allow)
+{
+    std::lock_guard lock(mutex_);
+    vt_allow_focused_notifications(vt_, allow);
+}
+
 void PosixSession::set_light_theme(bool light)
 {
     std::lock_guard lock(mutex_);
@@ -515,7 +523,7 @@ static bool login_arguments(const char *p, std::vector<std::string>& args)
 
 posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, sixel_config graphics, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell)
+                       bool light, bool allow_focused, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, sixel_config graphics, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
@@ -525,6 +533,7 @@ try {
         termole_vt_set_width(view->vt, policy);
         termole_vt_set_alternate_scroll(view->vt, !disable_scroll);
         termole_vt_set_light_theme(view->vt, light);
+        vt_allow_focused_notifications(view->vt, allow_focused);
         termole_vt_set_colors(view->vt,colors);
         vt_configure_sixel(view->vt,graphics,colors.background);
         termole_vt_reset_shell_events(view->vt, shell_events);
@@ -556,6 +565,7 @@ try {
     opts.width_policy = policy;
     opts.disable_alternate_scroll = disable_scroll;
     opts.light_theme = light;
+    opts.allow_focused_notifications = allow_focused;
     opts.colors = colors;
     opts.sixel = graphics;
     opts.cursor_default = cursor_code;
@@ -666,6 +676,12 @@ void posix_set_cursor_default(posix_view *v, uint8_t code)
 {
     if (v->app) termole_vt_set_cursor_default(v->vt, code);
     else v->session->set_cursor_default(code);
+}
+
+void posix_allow_focused_notifications(posix_view *v, bool allow)
+{
+    if (v->app) vt_allow_focused_notifications(v->vt, allow);
+    else v->session->allow_focused_notifications(allow);
 }
 
 void posix_set_light_theme(posix_view *v, bool light)

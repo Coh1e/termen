@@ -363,7 +363,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | vt_adapter | 双端通过，跨分片交错查询按字节核对，直接回写 PTY |
 | src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | vt_adapter | 双端核心通过，活动标识由测试后端确认，匹配关闭、点击先于关闭、分包动作与取消均验证 |
 | src/vt.zig:6986 | OSC 99 button chunks preserve Unicode labels and one-based replies | 通过 | vt_adapter | 双端核心通过，Unicode 按钮、从 1 开始编号、无效标签及数量与长度上限 |
-| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，默认能力应答通过，聚焦配置对应的 always 声明待补 |
+| src/vt.zig:7012 | OSC 99 display options survive chunks but not a completed message | 通过 | vt_adapter | 双端紧急程度、显示条件、声音、超时和焦点判断通过，默认及允许聚焦时的 always 能力应答通过，见 terminal_modes、x11_notification、windows_reload 和 windows_overlay_palette |
 | src/vt.zig:7041 | OSC 99 preserves reset boundaries between queued requests | 通过 | vt_adapter | 双端通过，两次软重置分别位于两个控制请求之间及末尾，取出后清空 |
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |

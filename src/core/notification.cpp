@@ -246,7 +246,9 @@ bool Terminal::notification_packet(std::u32string_view packet, bool bell)
     auto& msg = notice_.message;
     if (part == "?") {
         respond("\033]99;i=" + std::string(id.empty() ? "0" : id) +
-                ":p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question" + (bell ? "\a" : "\033\\"));
+                ":p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:o=unfocused,invisible" +
+                (allow_focused_notifications_ ? ",always" : "") +
+                ":u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question" + (bell ? "\a" : "\033\\"));
         return true;
     }
     if (part == "close" || part == "alive") {

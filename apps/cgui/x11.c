@@ -786,7 +786,7 @@ static int window_entry(int argc, char **argv)
     posix_view *v = connected ? posix_open(argv + options.first,
                                argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
                                options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
-                               options.config.disable_alternate_scroll, options.config.light,
+                               options.config.disable_alternate_scroll, options.config.light, options.config.allow_focused_notifications,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config),config_sixel(&options.config), options.host!=NULL, f.font.width, f.font.height,
                                window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready,
                                hosted_mode ? hosted_mode->streams : NULL,
@@ -1275,6 +1275,7 @@ static int window_entry(int argc, char **argv)
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next),config_sixel(&next));
                 posix_set_light_theme(v,next.light);
+                posix_allow_focused_notifications(v,next.allow_focused_notifications);
                 if (pointer_hidden && !next.hide_when_typing) {
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;

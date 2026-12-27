@@ -124,21 +124,21 @@ const char* TERMOLE_CALL termole_last_error(void)
     return last_error.c_str();
 }
 
-static termole_status create_session(const termole_session_options*,termole_session**,bool,bool,sixel_config,const hosted_io*);
+static termole_status create_session(const termole_session_options*,termole_session**,bool,bool,sixel_config,const hosted_io*,bool);
 
-termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell,sixel_config graphics,const hosted_io *host)
+termole_status termole_create_tray_session(const termole_session_options* options,termole_session** out,int login_shell,sixel_config graphics,const hosted_io *host,bool allow_focused)
 {
-    return create_session(options,out,true,login_shell!=0,graphics,host);
+    return create_session(options,out,true,login_shell!=0,graphics,host,allow_focused);
 }
 
 termole_status TERMOLE_CALL termole_session_create(const termole_session_options* options,
                                                    termole_session** out_session)
 {
-    return create_session(options,out_session,false,false,{},nullptr);
+    return create_session(options,out_session,false,false,{},nullptr,false);
 }
 
 static termole_status create_session(const termole_session_options* options,
-                                     termole_session** out_session,bool tray,bool login_shell,sixel_config graphics,const hosted_io *host)
+                                     termole_session** out_session,bool tray,bool login_shell,sixel_config graphics,const hosted_io *host,bool allow_focused)
 {
     return guard([&]() -> termole_status {
         if (!out_session) return fail(TERMOLE_STATUS_INVALID_ARGUMENT, "out_session is null");
@@ -159,6 +159,7 @@ static termole_status create_session(const termole_session_options* options,
         if (options->size >= offsetof(termole_session_options, command_line))
             internal.disable_alternate_scroll = options->disable_alternate_scroll != 0;
         if (options->size >= offsetof(termole_session_options, scrollback_lines))
+            internal.allow_focused_notifications = allow_focused;
             internal.light_theme = options->light_theme != 0;
         if (options->size >= offsetof(termole_session_options, colors)) internal.cursor_default = options->cursor_default;
         if (host) {
@@ -418,6 +419,11 @@ int TERMOLE_CALL termole_session_directory_uri(termole_session *session,char *bu
 void TERMOLE_CALL termole_session_set_cursor_default(termole_session* session, uint8_t code)
 {
     if (session && session->implementation) session->implementation->set_cursor_default(code);
+}
+
+void termole_tray_allow_focused_notifications(termole_session *session, bool allow)
+{
+    if (session && session->implementation) session->implementation->allow_focused_notifications(allow);
 }
 
 void TERMOLE_CALL termole_session_set_light_theme(termole_session* session, int light)

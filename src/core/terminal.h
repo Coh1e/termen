@@ -166,6 +166,7 @@ public:
         return code;
     }
     void set_light_theme(bool light);
+    void allow_focused_notifications(bool allow) { allow_focused_notifications_ = allow; }
     void focus(bool gained);
     void configure_sixel(bool enabled,const uint32_t *colors=nullptr,uint32_t background=kColorDefault);
     void set_window_pixels(termole_window_pixels pixels) { window_pixels_ = pixels; }
@@ -366,6 +367,7 @@ private:
     int mouse_format_ = 0;
     bool focused_ = false;
     bool alternate_scroll_ = true, scroll_default_ = true;
+    bool allow_focused_notifications_ = false;
     bool light_theme_ = false, report_theme_ = false;
     bool report_focus_ = false;
     bool visible_ = false, report_visibility_ = false;

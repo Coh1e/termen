@@ -61,6 +61,8 @@ v0.2.9 源码表 473 项中 472 项原版通过。补齐 43 项的逐名证据�
 
 Windows OSC 99 复核发现工作区打包文件继承 Low Mandatory Level。同一 SHA256 的发布文件在工作区返回 0x0016701B，在普通用户临时目录通过。保持原版 banner.toml 和 hosted-test.exe --tray-probe 不变，普通目录旧 Zig 与当前 C 均退出 0（tray-medium-check.log），前一版 C 在同条件下返回 0x0016701B，当前 C 退出 0（tray-medium-before-after.log）。Windows GUI 改由托盘按批内顺序回答 alive 和 close，避免同批显示还未处理就提前回复空 ID。windows_reload 新增同写入探针。嵌入 API 与 Linux 仍同步回复。Windows 81/81、Linux 78/78，见 build/history/fresh-tray.xml 和 build/tray-linux.xml。低完整性工作区不能作为系统通知通过证据。
 
+OSC 99 能力查询按 `desktop-notifications.inhibit-when-focused` 决定是否声明 `always`。策略通过内部会话传递，公开 ABI 不变。Windows 与 Linux 的 `terminal_modes` 覆盖 RIS 和切回默认，Linux `x11_notification` 从 PTY 读取重置后应答，Windows `windows_reload`、`windows_overlay_palette` 校验实际配置重载前后完整字节。各连续通过三轮，见 `build/history/rc8-osc99` 和 `rc8-reload`。
+
 Windows GUI 混合回复复核。修复前 windows_reload 一次写入 150 条 OSC 99 alive 并穿插 5 条 CSI ?996n 时退出 83（回复字节不符，build/history/mix-first.log）。改为会话私有队列按解析顺序处理通知和后续回复，保留公开批结构。短 ID 复跑通过（mix-next.log），再用 64 字节 ID 共 9600 字节、相同查询数量逐字节复验通过。单次子进程写入可被 ConPTY 拆读，不作为单批大小证明。队列达到 64 KiB 后，读取线程在下一次 PTY 读取完成时等待 GUI 消费。Windows 81/81、Linux 78/78（build/history/fresh-mix.xml、build/mix-linux.xml）。打包后 Pipe 和默认网格通过，同一文件在普通用户临时目录运行旧 Zig --tray-probe 返回 0（build/history/mix-tray-direct.log）。
 
 Windows 的 windows_tray_pressure 使用真实 ConPTY 子进程，等到读取线程在 64 KiB 阈值处释放会话锁并进入等待，分两次启动验证消费与关闭。消费分支核对 8192 个编号的顺序、数量及退出码，关闭分支在未消费时调用 terminate 并核对线程结束。改用原子等待和通知后，`ctest -R ^windows_tray_pressure$ --repeat until-fail:30 -V` 连续通过 30 轮，关闭耗时 4 至 8 ms，见 build/history/pressure-atomic.log。该测试验证会话到托盘的事件流，系统横幅仍由独立探针验证。

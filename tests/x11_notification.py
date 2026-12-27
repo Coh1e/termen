@@ -19,6 +19,9 @@ def child():
             if os.read(0, 1) != bytes([byte]):
                 sys.exit(42)
 
+    send("\033c\033]99;p=?;\a")
+    expect("\033]99;i=0:p=?;p=title,body,?,close,alive,icon,buttons:a=focus,report:c=1:"
+           "o=unfocused,invisible,always:u=0,1,2:w=1:s=system,silent,error,warn,warning,info,question\a")
     send("\033]99;i=job:d=0:a=-focus,report:c=1:f=5bel5YW3:t=am9i:u=2:w=7000;标题\a"
          "\033]99;i=job:p=body:d=0;正文 <&>\a"
          "\033]99;i=job:p=buttons;A&B\u2028打开🦀\a")
