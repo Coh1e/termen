@@ -43,7 +43,7 @@ static const struct {
     COLORREF background;
 } steps[] = {
     {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
-     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback=['[windows_reload.exe pipe-sink 0] F12','[windows_reload.exe pipe-sink 1] F2']\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-selected=['[windows_reload.exe pipe-sink 0] BTN_EXTRA','[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2']\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
+     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback=['[windows_reload.exe pipe-sink 0] F12','[windows_reload.exe pipe-sink 1] F2']\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-scrollback='[windows_reload.exe pipe-sink 4] Control+BTN_EXTRA'\npipe-selected=['[windows_reload.exe pipe-sink 0] BTN_EXTRA','[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2']\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
     {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
@@ -732,6 +732,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
             unavailable_sent=1;
             BYTE keys[256]={0};
             SetKeyboardState(keys);
+            SendMessageW(view,WM_XBUTTONDOWN,MAKEWPARAM(MK_CONTROL|MK_XBUTTON2,XBUTTON2),MAKELPARAM(2,2));
+            SendMessageW(view,WM_XBUTTONUP,MAKEWPARAM(MK_CONTROL,XBUTTON2),MAKELPARAM(2,2));
             const int sequence[]={VK_F3,VK_F4,VK_F2};
             for (unsigned i=0;i<ARRAYSIZE(sequence);++i) {
                 PostMessageW(view,WM_KEYDOWN,sequence[i],1);
@@ -745,8 +747,11 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
         termole_cview *cv=(termole_cview*)GetWindowLongPtrW(view,GWLP_USERDATA);
         if (next_pipe<0) {
             if (!termole_cview_select_visible(cv,(int[]){4,22,5,22},0)) goto fail;
-            for (int i=0;i<4;i++) {
-                if (i==2) {
+            for (int i=0;i<5;i++) {
+                if (i==4) {
+                    SendMessageW(view,WM_XBUTTONDOWN,MAKEWPARAM(MK_CONTROL|MK_XBUTTON2,XBUTTON2),MAKELPARAM(2,2));
+                    SendMessageW(view,WM_XBUTTONUP,MAKEWPARAM(MK_CONTROL,XBUTTON2),MAKELPARAM(2,2));
+                } else if (i==2) {
                     WPARAM flags=MAKEWPARAM(MK_CONTROL|MK_XBUTTON1,XBUTTON1);
                     SendMessageW(view,WM_XBUTTONDOWN,flags,MAKELPARAM(2,2));
                     SendMessageW(view,WM_XBUTTONUP,MAKEWPARAM(MK_CONTROL,XBUTTON1),MAKELPARAM(2,2));
@@ -756,8 +761,8 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
             }
             next_pipe=0;
         }
-        while (next_pipe<4 && pipe_received(next_pipe)) next_pipe++;
-        if (next_pipe==4) {
+        while (next_pipe<5 && pipe_received(next_pipe)) next_pipe++;
+        if (next_pipe==5) {
             wchar_t original[32];
             if (!GetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",original,32) || wcscmp(original,L"parent")) goto fail;
             next_pipe++;
@@ -1162,7 +1167,7 @@ int main(int argc, char **argv)
     int run_count=0;
     while (WaitForSingleObject(runs,0)==WAIT_OBJECT_0) ++run_count;
     CloseHandle(runs);
-    if (run_count!=4) { fprintf(stderr,"expected four pipe receivers, got %d\n",run_count); failed=1; }
+    if (run_count!=5) { fprintf(stderr,"expected five pipe receivers, got %d\n",run_count); failed=1; }
     if (adds!=2 || deletes!=2) {
         fprintf(stderr,"tray add=%u delete=%u\n",adds,deletes);
         failed=1;

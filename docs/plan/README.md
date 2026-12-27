@@ -332,6 +332,8 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
 
   - `efd7089` 候选包 `build/history/rc12-eof/rc13-*.log` 和 prompt2.log、sib2.log。旧 Zig --blocked-caller 普通、菜单、移动、URL 确认四种状态，调用方退出 8/8 回收，WM_CLOSE 8/8 回收但客户端返回 130，旧断言 1。确认中正常退出 43 两组通过，未批准打开 URL。使用现版 [tui] 确认窗口代替旧内联提示，未覆盖旧搜索标题断言。断连后确认窗口清理，同服第二窗口持续可用，256 字节前缀、诊断、EOF 后按键及 FF6B00 尾部均正确，退出 52。诊断积压两组仍为 130，正常 EOF 四组通过。
 
+  - rc31 Windows windows_reload 和 Linux x11_wheel_reload 各连续 3/3。Ctrl+BTN_EXTRA 在备用屏不启动历史管道，在主屏与键盘分开核对历史第 3、4 行。五个有效接收程序的输出分别校验，并通过信号量或计数文件排除额外启动。
+
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
 
 POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列上限 32 MiB，写入成功表示已入队。posix_interactive_contract 已验证不读输入时积压 1 MiB、拒绝超限批次、两秒内取消关闭及退出后拒绝写入。队列饱和时应答可能丢弃，持续压力与延迟仍待验收。

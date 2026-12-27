@@ -520,7 +520,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3304 | offscreen Direct2D hollow block survives DECSCUSR, RIS and cursor configuration changes | 通过 | terminal_modes、software | 12×24 单元依次验证 7、6、4、8、2 号光标，比较中心、左缘和底边像素。 |
 | src/window.zig:3346 | offscreen Direct2D DEC 5 swaps defaults but preserves explicit backgrounds | 通过 | terminal_modes、software | 整段与逐字节切换默认红蓝，显式绿色背景不变。另测 OSC 10、模式查询、保存恢复和 RIS。 |
 | src/window.zig:3389 | offscreen Direct2D pixels preserve compressed text, selection and Sixel bounds | 通过 | gdi_render、software | Windows 两种伽马设置下按实际 Consolas 网格验证 OSC 66、REP、矩形选区完整顶线、URL 下划线、Sixel 颜色范围与输入框避让。两端检查 U+0041 和 U+D800 标签与光标。 |
-| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
+| src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 两端主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY，Ctrl+BTN_EXTRA 不启动接收程序。回到主屏后同一组合与 F2 各自送出两行历史，核对五份内容及进程总数。 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 通过 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | reflow、control_keys | 两端验证 1049、47 往返、1047 后 DECSTR、RIS 清除拖选及重复进入保留 keep。Windows 切屏时验证捕获释放 |
 | src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过。c18a0a0 在 Sandbox 验证系统剪贴板，旧宿主默认键与独立 EXE 显式 XF86Paste 均通过，见 rc9-appcmd-both |

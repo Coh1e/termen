@@ -42,6 +42,18 @@ static int send_chord(Display *d, Window win,KeySym key,unsigned mods)
     return sent;
 }
 
+static int pipe_history_click(Display *d, Window win, Time time)
+{
+    XEvent mouse={0};
+    mouse.xbutton=(XButtonEvent){.type=ButtonPress,.display=d,.window=win,
+        .button=9,.state=ControlMask,.time=time,.x=2,.y=2,.same_screen=True};
+    if (!XSendEvent(d,win,False,ButtonPressMask,&mouse)) return 0;
+    mouse.xbutton.type=ButtonRelease;
+    if (!XSendEvent(d,win,False,ButtonReleaseMask,&mouse)) return 0;
+    XFlush(d);
+    return 1;
+}
+
 static int link_click(Display *d,Window win,unsigned button)
 {
     XEvent e={0};
@@ -297,7 +309,7 @@ static int wheel_probe(Display *d, Window win)
     if (!getcwd(pipe_dir,sizeof pipe_dir)) return 125;
     printf("\033]7;file://%s/pipe%%20目录\a\033[?1049hprivate\033[5n",pipe_dir);
     fflush(stdout);
-    if (!expect_reply("\033[0n") || !send_chord(d,win,XK_F3,0) ||
+    if (!expect_reply("\033[0n") || !pipe_history_click(d,win,10) || !send_chord(d,win,XK_F3,0) ||
         !send_chord(d,win,XK_F4,0) || !send_chord(d,win,XK_F2,0) ||
         !expect_reply("\033OQ")) return 126;
     fputs("\033[?1049l",stdout);
@@ -311,8 +323,10 @@ static int wheel_probe(Display *d, Window win)
     fputs(PIPE_MARK "\033]11;?\a",stdout);
     fflush(stdout);
     if (!expect_reply("\033]11;rgb:2828/2c2c/3434\a") || !send_chord(d,win,XK_F6,0)) return 121;
-    for (int i=0;i<4;i++) {
-        if (i==2) {
+    for (int i=0;i<5;i++) {
+        if (i==4) {
+            if (!pipe_history_click(d,win,1200)) return 122;
+        } else if (i==2) {
             for (int click=0;click<2;++click) {
                 XEvent mouse={0};
                 mouse.xbutton=(XButtonEvent){.type=ButtonPress,.display=d,.window=win,
@@ -777,7 +791,7 @@ int main(int argc, char **argv)
     snprintf(counter,sizeof counter,"%s/runs",folder);
     if (wheel && setenv("TERMOLE_PIPE_COUNTER",counter,1)) return 125;
     char settings[6144];
-    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-selected=['[false] BTN_EXTRA','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2']\n[colors-light]\nbackground='f7f4ed'\n[url]\nlaunch='\"%s\" --url-probe ${url}'",overlay,argv[0]);
+    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-scrollback='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.4; exit 7] Control+BTN_EXTRA'\npipe-selected=['[false] BTN_EXTRA','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2']\n[colors-light]\nbackground='f7f4ed'\n[url]\nlaunch='\"%s\" --url-probe ${url}'",overlay,argv[0]);
     if (wheel && getenv("TERMOLE_TEST_OSC_OVERLAYS")) {
         if (size<0 || (size_t)size>=sizeof settings ||
             !save("launcher.js","let s='',ok=false;stdin.onData(x=>s+=x);stdin.onEnd(()=>{"
@@ -826,9 +840,9 @@ int main(int argc, char **argv)
         rmdir("工作 目录");
         unlink("spawned.cwd");
         FILE *runs=fopen(counter,"rb");
-        char marks[5];
-        if (!runs || fread(marks,1,sizeof marks,runs)!=4) {
-            fputs("expected exactly four pipe receivers\n",stderr);
+        char marks[6];
+        if (!runs || fread(marks,1,sizeof marks,runs)!=5) {
+            fputs("expected exactly five pipe receivers\n",stderr);
             ok=0;
         }
         if (runs) fclose(runs);
