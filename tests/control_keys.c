@@ -888,10 +888,11 @@ static int hint_child(void)
 {
     HANDLE input=GetStdHandle(STD_INPUT_HANDLE),output=GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD n;
-    const char text[]="\033[?2004hhttps://a.org\r\nhttps://b.org\r\nhttps://c.org\r\nprimary\033[?25l";
+    const wchar_t text[]=L"https://a.org\r\nhttps://b.org\r\nhttps://c.org\r\nprimary\r\n"
+                         L"选区\r\n选区🦀clip board\r\none\r\ntwo\r\nend\r\nOne ab:mid:cd end\033[?25l\033[?2004h";
     if (!SetConsoleMode(input,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(output,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(output,text,sizeof text-1,&n,NULL)) return 90;
+        !WriteConsoleW(output,text,ARRAYSIZE(text)-1,&n,NULL) || n!=ARRAYSIZE(text)-1) return 90;
     const char *parts[]={"\033[200~https://a.org\033[201~!!!!!","\033[200~https://a.org\033[201~!!!!!",
                          "\033[200~a.org\033[201~\033[200~primary\033[201~","a.orgprimary"};
     for (int i=0;i<4;i++) {
@@ -920,10 +921,22 @@ static int clip_equals(const wchar_t *expected)
     return equal;
 }
 
+static int search_selection(termole_cview *view,const char *expected)
+{
+    char *text=NULL;
+    size_t length=0;
+    int ok=termole_cview_get_selection_text(view,&text,&length)==TERMOLE_STATUS_OK &&
+           length==strlen(expected) && text && !memcmp(text,expected,length);
+    if (!ok) fprintf(stderr,"search expected '%s', got '%.*s'\n",expected,(int)length,text ? text : "");
+    termole_free(text);
+    return ok;
+}
+
 static int hint_window(termole_session *session,termole_cview *view,termole_cview_options options)
 {
     static startup_config cfg;
     if (!config_read_text("[key-bindings]\nregex-copy='[link] F6'\nshow-urls-copy='F8'\n"
+                          "[search-bindings]\nunicode-input='F8'\nextend-backward-to-next-whitespace='F7'\n"
                           "['regex:link']\nregex='(https://[abc][.]org)'",&cfg)) return 1;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
     cview_regex_rules(view,&cfg.rules,NULL);
@@ -956,6 +969,50 @@ static int hint_window(termole_session *session,termole_cview *view,termole_cvie
     int px=MulDiv(7,GetDpiForWindow(hwnd),96),py=MulDiv(5,GetDpiForWindow(hwnd),96);
     int w=(area.right-2*px)/80,h=(area.bottom-2*py)/24;
     termole_cview_set_selection_target(view,TERMOLE_SELECTION_PRIMARY);
+    drag_text(hwnd,px+1,py+4*h+1,w,0,3);
+    SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px+1+w*3,py+4*h+1));
+    if (!search_selection(view,"选区")) return 40;
+    termole_cview_clear_selection(view);
+    if (!hint_key(view,'R',1,1) || !seed_clipboard(L"mid") || !hint_key(view,'V',0,1)) return 47;
+    const struct { unsigned key; int shift,ctrl; const char *text; } extensions[]={
+        {VK_LEFT,1,0,":mid"},{VK_RIGHT,1,0,":mid:"},
+        {VK_LEFT,1,1,"ab:mid:"},{VK_RIGHT,1,1,"ab:mid:cd"}
+    };
+    for (unsigned i=0;i<ARRAYSIZE(extensions);++i)
+        if (!hint_key(view,extensions[i].key,extensions[i].shift,extensions[i].ctrl) ||
+            !search_selection(view,extensions[i].text)) return 48+i;
+    if (!hint_key(view,'U',0,1) || !hint_key(view,'V',0,1) || !hint_key(view,VK_F7,0,0) ||
+        !hint_key(view,'W',1,1) || !search_selection(view,"ab:mid:cd")) return 52;
+    if (!hint_key(view,'U',0,1) || !seed_clipboard(L"two") || !hint_key(view,'V',0,1) ||
+        !hint_key(view,VK_DOWN,1,0) || !hint_key(view,VK_UP,1,0) ||
+        !search_selection(view,"one\ntwo\nend")) return 53;
+    if (!hint_key(view,'U',0,1) || !seed_clipboard(L"clip\nboard") ||
+        !hint_key(view,'V',0,1) || !search_selection(view,"clip board")) return 41;
+    if (!hint_key(view,VK_HOME,0,0) || !hint_key(view,VK_INSERT,1,0) ||
+        !hint_key(view,VK_F8,0,0)) return 42;
+    for (const char *p="1F980";*p;++p)
+        if (!hint_key(view,*p,0,0)) return 43;
+    if (!hint_key(view,VK_RETURN,0,0) || !search_selection(view,"选区🦀clip board")) return 44;
+    if (!hint_key(view,VK_ESCAPE,0,0) || !hint_key(view,'R',1,1) ||
+        !hint_key(view,'R',0,1) || !search_selection(view,"选区🦀clip board")) return 45;
+    if (!hint_key(view,'U',0,1) || !hint_key(view,VK_INSERT,1,0) ||
+        !search_selection(view,"选区") || !hint_key(view,VK_ESCAPE,0,0) ||
+        !clip_equals(L"clip\nboard")) return 46;
+    if (!hint_key(view,'R',1,1) || !seed_clipboard(L"One") || !hint_key(view,'V',0,1) ||
+        !hint_key(view,'R',0,1) || !search_selection(view,"One")) return 54;
+    if (!hint_key(view,'U',0,1) || !seed_clipboard(L"one") || !hint_key(view,'V',0,1) ||
+        !search_selection(view,"One")) return 55;
+    for (const char *p="RS";*p;++p) {
+        if (!hint_key(view,*p,0,1) || !search_selection(view,"one") ||
+            !hint_key(view,*p,0,1) || !search_selection(view,"One")) return 56;
+    }
+    if (!hint_key(view,VK_RETURN,0,0) || !hint_key(view,'R',1,1) ||
+        !hint_key(view,'R',0,1) || !hint_key(view,'R',0,1) || !search_selection(view,"one") ||
+        !hint_key(view,'G',0,1)) return 57;
+    if (!hint_key(view,'R',1,1) || !hint_key(view,VK_INSERT,1,0) ||
+        !hint_key(view,'R',0,1) || !search_selection(view,"One") ||
+        !hint_key(view,VK_ESCAPE,0,0) || !clip_equals(L"one")) return 58;
+    SetKeyboardState(state);
     drag_text(hwnd,px+1,py+3*h+1,w,0,6);
     SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px+1+w*6,py+3*h+1));
     termole_cview_clear_selection(view);

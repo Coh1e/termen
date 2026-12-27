@@ -329,6 +329,8 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
 
   - 对照 v0.2.9 window.zig:4516，旧像素计数漏检波形、点距与虚线长度。Linux 新断言先复现，修复仅作用于链接，普通 SGR 保留原行为。1/2 px 笔宽逐点覆盖两行、两种策略、六种样式及普通→链接→普通切换，Windows Release software、gdi_render 2/2，Linux Release software 1/1。
 
+  - rc39 对照 v0.2.9 window.zig:10616，Windows 独立剪贴板与 Linux 私有 Xvfb 均通过 Ctrl+V、Home、Shift+Insert、Unicode 1F980、取消后重开并 Ctrl+R 召回，命中 `选区🦀clip board`。Windows 还验证搜索 F7/F8 和普通 F8 隔离、逐词及跨行扩展、Ctrl+R/S 双向循环、提交和 Ctrl+G。Release 连续三轮，Windows search、windows_regex、windows_hint、windows_ime、control_keys 15/15，Linux search、x11_selection、x11_search_ime、x11_wheel_reload 12/12。
+
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。Applet 别名待裁定。
 
   Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。完整对照剩三条失败（build/history/t26-compare.log），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。

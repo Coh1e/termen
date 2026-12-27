@@ -505,6 +505,28 @@ static void compose_pair(Display *d, Window win)
     chord(d,win,XK_x,0);
 }
 
+static int answer_search_paste(Display *d,Window owner,Atom selection,const char *text)
+{
+    XEvent event;
+    for (int i=0;i<100;i++) {
+        if (!XCheckTypedWindowEvent(d,owner,SelectionRequest,&event)) {
+            delay();
+            continue;
+        }
+        XSelectionRequestEvent r=event.xselectionrequest;
+        if (r.selection!=selection || r.target!=XInternAtom(d,"UTF8_STRING",False) || !r.property)
+            return 0;
+        XChangeProperty(d,r.requestor,r.property,r.target,8,PropModeReplace,
+                        (const unsigned char *)text,(int)strlen(text));
+        XEvent reply={0};
+        reply.xselection=(XSelectionEvent){.type=SelectionNotify,.display=d,.requestor=r.requestor,
+            .selection=selection,.property=r.property,.target=r.target,.time=r.time};
+        /* Subsequent chords use this same connection and follow SelectionNotify. */
+        return XSendEvent(d,r.requestor,False,0,&reply)!=0;
+    }
+    return 0;
+}
+
 static int search_ime(Display *d, Window win)
 {
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
@@ -529,7 +551,33 @@ static int search_ime(Display *d, Window win)
     fflush(stdout);
     if (!osc_expect("\033[0n")) return 117;
     compose_pair(d,win);
-    return osc_expect("中") ? 0 : 118;
+    if (!osc_expect("中")) return 118;
+    fputs("\r\n选区🦀clip board\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 119;
+    Window owner=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,1,1,0,0,0);
+    Atom clip=XInternAtom(d,"CLIPBOARD",False);
+    XSetSelectionOwner(d,clip,owner,CurrentTime);
+    XSetSelectionOwner(d,XA_PRIMARY,owner,CurrentTime);
+    shortcut(d,win,XK_r);
+    chord(d,win,XK_v,ControlMask);
+    if (!answer_search_paste(d,owner,clip,"clip\nboard")) return 120;
+    chord(d,win,XK_Home,0);
+    shortcut(d,win,XK_Insert);
+    if (!answer_search_paste(d,owner,XA_PRIMARY,"选区")) return 121;
+    shortcut(d,win,XK_u);
+    for (const char *p="1f980";*p;++p) chord(d,win,*p,0);
+    chord(d,win,XK_Return,0);
+    chord(d,win,XK_Escape,0);
+    shortcut(d,win,XK_r);
+    chord(d,win,XK_r,ControlMask);
+    chord(d,win,XK_Return,0);
+    if (!clipboard_text(d,win,XA_PRIMARY,"选区🦀clip board") ||
+        XGetSelectionOwner(d,clip)!=owner) return 122;
+    XDestroyWindow(d,owner);
+    fputs("\033[5n",stdout);
+    fflush(stdout);
+    return osc_expect("\033[0n") ? 0 : 123;
 }
 
 static int close_owner(const char *app,const char *config,const char *self)
