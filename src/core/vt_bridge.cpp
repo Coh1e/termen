@@ -276,6 +276,51 @@ termole_links *termole_links_match(const termole_vt *vt,int offset,const termole
     }
 }
 
+/* Tiles are immutable once published. Weak references distinguish recycled
+   addresses without charging old pixel buffers to the terminal's budget. */
+struct tile_cache {
+    std::vector<std::pair<size_t,std::weak_ptr<const termole::SixelTile>>> cells;
+};
+
+void tile_cache_free(tile_cache *cache) { delete cache; }
+
+int tile_cache_update(tile_cache **cache,const termole_frame *frame,int *first,int *end)
+{
+    const auto *text=frame->extended;
+    if (text && (!text->entries.empty() || text->ansi.mask)) return 0;
+    auto damage=[&](size_t index) {
+        int row=int(index/frame->columns);
+        *first=std::min(*first,row);
+        *end=std::max(*end,row+1);
+    };
+    if (!text || text->tiles.empty()) {
+        if (*cache) {
+            for (const auto& old:(*cache)->cells) damage(old.first);
+            delete *cache;
+            *cache=nullptr;
+        }
+        return 1;
+    }
+    try {
+        if (!*cache) *cache=new tile_cache;
+        auto& cells=(*cache)->cells;
+        cells.reserve(text->tiles.size());
+        auto old=cells.begin();
+        for (const auto& [index,tile]:text->tiles) {
+            if (index>=size_t(frame->columns)*frame->rows) return 0;
+            while (old!=cells.end() && old->first<index) damage((old++)->first);
+            if (old==cells.end() || old->first!=index) damage(index);
+            else if ((old++)->second.lock()!=tile) damage(index);
+        }
+        while (old!=cells.end()) damage((old++)->first);
+        if (*end) {
+            cells.clear();
+            for (const auto& [index,tile]:text->tiles) cells.emplace_back(index,tile);
+        }
+        return 1;
+    } catch (...) { return 0; }
+}
+
 const uint32_t *frame_tile(const termole_frame *frame,size_t index,unsigned *w,unsigned *h)
 {
     if (!frame->extended) return nullptr;

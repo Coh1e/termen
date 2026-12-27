@@ -34,3 +34,13 @@ const uint32_t *frame_tile(const termole_frame *frame,size_t index,unsigned *w,u
 extern "C"
 #endif
 uint32_t frame_overlay_color(const termole_frame *frame,const termole_style *style,unsigned slot);
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct tile_cache;
+void tile_cache_free(struct tile_cache *cache);
+int tile_cache_update(struct tile_cache **cache,const termole_frame *frame,int *first,int *end);
+#ifdef __cplusplus
+}
+#endif

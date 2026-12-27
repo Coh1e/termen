@@ -388,7 +388,13 @@ static int gamma_overflow()
         return mask;
     };
     uint32_t pixels[40*60];
-    auto render=[&](){ return termole_render(pixels,40,60,&font,&frame,true); };
+    render_cache cache{};
+    auto render=[&](){
+        uint32_t reference[40*60];
+        return render_cached(&cache,pixels,40,60,&font,&frame,true) &&
+               termole_render(reference,40,60,&font,&frame,true) &&
+               std::equal(pixels,pixels+40*60,reference);
+    };
     auto *edge=pixels+40*40+30;
     CHECK(render());
     CHECK(edge[-1]==0xbcbcbc && edge[1]==0xbcbcbc);
@@ -418,6 +424,23 @@ static int gamma_overflow()
     CHECK(render() && edge[0]==0x00ff00 && edge[41]==0x00ff00);
     cells[11].selected=0;
     CHECK(render() && edge[0]==0xbcbcbc && edge[40]==0xbcbcbc);
+    CHECK(cache.top==40 && cache.bottom==60);
+    CHECK(render() && !cache.bottom);
+    extra.tiles[11]=tile;
+    CHECK(render() && cache.top==40 && cache.bottom==60);
+    extra.tiles.erase(7);
+    CHECK(render() && cache.top==20 && cache.bottom==40);
+    auto replacement=std::make_shared<termole::SixelTile>(bytes,2,2);
+    replacement->pixels[0]=0xff1234ab;
+    extra.tiles[11]=replacement;
+    CHECK(render() && cache.top==40 && cache.bottom==60);
+    frame.extended=nullptr;
+    extra.tiles.clear();
+    replacement.reset();
+    tile.reset();
+    CHECK(bytes->load()==0);
+    CHECK(render() && cache.top==40 && cache.bottom==60);
+    render_cache_reset(&cache);
     return 0;
 }
 

@@ -673,14 +673,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             /* Selection replaces the background beneath Sixel pixels. */
             if (frame->extended && !(cursor && shape==3)) {
                 for (int i=0;i<columns;i++)
-                    tiles[i]=frame_tile(frame,(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
+                    tiles[i]=frame_tile(frame,font->tile_offset+(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
             }
             if (spill_col!=col && !tiles[0] && !box && !scaled && !opaque && !cursor && !mask &&
                 !color && !attrs && bg==canvas) continue;
             bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
                 !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
             if (spill && frame->extended)
-                tiles[1]=frame_tile(frame,(size_t)row*frame->columns+col+1,&tw[1],&th[1]);
+                tiles[1]=frame_tile(frame,font->tile_offset+(size_t)row*frame->columns+col+1,&tw[1],&th[1]);
             spill_col=spill ? col+1 : -1;
             spill_bg=bg;
             for (int y = 0; y < ch && row * ch + y < height; ++y) {
@@ -776,6 +776,7 @@ overlay:
 void render_cache_reset(render_cache *cache)
 {
     free(cache->cells);
+    tile_cache_free(cache->tiles);
     *cache=(render_cache){0};
 }
 
@@ -789,7 +790,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
     if (frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
         !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
         ch>(height-2*pad-(font->border.open_top ? font->border.width : 0))/frame->rows || row_bytes>16777216u/frame->rows ||
-        frame->extended || frame->scroll_offset || frame->unicode_input.active ||
+        frame->scroll_offset || frame->unicode_input.active ||
         frame->find || frame->flash_argb || frame->colors.mask) {
         render_cache_reset(cache);
         cache->bottom=height;
@@ -803,20 +804,24 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         cache->rows==frame->rows && cache->columns==frame->columns &&
         cache->fg==font->foreground && cache->bg==font->background &&
         cache->dim==frame->text_dim && !memcmp(&cache->style,&font->style,sizeof(font->style));
-    int first=0,end=frame->rows;
+    if (!reuse) render_cache_reset(cache);
+    int first=reuse ? frame->rows : 0,end=reuse ? 0 : frame->rows;
+    if ((frame->extended || cache->tiles) && !tile_cache_update(&cache->tiles,frame,&first,&end)) {
+        render_cache_reset(cache);
+        cache->bottom=height;
+        return termole_render(pixels,width,height,font,frame,focused);
+    }
     bool ok;
     if (reuse) {
         bool moved=cache->focused!=focused || cache->visible!=frame->cursor_visible ||
             cache->code!=frame->cursor_code || cache->x!=frame->cursor_column || cache->y!=frame->cursor_row;
-        first=frame->rows;
-        end=0;
         for (int row=0;row<frame->rows;++row) {
             size_t index=(size_t)row*frame->columns;
             if ((moved && ((cache->visible && row==cache->y) ||
                            (frame->cursor_visible && row==frame->cursor_row))) ||
                 memcmp(cache->cells+index,frame->cells+index,row_bytes)) {
                 if (row<first) first=row;
-                end=row+1;
+                if (row>=end) end=row+1;
             }
         }
         if (!end) {
@@ -833,13 +838,17 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         termole_font local=*font;
         local.style.pad_y=0;
         local.row_slice=true;
+        local.tile_offset=(size_t)first*frame->columns;
         ok=termole_render(pixels+(size_t)cache->top*width,width,(end-first)*ch,&local,&slice,focused);
     } else {
-        render_cache_reset(cache);
         cache->bottom=height;
         ok=termole_render(pixels,width,height,font,frame,focused);
         if (ok) cache->cells=malloc(row_bytes*frame->rows);
-        if (!cache->cells) return ok;
+        if (!cache->cells) {
+            render_cache_reset(cache);
+            cache->bottom=height;
+            return ok;
+        }
         cache->argb=font->argb;
         cache->effect=font->effect;
         cache->style=font->style;

@@ -33,10 +33,12 @@ typedef struct {
     bool row_slice;
     search_caret *search_anchor;
     bool center_coverage;
+    size_t tile_offset;
 } termole_font;
 
 typedef struct {
     termole_cell *cells;
+    struct tile_cache *tiles;
     termole_style style;
     int width,height,top,bottom;
     uint32_t fg,bg;

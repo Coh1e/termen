@@ -631,6 +631,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc64 补齐 window.zig:5087 的 Windows 联合闪烁回读。windows_reload、windows_overlay_palette、windows_font_reload、windows_physical_reload 各三轮通过。前两项共六次测得绿色 255→170，单独移动光标后光标可见、绿色仍为 170，见 build/history/rc64-op.log。
 
+  - rc65 Sixel 缓存按图块变化重绘行带，弱引用不占用旧图像预算。首次回归发现首帧复制范围错误，已修正。rc65b Linux 122/122，ASan、UBSan 与泄漏检查 software、sixel_frame 均通过，Windows software、sixel_frame、gdi_render 通过。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
