@@ -515,6 +515,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Linux 在原 20 项 ASan、UBSan、泄漏检查上加入 ft_font，首次发现 320 字节残留（rc25-san.log）。无项目代码的 Fontconfig 最小程序复现，FcFini 后归零（fc25.c、fc25-default.log、fc25-finalize.log）。仅在独立测试进程退出时清理全局配置，未抑制泄漏报告。复跑 21/21，加入标题用例后再跑 21/21（rc25-san-final.xml、rc25-san-title.xml）。
 
+  - `6e8bbde` 当前工作树 Release 全量，见 build/history/rc33-*。Linux 122/122，无跳过。Windows 首轮 176 项中 166 通过、6 失败、4 跳过（win-all.xml）。系统临时目录下 6 项编辑器失败可重现，单独运行无配置 Neovim 写入同样报 E212，工作区编辑器带低完整性标签。仅调整测试进程 TEMP、TMP 到工作区新目录后同名 6/6 通过（editor-alt.xml）。主机锁屏的 WARP、硬件恢复、窗口合成、字体在 rc33-desktop/out-482cc9f4-c767-4e9e-9e4c-e6f8e75e8a58 四项退出 0，字体 12 帧匹配。合并复测覆盖 Windows 176 项，未据此认定发布包已验收。
+
   - `911653a` 干净 Release。Windows 首轮通知探针占用单实例沙盒，旧输入和私有剪贴板无法启动（rc25-win.log）。释放后串行全量主机 170 项通过，4 项锁屏跳过。rc25-anchor 补验 WARP、硬件恢复和桌面合成均为 0。沙盒字体首轮桌面未就绪返回 77，等待就绪后 rc25-font-recheck 连续三轮 36 帧 RGB 通过。Linux 121/121，解包 6/6。见 rc25-serial.xml、rc25-linux.xml。Windows 独立 8/8 含 Clink 和两代 PowerShell 历史搜索，个人 TOML 4/4（smoke-rc25）。本地 candidate-911653a 的 Windows EXE SHA256 244ee3966eec4ac1bcbc902051cb93cc8a4af84a2cf8befeca1a5e8a3be3330f，Linux tar.gz SHA256 985a8f70fedc84c7bfb5e1351f39cdad00dc29085dd05212534ac7577cd3b618，尚未正式发布。
   - rc25、rc25b、rc25c 的 anchor 共 189 轮退出 0，80×24 观测 4158 帧。每版 60 次暖启动、1200 次按键、120 批万行，旧 C/Zig/新版合并 P95（ms）启动 709.65/816.47/368.03，按键 96.24/94.88/94.90，万行 437.88/446.67/504.57，合并满足较快旧版 1.2 倍。单组万行 468.12/423.64、472.24/462.65、533.76/561.68（实测/上限），前两组超标。首组有并行内存检查，后两组无并行编译。新版空闲后首批 P95 533.20，连续第二批 180.36，首批子进程写入 29.04。首批尾延迟仍有波动。
 
