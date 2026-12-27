@@ -482,6 +482,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - `b75f09e` 独立构建：rc17-win.xml 主机 170/170，其余三项在 rc17-anchor 通过，Linux 121/121 含 x11_pinyin。candidate-b75f09e 的 Linux tar.gz SHA256 921b5ee47ae59a735be1c3fdd19237ddc661f1e455d3aa7d6e76f8367d06a68a，解包 6/6 和五轮真实拼音均通过（rc17-xim/package.log）。Windows EXE SHA256 57e6004839abd5c4f9dcc6141aafa9f706327a05f3606748e7ea5529a42da292，smoke-rc17 独立 8/8、实际配置 4/4，旧 Zig 退出 16/16、EOF 4/4、断连及回收通过，强制关闭十组仍是 130 而非 1。无正式发布。
   - rc17-anchor 80×24 轮换 63 次全部退出 0，1386 帧命中。每版暖启动 20 次、按键 400 次、万行 40 批，P95（ms）旧 C/Zig/b75f09e 启动 716.41/729.27/367.08、按键 124.16/94.91/94.97、万行 448.99/352.34/415.63，均在较快旧版 1.2 倍内。两批 CPU P95 93.75/78.12/93.75 ms，私有内存 P95 24.86/59.92/17.62 MiB。
 
+  - `e493ab3` 独立构建。Windows 主机 170 项通过，三项跳过的恢复与桌面合成在 rc20-anchor 沙盒通过。独立包 8/8、个人 TOML 4/4（smoke-rc20）。Linux 初测 119/121，旧候选 b75f09e 同样失败。X11 探针在管道接收文件刚创建仍为空时往被测 PTY 打印诊断，使预期第 3、4 行滚成第 4、5 或 5、6 行。隔离子进程 stderr 并区分退出码后两项各连续三轮通过，仅替换探针全量 121/121，解包 6/6。原始与复测见 rc20-linux.xml、rc20-control.log、rc20-pending.log、rc20-fixed.log、rc20-linux-final.xml。
+  - `build/history/candidate-e493ab3` Windows EXE SHA256 ff8c143ee0ebc921c59acae08e3d3cc36b0327703bc503effbffa8cb3b11b101，Linux tar.gz SHA256 9f6f3a0b61c210726461bfc1b9679ce3b8a11108c59bd2028f563f8e54c1bad7。rc20-anchor 80×24 轮换 63 次全为 0，1386 帧命中。旧 C/Zig/新版 P95（ms）暖启动 684.22/815.09/390.73，按键 95.19/94.78/94.95，万行 537.47/389.95/407.70，均满足较快旧版的 1.2 倍上限。未正式发布。
+
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 

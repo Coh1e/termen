@@ -273,6 +273,9 @@ static int query_palette(void)
 
 static int wheel_probe(Display *d, Window win)
 {
+    /* A receiver can create an empty file before writing. Diagnostics from
+       polling it must not scroll the PTY whose history we test next. */
+    if (!freopen("wheel.stderr","w",stderr)) return 144;
     int dynamic=getenv("TERMOLE_TEST_OSC_OVERLAYS")!=NULL;
     unsigned match=dynamic ? 0x17ac59 : 0x405060;
     unsigned miss=dynamic ? 0x7239ae : 0xab2345;
@@ -322,7 +325,7 @@ static int wheel_probe(Display *d, Window win)
         } else if (!send_chord(d,win,XK_F1+i,0)) return 122;
         int tries=0;
         while (!pipe_received(i)) {
-            if (++tries>100) { fprintf(stderr,"missing pipe %d\n",i); return 123; }
+            if (++tries>100) { fprintf(stderr,"missing pipe %d\n",i); return 140+i; }
             nanosleep(&(struct timespec){0,20000000},NULL);
         }
     }
@@ -829,6 +832,13 @@ int main(int argc, char **argv)
             ok=0;
         }
         if (runs) fclose(runs);
+        FILE *pending=fopen("wheel.stderr","r");
+        if (pending) {
+            char line[512];
+            while (!ok && fgets(line,sizeof line,pending)) fputs(line,stderr);
+            fclose(pending);
+            unlink("wheel.stderr");
+        }
         unlink(counter);
         if (rmdir("pipe 目录")) ok=0;
         unlink("launcher.js");
