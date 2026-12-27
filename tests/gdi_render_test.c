@@ -420,6 +420,25 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
             termole_gdi_present(r,window,dc,frame,1,w,h);
             check(s->chain==chain && read_surface_pixels(s,8,software),"mixed WARP pixels match software after background change");
             check_desktop(window,software,w,h);
+            /* Recreate a blank target after a rejected frame. An unchanged
+               snapshot must still upload all cells, including color layers. */
+            termole_frame rejected=*frame;
+            rejected.cells=NULL;
+            termole_gdi_present(r,window,dc,&rejected,1,600,600);
+            check(!termole_gdi_replay(r,dc,w,h),"rejected frame invalidates WARP replay");
+            win_surface_close(s);
+            memset(pixels,0,(size_t)w*h*sizeof *pixels);
+            if (!win_surface_draw(s,window,pixels,w,h,8,1,D3D_DRIVER_TYPE_WARP)) {
+                check(0,"recreate WARP font target");
+                termole_gdi_destroy(r);
+                return;
+            }
+            chain=s->chain;
+            check(read_surface_pixels(s,8,pixels),"recreated WARP font target starts blank");
+            termole_gdi_present(r,window,dc,frame,1,w,h);
+            check(s->chain==chain && read_surface_pixels(s,8,software),
+                  "recovered WARP font target matches every pre-failure pixel");
+            check_desktop(window,software,w,h);
             const char hearts[]="\033[0m\033[2J\033[H❤\xef\xb8\x8f\033[1;4H❤\xef\xb8\x8e";
             if (termole_vt_feed(vt,hearts,sizeof hearts-1)==TERMOLE_CORE_OK &&
                 termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK) {
@@ -1411,34 +1430,55 @@ int main(int argc, char **argv)
         if (i & 1) cell->attributes = TERMOLE_CELL_BOLD;
         if (i >= 2) samples[i*2+1].continuation = 1;
     }
-    termole_gdi_paint(large, memory, &sample, 0);
     int cw = (int)termole_gdi_cell_width(large), ch = (int)termole_gdi_cell_height(large);
-    int coverage[2] = {0}, yellow[2] = {0};
-    for (int i = 0; i < 4; ++i) for (int y = 0; y < ch; ++y)
-        for (int x = 0; x < cw * samples[2*i].width; ++x) {
-            COLORREF pixel = GetPixel(memory, i * 2 * cw + x, y);
-            if (i < 2) coverage[i] += GetGValue(pixel);
-            else if (GetRValue(pixel) > 180 && GetGValue(pixel) > 100 && GetBValue(pixel) < 100)
-                ++yellow[i-2];
-        }
-    printf("H coverage %d %d, emoji yellow pixels %d %d\n", coverage[0], coverage[1], yellow[0], yellow[1]);
-    check(coverage[0] > 0 && coverage[1] > coverage[0], "bold H increases coverage");
-    check(yellow[0] >= 4 && yellow[1] >= 4, "color emoji in regular and bold cells");
     for (int i=4;i<=6;i+=2) {
         samples[i].attributes|=TERMOLE_CELL_BLINK|TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_UNDERLINE_RGB;
         samples[i].underline_green=255;
     }
-    sample.text_dim=1;
     termole_gdi_style(large,&(termole_style){.dim_amount=2});
-    termole_gdi_paint(large,memory,&sample,0);
-    for (int i=4;i<=6;i+=2) {
-        int green=0,other=0;
-        for (int y=0;y<ch;y++) for (int x=0;x<2*cw;x++) {
-            COLORREF pixel=GetPixel(memory,i*cw+x,y);
-            green+=GetGValue(pixel)>0;
-            other+=GetRValue(pixel)!=0 || GetBValue(pixel)!=0;
+    int reference=0;
+    for (int pass=0;pass<3;++pass) {
+        int gamma=pass==1;
+        termole_gdi_precision(large,8,gamma);
+        sample.text_dim=0;
+        termole_gdi_paint(large, memory, &sample, 0);
+        int coverage[2] = {0}, yellow[2] = {0};
+        for (int i = 0; i < 4; ++i) for (int y = 0; y < ch; ++y)
+            for (int x = 0; x < cw * samples[2*i].width; ++x) {
+                COLORREF pixel = GetPixel(memory, i * 2 * cw + x, y);
+                if (i < 2) coverage[i] += GetGValue(pixel);
+                else if (GetRValue(pixel) > 180 && GetGValue(pixel) > 100 && GetBValue(pixel) < 100)
+                    ++yellow[i-2];
+            }
+        printf("H coverage %d %d, emoji yellow pixels %d %d\n", coverage[0], coverage[1], yellow[0], yellow[1]);
+        check(coverage[0] > 0 && coverage[1] > coverage[0], "bold H increases coverage");
+        check(yellow[0] >= 4 && yellow[1] >= 4, "color emoji in regular and bold cells");
+        if (pass==1) check(coverage[0]!=reference,"gamma changes regular H coverage");
+        if (pass==2) check(coverage[0]==reference,"disabling gamma restores regular H coverage");
+        if (!pass) reference=coverage[0];
+        termole_frame rejected=sample;
+        rejected.cells=NULL;
+        termole_gdi_paint_client(large,memory,&rejected,0,600,600);
+        check(!termole_gdi_replay(large,memory,600,600) &&
+              !termole_gdi_replay(large,memory,8*cw,ch),"rejected frame clears replay dimensions");
+        PatBlt(memory,0,0,8*cw,ch,BLACKNESS);
+        termole_gdi_paint(large,memory,&sample,0);
+        int restored=0;
+        for (int y=0;y<ch;++y) for (int x=0;x<cw;++x)
+            restored+=GetGValue(GetPixel(memory,x,y));
+        check(restored==coverage[0] && termole_gdi_replay(large,memory,8*cw,ch),
+              "retry after rejected resize restores H coverage and replay");
+        sample.text_dim=1;
+        termole_gdi_paint(large,memory,&sample,0);
+        for (int i=4;i<=6;i+=2) {
+            int green=0,other=0;
+            for (int y=0;y<ch;y++) for (int x=0;x<2*cw;x++) {
+                COLORREF pixel=GetPixel(memory,i*cw+x,y);
+                green+=GetGValue(pixel)>0;
+                other+=GetRValue(pixel)!=0 || GetBValue(pixel)!=0;
+            }
+            check(green && !other,"blink off hides emoji ink but preserves the green underline");
         }
-        check(green && !other,"blink off hides emoji ink but preserves the green underline");
     }
     sample.text_dim=0;
     startup_config emoji_sizes={0};

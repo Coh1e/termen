@@ -206,6 +206,8 @@ Windows 单击空白处曾留下默认选区色 #264f78，已按 Zig 的拖选�
 
 Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏与历史、独立的 500ms 文本闪烁及输出不重启文本计时。config 验证主题隔离、dim0–7、混色方向、粗体提亮和强度边界。dim-amount 为 0 或 1 时停用文本闪烁。Xvfb 实测闪烁删除线从 #78a0c9 到 #506a86 再恢复。windows_reload 和 x11_wheel_reload 在真实 PTY 的第 3 行输出闪烁下划线，两次从历史回到视口均在约 100ms 内先观察到 #78a0c9，再观察到 #506a86，排除沿用滚出前的暗相位。
 
+rc37 对照 Zig window.zig:5616，Windows Release software、gdi_render 2/2。伽马关→开→关，普通 H 绿色覆盖总量 36210→37329→36210，粗体 49471→50224→49471，两个 Emoji 黄色像素各 440→456→440。无效帧后重试还原覆盖量。build/history/rc37-desktop 隔离桌面四项通过，含 WARP 和硬件故障回退、透明合成、字体桌面 RGB 14/14。两种伽马均先读回重建后的空白纹理，再将同一快照重绘到 180×96，逐像素核对交换链和桌面。
+
 ## VT 核心
 
 v0.2.9 的 vt.zig 按 Git 换行规则核对标签一致，独立复跑缓存 Zig 测试程序 227/227，见 build/history/zig-vt-runs.log。双端 vt_chunks 覆盖分段、宽字符、800 行跨 16/32 KiB 的 SGR 复位，rectangle 覆盖 2049 条长链接及重置释放，search 覆盖重复查找与底部空滚。在构建目录单独编译 v0.2.9 的 VT 探针，原始三组输入的 18 个画面共 3696 格。修复前有 58 格与两处光标位置不同，修复左右滚动边界与非 emoji 变体选择符后差异为零。另加 25 个边界画面，固定预期见 tests/vt_chunks.c，原始输出见 build/history/zig-dump.log、zig-margins.log 和 zig-edits.log。两端核对字符与组合符、宽度、续格、粗体、前景色和光标位置。此处未比对实际字体栅格。
