@@ -13,6 +13,7 @@
 #include <vector>
 #ifdef _WIN32
 #include <windows.h>
+#include "common/win_pipe_caller.h"
 #include <fcntl.h>
 #include <io.h>
 #else
@@ -196,17 +197,27 @@ int read_stdin(uint8_t *buffer)
 #endif
 }
 
-int relay(LocalHandle peer,bool pipe,bool errors)
+int relay(LocalHandle peer,bool pipe,bool errors,bool external=false)
 {
 #ifdef _WIN32
+    struct Caller {
+        HANDLE handle;
+        ~Caller() { if (handle) CloseHandle(handle); }
+    } caller{pipe || external ? win_pipe_caller() : nullptr};
+    if ((pipe || external) && !caller.handle) return 1;
     if (pipe) _setmode(_fileno(stdout),_O_BINARY);
     if (errors) _setmode(_fileno(stderr),_O_BINARY);
+#else
+    (void)external;
 #endif
     std::array<uint8_t,chunk> buffer{};
     // At most one input chunk outstanding, leaving room for the exit ACK
     // even if the application finishes without consuming stdin.
     bool writable=pipe,eof=false;
     for (;;) {
+#ifdef _WIN32
+        if (caller.handle && WaitForSingleObject(caller.handle,0)==WAIT_OBJECT_0) return 1;
+#endif
         if (writable && !eof) {
             int n=read_stdin(buffer.data());
             if (n>=0) {
@@ -362,7 +373,7 @@ int launch(int argc,share_char **argv)
     if (!expected_peer(peer,pid) ||
         !send_frame(peer,open_window,payload.data(),payload.size()*sizeof(share_char))) return 1;
     if (external_pipe) return relay_streams(peer,errors ? 3 : 2,
-        [](LocalHandle handle) { return relay(handle,false,false); });
+        [](LocalHandle handle) { return relay(handle,false,false,true); });
     return relay(peer,pipe,errors);
 }
 }

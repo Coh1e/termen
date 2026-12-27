@@ -55,7 +55,7 @@
 
 ## 历史基线
 
-v0.2.9 源码表 473 项中 472 项原版通过。补齐 43 项的逐名证据在 `build/history/zig-{input-recheck-names,remaining-window-names,sixel-direct,user_paths-direct,conpty-direct}.log`。输入 65/65、窗口 6/6（含硬件 DXGI）、独立模块 5/5、1/1、1/1，去掉此前已测项。嵌入控制台单独以 `src/conpty.zig` 为根运行，Session 过滤入口未收集此项。私有剪贴板复核 `zig-private-recheck.log` 仍为 CreateWindowStation 错误 5。
+v0.2.9 源码表原版 473/473 通过，其中 472 项在宿主通过，私有剪贴板在独立沙盒通过。补齐 43 项的逐名证据在 `build/history/zig-{input-recheck-names,remaining-window-names,sixel-direct,user_paths-direct,conpty-direct}.log`。输入 65/65、窗口 6/6（含硬件 DXGI）、独立模块 5/5、1/1、1/1，去掉此前已测项。嵌入控制台单独以 `src/conpty.zig` 为根运行，Session 过滤入口未收集此项。私有剪贴板宿主复核 `zig-private-recheck.log` 为 CreateWindowStation 错误 5，隔离复测见上文 station 日志。
 
 另计构建入口 `test-notification` 在工作区失败。`zig-notification-check.log` 报 112，同一原版程序直接复测 `zig-tray-direct.log` 为 0x00076270。按 `tests/hosted.zig` 的 expectModeReply 编码，首条回复从零计偏移 7 期待 before 的 b，实得 p。该入口独立于上述源码测试。
 
@@ -73,7 +73,7 @@ v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log
 - [ ] 核对[历史测试映射](history.md)、旧验收文档和已知缺陷，分别构建 v0.1.1、v0.2.9 并保存原始测试、截图和性能证据。
 - [ ] 直接复用可运行的 C/C++ 和外部黑盒测试，逐项把 Zig 用例的输入、断言及边界迁至当前测试。旧实现特有用例提取等价契约。确实不适用的逐项请用户确认，跳过、缺环境、未测均不记通过。
 
-原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，首轮通过 63 个，预览重绘单独复跑通过，见 `build/history/original-redraw-retest.log`。另两项输入测试会清空系统剪贴板，待隔离。当前版本按 T12 拆分验证，control_keys 使用测试剪贴板。windows_mouse_wire 和 windows_host_mouse_wire 分别通过独立 termole -e 和公开 ABI 3 驱动真实 ConPTY。用 OSC 标题同步九个阶段，前七阶段逐次改变颜色并读回像素。调整 80×24 至 93×27 后，子进程确认新尺寸，逐字节核对内部格及右下角末像素的按下、释放报告，再验证两格变色。子进程在后续帧显示已收到的输入字节（ESC 显示为 ^），缩放握手保留上一份报告。标题与报告行各要求至少 40 个前景像素，报告逐格比对帧内参考字形并检查行尾无残留。两入口各连续 10 轮通过（build/history/wire-text-repeat.log），最后一轮 18 张完整客户区截图位于 build/history/wire-captures，wire-app 和 wire-host 按阶段逐对核对 SHA-256 全部一致，前七帧 880×576，后两帧 1023×648。此比较仅覆盖当前版本的两个入口，不证明原版 T12 文字截图一致。隐藏窗口缺初始绘制，共用桌面出现额外输入（host-pixels.log、wire-retry.log）。改为各自创建非活动桌面并显示测试窗口，两入口各连续通过 10 轮，见 build/history/wire-iso.log。首轮全量测试中 windows_reload 和 windows_font_reload 在共享桌面失败（fresh-wire-iso.log），重载测试也使用独立桌面后，五项专项与全量均通过（isolated-reload.log、fresh-input-desktop.xml）。独立桌面仍共享窗口站的系统剪贴板。两项原版测试仍标为未测。Windows 首轮 cview_test 超过 12 秒（fresh-mouse-wire.log），改为一次 BitBlt 后在内存中检查原 45000 个采样点，保留超时与像素阈值，另检查抓取是否成功。单独三轮 2.81 至 3.11 秒（cview-snapshot.log），完整复跑通过。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载合计通过 151/152，创建隔离窗口站被拒。原 TUI 测试改用默认 Zig 缓存复跑通过（zig-tui-normal.log）。原始日志位于本地 build/history/。
+原版基线见映射表。v0.1.1 静态构建与默认构建在 Linux 均通过 6/6，Windows 已跑 64 个不同测试名，首轮通过 63 个，预览重绘单独复跑通过，见 `build/history/original-redraw-retest.log`。另两项输入测试会清空系统剪贴板，已在独立沙盒通过，见映射表 visual_input_interaction 和 visual_input_standalone。当前版本按 T12 拆分验证，control_keys 使用测试剪贴板。windows_mouse_wire 和 windows_host_mouse_wire 分别通过独立 termole -e 和公开 ABI 3 驱动真实 ConPTY。用 OSC 标题同步九个阶段，前七阶段逐次改变颜色并读回像素。调整 80×24 至 93×27 后，子进程确认新尺寸，逐字节核对内部格及右下角末像素的按下、释放报告，再验证两格变色。子进程在后续帧显示已收到的输入字节（ESC 显示为 ^），缩放握手保留上一份报告。标题与报告行各要求至少 40 个前景像素，报告逐格比对帧内参考字形并检查行尾无残留。两入口各连续 10 轮通过（build/history/wire-text-repeat.log），最后一轮 18 张完整客户区截图位于 build/history/wire-captures，wire-app 和 wire-host 按阶段逐对核对 SHA-256 全部一致，前七帧 880×576，后两帧 1023×648。此比较仅覆盖当前版本的两个入口，不证明原版 T12 文字截图一致。隐藏窗口缺初始绘制，共用桌面出现额外输入（host-pixels.log、wire-retry.log）。改为各自创建非活动桌面并显示测试窗口，两入口各连续通过 10 轮，见 build/history/wire-iso.log。首轮全量测试中 windows_reload 和 windows_font_reload 在共享桌面失败（fresh-wire-iso.log），重载测试也使用独立桌面后，五项专项与全量均通过（isolated-reload.log、fresh-input-desktop.xml）。独立桌面仍共享窗口站的系统剪贴板。两项原版测试仍标为未测。Windows 首轮 cview_test 超过 12 秒（fresh-mouse-wire.log），改为一次 BitBlt 后在内存中检查原 45000 个采样点，保留超时与像素阈值，另检查抓取是否成功。单独三轮 2.81 至 3.11 秒（cview-snapshot.log），完整复跑通过。旧版 t18/t19 六项见 `build/history/apps-original.xml`，仅启用 Helix 的重复注册分支见 `build/history/helix-only.xml`。隔离 XDG_STATE_HOME 后 Neovim 可写 ShaDa，避免首次失败的 E886 提示。v0.2.9 的 VT 和 Session 通过 258/258，脚本、渲染、输入、剪贴板和管道重载宿主合计通过 151/152，创建隔离窗口站被拒的剩余一项在沙盒通过。原 TUI 测试改用默认 Zig 缓存复跑通过（zig-tui-normal.log）。原始日志位于本地 build/history/。
 
 ## 终端与键盘
 
@@ -294,6 +294,8 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
 
   - Windows `--pipe` 默认 stderr 原先传出 ConPTY 的传输管道，旧 Zig 子进程无法设置控制台模式。改为让系统提供真实控制台句柄，仅在 `--stderr` 时继承第三条流。`pipe_stream` 对两类句柄增加 Win32 查询，修复前失败，修复后两端管道、托管与定时器各三轮通过。`build/history/rc12-eof` 复用 v0.2.9 `--eof-probe` 与三段脚本。初测默认两组退出 1，重定向两组诊断不匹配；修复后独立/托管 × 默认/重定向全部返回 52，0..255、FF6B00、诊断字节正确。通过现版窗口 F6 触发失败重载，F8 验证旧回调，F6 和 F7 成功重载后 F8 回传 k，窗口身份未变。此处未验证旧版专用 IPC 重载和截图接口。
 
+  - `build/history/rc12-eof/caller{,-fixed}.log` 复用 Zig --blocked-caller，独立和托管分别进入普通、系统菜单和移动循环。调用方异常退出时，修复前 6/6 残留，修复后 6/6 任务、客户端与窗口回收。手动关闭另六组均回收，返回 130，原断言 1 仍失败。新增 hosted_io 调用方退出回归。修复后 rc13-focused.log 三项通过，fixed13.log 原 EOF 四组仍通过。
+
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
 
 POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列上限 32 MiB，写入成功表示已入队。posix_interactive_contract 已验证不读输入时积压 1 MiB、拒绝超限批次、两秒内取消关闭及退出后拒绝写入。队列饱和时应答可能丢弃，持续压力与延迟仍待验收。
@@ -443,6 +445,11 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - `cfd8ce0`、`c18a0a0` 独立工作树 Release，证据 `build/history/rc8-*`、`rc9-*`。各自 Linux 120/120，Windows 170 通过、0 失败、锁屏跳过的 3 项在 Sandbox 通过。`c18a0a0` 的 Windows 候选 EXE 与构建结果一致，独立验证 8/8，实际 TOML 4/4，Linux 解包 6/6。`rc9-anchor` 三版轮换均 80×24，63/63 正常退出，1386 次可见观测成功。剔除各自首次，启动/按键/万行 P95（ms）旧 C 705.60/95.47/420.04，Zig 809.04/94.90/482.72，新版 370.65/94.73/500.18，门槛 846.72/113.88/504.05。新版万行仅余 3.87 ms，空闲后首批与连续第二批 P95 545.80/180.56 ms，子进程写入 P95 42.08/42.56 ms。两批 CPU 时间 P95 125 ms，旧版均为 93.75 ms。
 
   - `3426434`、`3e546f4` 各自干净 Release 通过 Windows 170 项、沙盒补测 3 项、Linux 120 项、解包 6 项。Windows 包均通过旧 Zig 两组共 16 次退出码与二进制输出检查、真实 TOML 4/4。`3e546f4` 独立包首次 7/8，单色 fastfetch 进程退出 0 但未取得有效帧，三次原样重跑各 8/8（见 `smoke-rc11` 与 `smoke-rc11-repeat*`），首轮原因未定。`rc10-anchor`、`rc11-anchor` 各 63/63 及 1386 次有效观测，均通过 P95 门槛。`3e546f4` 启动/按键/万行输出 P95（ms）旧 C 659.76/124.37/406.41，Zig 723.17/94.94/449.74，新版 367.38/94.77/465.37，上限 791.71/113.93/487.69。两批输出 CPU 时间 P95 125 ms，旧 C 78.12 ms、Zig 93.75 ms。Windows 与 Linux 的包及校验文件见 `build/history/candidate-3e546f4/`。
+
+  - `454fc99` 在独立工作树构建 Release，Windows 主机 170 项通过，锁屏跳过的 WARP、硬件恢复和合成在 Windows Sandbox 均返回 0，另测离屏恢复通过。Linux 120/120，解包 6/6。见 `build/history/rc12-{win,linux}.*`、`rc12-anchor`。本地 `candidate-454fc99` Windows 单文件冒烟 8/8、个人 TOML 4/4（含真实历史搜索、fastfetch 和窗口边缘），旧 Zig 退出码两组各 8/8，EOF 4/4。未发布。
+  - `rc12-eof` 仅在子进程移除 LOCALAPPDATA 强制系统 ConPTY，pipe_stream 通过，旧 Zig EOF 四组均超时退出 90。原始字节对照中内嵌版完整转发 DCS +q5846 ST，系统版仅转发后续标记，不能把系统回退计为等价。另用旧 Zig --blocked-output stderr 积压 65,575 字节，F8 后 WM_CLOSE 独立/托管分别 29/35 ms 关闭且回收任务，退出 130 与旧断言 1 不符。
+
+  - `rc12-anchor` 80×24 三版轮换 63 次，全部退出 0，1386/1386 帧。每版去首次后启动 20、按键 400、万行 40 个样本。旧 C/Zig/454fc99 P95（ms）启动 718.36/818.29/366.52，按键 95.25/95.03/94.93，万行 451.54/385.72/473.08。前两项通过，万行超过上限 462.86。最慢三次写入约 33–35 ms，不能定位提交到屏幕采样间的具体瓶颈。两批 CPU P95 为 109.38/93.75/140.62 ms，私有内存 P95 为 24.89/59.96/17.66 MiB。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

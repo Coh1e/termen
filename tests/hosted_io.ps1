@@ -246,6 +246,40 @@ TERMOLE_VALUE='中文=a=b'
     if (!$child.WaitForExit(4000) -or $blocked.StandardError.ReadToEnd()) {
         throw 'external child survived client or stderr leaked'
     }
+    # Losing the caller must cancel the task even when the client survives
+    # and no output is being drained. Closing stdin alone is tested separately.
+    $callerScript = @'
+$info = [Diagnostics.ProcessStartInfo]::new($env:TEST_EXE)
+$info.UseShellExecute = $false
+$info.RedirectStandardInput = $true
+$info.RedirectStandardOutput = $true
+$info.Arguments = $env:TEST_TARGET + '--pipe -- powershell.exe -NoProfile -NonInteractive -EncodedCommand ' + $env:TEST_CHILD
+$client = [Diagnostics.Process]::Start($info)
+[Console]::WriteLine("$($client.Id) $($client.StandardOutput.ReadLine())")
+$client.WaitForExit()
+'@
+    $writer = '[Console]::WriteLine($PID); $s=[Console]::OpenStandardOutput(); $b=[byte[]]::new(65536); while($true){$s.Write($b,0,$b.Length)}'
+    foreach ($target in @('',"--client $($server.Id) ")) {
+        $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',
+            '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($callerScript)))
+        $info.UseShellExecute = $false
+        $info.WorkingDirectory = $root
+        $info.RedirectStandardOutput = $true
+        $info.Environment['XDG_CONFIG_HOME'] = $root
+        $info.Environment['TEST_EXE'] = $Exe
+        $info.Environment['TEST_TARGET'] = $target
+        $info.Environment['TEST_CHILD'] = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($writer))
+        $caller = [Diagnostics.Process]::Start($info)
+        $clients += $caller
+        $line = $caller.StandardOutput.ReadLineAsync()
+        if (!$line.Wait(8000) -or $line.Result -notmatch '^(\d+) (\d+)$') { throw 'missing pipe process IDs' }
+        $client = [Diagnostics.Process]::GetProcessById([int]$Matches[1])
+        $task = [Diagnostics.Process]::GetProcessById([int]$Matches[2])
+        $clients += $client,$task
+        if ($task.WaitForExit(100)) { throw 'writer exited early' }
+        $caller.Kill()
+        if (!$client.WaitForExit(5000) -or !$task.WaitForExit(5000)) { throw "pipe survived caller $target" }
+    }
     # Keep the descendant off the pseudoconsole. Its lifetime must be
     # bounded by the session job, even when the root exits successfully.
     $treeCommand = @'

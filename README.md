@@ -1,6 +1,6 @@
 # Termole
 
-Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主入口，复用项目历史中的 C++ 终端状态机和会话管理代码。三个平台共用 C 软件渲染器。Windows x64 优先使用内嵌的 Microsoft ConPTY 1.25.261109001，Linux 和 macOS 使用 POSIX PTY。Windows 首次启动会话时将运行库释放到 `%LOCALAPPDATA%\Termole\conpty-1.25.261109001`，加载前核对两个文件的内容。缓存不可用或内容不符时回退到系统 ConPTY，部分系统版本会自行应答终端查询。
+Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主入口，复用项目历史中的 C++ 终端状态机和会话管理代码。三个平台共用 C 软件渲染器。Windows x64 优先使用内嵌的 Microsoft ConPTY 1.25.261109001，Linux 和 macOS 使用 POSIX PTY。Windows 首次启动会话时将运行库释放到 `%LOCALAPPDATA%\Termole\conpty-1.25.261109001`，加载前核对两个文件的内容。缓存不可用或内容不符时回退到系统 ConPTY，部分系统版本会自行应答或丢弃终端查询。实测 Windows 11 的系统 ConPTY 未转发 XTGETTCAP 查询（DCS +q5846），等待应答的程序会超时。遇到这种情况，请检查上述缓存目录是否可写、运行库文件是否完整。
 
 ## 下载与启动
 
@@ -50,7 +50,7 @@ printf 'hello\n' | ./build/native/termole --pipe -e cat
 
 在 Linux 上，开启这一选项后，配置的 `shell` 按直接执行的命令和参数解析，支持引号和反斜杠转义。需要变量展开或管道时请显式调用 Shell，例如 `shell = "bash -c 'echo $HOME'"`。
 
-`--pipe` 要求提供命令。子进程的标准输入和输出连接调用方，标准错误默认在窗口中显示。添加 `--stderr` 可将标准错误也交给调用方。Linux 需要可用的 X11 显示器。
+`--pipe` 要求提供命令。子进程的标准输入和输出连接调用方，标准错误默认在窗口中显示。添加 `--stderr` 可将标准错误也交给调用方。Windows 下，关闭标准输入后仍可通过窗口交互。启动 `--pipe` 的调用进程退出时，Termole 会结束对应任务。Linux 需要可用的 X11 显示器。
 
 ## 在 C 宿主中执行脚本
 

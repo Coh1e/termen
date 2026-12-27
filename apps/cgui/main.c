@@ -1,5 +1,6 @@
 #include "common/diagnostic.h"
 #include "common/render_batch.h"
+#include "common/win_pipe_caller.h"
 #include "session/view_notify.h"
 #include "main.h"
 #include <dwmapi.h>
@@ -38,6 +39,7 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
     }
 }
 static _Thread_local bool closed_by_user;
+static _Thread_local HANDLE pipe_caller;
 
 static bool open_url(const launch_command *cmd)
 {
@@ -322,7 +324,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         return 0;
     case WM_TIMER:
         if (wparam == 1) {
-            if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) {
+            if ((hosted_mode && !hosted_mode->alive(hosted_mode->context)) ||
+                (pipe_caller && WaitForSingleObject(pipe_caller,0)==WAIT_OBJECT_0)) {
+                SendMessageW(window,WM_CANCELMODE,0,0);
                 DestroyWindow(window);
                 return 0;
             }
@@ -919,7 +923,18 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     STARTUPINFOW startup = {0};
     GetStartupInfoW(&startup);
     int show = startup.dwFlags & STARTF_USESHOWWINDOW ? startup.wShowWindow : SW_SHOWNORMAL;
+    if (!hosted_mode && cli->pipe_io) {
+        pipe_caller=win_pipe_caller();
+        if (!pipe_caller) {
+            if (shell_args) LocalFree(shell_args);
+            return 1;
+        }
+    }
     int result = termole_cgui_run(GetModuleHandleW(NULL), &options, show);
+    if (pipe_caller) {
+        CloseHandle(pipe_caller);
+        pipe_caller=NULL;
+    }
     if (!hosted_mode) share_stop();
     if (shell_args) LocalFree(shell_args);
     return result;
