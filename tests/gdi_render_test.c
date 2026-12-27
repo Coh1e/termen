@@ -255,6 +255,87 @@ static bool warp_stripes(termole_vt *vt,int ch,bool erase_middle,const termole_f
            termole_vt_frame(vt,frame)==TERMOLE_CORE_OK && (*frame)->extended;
 }
 
+static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_vt *vt,
+                        uint32_t *software,uint32_t *original)
+{
+    const char text[]="\033c\033[?25lH \033[1mH \033[0m😀\033[1m😀";
+    const termole_frame *frame=NULL;
+
+    for (int gamma=0;gamma<2;gamma++) {
+        startup_config cfg={0};
+        char toml[256];
+        snprintf(toml,sizeof toml,"[main]\nfont='Consolas:pixelsize=32:antialias=false, Segoe UI Emoji:antialias=true'\n"
+                 "font-bold='Consolas:antialias=true'\ngamma-correct-blending=%s",gamma ? "true" : "false");
+        if (!config_read_text(toml,&cfg) || cfg.face_sizes.gamma_correct!=gamma) {
+            check(0,"mixed font TOML and gamma");
+            return;
+        }
+        cfg.face_sizes.surface_depth=8;
+        termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas,Segoe UI Emoji",32,0,&cfg.face_sizes,(termole_zoom){0},96);
+        if (!r) { check(0,"mixed face renderer"); return; }
+        int cw=termole_gdi_cell_width(r),ch=termole_gdi_cell_height(r);
+        if (8*cw>w || 2*ch>h ||
+            termole_vt_resize_grid(vt,8,2,cw,ch)!=TERMOLE_CORE_OK ||
+            termole_vt_feed(vt,text,sizeof text-1)!=TERMOLE_CORE_OK ||
+            termole_vt_frame(vt,&frame)!=TERMOLE_CORE_OK) {
+            check(0,"mixed face grid");
+            termole_gdi_destroy(r);
+            return;
+        }
+        termole_gdi_colors(r,0xffffff,0);
+        termole_gdi_paint_client(r,dc,frame,1,w,h);
+        GdiFlush();
+        memcpy(software,pixels,(size_t)w*h*sizeof *pixels);
+        if (!gamma) memcpy(original,software,(size_t)w*h*sizeof *pixels);
+        int solid=0,aliased=0,smooth=0,yellow[2]={0},changed=0,hard_changed=0;
+        for (int y=0;y<ch;y++) for (int x=0;x<cw;x++) {
+            uint32_t a=pixels[y*w+x]&0xffffff,b=pixels[y*w+2*cw+x]&0xffffff;
+            solid+=a==0xffffff;
+            aliased+=a!=0 && a!=0xffffff;
+            smooth+=b!=0 && b!=0xffffff;
+            changed+=b!=(original[y*w+2*cw+x]&0xffffff);
+            hard_changed+=a!=(original[y*w+x]&0xffffff);
+        }
+        if (gamma) check(changed && !hard_changed,"gamma changes smooth edges only");
+        for (int i=0;i<2;i++) for (int x=0;x<2*cw;x++) {
+            uint32_t p=pixels[ch/2*w+(4+2*i)*cw+x];
+            yellow[i]+=((p>>16)&255)>180 && ((p>>8)&255)>100 && (p&255)<100;
+        }
+        check(solid && !aliased && smooth,"mixed regular and bold smoothing");
+        check(yellow[0]>=4 && yellow[1]>=4,"configured and fallback color emoji");
+        win_surface *s=termole_gdi_surface(r);
+        if (win_surface_draw(s,window,pixels,w,h,8,1,D3D_DRIVER_TYPE_WARP)) {
+            IDXGISwapChain *chain=s->chain;
+            termole_gdi_colors(r,0xffffff,0xff0000);
+            termole_gdi_present(r,window,dc,frame,1,w,h);
+            check(s->chain==chain && termole_gdi_replay(r,dc,w,h) && GdiFlush() &&
+                  (pixels[w*h-1]&0xffffff)==0xff0000 && read_surface_pixels(s,8,pixels),
+                  "mixed WARP red background");
+            termole_gdi_colors(r,0xffffff,0);
+            termole_gdi_present(r,window,dc,frame,1,w,h);
+            check(s->chain==chain && read_surface_pixels(s,8,software),"mixed WARP pixels match software after background change");
+            const char hearts[]="\033[0m\033[2J\033[H❤\xef\xb8\x8f\033[1;4H❤\xef\xb8\x8e";
+            if (termole_vt_feed(vt,hearts,sizeof hearts-1)==TERMOLE_CORE_OK &&
+                termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK) {
+                termole_gdi_colors(r,0xffffff,0x0000ff);
+                termole_gdi_paint_client(r,dc,frame,1,w,h);
+                GdiFlush();
+                int reds=0,whites=0;
+                for (int x=0;x<2*cw;x++) {
+                    uint32_t p=pixels[ch/2*w+x];
+                    reds+=((p>>16)&255)>160 && ((p>>8)&255)<120 && (p&255)<120;
+                    whites+=(pixels[ch/2*w+3*cw+x]&0xffffff)==0xffffff;
+                }
+                check(reds>=4 && whites>=4 && (pixels[w*h-1]&0xffffff)==0xff,
+                      "VS16 color heart and VS15 text heart on blue");
+                termole_gdi_present(r,window,dc,frame,1,w,h);
+                check(s->chain==chain && read_surface_pixels(s,8,pixels),"WARP and software hearts match");
+            } else check(0,"heart variation frame");
+        } else check(0,"mixed WARP setup");
+        termole_gdi_destroy(r);
+    }
+}
+
 static void warp_scene(unsigned requested)
 {
     enum { w=180,h=96 };
@@ -408,6 +489,7 @@ static void warp_scene(unsigned requested)
         }
         check(exact,"middle stripe reveals selection only when erased");
     }
+    if (requested==8) mixed_faces(window,dc,pixels,w,h,shifted,base,before);
 done:
     if (shifted) termole_vt_free(shifted);
     if (vt) termole_vt_free(vt);
