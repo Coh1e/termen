@@ -121,7 +121,7 @@ struct Channel {
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
 constexpr TextView client_base_tag=ARG("--client-base=");
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve,bool& script)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve)
 {
     auto path=[&](Text& value) {
         if (value.empty()) return false;
@@ -153,8 +153,13 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         }
         else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
                  arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
-            if (arg==ARG("--script")) script=true;
             if (++i==args.size() || !path(args[i])) return false;
+        }
+        else if (arg.starts_with(ARG("--working-directory=")) || arg.starts_with(ARG("--config="))) {
+            const auto start=arg.find('=')+1;
+            Text value=arg.substr(start);
+            if (!path(value)) return false;
+            if (resolve) args[i].replace(start,Text::npos,value);
         }
         else if (arg==ARG("-l") || arg==ARG("--log-colorize") ||
                  arg==ARG("-lauto") || arg==ARG("--log-colorize=auto")) {
@@ -165,7 +170,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         else if (arg==ARG("-d") || arg==ARG("--log-level")) ++i;
         else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
         else if (arg==ARG("--env") || arg==ARG("-t") || arg==ARG("--term") || arg==ARG("-o") || arg==ARG("--override")) ++i;
-        else if (arg.starts_with(ARG("--override="))) continue;
+        else if (arg.starts_with(ARG("--override=")) || arg.starts_with(ARG("--term="))) continue;
         else if (arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
                  arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;
         else if (arg.starts_with(ARG("--window-size-chars=")) ||
@@ -306,9 +311,8 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     }
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    bool script=false;
-    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false,script) ||
-        (directory && !script) || snapshot!=(forward!=0)) return;
+    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false) ||
+        snapshot!=(forward!=0)) return;
     for (auto i : {std::max(detach,forward),std::min(detach,forward)})
         if (i) args.erase(args.begin()+i);
     platform::ScopedClientEnvironment scope(base);
@@ -346,8 +350,7 @@ int launch(int argc,share_char **argv)
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    bool script=false;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,script)) return 2;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true)) return 2;
     Text payload;
     if (forward) {
         payload.push_back(0);
@@ -370,11 +373,9 @@ int launch(int argc,share_char **argv)
 #endif
         payload.push_back(0);
     }
-    if (script) {
-        payload+=client_base_tag;
-        payload+=std::filesystem::current_path().native();
-        payload.push_back(0);
-    }
+    payload+=client_base_tag;
+    payload+=std::filesystem::current_path().native();
+    payload.push_back(0);
     // The server has a different stderr and may have a different NO_COLOR.
     // Prefix the default before explicit flags so the last option wins.
     if (app_log_auto_color()) {

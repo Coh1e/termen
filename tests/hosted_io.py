@@ -152,6 +152,25 @@ with tempfile.TemporaryDirectory() as directory:
         work = root / "目录 space"
         work.mkdir()
         (work / "marker").touch()
+        (work / "配置=a.toml").write_text("[environment]\nTERMOLE_PATH_MARK='config'\n")
+        (work / "sub=dir").mkdir()
+        (work / "sub=dir" / "inside").touch()
+        (work / "relative.toml").write_text("[main]\nworking-directory='sub=dir'\n")
+        for options, marker in [([], "marker"), (["-c", "relative.toml"], "inside"),
+                                (["--override=working-directory=sub=dir"], "inside")]:
+            result = sp.run([exe, "--client", str(server.pid), *options, "--", "/bin/sh", "-c",
+                             'test -f "$1" && exit 39; exit 52', "probe", marker],
+                            cwd=work, env=env, capture_output=True, timeout=5)
+            assert result.returncode == 39, (options, result.returncode, result.stderr)
+        for hosted in (False, True):
+            prefix = [exe] + (["--client", str(server.pid)] if hosted else [])
+            result = sp.run(prefix + ["--config=配置=a.toml", "--working-directory=sub=dir",
+                                      "--override=term=overridden", "--term=term-client",
+                                      "--", "/bin/sh", "-c",
+                                      'test -f inside && test "$TERM" = term-client && '
+                                      'test "$TERMOLE_PATH_MARK" = config && exit 38; exit 51'],
+                            cwd=work, env=env, capture_output=True, timeout=5)
+            assert result.returncode == 38, (hosted, result.returncode, result.stderr)
         checked = sp.run([exe, "-dinfo", "-C", "-o", "title=1024", "--override=locked-title=true"],
                          cwd=root, env=env, capture_output=True, timeout=3)
         assert checked.returncode == 0 and checked.stderr == b"termole: configuration valid\n" and not checked.stdout

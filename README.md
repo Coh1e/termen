@@ -415,7 +415,9 @@ Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听�
 
 在仓库根目录运行 `termole --client PID --js examples/tui/hello.js`，将 PID 换成上一步的数字。Windows 和 Linux 的 Server 可以同时运行多个脚本窗口。需要标准流时，在 `--js` 前加 `--pipe`，再加 `--stderr` 可单独接收诊断。脚本参数写在文件名后的 `--` 之后。客户端等待脚本结束并返回退出码，断开客户端会关闭对应窗口。
 
-外部程序用 `termole --client PID -D . -- PROGRAM ARG`。例如 Windows 使用 `termole --client PID -D . -- cmd.exe /d`，Linux 使用 `termole --client PID -D . -- /bin/bash`。显式指定的相对目录按客户端所在目录解析。客户端等待程序退出并返回其退出码。
+外部程序用 `termole --client PID -- PROGRAM ARG`。例如 Windows 使用 `termole --client PID -- cmd.exe /d`，Linux 使用 `termole --client PID -- /bin/bash`。客户端等待程序退出并返回其退出码。
+
+未指定工作目录时，程序从客户端所在目录启动。TOML、脚本和命令行里的相对工作目录也从这里解析。例如 `termole --client PID --config=dev.toml --working-directory=src --term=xterm -- PROGRAM` 会读取客户端当前目录的 `dev.toml`，在其 `src` 子目录启动程序。升级后请用新版可执行文件重新启动 Server，以便接收客户端目录。
 
 外部程序默认继承 Server 的环境。加 `-E` 或 `--client-environment` 后，客户端会把完整环境快照发送给指定的 Server，可能包含凭据等敏感值，请只对可信的 Server 使用。仅 Server 设置的变量不会传给该程序。终端环境清理规则仍然生效。TOML、脚本和 `--env NAME=VALUE` 可依次覆盖基础环境。可与 `-N` 同时使用。
 

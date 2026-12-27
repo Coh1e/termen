@@ -2000,6 +2000,14 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
         app_log(APP_ERROR,"termole: configuration disappeared, keeping previous settings\n");
         return false;
     }
+    // A hosted session inherits its caller's directory even without a script.
+    // Seed it before script evaluation so immediate launches use the same base.
+    if (client_base && !candidate.has_directory) {
+        size_t len=path_len(client_base);
+        if (len>=sizeof candidate.directory/sizeof *candidate.directory) return false;
+        memcpy(candidate.directory,client_base,(len+1)*sizeof *client_base);
+        candidate.has_directory=true;
+    }
     script_host *loaded=NULL;
     if (script && !script_load_candidate(active,script,&candidate,&loaded,previous!=NULL)) return false;
     if (!script_can_transfer(active,host ? loaded : NULL)) {

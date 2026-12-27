@@ -600,6 +600,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - 371a879 Release 全量 Linux 122/122，Windows 编辑器 6 项和其他 167 项通过，4 项因宿主锁屏跳过后在隔离桌面使用干净构建补验通过（backdrop=1，仅透明回退）。干净工作树打包 Windows SHA256 3D402D0E7334B1E2E5B26FF9A58CFA2EC4B86E791CCFF570EC83BF516CE13246，最小 PATH 安装副本 12 项、hosted_io 和窗口几何 12 组通过；Linux 归档 SHA256 21280EEE66C6043ABE937492C56C8701F104EA3CC3CFB2B4AE3E02E9CC5DBA49，解包独立 7/7、带夹具 62/62。见 build/history/rc56-*、rc56pack-*、smoke-rc56pack-min、candidate-371a879。
 
+  - rc57 双端复现托管 --config=、--working-directory=、--term= 组合退出 2，另验未指定工作目录时找不到客户端目录标记。按 v0.2.9 config.zig:485 将客户端目录用于默认值及相对路径解析，保持 Server 配置发现根独立。两端 hosted_io 各三轮通过，验证 TOML、覆盖项、中文空格和内嵌等号、TERM 优先级。见 build/history/rc57-before-*、rc57-cwd-before-*、rc57-cwd-after-*。新客户端应配套重启 Server。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

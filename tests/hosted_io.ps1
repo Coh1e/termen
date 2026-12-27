@@ -156,6 +156,33 @@ fullscreen='F7'
     if ($timed.StandardOutput.BaseStream.ReadByte() -ne -1) { throw 'timing leaked to stdout' }
     $work = New-Item -ItemType Directory -Path "$root/目录 space"
     Set-Content "$work/marker" 'ok'
+    Set-Content "$work/配置=a.toml" "[environment]`nTERMOLE_PATH_MARK='config'"
+    $null = New-Item -ItemType Directory "$work/sub=dir"
+    Set-Content "$work/sub=dir/inside" ok
+    Set-Content "$work/relative.toml" "[main]`nworking-directory='sub=dir'"
+    foreach ($sourceKind in 'default','config','override') {
+        $options = @('--client',"$($server.Id)")
+        if ($sourceKind -eq 'config') { $options += @('-c','relative.toml') }
+        if ($sourceKind -eq 'override') { $options += '--override=working-directory=sub=dir' }
+        $marker = if ($sourceKind -eq 'default') { 'marker' } else { 'inside' }
+        $probe = Start-HostedProbe ($options + @('--','cmd.exe','/d','/c',"if exist $marker exit 39")) $work.FullName
+        $clients += $probe
+        if (!$probe.WaitForExit(5000) -or $probe.ExitCode -ne 39) {
+            throw "client directory source=$sourceKind exit=$($probe.ExitCode)"
+        }
+    }
+    foreach ($hosted in $false,$true) {
+        $options = @()
+        if ($hosted) { $options += @('--client',"$($server.Id)") }
+        $options += @('--config=配置=a.toml','--working-directory=sub=dir','--override=term=overridden',
+            '--term=term-client','--','cmd.exe','/d','/c',
+            'if exist inside if "%TERM%"=="term-client" if "%TERMOLE_PATH_MARK%"=="config" exit 38')
+        $probe = Start-HostedProbe $options $work.FullName
+        $clients += $probe
+        if (!$probe.WaitForExit(5000) -or $probe.ExitCode -ne 38) {
+            throw "inline options hosted=$hosted exit=$($probe.ExitCode)"
+        }
+    }
     Set-Content "$work/cwd.cmd" '@exit /b 42' -Encoding ascii
     $source = Get-Content "$PSScriptRoot/hosted_directory.js" -Raw -Encoding utf8
     $scripts = New-Item -ItemType Directory -Path "$root/scripts"
