@@ -253,6 +253,33 @@ static void search_bindings() {
     press(27);
 }
 
+static void live_search() {
+    Fixture t(20,2);
+    termole_find f{};
+    auto op=[&](int action,const std::string& text="") {
+        return find_apply(t.vt,&f,action,text.data(),text.size(),-1);
+    };
+    CHECK(op(FIND_BEGIN) && op(FIND_INSERT,"Foo") && !f.hit.total);
+    t.feed("Foo");
+    CHECK(op(MODE_EXTEND_CHAR) && f.hit.total==1);
+    CHECK(std::string(f.query,f.length)=="Foo");
+    const auto revision=f.revision;
+    t.feed(" Foo");
+    t.feed("!");
+    CHECK(f.revision==revision && f.hit.total==1);
+    CHECK(op(FIND_REFRESH) && f.revision!=revision && f.hit.total==2);
+    CHECK(!op(FIND_REFRESH));
+    t.feed("\rbar bar");
+    CHECK(op(MODE_COMMIT) && !f.active && f.hit.first<0);
+    size_t length=0;
+    CHECK(termole_vt_selected_text(t.vt,nullptr,0,&length)==TERMOLE_CORE_INVALID_STATE);
+    CHECK(!op(FIND_REFRESH));
+    CHECK(op(FIND_BEGIN) && op(FIND_INSERT,"bar") && f.hit.total==2);
+    t.feed("\rBAR BAR");
+    CHECK(op(MODE_COMMIT) && !f.active && t.selected()=="BAR");
+    CHECK(!op(FIND_REFRESH));
+}
+
 static void editor() {
     Fixture t(24, 4);
     termole_find f{};
@@ -366,6 +393,7 @@ int main() {
     bottom_scroll();
     search_bindings();
     editor();
+    live_search();
     extensions();
     restoration();
     Fixture u(40, 3);

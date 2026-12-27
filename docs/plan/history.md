@@ -537,7 +537,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4911 | modified printable keys accept one Unicode scalar from Windows | 通过 | keyboard | ToUnicodeEx 返回值解析，中文、代理对、孤立代理项、两个字符、死键和异常长度 |
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | Windows ConPTY 子进程切换高位、普通和 ESC 前缀模式并用 ReadConsoleW 核对中英文及适用的代理对，rc4-ctrl/control.xml 连过三次。原用例附带的闪窗、指针和 AppID 断言未在同一进程复现 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
-| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search | 双端通过确认时重查被覆盖的命中，按绘制刷新，未核对旧版定时合并 |
+| src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search、windows_hint、x11_search_ime | 旧版用 150 ms 定时器，现版按绘制刷新。两次输出合并刷新，重复刷新无工作，提交后不再刷新。Windows 在重绘前提交，X11 检查命中、失效与退出像素。双端无命中保留原主选区，大小写变化时提交最新文本。 |
 | src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | software、windows_opacity | 通过。四组开关组合验证模糊条件，窗口检查 DWM 属性和预乘背景。6f9e94a 在独立 Windows 沙盒通过 windows_composition，透明模式两组细/粗对比 127/127，不透明模式 0/0。 |

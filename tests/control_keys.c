@@ -900,6 +900,16 @@ static int hint_child(void)
             char ch;
             if (!ReadFile(input,&ch,1,&n,NULL) || n!=1 || ch!=*p) return 95+i;
         }
+        if (i==1) {
+            const char *updates[]={"\033[12;1HFoo\033]2;live-1\a"," Foo!\033]2;live-2\a",
+                                   "\rbar bar\033]2;live-3\a","\rBAR BAR\033]2;live-4\a"};
+            for (unsigned j=0;j<ARRAYSIZE(updates);++j) {
+                char ch;
+                DWORD size=(DWORD)strlen(updates[j]);
+                if (!ReadFile(input,&ch,1,&n,NULL) || n!=1 || ch!='1'+(int)j ||
+                    !WriteFile(output,updates[j],size,&n,NULL) || n!=size) return 100+j;
+            }
+        }
         if (i==2 && !WriteFile(output,"\033[?2004l",8,&n,NULL)) return 99;
     }
     return 42;
@@ -930,6 +940,23 @@ static int search_selection(termole_cview *view,const char *expected)
     if (!ok) fprintf(stderr,"search expected '%s', got '%.*s'\n",expected,(int)length,text ? text : "");
     termole_free(text);
     return ok;
+}
+
+static int live_update(termole_session *session,char step)
+{
+    char expected[]="live-0";
+    expected[5]=step;
+    if (termole_session_write(session,&step,1)!=TERMOLE_STATUS_OK) return 0;
+    /* Acknowledge the output without pumping WM_PAINT before commit. */
+    for (int i=0;i<200;++i) {
+        char *title=NULL;
+        int ready=termole_session_get_title(session,&title,NULL)==TERMOLE_STATUS_OK &&
+                  title && !strcmp(title,expected);
+        termole_free(title);
+        if (ready) return 1;
+        Sleep(10);
+    }
+    return 0;
 }
 
 static int hint_window(termole_session *session,termole_cview *view,termole_cview_options options)
@@ -1012,6 +1039,20 @@ static int hint_window(termole_session *session,termole_cview *view,termole_cvie
     if (!hint_key(view,'R',1,1) || !hint_key(view,VK_INSERT,1,0) ||
         !hint_key(view,'R',0,1) || !search_selection(view,"One") ||
         !hint_key(view,VK_ESCAPE,0,0) || !clip_equals(L"one")) return 58;
+    if (!hint_key(view,'R',1,1) || !seed_clipboard(L"Foo") || !hint_key(view,'V',0,1) ||
+        !live_update(session,'1') || !hint_key(view,VK_RIGHT,1,0) ||
+        !search_selection(view,"Foo")) return 59;
+    if (!live_update(session,'2') || !hint_key(view,'R',0,1) ||
+        !search_selection(view,"Foo") || !live_update(session,'3') ||
+        !hint_key(view,VK_RETURN,0,0)) return 60;
+    if (!hint_key(view,'R',1,1) || !hint_key(view,VK_INSERT,1,0) ||
+        !search_selection(view,"One")) return 61;
+    if (!hint_key(view,'U',0,1) || !seed_clipboard(L"bar") || !hint_key(view,'V',0,1) ||
+        !search_selection(view,"bar") || !live_update(session,'4') ||
+        !hint_key(view,VK_RETURN,0,0) || !search_selection(view,"BAR")) return 62;
+    if (!hint_key(view,'R',1,1) || !hint_key(view,VK_INSERT,1,0) ||
+        !search_selection(view,"BAR") || !hint_key(view,VK_ESCAPE,0,0) ||
+        !clip_equals(L"bar")) return 63;
     SetKeyboardState(state);
     drag_text(hwnd,px+1,py+3*h+1,w,0,6);
     SendMessageW(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px+1+w*6,py+3*h+1));

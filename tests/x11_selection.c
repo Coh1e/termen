@@ -84,17 +84,22 @@ static void shortcut(Display *d,Window win,KeySym key)
         key==XK_Insert || key==XK_slash || key==XK_Page_Up || key==XK_Page_Down ? ShiftMask : ControlMask|ShiftMask);
 }
 
-static int selected(Display *d,Window win,int x,unsigned long color)
+static int wait_pixel(Display *d,Window win,int x,int y,unsigned long color)
 {
     for (int i=0;i<100;++i) {
         delay();
-        XImage *image=XGetImage(d,win,x,1,1,1,AllPlanes,ZPixmap);
+        XImage *image=XGetImage(d,win,x,y,1,1,AllPlanes,ZPixmap);
         if (!image) return 0;
         int ok=XGetPixel(image,0,0)==color;
         XDestroyImage(image);
         if (ok) return 1;
     }
     return 0;
+}
+
+static int selected(Display *d,Window win,int x,unsigned long color)
+{
+    return wait_pixel(d,win,x,1,color);
 }
 
 static int clipboard_text(Display *d,Window win,Atom selection,const char *expected)
@@ -574,6 +579,36 @@ static int search_ime(Display *d, Window win)
     chord(d,win,XK_Return,0);
     if (!clipboard_text(d,win,XA_PRIMARY,"选区🦀clip board") ||
         XGetSelectionOwner(d,clip)!=owner) return 122;
+    fputs("\033[2J\033[H\033[?25l\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n") || !selected(d,win,1,0x123456)) return 124;
+    shortcut(d,win,XK_r);
+    chord(d,win,XK_v,ControlMask);
+    if (!answer_search_paste(d,owner,clip,"Foo")) return 125;
+    XWindowAttributes area;
+    if (!XGetWindowAttributes(d,win,&area)) return 133;
+    int x=area.width-1,y=area.height-1;
+    if (!wait_pixel(d,win,x,y,0xcc6666)) return 134;
+    fputs("Foo",stdout);
+    fflush(stdout);
+    if (!selected(d,win,1,0x265b98) || !wait_pixel(d,win,x,y,0xf0c674)) return 126;
+    fputs("\rbar\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n") || !selected(d,win,1,0x123456) ||
+        !wait_pixel(d,win,x,y,0xcc6666)) return 127;
+    chord(d,win,XK_Return,0);
+    if (!wait_pixel(d,win,x,y,0x123456) ||
+        !clipboard_text(d,win,XA_PRIMARY,"选区🦀clip board")) return 128;
+    shortcut(d,win,XK_r);
+    chord(d,win,XK_v,ControlMask);
+    if (!answer_search_paste(d,owner,clip,"bar")) return 129;
+    XFlush(d);
+    if (!selected(d,win,1,0x265b98)) return 130;
+    fputs("\rBAR\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n")) return 131;
+    chord(d,win,XK_Return,0);
+    if (!clipboard_text(d,win,XA_PRIMARY,"BAR") || XGetSelectionOwner(d,clip)!=owner) return 132;
     XDestroyWindow(d,owner);
     fputs("\033[5n",stdout);
     fflush(stdout);
