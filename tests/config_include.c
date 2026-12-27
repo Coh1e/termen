@@ -183,6 +183,33 @@ int main(void)
     CHECK(!strcmp(cfg.title, "deep"));
     CHECK(save("second.toml","[environment]\nFROM='second'\n[scrollback]\nmultiplier=7"));
     CHECK(save("invalid-layer.toml","[environment]\nFROM='bad'\n[main]\nunknown=true"));
+    const char sources[]="SOURCE=base\0SOURCE=second\0SOURCE=base\0SOURCE=second";
+    CHECK(save("merge-base.toml","[environment]\nSOURCE='base'\n[colors]\nforeground='abcdef'"));
+    CHECK(save("merge-one.toml","[main]\ninclude='~/merge-base.toml'\n[colors]\nbackground='ffffff'"));
+    CHECK(save("merge-two.toml","[environment]\nSOURCE='second'\n[colors]\nbackground='aaffee'"));
+    CHECK(save("merge-root.toml","[colors]\nforeground='123456'\n[main]\n"
+               "include=['~/merge-one.toml','~/merge-two.toml']\ninitial-window-size-pixels='700x500'"));
+    CHECK(config_prepare(PATH_ARG("merge-root.toml"),NULL,NULL,&cfg));
+    CHECK(cfg.client_width==700 && cfg.client_height==500 && cfg.background==0xaaffee &&
+          cfg.foreground==0x123456 && cfg.child_env_count==2 &&
+          !memcmp(cfg.child_env,sources,sizeof("SOURCE=base\0SOURCE=second")));
+    CHECK(save("merge-bad.toml","[environment]\nSOURCE='leak'\n[colors]\nbackground='invalid'"));
+    CHECK(save("merge.js","termole.set('main.include','~/merge-base.toml');"
+               "try {termole.set('main.include','~/merge-bad.toml');}"
+               "catch {termole.set('colors.background','443322');}"));
+    const config_char *size_override[]={PATH_ARG("main.initial-window-size-chars=44x12")};
+    CHECK(config_prepare_options(PATH_ARG("merge-root.toml"),PATH_ARG("merge.js"),NULL,NULL,
+                                 &cfg,NULL,NULL,size_override,1));
+    CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==44 && cfg.rows==12 &&
+          cfg.background==0x443322 && cfg.foreground==0xabcdef && cfg.child_env_count==3 &&
+          !memcmp(cfg.child_env,sources,sizeof("SOURCE=base\0SOURCE=second\0SOURCE=base")));
+    CHECK(save("merge-one.toml","[main]\ninclude='~/merge-root.toml'"));
+    CHECK(!config_assign(&cfg,"main","include","~/merge-root.toml"));
+    CHECK(cfg.background==0x443322 && cfg.child_env_count==3 &&
+          !memcmp(cfg.child_env,sources,sizeof("SOURCE=base\0SOURCE=second\0SOURCE=base")));
+    CHECK(config_assign(&cfg,"main","include","~/merge-two.toml"));
+    CHECK(cfg.background==0xaaffee && cfg.child_env_count==4 &&
+          !memcmp(cfg.child_env,sources,sizeof sources));
     CHECK(save("blank.toml","[main]"));
     CHECK(save("opacity.js",
         "termole.set('colors.alpha',0.125);termole.set('colors.alpha-mode','all');"

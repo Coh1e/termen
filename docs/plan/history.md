@@ -144,8 +144,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1560 | word separators retain whitespace with empty or Unicode punctuation | 通过 | config、reflow、windows_reload、x11_selection | 空串、Unicode、类型错误与窗口选词通过 |
 | src/config.zig:1572 | history indicator validates position, single line text and color pair | 通过 | config | 双端通过 |
 | src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 通过 | config | 双端通过 |
-| src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 通过 | config_include | 部分覆盖 |
-| src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 通过 | config_include | 部分覆盖 |
+| src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 通过 | config_include | 同一文件两次加载生效，根加 127 个同级导入成功，再加一个失败。16 层成功，17 层拒绝，后续独立加载正常 |
+| src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 通过 | config_include | 嵌套和同级导入、局部颜色、脚本重载和错误回滚、700×500 像素被 CLI 44×12 字符覆盖、循环导入后保持原值及恢复。核对环境变量完整有序列表 |
 | src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求，x11_window_manager 验证 Fluxbox 实际切换、还原和 PTY 尺寸 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
@@ -575,7 +575,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制。现版没有旧 clipboardRead 和 clipboardWrite，待确认权限契约 |
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | windows_words、search | 隔离桌面首次绘制前后双击、Ctrl 双击与搜索扩展共用四组分隔符。两端核对查询文本 |
-| src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
+| src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 共 17 组逐次核对当前选区和内部主选区、松键后拖动和捕获释放，X11 读 PRIMARY |
 | src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 通过 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过。windows_wheel_axes 配置左右滚轮映射，交替注入两轴半格事件。3b29a71 第 2–4 步丢失余量，分轴累计后偏移 0、0、1、2、1、0 连续五轮通过（wheel-repeat.log） |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 通过 | windows_words、windows_reload、x11_wheel_reload、x11_overlay_palette | Windows 验主选区粘贴、冲突拒绝、改键后中键放大消息和 Ctrl+中键粘贴、Ctrl 滚轮放大还原。X11 验主选区进入查询后匹配状态变化 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 通过 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |

@@ -115,6 +115,17 @@ struct termole_cview {
 };
 
 #ifdef TERMOLE_TEST_POINTER
+bool probe_selection_dragging(const termole_cview *view)
+{
+    return view->selection_drag != 0;
+}
+
+bool probe_primary_matches(const termole_cview *view,const char *expected)
+{
+    return view->primary_text && view->primary_size==strlen(expected) &&
+           !memcmp(view->primary_text,expected,view->primary_size);
+}
+
 bool probe_pointer_position(HWND window,POINT *screen);
 void probe_set_pointer(HCURSOR cursor);
 #define set_pointer probe_set_pointer

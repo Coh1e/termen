@@ -373,6 +373,9 @@ static int wait_edge(HWND view,HDC copy,COLORREF expected)
     return 0;
 }
 
+bool probe_selection_dragging(const termole_cview *view);
+bool probe_primary_matches(const termole_cview *view,const char *expected);
+
 static int gesture_probe(HWND hwnd,int cw,int ch)
 {
     termole_cview *view=(termole_cview*)GetWindowLongPtrW(hwnd,GWLP_USERDATA);
@@ -392,12 +395,17 @@ static int gesture_probe(HWND hwnd,int cw,int ch)
                 SendMessageW(hwnd,WM_MOUSEMOVE,held,at);
             }
             SendMessageW(hwnd,g->right ? WM_RBUTTONUP : WM_LBUTTONUP,mods,at);
-            if (GetCapture()==hwnd) return 0;
+            if (GetCapture()==hwnd || probe_selection_dragging(view)) return 0;
         }
         char *text=NULL;
         size_t len=0;
         int ok=termole_cview_get_selection_text(view,&text,&len)==TERMOLE_STATUS_OK &&
             len==strlen(g->expected) && !memcmp(text,g->expected,len);
+        if (ok && !probe_primary_matches(view,g->expected)) {
+            fprintf(stderr,"gesture %zu primary selection mismatch\n",i);
+            termole_free(text);
+            return 0;
+        }
         if (!ok) fprintf(stderr,"gesture %zu got [%.*s] expected [%s]\n",i,(int)len,text ? text : "",g->expected);
         termole_free(text);
         if (!ok) return 0;
