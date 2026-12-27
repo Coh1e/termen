@@ -314,12 +314,19 @@ static int child(void)
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
     const wchar_t *expect[] = {L"\033]11;rgb:2828/2c2c/3434\a\033[?997;1n?\033[?997;2n.",L"X\033[A.",L"\033[A\033[A.",L"X.",L"X\033[A\033[A."};
+    const char blink[]="\033[1;7H\033[5;38;2;0;255;0mX\033[0m\033[1;6H";
     SHORT width[5]={0};
     for (int i=0;i<5;++i) {
         for (const wchar_t *p=expect[i];*p;++p) {
             wchar_t ch;
             if (!ReadConsoleW(in,&ch,1,&n,NULL) || n != 1 || ch != *p) return 20+i;
             if (ch=='?' && p[1]=='\033') {
+                if (!WriteFile(out,"\033[1;5H",6,&n,NULL) ||
+                    !ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!='+' ||
+                    !WriteFile(out,blink,sizeof blink-1,&n,NULL) ||
+                    !ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!='>' ||
+                    !WriteFile(out,"\033[D",3,&n,NULL) ||
+                    !ReadConsoleW(in,&ch,1,&n,NULL) || n!=1 || ch!=':') return 32;
                 const char update[]="\033[2;1H\033]133;C;cmdline_url=echo%20ok\aX\033]133;D;-9\a\a" RED_UPLOAD "\033]99;i=n:g=red:a=-focus,report:c=1:d=0:f=5bel5YW3;build\a\033]99;i=n:p=body:e=1;5Lit5paH\a\033[1;5H";
                 if (!WriteFile(out,update,sizeof update-1,&n,NULL)) return 32;
                 const wchar_t clicked[]=L"\033]99;i=n;\033\\\033]99;i=n:p=close;\033\\";
@@ -576,6 +583,17 @@ static int beam_visible(HWND view, HDC copy, int x)
     return left == RGB(255,255,255) ? 1 : left == steps[0].background ? 0 : -1;
 }
 
+static int green_ink(HDC copy,int cw)
+{
+    int peak=0;
+    for (int y=0;y<2*cw;y++) for (int x=6*cw;x<7*cw;x++) {
+        COLORREF pixel=GetPixel(copy,x,y);
+        int green=GetGValue(pixel);
+        if (green>peak && GetRValue(pixel)<40) peak=green;
+    }
+    return peak;
+}
+
 static int focus_probe(HWND view, HDC copy, int x)
 {
     SetFocus(NULL);
@@ -614,6 +632,33 @@ static int focus_probe(HWND view, HDC copy, int x)
     fprintf(stderr,"after output visible=%d after %llu ms\n",visible,
             (unsigned long long)(GetTickCount64()-start));
     if (visible!=1 || GetTickCount64()-start>=220) return 0;
+    /* Start the two clocks together. The beam hides at 300 ms, ink dims
+       at 500 ms, and cursor-only output must not brighten the ink. */
+    SendMessageW(view,WM_CHAR,'+',1);
+    start=GetTickCount64();
+    do {
+        Sleep(5);
+        visible=beam_visible(view,copy,x+x/4);
+    } while (!visible && GetTickCount64()-start<180);
+    if (visible!=1) return 0;
+    int bright=green_ink(copy,x/4),dim;
+    if (bright<180) return 0;
+    do {
+        Sleep(10);
+        visible=beam_visible(view,copy,x+x/4);
+        dim=green_ink(copy,x/4);
+    } while (dim==bright && GetTickCount64()-start<800);
+    fprintf(stderr,"joint blink bright=%d dim=%d beam=%d\n",bright,dim,visible);
+    if (visible!=0 || dim<=0 || dim>=bright) return 0;
+    SendMessageW(view,WM_CHAR,'>',1);
+    start=GetTickCount64();
+    do {
+        Sleep(5);
+        visible=beam_visible(view,copy,x);
+    } while (!visible && GetTickCount64()-start<180);
+    fprintf(stderr,"cursor move green=%d beam=%d\n",green_ink(copy,x/4),visible);
+    if (visible!=1 || green_ink(copy,x/4)!=dim) return 0;
+    SendMessageW(view,WM_CHAR,':',1);
     SetFocus(NULL);
     if (GetFocus() || beam_visible(view,copy,x)!=1) return 0;
     Sleep(350);

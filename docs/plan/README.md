@@ -629,6 +629,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc63pack 干净 e7cd9f3 Windows Release SHA256 F775F535269FBD55DB8EDDEA07D6B4DC8F93CD7DA843FC7A86F43E7F0C8A6140。173 项直接通过，锁屏跳过的 4 项在隔离桌面补跑通过（合成走 backdrop=1）。最小 PATH 安装 12/12、托管退出与二进制管道、120 DPI 12 组窗口几何通过。
 
+  - rc64 补齐 window.zig:5087 的 Windows 联合闪烁回读。windows_reload、windows_overlay_palette、windows_font_reload、windows_physical_reload 各三轮通过。前两项共六次测得绿色 255→170，单独移动光标后光标可见、绿色仍为 170，见 build/history/rc64-op.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

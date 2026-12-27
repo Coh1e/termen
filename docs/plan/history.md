@@ -107,7 +107,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:398 | test-tui-paste | 原等待 180 ms 时 CMD 预览差异为 0，等待 1300 ms 后通过 | tests/shell-paste.ps1 -Scripted（子视图命中、物理坐标、PS5 模块隔离） | 通过（180 ms），含无效脚本回退、错误拒绝、长文本与翻页 |
 | build.zig:399 | test-shell-paste | 通过（隔离 PS5 模块目录后） | tests/shell-paste.ps1 | 通过，翻页 105 个采样点变化 |
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
-| build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | 部分，组合闪烁及透明度差异见 5087、5733 |
+| build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | Windows 联合闪烁通过，透明度及局部重绘差异见 5733 |
 | build.zig:449 | test-clipboard | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |
 | build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 原版及现版私有剪贴板已在禁用重定向的 Windows Sandbox 通过，脚本接口差异见逐项结果 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
@@ -538,7 +538,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4922 | modified printable keys reach ConPTY through the window keyboard handler | 通过 | control_keys | Windows ConPTY 子进程切换高位、普通和 ESC 前缀模式并用 ReadConsoleW 核对中英文及适用的代理对，rc4-ctrl/control.xml 连过三次。原用例附带的闪窗、指针和 AppID 断言未在同一进程复现 |
 | src/window.zig:5079 | window disarms the text timer when blinking content leaves the viewport | 通过 | reflow、software、windows_reload、x11_wheel_reload | 双端滚出再滚回重启亮相位通过 |
 | src/window.zig:5083 | live search coalesces output and rechecks the selection on commit | 通过 | search、windows_hint、x11_search_ime | 旧版用 150 ms 定时器，现版按绘制刷新。两次输出合并刷新，重复刷新无工作，提交后不再刷新。Windows 在重绘前提交，X11 检查命中、失效与退出像素。双端无命中保留原主选区，大小写变化时提交最新文本。 |
-| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、x11_wheel_reload | 双端光标计时及输出重启通过，文本闪烁独立性已测共享计时器，窗口联合实测待验 |
+| src/window.zig:5087 | offscreen Direct2D cursor blink restarts on output only | 通过 | software、windows_reload、windows_overlay_palette、x11_wheel_reload | 双端光标计时及输出重启通过。Windows 真实 ConPTY 下同时显示闪烁文字和光标，光标隐藏、文字变暗后仅输出 CSI D，光标恢复而文字保持暗相。 |
 | src/window.zig:5091 | offscreen Direct2D restores the application cursor after Win32 focus changes | 通过 | windows_reload、x11_wheel_reload | 双端默认、unchanged、hollow、none 失焦与恢复像素通过 |
 | src/window.zig:5235 | acrylic requires a translucent theme and system transparency effects | 通过 | software、windows_opacity | 通过。四组开关组合验证模糊条件，窗口检查 DWM 属性和预乘背景。6f9e94a 在独立 Windows 沙盒通过 windows_composition，透明模式两组细/粗对比 127/127，不透明模式 0/0。 |
 | src/window.zig:5242 | configured weight, per-face antialiasing and color emoji reach the window | 通过 | gdi_render、ft_font、windows_font_desktop | 原版见 build/history/zig-antialias-names.log。新版检查常规与粗体的中间灰度、GDI 字重和表情色彩。Windows gdi_render 用独立 Direct2D 目标核对笑脸、心形与 VS16、背景切换及还原，另测私用区缺字在不同底色上的像素。按旧配置组合回读软件 DIB 与 WARP 交换链，覆盖 gamma 开关、H 字形平滑边缘、常规与粗体笑脸、蓝底 VS15 与 VS16 心形，三轮通过。windows_font_desktop 在可见沙盒三轮 36 帧逐像素核对 GDI、WARP 与软件参考图。修正线性覆盖后，32px Consolas 常规和粗体 H 的绿色通道总和分别为 37329、50224，与旧 Zig GammaInk 单通道逐点比对 1368 点全部一致，桌面 12 帧通过（rc24-confirm）。 |
