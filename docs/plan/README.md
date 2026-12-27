@@ -258,6 +258,8 @@ windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核
 
   - rc49 对照旧 Zig vt.zig:5667。双端 build/history/rc49osc.cpp 独立探针各 36 组，其中 12 组在 BEL、ST 或 CAN 后保留容量 3072 的 UTF-32 缓冲。超过 2048 个码点的 OSC 8 在重置时释放扩展存储，其他 OSC 保留原策略。两端 rc49after-{win,linux}.log 各 36/36 恢复初始容量 3，rectangle 永久回归同时验证结束前容量、结束后空串容量、旧链接及新链接。Linux Release、ASan/UBSan 含泄漏检测各三轮通过。rc49link Linux 122/122，Windows 172+4，详见视觉与字体。
 
+  - rc50 复现 src/vt.zig:271 的制表位提前重建和异常转义后大缓冲滞留。缩放时预留新宽度，DCS 等字符串结束或取消后按最后宽度一次恢复制表位。双端 sixel_frame 各三轮，1 MiB 分片中途缩到 10 列再扩到 32 列，两种 ST 保留 24 像素，CAN、SUB、异常转义均无图块，随后三次制表前进到第 25 列。Linux ASan/UBSan 的 sixel_frame、reflow、search 共 9/9。Release Linux 122/122，Windows 宿主 172 项通过，锁屏四项在隔离桌面全部通过。见 build/history/rc50-{san,linux-all,editors,other}.log、rc50-desktop。
+
 ## 鼠标、剪贴板与搜索
 
 粘贴确认预览按显示宽度换行，显示控制符，支持窄窗口、上下翻页和同按钮按下松开。Windows 7/7、Linux 5/5 定向通过（`build/history/prompt-win.xml`、`build/prompt-linux.xml`）。OSC 52 授权栏在空间足够时显示于底行，窗口大小变化会取消按钮按下状态。主题配色、像素和历史回归 Windows 8/8、Linux 6/6 通过（`build/history/bar-win.xml`、`build/bar-linux.xml`）。两端脚本粘贴验证见下方 QuickJS 和 TUI。

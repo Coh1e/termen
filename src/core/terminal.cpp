@@ -209,6 +209,7 @@ void Terminal::reset()
 void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
 {
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
+    tabs_.reserve(columns);
     render_deadline_ = {};
 
     linearize_rows();
@@ -356,7 +357,12 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     pending = cursor_pending;
     columns_ = columns;
     rows_ = rows;
-    reset_tabs();
+    // String payloads cannot move by tabs. Coalesce resizes until ST or
+    // cancellation, with an empty table marking a pending reset.
+    if (state_ == State::IgnoreString || state_ == State::IgnoreStringEscape)
+        tabs_.clear();
+    else
+        reset_tabs();
     cursor_column_ = std::min(cursor_column_, static_cast<uint16_t>(columns_ - 1));
     cursor_row_ = std::min(cursor_row_, static_cast<uint16_t>(rows_ - 1));
     scroll_top_ = 0;
@@ -375,6 +381,7 @@ void Terminal::input(char32_t codepoint, bool malformed)
             osc_payload_.starts_with(U"99;")) notice_ = {};
         state_ = State::Ground;
         dcs_=false;
+        if (tabs_.empty()) reset_tabs();
         if (request_.capacity()>65536) std::string{}.swap(request_);
         reset_osc();
         return;
@@ -489,7 +496,11 @@ void Terminal::input(char32_t codepoint, bool malformed)
 
     case State::IgnoreStringEscape:
         if (codepoint == U'\\' || codepoint == 0x9C) finish_string();
-        else { dcs_ = false; state_ = State::IgnoreString; }
+        else {
+            dcs_ = false;
+            if (request_.capacity()>65536) std::string{}.swap(request_);
+            state_ = State::IgnoreString;
+        }
         return;
     }
 }
@@ -649,6 +660,7 @@ void Terminal::place_sixel()
 void Terminal::finish_string()
 {
     state_ = State::Ground;
+    if (tabs_.empty()) reset_tabs();
     if (!dcs_) return;
     dcs_=false;
     if (request_ == "=1s" || request_ == "=2s") {

@@ -205,6 +205,7 @@ public:
 
 private:
     friend size_t test_osc_capacity(const Terminal&) noexcept;
+    friend struct StringStateProbe;
 
     enum class State {
         Ground,

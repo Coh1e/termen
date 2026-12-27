@@ -280,7 +280,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:173 | Sixel snapshots across repeated cursor frames | 通过 | sixel_frame | 1024² 图像连续 128 帧按块共享，共 1048576 像素，释放后无额外引用 |
 | src/vt.zig:190 | Sixel frame stays readable across writer erase, reset and terminal teardown | 通过 | sixel_frame | 右侧裁剪、并发擦除和重置，终端销毁后持有块像素及引用数，按块存储无原图步长 |
 | src/vt.zig:215 | sixel follows erase cells, screen switches, scrollback and reset | 通过 | sixel_frame | 覆盖擦除、主备屏、裁剪、历史、重置和保留帧，用不可变图块身份检查未变区域 |
-| src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | sixel_frame（部分） | 1 MiB 分片中间 resize，ST 后恢复默认制表位并保留 24 像素，内部重置时机不同 |
+| src/vt.zig:271 | resize inside a Sixel string resets tabs only after the terminator | 通过 | sixel_frame | 双端核对 1 MiB 分片中途连续缩放时制表位等待重置，ST 后恢复并保留 24 像素。另验 CAN、SUB、异常转义丢弃图片并释放大缓冲 |
 | src/vt.zig:287 | resize during OSC, cancellation and UTF-8 preserves subsequent control dispatch | 通过 | vt_adapter_test、sixel_frame | 双端核对通知、取消、UTF-8、应答和中断后零像素 |
 | src/vt.zig:307 | sixel DCS split across reads, cancellation and disabled capture | 通过 | sixel_frame | 逐字节、打印 B 后保留 24 像素、CAN 后查询、禁用丢弃及 DA 通过 |
 | src/vt.zig:323 | SGR drag switches to the next held button including side keys | 通过 | mouse | 双端通过 |

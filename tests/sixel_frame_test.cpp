@@ -11,6 +11,13 @@ extern "C" {
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#x); return 1; } } while (0)
 #define IMG "\033P7q#2!7~\033\\"
 
+namespace termole {
+struct StringStateProbe {
+    static bool pending(const Terminal& t) { return t.tabs_.empty(); }
+    static size_t capacity(const Terminal& t) { return t.request_.capacity(); }
+};
+}
+
 static size_t tile_pixels(termole::Terminal& t)
 {
     auto frame=t.snapshot();
@@ -43,6 +50,31 @@ static int interrupted_strings()
     t.resize(20,7);
     write("\xb8\xad\033[6n\t\033[6n");
     CHECK(replies=="\033[1;3R\033[1;9R" && !tile_pixels(t));
+
+    using Probe=termole::StringStateProbe;
+    const std::string payload(1024*1024,'$');
+    for (std::string_view end : {"\033\\","\302\234","\030","\032","\033X\033\\"}) {
+        replies.clear();
+        write("\033c\033[3g\033P7q#2");
+        t.resize(10,4);
+        write(payload);
+        CHECK(Probe::capacity(t)>=payload.size());
+        CHECK(Probe::pending(t));
+        write("!4~");
+        t.resize(32,6);
+        CHECK(Probe::pending(t));
+        if (end.starts_with("\033X")) {
+            write(end.substr(0,2));
+            CHECK(Probe::pending(t) && Probe::capacity(t)<=65536);
+            write(end.substr(2));
+            CHECK(!tile_pixels(t));
+        } else write(end);
+        CHECK(!Probe::pending(t));
+        CHECK(Probe::capacity(t)<=65536);
+        write("\033[H\033[3I\033[6n");
+        CHECK(replies=="\033[1;25R");
+        CHECK(tile_pixels(t)==((end=="\033\\" || end=="\302\234") ? 24 : 0));
+    }
 
     return 0;
 }
