@@ -619,6 +619,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc60 补齐 Zig window.zig:352 的 96 DPI 半点增量、4 像素步长在两种基础字号下的结果及极端值检查。Windows 和 Linux config 各三轮通过，见 build/history/rc60-{win,linux}-zoom.log。
 
+  - rc60pack 干净 6cd1515 Linux 全量 122/122，归档 SHA256 80FB8AE29CF58A45ECE9B29D80C898D6B2F771453D01131B5C16886FFE6D4345，解包 7/7 和带夹具 62/62，含长组合输入。Windows EXE SHA256 F1C3DA3BA9460A358EF0FE028060C667A93750ABAE946A22349B5A45AA1E31BB，安装副本一致。两轮全量各 161 项通过、锁屏 4 项跳过（隔离桌面补验 4/4，透明回退）、同 12 项超时或失败，首项均为 windows_osc52，前面 regex、hint、touch、wheel_axes 通过。12 项在 Sandbox 全过。纯 Win32 对照 DestroyWindow 等待 506578 ms 自然返回后，宿主原 12 项按原超时重跑 12/12，最小 PATH 安装从 7/12 恢复到 12/12；随后第二轮全量再次复现，未判连续通过。安装 hosted_io 和几何 12 组通过。见 build/history/rc60pack-*、rc60-installed.log、rc60-native.log、rc60-restored.log、smoke-rc60restored-min、rc60repeat-*。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
