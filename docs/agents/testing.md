@@ -6,6 +6,14 @@ Linux 配置时若能找到 Xvfb、dbus-run-session、/usr/bin/python3、fcitx5�
 
 Windows 配置时若 PATH 中有 Clink，运行 `ctest --test-dir <构建目录> -R "^(windows_clink|control_keys|keyboard)$" --repeat until-fail:5 --output-on-failure`。检查输出中确有 `windows_clink`。它在独立桌面用 CMD /d、临时 Clink 配置和历史启动，向 C 视图发送按键，检查两次反向搜索提示及匹配命令。第一次按 Ctrl+G 取消后执行新命令，第二次按回车后再执行结束标记，核对文件内容严格按 hit、cancel、hit、done 排列。此用例不读取用户的 CMD 启动脚本。
 
+Windows 批量验证可使用构建目录内的 `windows_input_batch.exe`。例如在单配置 Release 构建中执行以下命令。
+
+```powershell
+build\windows_input_batch.exe --test-dir build --no-tests=error --output-on-failure
+```
+
+启动器调用配置时使用的 CTest，强制串行执行，保留各项的时限、断言和退出状态。仅主动调用 `isolate_test_desktop` 的探针复用本批次新建的私有桌面。启动器保持一个隐藏窗口，避免逐项启动和销毁 Windows 文本服务，最后等待窗口销毁并报告耗时。直接运行 `ctest` 仍为每个探针新建桌面，可用于对照。私有桌面不隔离剪贴板。
+
 Windows 原生延迟剪贴板测试 windows_private_clipboard 只访问新建的不可见窗口站。当宿主拒绝创建窗口站时，可在装有 Windows Sandbox CLI 和 pwsh 的机器上配置 -DTERMOLE_TEST_WINDOWS_SANDBOX=ON。此时测试只读映射探针，在禁网、关闭剪贴板重定向的临时沙箱中以普通用户身份复制到来宾本地再执行，检查来宾退出码并关闭该实例。退出码 77 在沙箱模式下也算失败。
 
 若私有桌面上的输入和对话框测试集中超时，尤其是历史搜索已通过而关闭窗口失败，可用 Windows Sandbox 对照复测。先完整构建包含 Clink、两代 PowerShell 和输入探针的 Windows 测试套件。使用 PowerShell 7.3 或更高版本，传入包含 `clink_x64.exe` 的目录。省略 `-Package` 时使用构建目录中的程序。

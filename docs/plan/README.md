@@ -621,6 +621,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc60pack 干净 6cd1515 Linux 全量 122/122，归档 SHA256 80FB8AE29CF58A45ECE9B29D80C898D6B2F771453D01131B5C16886FFE6D4345，解包 7/7 和带夹具 62/62，含长组合输入。Windows EXE SHA256 F1C3DA3BA9460A358EF0FE028060C667A93750ABAE946A22349B5A45AA1E31BB，安装副本一致。两轮全量各 161 项通过、锁屏 4 项跳过（隔离桌面补验 4/4，透明回退）、同 12 项超时或失败，首项均为 windows_osc52，前面 regex、hint、touch、wheel_axes 通过。12 项在 Sandbox 全过。纯 Win32 对照 DestroyWindow 等待 506578 ms 自然返回后，宿主原 12 项按原超时重跑 12/12，最小 PATH 安装从 7/12 恢复到 12/12；随后第二轮全量再次复现，未判连续通过。安装 hosted_io 和几何 12 组通过。见 build/history/rc60pack-*、rc60-installed.log、rc60-native.log、rc60-restored.log、smoke-rc60restored-min、rc60repeat-*。
 
+  - rc61 原启动方式缩至 regex、hint、touch、wheel_axes、osc52 五项时三项超时。纯 Win32 对照隐藏窗口销毁 0 ms，显示并聚焦后 191062 ms，同一私有桌面另 10 个聚焦进程各 0 至 16 ms。新增测试专用 windows_input_batch，在单批次保持私有桌面与焦点窗口，退出前等待销毁并计时。原 16 项三轮通过，两次完整 Release 回归均 173 项通过，无失败，4 项因锁屏跳过并在 Sandbox 补验 4/4（透明回退）。两轮批次清理 16 和 0 ms。JUnit 与 rc60repeat 的 177 项名单一致；无匹配时原生及批次均返回 8。未变更产品和超时，逐项新建桌面的系统等待仍可能复现。见 build/history/rc61{q,-focus,-shared-*,-run,a-*,b-*,-desktop,-neg*}。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

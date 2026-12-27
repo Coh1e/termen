@@ -7,6 +7,20 @@
 static wchar_t desktop_name[80];
 static int isolate_test_desktop(void)
 {
+    DWORD count=GetEnvironmentVariableW(L"TERMOLE_TEST_DESKTOP",desktop_name,ARRAYSIZE(desktop_name));
+    if (count) {
+        unsigned long owner=0;
+        unsigned long long stamp=0;
+        wchar_t extra;
+        if (count>=ARRAYSIZE(desktop_name) ||
+            swscanf(desktop_name,L"TermoleInput-%lu-%llu%lc",&owner,&stamp,&extra)!=2) return 0;
+        HDESK shared=OpenDesktopW(desktop_name,0,FALSE,GENERIC_ALL);
+        if (!shared || !SetThreadDesktop(shared)) return 0;
+        DWORD pid=0;
+        HWND anchor=FindWindowW(L"STATIC",desktop_name);
+        if (!anchor || !GetWindowThreadProcessId(anchor,&pid) || pid!=owner) return 0;
+        return 1;
+    }
     swprintf(desktop_name,ARRAYSIZE(desktop_name),L"TermoleInput-%lu-%llu",
              GetCurrentProcessId(),(unsigned long long)GetTickCount64());
     HDESK desktop=CreateDesktopW(desktop_name,NULL,NULL,0,GENERIC_ALL,NULL);
