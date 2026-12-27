@@ -149,9 +149,69 @@ static int outer_console(const char *pid)
     return 0;
 }
 
+static void probe_launch_owners()
+{
+    using namespace termole::platform;
+    wchar_t exe[32768];
+    const DWORD n=GetModuleFileNameW(nullptr,exe,32768);
+    if (!n || n>=32768) { check(false,"resolve owner probe"); return; }
+    STARTUPINFOW startup{sizeof startup};
+    PROCESS_INFORMATION process{};
+    wchar_t command[]=L"probe --exited-owner";
+    if (!CreateProcessW(exe,command,nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&startup,&process)) {
+        check(false,"start owner probe");
+        return;
+    }
+    CloseHandle(process.hThread);
+    termole::win::unique_handle exited(process.hProcess);
+    DWORD code=0;
+    if (WaitForSingleObject(exited.get(),5000)!=WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(exited.get(),&code) || code!=42) {
+        check(false,"wait for exited owner");
+        return;
+    }
+    const auto name=L"Local\\TermoleLaunch-"+std::to_wstring(GetCurrentProcessId());
+    termole::win::unique_handle ran(CreateEventW(nullptr,TRUE,FALSE,name.c_str()));
+    if (!ran || GetLastError()==ERROR_ALREADY_EXISTS) { check(false,"create launch marker"); return; }
+    // The application supplies one liveness callback. Model both historical
+    // process owners here without adding handles to the public session ABI.
+    struct Owners { HANDLE caller,client; unsigned checks=0; };
+    const HANDLE live=GetCurrentProcess();
+    Owners pairs[]={{exited.get(),nullptr},{nullptr,exited.get()},
+                    {live,exited.get()},{exited.get(),live},{nullptr,live}};
+    WindowsPtyOptions options;
+    options.program=exe;
+    options.arguments={L"--launch-marker",name};
+    options.owner_alive=[](void *context) {
+        auto &owners=*static_cast<Owners *>(context);
+        ++owners.checks;
+        return (!owners.caller || WaitForSingleObject(owners.caller,0)==WAIT_TIMEOUT) &&
+               (!owners.client || WaitForSingleObject(owners.client,0)==WAIT_TIMEOUT);
+    };
+    for (auto &owners:pairs) {
+        options.owner_context=&owners;
+        auto result=WindowsPty::spawn_native(options);
+        check(owners.checks==1,"checked owners before launch");
+        if (owners.caller==exited.get() || owners.client==exited.get()) {
+            check(!result && result.error().status==TERMOLE_STATUS_INVALID_STATE,
+                  "reject exited caller or client");
+            check(WaitForSingleObject(ran.get(),0)==WAIT_TIMEOUT,"rejected child did not run");
+        } else {
+            check(result && (*result)->wait()==7 && WaitForSingleObject(ran.get(),0)==WAIT_OBJECT_0,
+                  "live client runs marker and returns 7");
+        }
+        if (result) (*result)->close();
+    }
+}
+
 int main(int argc, char **argv)
 {
     using namespace termole::platform;
+    if (argc==2 && !std::strcmp(argv[1],"--exited-owner")) return 42;
+    if (argc==3 && !std::strcmp(argv[1],"--launch-marker")) {
+        termole::win::unique_handle marker(OpenEventA(EVENT_MODIFY_STATE,FALSE,argv[2]));
+        return marker && SetEvent(marker.get()) ? 7 : 3;
+    }
     if (argc==3 && !std::strcmp(argv[1],"--hosted-console")) return outer_console(argv[2]);
     if (argc==2 && !std::strcmp(argv[1],"--direct-console")) return outer_console(nullptr);
     if (argc==2 && !std::strcmp(argv[1],"--hosted-echo")) {
@@ -199,6 +259,7 @@ int main(int argc, char **argv)
         if (runtime.create != ::CreatePseudoConsole) probe_focus();
     }
     probe_sized();
+    probe_launch_owners();
     WindowsPtyOptions owned;
     owned.program=L"cmd.exe";
     owned.arguments={L"/d",L"/q",L"/c",L"exit 7"};
