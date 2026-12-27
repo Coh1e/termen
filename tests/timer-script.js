@@ -5,6 +5,7 @@ function rejects(fn) {
 rejects(() => termole.reload());
 termole.set("main.shell","custom.exe");
 termole.set("environment.TEST.name","中文");
+termole.set("main.term","original");
 termole.set("main.word-delimiters","/。");
 termole.set("scrollback.indicator-format","历史");
 termole.set("main.font","Consolas:weight=medium:slant=oblique");
@@ -73,6 +74,7 @@ termole.on("resize",()=>{
 });
 setTimeout(()=>{
     termole.set("main.title","discard");
+    termole.set("main.term","discard");
     termole.set("scrollback.multiplier",99);
     throw {toString(){termole.send("unexpected");return "rollback";}};
 });

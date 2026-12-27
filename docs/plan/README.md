@@ -354,7 +354,9 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 - 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。响铃命令和脚本通知已接入。Windows 41/41、WSL Linux 45/45。`config` 以可控时间检查命令聚焦策略、通知开关、可见性和两条独立的 1 秒限流。`windows_reload` 通过测试子进程和信号量验证带空格参数，`x11_wheel_reload` 在临时目录检查命令调用次数。两端均连续发送两条通知，验证只收到第一条回执，超过 1 秒后再验证分包中文通知。实际系统弹窗和点击仍待验收。
 
-- Windows 已接入 Shell_NotifyIconW。验证使用隐藏窗口、真实 ConPTY 子进程和注入的托盘接口，未向用户桌面发送通知。`windows_reload` 核对匿名活动编号 0、过期点击、菜单标签转义、超时、点击先于关闭及清空后查询。`session_script` 在两端验证点击快照、尺寸和注销。Windows 实际弹窗与人工点击仍待验证。
+- Windows 已接入 Shell_NotifyIconW。验证使用隐藏窗口、真实 ConPTY 子进程和注入的托盘接口，未向用户桌面发送通知。`windows_reload` 核对匿名活动编号 0、过期点击、菜单标签转义、超时、点击先于关闭及清空后查询。`session_script` 在两端验证点击快照、尺寸和注销。Windows 系统通知中心和自动鼠标点击已在独立沙盒验证，自动横幅与人工操作仍未确认。
+
+使用 911653a 独立 EXE 的真实 OSC 777 测试，PowerShell 子进程经 ConPTY 发送通知。沙盒中打开 Windows 通知中心，确认标题 Termole-RC25、正文 Click-test-502 至 504，再向该通知发送鼠标按下与释放，脚本校验 notification 和 notificationClick 的标题、正文及点击时网格尺寸。三轮均只收到 NC，退出 0。首轮只等待横幅得到 N，两次多发 Esc 的探针收到 1b 4e 43，保留原结果。见 build/history/rc25-notice/out-1e81bae0-7642-4e23-b0a0-6d740264c51a 的 toast8.png 至 toast10.png 和 click8.log 至 click10.log。
 - 复跑结果见 `build/tray-win.log`（41/41）和 `build/theme-linux.log`（45/45）。Windows 首次接入时修正了存活查询仍期待空列表的断言。另一次 `t21_idle_paint` 五秒内由 5 增至 6，原因未定位。保持原断言连续复跑三次，计数 3→3、3→3、2→2，见 `build/tray-idle.log`，随后整套通过。
 
 - Linux X11 已接入可选的系统 libsystemd sd-bus。Windows 41/41、WSL Linux 46/46，见 `build/theme-win.log` 和 `build/theme-linux.log`。`x11_notification` 在 dbus-run-session 与 Xvfb 内启动模拟通知服务和真实 Termole、PTY 子进程，核对中文、正文转义、按钮、过期编号、点击与关闭顺序、超时、取消后迟到的服务应答。服务收到 3 条通知和对 17、19 的关闭请求，见 `build/desktop.log`。另由 `x11_wheel_reload` 禁用会话总线验证脚本独立工作。WSL 本机 libsystemd0 259.5-0ubuntu3.4。真实桌面服务的显示、焦点及人工点击仍未验收。
@@ -372,6 +374,8 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
   - `session.zig:985` 退出组合已迁入 `tests/windows_pty_test.cpp`。使用退出码 42 的真实进程句柄和当前存活进程，在 `ResumeThread` 前检查仅 caller 退出、仅 client 退出、两者并存且分别退出，四次均返回 INVALID_STATE 且命令启动事件未触发。仅存活 client 的对照触发事件并返回 7。两种 ConPTY、无效缓存和真实 hosted_io 各连续三次通过，见 `build/history/rc10-owners/win.xml`。
 
   - `hosted.zig` 的 concurrentInput 使用 `build.zig` 原脚本与旧 `--slow-input`、`--fast-input` 子进程。JS `main.locked-title` 已与 TOML 共用布尔解析，成功提交与失败回滚由 `config`、`timer_script`、`config_discovery` 双端三轮验证。`rc10-fixed-pressure.log` 能收到 input-queued，但运行时分离，快窗口等共享值 15 秒超时。`rc10-fixed-title-control.log` 仅将共享值同步改为驱动等待标题后启动快窗口，快窗口 32 轮返回 52，放行后慢窗口按序收到 1 MiB 返回 51。再次阻塞时正常 WM_CLOSE 在 5 秒内回收，返回 130，旧 Zig 期望 1。原例仍未通过。
+
+  - `timer_script` 增补 Zig script.zig:3283 的 TERM 回滚，失败和后续成功回调均保留原值，双端各三轮通过（rc25-timer-win.log、rc25-timer-linux.log）。独立 EXE 与 Linux 解包程序指定不存在的通知助手，复用 OSC 99 分片红色 PNG 上传，两个平台均在终端退出前观测到创建和删除同名图标（rc25-notice-failure/win.log、pair.txt）。
 
 - [ ] Server 启停就绪、Client 创建、多窗口隔离、会话标识、Hosted TUI、跨进程管道、共享发现、观察与输入授权、用户确认、撤销、异常回收。未发布草稿不自动纳入。
 

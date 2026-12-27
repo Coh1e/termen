@@ -33,6 +33,8 @@ int main(void)
     script_host *host=NULL,*candidate=NULL;
     const script_io io={.send=capture};
     CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
+    static const char env[]="TEST.name=中文\0TERM=original";
+    CHECK(cfg.child_env_count==2 && !memcmp(cfg.child_env,env,sizeof env));
     CHECK(cfg.style.beam==1 && !cfg.style.beam_points);
     script_bind(host,&cfg);
     app_log_route(record,NULL);
@@ -63,8 +65,8 @@ int main(void)
         if (changes[i]) {
             CHECK(update==SCRIPT_SETTINGS && next.scroll_multiplier==changes[i]);
             CHECK(!next.has_title && next.face_sizes.surface_depth==10);
-            CHECK(!strcmp(next.shell,"custom.exe") && next.child_env_count==1 &&
-                  !strcmp(next.child_env,"TEST.name=中文"));
+            CHECK(!strcmp(next.shell,"custom.exe") && next.child_env_count==2 &&
+                  !memcmp(next.child_env,env,sizeof env));
             CHECK(!strcmp(next.word_delimiters,"/。") && !strcmp(next.style.indicator_format,"历史"));
             CHECK(!strcmp(next.family,"Consolas") && next.face_sizes.lists[0].faces[0].weight==500 &&
                   next.face_sizes.lists[0].faces[0].slant==1);
@@ -90,7 +92,10 @@ int main(void)
             mouse=mouse_lookup(&next.mouse,0,2,3);
             CHECK(termole_pipe_action(mouse) && !strcmp(config_pipe_command(&next,mouse),"two.exe"));
             cfg=next;
-        } else CHECK(update==SCRIPT_NONE);
+        } else {
+            CHECK(update==SCRIPT_NONE);
+            CHECK(cfg.child_env_count==2 && !memcmp(cfg.child_env,env,sizeof env));
+        }
     }
     CHECK(script_wait(host,5000)==5000);
     CHECK(script_queue(host,"ready",80,24));

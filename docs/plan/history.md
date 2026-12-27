@@ -227,7 +227,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:3187 | a timed out Promise loop cannot resume on the next timer | 通过 | timer_script | 双端通过 |
 | src/script.zig:3208 | handled returned promises preserve peer state and allow settings and reload | 通过 | timer_script | 双端已处理拒绝后跨上下文取值 17，设置和重载通过 |
 | src/script.zig:3248 | unhandled microtask failures reject a candidate and cancel only the failed turn | 通过 | timer_script | 双端候选拒绝、失败回调取消和后续定时器通过 |
-| src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | timer_script | 双端失败回调放弃标题与倍率，失败候选释放定时器，main.term 待测 |
+| src/script.zig:3283 | timer failures discard pending settings and failed reloads discard timers | 通过 | timer_script | 双端失败回调放弃标题与倍率，失败候选释放定时器。失败回调写入 main.term=discard 后保持 TERM=original 和原有中文环境变量，后续回调继续读取相同设置，双端各三轮通过 |
 | src/script.zig:3306 | module specifiers with embedded NUL cannot load a valid path prefix | 通过 | script_diagnostics | 两种动态导入均抛 ReferenceError 且未执行有效前缀，随后正常导入通过。静态导入返回 230 和原诊断 |
 | src/script.zig:3333 | module URLs round trip and reject malformed paths before file access | 通过 | module_imports | 双端 URL 编解码、非法转义和 UTF-8 拒绝通过，Windows 另测驱动器、UNC 与扩展路径，不访问网络 |
 | src/script.zig:3348 | local imports resolve from each module and refresh on reload | 通过 | module_imports | 嵌套导入、import.meta、路径别名、资源、三类失败后重新加载及旧上下文保持通过。Windows 包另测原始入口脚本 |
@@ -561,7 +561,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:6608 | high resolution wheel retains fractions only for the same target | 通过 | keyboard | 双端 12 步通过 |
 | src/window.zig:9319 | multi-click uses the system timeout and locality across message clock wrap | 通过 | reflow、windows_reload | 计时回绕、位置和超时通过，窗口消息注入通过 |
 | src/window.zig:9333 | notification helper IDs cannot cross backend changes during TOML reload | 通过 | windows_reload、notice_command | 同配置保留 ID，关闭命令、环境变更和清除丢弃旧 ID 通过 |
-| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | vt_adapter、windows_reload、notice_helper | 双端分包、替换、淘汰、会话隔离、重置、助手读取和清理通过。Windows 模拟托盘收到同一 HICON，实际绘制中心为红色。助手启动失败清理未单测 |
+| src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | vt_adapter、windows_reload、notice_helper | 双端分包、替换、淘汰、会话隔离、重置、助手读取和清理通过。Windows 模拟托盘收到同一 HICON，实际绘制中心为红色。指定缺失助手时，Windows 文件事件和 Linux inotify 均确认同一临时 PNG 创建后在会话退出前删除（rc25-notice-failure） |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | windows_reload | 核对八种名称、无效字段、助手映射和 Windows 提示音类型，未实际播放 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
 | src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
