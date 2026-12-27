@@ -1,3 +1,4 @@
+#include "core/utf8.h"
 #include "core/frame.h"
 #include "core/terminal.h"
 extern "C" {
@@ -9,6 +10,126 @@ extern "C" {
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#x); return 1; } } while (0)
 #define IMG "\033P7q#2!7~\033\\"
+
+static size_t tile_pixels(termole::Terminal& t)
+{
+    auto frame=t.snapshot();
+    size_t count=0;
+    for (const auto& cell:frame.cells) if (cell.tile) count+=cell.tile->pixels.size();
+    return count;
+}
+
+static int interrupted_strings()
+{
+    termole::Terminal t(20,4);
+    t.commit_size(9,18,false);
+    std::string replies;
+    t.set_response_handler([&](std::string_view s){ replies+=s; });
+    termole::Utf8Decoder decoder;
+    auto write=[&](std::string_view s) {
+        for (char byte:s) decoder.feed(&byte,1,[&](char32_t cp){ t.input(cp,decoder.malformed()); });
+    };
+    write("\033[3g\033]99;i=split;hel");
+    t.resize(20,5);
+    write("lo\a\t\033[6n\033[?737769$p");
+    CHECK(replies=="\033[1;9R\033[?737769;1$y");
+    replies.clear();
+    write("\033[3g\033P7q#2");
+    t.resize(20,6);
+    write("\030\r\033[I\033[6n");
+    CHECK(!tile_pixels(t) && replies=="\033[1;9R");
+    replies.clear();
+    write("\r\033[3g\xe4");
+    t.resize(20,7);
+    write("\xb8\xad\033[6n\t\033[6n");
+    CHECK(replies=="\033[1;3R\033[1;9R" && !tile_pixels(t));
+
+    return 0;
+}
+
+static int cancelled_sixel()
+{
+    termole::Terminal t(20,4);
+    std::string replies;
+    t.set_response_handler([&](std::string_view s){ replies+=s; });
+    auto write=[&](std::string_view s){ for (unsigned char c:s) t.input(c); };
+    write("A\033P7q#2!4~\033\\B");
+    CHECK(t.text().starts_with("AB"));
+    CHECK(tile_pixels(t)==24);
+    auto original=t.snapshot().cells[1].tile;
+    CHECK(original && original->pixels.size()==24);
+    write("\033P7q#2~\030\033P$qm\033\\");
+    CHECK(replies=="\033P1$r0m\033\\" && tile_pixels(t)==24 && t.snapshot().cells[1].tile==original);
+    replies.clear();
+    t.configure_sixel(false);
+    write("\033P7q~\033\\\033[c");
+    CHECK(!tile_pixels(t) && replies=="\033[?62;22;28c");
+    CHECK(original->pixels.size()==24);
+    t.configure_sixel(true);
+    t.commit_size(2,6,false);
+    write("\033c\033P7q#2!4~\033\\");
+    t.input(U'中');
+    CHECK(tile_pixels(t)==24 && t.snapshot().cells[1].continuation);
+    write("\033[1;2HX");
+    CHECK(tile_pixels(t)==24 && !t.snapshot().cells[1].continuation);
+    write("\033[H\033[X");
+    CHECK(tile_pixels(t)==12 && !t.snapshot().cells[0].tile);
+    write("\033[2K");
+    CHECK(!tile_pixels(t));
+    return 0;
+}
+
+static int image_lifetime()
+{
+    termole::Terminal t(8,3);
+    t.commit_size(2,3,false);
+    auto write=[&](std::string_view text){ for (unsigned char c:text) t.input(c); };
+    auto paint=[&]{ write("\033P7q#2!6~\033\\"); };
+    paint();
+    write("\033[1;2H\033[1X");
+    {
+        auto held=t.snapshot();
+        CHECK(tile_pixels(t)==30 && !held.cells[1].tile);
+        for (int i:{0,2,8,9,10}) {
+            auto tile=held.cells[i].tile;
+            CHECK(tile && tile->pixels.size()==6 && tile==t.snapshot().cells[i].tile);
+            for (auto color:tile->pixels) CHECK(color==0xffcc2121);
+        }
+        write("\033[2K");
+        auto after=t.snapshot();
+        CHECK(!after.cells[0].tile && !after.cells[2].tile && tile_pixels(t)==18);
+        CHECK(held.cells[0].tile->pixels[0]==0xffcc2121);
+        for (int i:{8,9,10}) CHECK(after.cells[i].tile==held.cells[i].tile);
+    }
+    write("\033[?1049h");
+    CHECK(!tile_pixels(t));
+    paint();
+    write("\033[2J");
+    CHECK(!tile_pixels(t));
+    paint();
+    write("\033[?1049;25l");
+    CHECK(tile_pixels(t)==18);
+    write("\033[?1049h");
+    CHECK(!tile_pixels(t));
+    write("\033[?1049l\033[2J\033[H");
+    CHECK(!tile_pixels(t));
+    paint();
+    write("\r\n\r\n");
+    CHECK(tile_pixels(t)==18 && t.snapshot().cells[0].tile);
+    write("\033[2J");
+    CHECK(!tile_pixels(t) && t.snapshot(1).cells[0].tile);
+    write("\033[3J");
+    CHECK(!t.scrollback_line_count() && !tile_pixels(t));
+    write("\033[3;8H");
+    paint();
+    CHECK(tile_pixels(t)==12 && t.snapshot().cells[15].tile && t.snapshot().cells[23].tile);
+    write("\033[2J");
+    CHECK(!tile_pixels(t));
+    paint();
+    write("\033c");
+    CHECK(!tile_pixels(t) && !t.scrollback_line_count());
+    return 0;
+}
 
 static int controls()
 {
@@ -258,6 +379,9 @@ int main()
     CHECK(!screen_changes());
     CHECK(!snapshots());
     CHECK(!controls());
+    CHECK(!interrupted_strings());
+    CHECK(!cancelled_sixel());
+    CHECK(!image_lifetime());
     termole_vt *vt=nullptr;
     CHECK(!termole_vt_create(10,4,&vt));
     auto feed=[&](std::string_view text) {

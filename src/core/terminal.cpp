@@ -1904,13 +1904,23 @@ void Terminal::edit_rectangle(char32_t op)
     }
 }
 
-void Terminal::clear_cell(uint16_t column, uint16_t row)
+// A printable glyph changes the text layer. Erase commands clear both layers.
+static void replace_text(Cell& cell, Cell next)
+{
+    next.tile=std::move(cell.tile);
+    cell=std::move(next);
+}
+
+void Terminal::clear_cell(uint16_t column, uint16_t row, bool keep_image)
 {
     auto head=column;
     while (head && at(head,row).continuation) --head;
-    const int end=std::min<int>(columns_,head+at(head,row).width);
-    if (column>=end) { at(column,row)=blank(); return; }
-    for (int i=head;i<end;++i) at(i,row)=blank();
+    int end=std::min<int>(columns_,head+at(head,row).width);
+    if (column>=end) { head=column; end=column+1; }
+    for (int i=head;i<end;++i) {
+        if (keep_image) replace_text(at(i,row),blank());
+        else at(i,row)=blank();
+    }
 }
 
 void Terminal::append_combining(char32_t codepoint)
@@ -1934,10 +1944,10 @@ void Terminal::append_combining(char32_t codepoint)
     cell.combining.push_back(codepoint);
     if (!cell.sized && grapheme_ && width_method_ == WidthMethod::DoubleWidth && codepoint == 0xfe0f &&
         termole_emoji_base(cell.character) && cell.width == 1 && row == cursor_row_ && column + 1 < line_limit()) {
-        clear_cell(static_cast<uint16_t>(column + 1), cursor_row_);
+        clear_cell(static_cast<uint16_t>(column + 1), cursor_row_, true);
         cell.width = 2;
         Cell& tail = at(static_cast<uint16_t>(column + 1), cursor_row_);
-        tail = Cell{};
+        replace_text(tail,Cell{});
         tail.continuation = true;
         tail.foreground = cell.foreground;
         tail.background = cell.background;
@@ -2017,7 +2027,7 @@ void Terminal::print(char32_t codepoint)
                     cursor_column_=static_cast<uint16_t>(head);
                     wrap_pending_=false;
                     if (insert_mode_) delete_chars(prefix.width);
-                    else clear_cell(cursor_column_,cursor_row_);
+                    else clear_cell(cursor_column_,cursor_row_,true);
                     place(base,span,suffix);
                     return;
                 }
@@ -2093,10 +2103,10 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
     // multi-cell glyphs need their other columns cleared before overwriting.
     for (int i=0;i<width;++i) {
         const auto& old = at(cursor_column_+i,cursor_row_);
-        if (old.continuation || old.width > 1) clear_cell(cursor_column_+i,cursor_row_);
+        if (old.continuation || old.width > 1) clear_cell(cursor_column_+i,cursor_row_,true);
     }
     Cell& cell = at(cursor_column_, cursor_row_);
-    cell = Cell{ codepoint, foreground_, background_, attributes_ };
+    replace_text(cell,Cell{ codepoint, foreground_, background_, attributes_ });
     cell.underline_color = underline_color_;
     cell.protected_cell = protected_;
     cell.link = link_;
@@ -2105,7 +2115,7 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
     if (!suffix.empty()) cell.combining=std::move(composition);
     for (int i=1;i<width;++i) {
         Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + i), cursor_row_);
-        continuation = Cell{};
+        replace_text(continuation,Cell{});
         continuation.continuation = true;
         continuation.background = background_;
         continuation.foreground = foreground_;

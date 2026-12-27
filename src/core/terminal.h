@@ -297,7 +297,7 @@ private:
     void place(char32_t codepoint, int width, std::u32string_view suffix = {}, bool sized = false);
     void repeat_character(int requested);
     void append_combining(char32_t codepoint);
-    void clear_cell(uint16_t column, uint16_t row);
+    void clear_cell(uint16_t column, uint16_t row, bool keep_image = false);
     void linefeed(uint16_t wrapped = 0);
     void shift_wraps(int first, int count, bool down);
     void reverse_index();
