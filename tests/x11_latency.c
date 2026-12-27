@@ -113,12 +113,15 @@ int main(int argc,char **argv)
         if (!w) nanosleep(&(struct timespec){0,2000000},NULL);
     }
     int ok=w && frame(d,w,0x1e37dc,NULL);
-    printf("startup_to_observed_frame_ms=%.3f ready=%d\n",now()-start,ok);
+    double observed=now();
+    printf("startup_to_observed_frame_ms=%.3f ready=%d\n",observed-start,ok);
+    RECORD_OBSERVATION(0,start,observed,ok);
     double samples[20];
     for (int i=0;ok && i<20;++i) {
         double begin=now();
         ok=key(d,w,i%2 ? XK_b : XK_a) && frame(d,w,i%2 ? 0x1edc37 : 0xdc1e37,NULL);
         samples[i]=now()-begin;
+        RECORD_OBSERVATION(i+1,begin,begin+samples[i],ok);
         printf("frame_sample=%d input_to_observed_frame_ms=%.3f observed=%d\n",i,samples[i],ok);
     }
     if (ok) {
@@ -129,8 +132,10 @@ int main(int argc,char **argv)
         for (int i=0;ok && i<2;++i) {
             double read_ms=0,begin=now();
             ok=key(d,w,i ? XK_g : XK_f) && frame(d,w,i ? 0x1edc37 : 0xdc1e37,&read_ms);
+            observed=now();
             printf("batch=%d rows=10000 elapsed_ms=%.3f read_ms=%.3f observed=%d\n",
-                   i,now()-begin,read_ms,ok);
+                   i,observed-begin,read_ms,ok);
+            RECORD_OBSERVATION(21+i,begin,observed,ok);
         }
         if (ok) ok=key(d,w,XK_q);
     }

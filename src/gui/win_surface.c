@@ -2,6 +2,7 @@
 #include "gui/win_surface.h"
 #include "gui/surface.h"
 #include "common/diagnostic.h"
+#include "common/render_trace.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -150,20 +151,26 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
         alpha_job job={pixels,s->upload,width,depth};
         render_rows(alpha_rows,&job,bottom-top,(size_t)width*(bottom-top)/65536,workers);
     } else if (depth!=8) surface_convert(pixels,s->upload,width,bottom-top,depth,false,workers);
+    TRACE_TIME(upload_start);
     ID3D11DeviceContext_UpdateSubresource(s->context,(ID3D11Resource *)texture,0,band ? &box : NULL,
                                          depth==8 ? pixels : s->upload,pitch,0);
+    TRACE_SPAN("upload",upload_start,render_ticks(),(uint64_t)pitch*(bottom-top));
     ID3D11Texture2D_Release(texture);
     s->band=(RECT){0,top,width,bottom};
     if (band) {
         DXGI_PRESENT_PARAMETERS params={.DirtyRectsCount=1,.pDirtyRects=&s->band};
+        TRACE_TIME(partial_start);
         HRESULT status=IDXGISwapChain1_Present1(s->partial,0,0,&params);
+        TRACE_SPAN("present1",partial_start,render_ticks(),(uint32_t)status);
         s->synced=status==S_OK;
         if (SUCCEEDED(status)) return true;
         IDXGISwapChain1_Release(s->partial);
         s->partial=NULL;
         s->band=(RECT){0,0,width,height};
     }
+    TRACE_TIME(present_start);
     HRESULT status=IDXGISwapChain_Present(s->chain,0,0);
+    TRACE_SPAN("present",present_start,render_ticks(),(uint32_t)status);
     if (FAILED(status)) goto failed;
     s->synced=status==S_OK;
     return true;

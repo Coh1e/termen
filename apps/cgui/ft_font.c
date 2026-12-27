@@ -218,6 +218,9 @@ static const uint32_t *cluster(void *ctx, const termole_cell *cell, const uint32
         FT_Face face = shared ? shared : styled_face(f,style,&cp,1,&synthetic);
         if (!face) face = face_for(f, 'M');
         bool mono=(synthetic&4)!=0;
+#ifdef TERMOLE_RENDER_TRACE
+        if (face) ++f->mask_loads;
+#endif
         if (!face || FT_Load_Glyph(face, feature_index(f,face,style,cp), FT_LOAD_NO_BITMAP | (mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL))) continue;
         FT_GlyphSlot slot = face->glyph;
         if (synthetic&1) FT_GlyphSlot_Embolden(slot);

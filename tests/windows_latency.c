@@ -134,11 +134,14 @@ static int measure(HWND view,HANDLE process,double start,int standalone,int own_
 {
     double samples[20];
     int ok=wait_frame(view,2,NULL);
-    printf("startup_to_observed_frame_ms=%.3f ready=%d\n",now()-start,ok);
+    double observed=now();
+    printf("startup_to_observed_frame_ms=%.3f ready=%d\n",observed-start,ok);
+    RECORD_OBSERVATION(0,start,observed,ok);
     for (int i=0;ok && i<20;++i) {
         double begin=now();
         ok=PostMessageW(view,WM_CHAR,i%2 ? 'b' : 'a',1) && wait_frame(view,i%2,NULL);
         samples[i]=now()-begin;
+        RECORD_OBSERVATION(i+1,begin,begin+samples[i],ok);
         printf("frame_sample=%d input_to_observed_frame_ms=%.3f observed=%d\n",i,samples[i],ok);
     }
     if (ok) {
@@ -158,8 +161,10 @@ static int measure(HWND view,HANDLE process,double start,int standalone,int own_
         for (int i=0;ok && i<2;++i) {
             double read_ms=0,begin=now();
             ok=PostMessageW(view,WM_CHAR,'f'+i,1) && wait_frame(view,i,&read_ms);
+            observed=now();
             printf("batch=%d rows=10000 elapsed_ms=%.3f read_ms=%.3f observed=%d\n",
-                   i,now()-begin,read_ms,ok);
+                   i,observed-begin,read_ms,ok);
+            RECORD_OBSERVATION(21+i,begin,observed,ok);
         }
     }
     return ok;

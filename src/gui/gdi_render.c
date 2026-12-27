@@ -1,5 +1,6 @@
 #define COBJMACROS
 #include "gui/gdi_render.h"
+#include "common/render_trace.h"
 #include <initguid.h>
 #include <dwrite_2.h>
 #include <d2d1.h>
@@ -72,6 +73,9 @@ struct termole_gdi_renderer {
     uint32_t *mask;
     uint32_t *pixels;
     render_cache cache;
+#ifdef TERMOLE_RENDER_TRACE
+    uint64_t ink_hits, ink_misses;
+#endif
     search_caret search_anchor;
     int width, height;
     font_list styles[4];
@@ -774,7 +778,15 @@ static const uint32_t *opaque_glyph(void *context,const termole_cell *cell,uint3
     ink_entry *entry=r->run_slots ? &r->runs[(hash^(hash>>16))%r->run_slots] : NULL;
     if (entry && entry->family==key.family && entry->cp==cp && entry->fg==fg && entry->bg==bg &&
         entry->format==key.format && entry->columns==key.columns && entry->length==key.length &&
-        !memcmp(entry->text,key.text,key.length*sizeof(WCHAR))) return entry->pixels;
+        !memcmp(entry->text,key.text,key.length*sizeof(WCHAR))) {
+#ifdef TERMOLE_RENDER_TRACE
+        ++r->ink_hits;
+#endif
+        return entry->pixels;
+    }
+#ifdef TERMOLE_RENDER_TRACE
+    ++r->ink_misses;
+#endif
     const uint32_t *pixels=key.format ? native_color(r,&key) : natural_glyph(r,key.family,cp,fg,bg);
     if (!pixels || !entry) return pixels;
     size_t bytes=2*(size_t)r->cell_width*(size_t)r->cell_height*sizeof(uint32_t);
@@ -929,10 +941,18 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
         render_cache_reset(&r->cache);
         r->pixels = pixels;
     }
+#ifdef TERMOLE_RENDER_TRACE
+    r->ink_hits=r->ink_misses=0;
+#endif
+    TRACE_TIME(compose_start);
     if (!render_cached(&r->cache,r->pixels, width, height, &font, frame, focused)) {
         r->width = r->height = 0;
         return;
     }
+    TRACE_TIME(composed);
+    TRACE_SPAN("compose",compose_start,composed,frame->serial);
+    TRACE_SPAN("ink_hits",composed,composed,r->ink_hits);
+    TRACE_SPAN("ink_misses",composed,composed,r->ink_misses);
     r->width = width;
     r->height = height;
 present:
@@ -941,5 +961,7 @@ present:
     if (window && r->depth && win_surface_draw_band(&r->surface,window,r->pixels,width,height,r->depth,
             r->placement.workers,D3D_DRIVER_TYPE_HARDWARE,frame ? r->cache.top : 0,frame ? r->cache.bottom : height,r->argb)) return;
     r->surface.synced=false;
+    TRACE_TIME(replay_start);
     termole_gdi_replay(r, dc, width, height);
+    TRACE_SPAN("gdi",replay_start,render_ticks(),(uint64_t)width*height*4);
 }

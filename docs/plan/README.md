@@ -708,6 +708,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - rc86-contract 15/16，T25 复现一次多收 09 5A，原断言只允许 5A，Tab 来源未确认。前后交替各 6 次全过；同一套原版夹具复制到工作区私有桌面连续 10 次通过（rc86-private4.log），其余 15/15 复验通过，含积压取消与退出。
   - rc86 宿主三组 188/189，首组 Zig 第 15 轮首帧超时。完整 b/c 两组及合并 8/9 项达标，c 组万行 126.009 > 124.464 毫秒，仍未过。合并启动/按键/万行 P95 毫秒 278.533/80.185/126.009，见 build/history/rc86-p95.csv。
 
+  - rc86pack 干净 b4965c5。Windows 177/177 直接通过，其中 legacy_input 242.11 秒，安装副本 12/12、托管树回收及 120 DPI 几何通过，隔离桌面 4 项通过（backdrop=1）。EXE SHA256 77471ACA4B6EF4DB4F8C6C96E87D6AF8389647754AF7A87E8CE5C29F96D722D2。Linux 123/123、解包 7/7、带夹具 63/63，归档 SHA256 805B2888DE43D54D38C2D472F425737A702FE4C1322CD6AA82054D25230A51B1。日志 build/history/rc86pack*。
+  - rc87 仅诊断构建用 -DTERMOLE_RENDER_TRACE=ON，TERMOLE_RENDER_TRACE_PREFIX 设为独立可写的文件前缀，正常退出生成前缀-PID.csv。ctest -V -R '^visual_t21_latency-standalone$' 或 '^x11_latency$'，python3 tests/render_trace.py 追踪.csv --probe 窗口.log。私有桌面 GDI 与 Xvfb XPutImage 各 23 次观测通过，零丢样（build/history/rc87v-win/summary.log、rc87w-linux-summary.log），默认构建两项通过且无追踪文件。窗口读取只给出可见时间上界，XPutImage 返回前首行可能已显示。多次提交保留候选范围。尚未证明硬件、显存占用和所有场景。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

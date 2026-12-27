@@ -1,4 +1,5 @@
 #include "session/session.h"
+#include "common/render_trace.h"
 #include "session/tray_session.h"
 #include "core/app_id.h"
 #include "core/notification_policy.h"
@@ -216,7 +217,9 @@ void NativeSession::read_loop()
 {
     std::array<char, 32 * 1024> buffer{};
     for (;;) {
+        TRACE_TIME(read_start);
         const auto read = pty_->read_output(buffer.data(), buffer.size());
+        TRACE_TIME(read_end);
         if (!read) {
             push_event(TERMOLE_EVENT_ERROR, 0, read.error().message);
             break;
@@ -224,6 +227,7 @@ void NativeSession::read_loop()
         if (*read == 0) break;
         {
             std::unique_lock lock(mutex_);
+            TRACE_TIME(locked);
             // Bound queued work to the high water mark plus one PTY read.
             if (tray_.bytes >= 65536) {
                 // Publish before checking stop. Consumption holds mutex_, but
@@ -237,8 +241,15 @@ void NativeSession::read_loop()
                     lock.lock();
                 }
             }
+            TRACE_TIME(parse_start);
             if (vt_ && !stopping_.load()) (void)termole_vt_feed(vt_, buffer.data(), *read);
             ++revision_;
+            TRACE_TIME(parsed);
+            TRACE_BIND(this,revision_);
+            TRACE_SPAN("read_including_idle",read_start,read_end,*read);
+            TRACE_SPAN("reader_lock",read_end,locked,0);
+            TRACE_SPAN("backpressure",locked,parse_start,0);
+            TRACE_SPAN("vt",parse_start,parsed,*read);
             // One wake-up per view until its next paint. Never synchronously
             // call a window procedure while holding the session lock.
             for (auto& observer : observers_) {
@@ -543,7 +554,9 @@ Snapshot NativeSession::snapshot(int scroll_offset) const
 
 std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision,int offset,bool force,bool *alternate) const
 {
+    TRACE_TIME(request);
     std::lock_guard lock(mutex_);
+    TRACE_TIME(acquired);
     if (!vt_ || (!force && revision_ == revision) || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (frame_at(vt_,offset,&frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
@@ -551,7 +564,11 @@ std::optional<SessionFrame> NativeSession::frame_after(uint64_t revision,int off
         termole_modes modes{};
         *alternate = termole_vt_modes(vt_, &modes) == TERMOLE_CORE_OK && modes.alternate_screen;
     }
-    return SessionFrame::copy(revision_,*frame);
+    auto snapshot=SessionFrame::copy(revision_,*frame);
+    TRACE_BIND(this,revision_);
+    TRACE_SPAN("view_lock",request,acquired,0);
+    TRACE_SPAN("snapshot",acquired,render_ticks(),snapshot.cells.size());
+    return snapshot;
 }
 
 void NativeSession::set_width(termole_width_policy policy)

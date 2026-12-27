@@ -20,6 +20,9 @@ typedef struct {
     int ascent;
     uint32_t *mask;
     termole_font font;
+#ifdef TERMOLE_RENDER_TRACE
+    uint64_t mask_loads;
+#endif
 } typeface;
 
 bool load_font(typeface *f, const startup_config *config,unsigned dpi);

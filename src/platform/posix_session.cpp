@@ -1,5 +1,6 @@
 #include "common/diagnostic.h"
 #include "platform/posix_session.h"
+#include "common/render_trace.h"
 #include "platform/posix_view.h"
 #include "core/app_id.h"
 #include "core/notification_policy.h"
@@ -91,11 +92,19 @@ void PosixSession::read_loop()
 {
     char buffer[4096];
     for (;;) {
+        TRACE_TIME(read_start);
         const ssize_t read = pty_ ? pty_->read(buffer, sizeof(buffer)) : 0;
+        TRACE_TIME(read_end);
         if (read <= 0) break;
         std::lock_guard lock(mutex_);
+        TRACE_TIME(parse_start);
         if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
         ++revision_;
+        TRACE_TIME(parsed);
+        TRACE_BIND(this,revision_);
+        TRACE_SPAN("read_including_idle",read_start,read_end,static_cast<size_t>(read));
+        TRACE_SPAN("reader_lock",read_end,parse_start,0);
+        TRACE_SPAN("vt",parse_start,parsed,static_cast<size_t>(read));
         if (batch_.lower && batch_.upper) render_extend(&batch_,render_ticks());
         notify_output();
     }
@@ -191,12 +200,18 @@ uint64_t PosixSession::render_wait() const
 
 std::optional<PosixFrame> PosixSession::frame_after(uint64_t revision) const
 {
+    TRACE_TIME(request);
     std::lock_guard lock(mutex_);
+    TRACE_TIME(acquired);
     if (batch_.due && render_remaining(&batch_,render_ticks())) return std::nullopt;
     if (revision_ == revision || termole_vt_render_delay(vt_)) return std::nullopt;
     const termole_frame* frame = nullptr;
     if (termole_vt_frame(vt_, &frame) != TERMOLE_CORE_OK || !frame) return std::nullopt;
-    return PosixFrame::copy(revision_,*frame);
+    auto snapshot=PosixFrame::copy(revision_,*frame);
+    TRACE_BIND(this,revision_);
+    TRACE_SPAN("view_lock",request,acquired,0);
+    TRACE_SPAN("snapshot",acquired,render_ticks(),snapshot.cells.size());
+    return snapshot;
 }
 
 bool PosixSession::running() const

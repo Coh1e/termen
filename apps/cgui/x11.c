@@ -3,6 +3,7 @@
 #endif
 #define _POSIX_C_SOURCE 200809L
 #include "common/diagnostic.h"
+#include "common/render_trace.h"
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "terminal_spawn.h"
@@ -1576,7 +1577,14 @@ static int window_entry(int argc, char **argv)
                 blur=want_blur;
             }
             f.font.border=active_grid.border;
+#ifdef TERMOLE_RENDER_TRACE
+            f.mask_loads=0;
+#endif
+            TRACE_TIME(compose_start);
             bool rendered = render_cached(&cache,rgb30 ? xrgb : (uint32_t *)image->data, w, h, &f.font, &shown, focused);
+            TRACE_TIME(composed);
+            TRACE_SPAN("compose",compose_start,composed,shown.serial);
+            TRACE_SPAN("mask_loads",composed,composed,f.mask_loads);
             if (paste.text && shown.cells != frame.cells) free(shown.cells);
             if (!rendered) goto done;
             if (rgb30 && cache.bottom>cache.top) {
@@ -1584,8 +1592,12 @@ static int window_entry(int argc, char **argv)
                 surface_convert(xrgb+offset,(uint32_t *)image->data+offset,w,cache.bottom-cache.top,
                                 10,true,f.font.placement.workers);
             }
+            TRACE_TIME(upload_start);
             XPutImage(d, win, gc, image, 0, 0, 0, 0, w, h);
+            TRACE_TIME(upload_end);
             XFlush(d);
+            TRACE_SPAN("xput",upload_start,upload_end,(uint64_t)image->bytes_per_line*h);
+            TRACE_SPAN("xflush",upload_end,render_ticks(),0);
             dirty = false;
         }
         if (!retained && !posix_running(v)) {
