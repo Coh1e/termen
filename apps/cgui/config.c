@@ -1844,19 +1844,40 @@ bool config_prepare(const config_char *path, const config_char *script,
     return config_prepare_live(path,script,NULL,previous,next,NULL,NULL);
 }
 
+static _Thread_local const config_char *client_base;
+
+void config_client_directory(const config_char *base)
+{
+    client_base=base;
+}
+
 bool config_resolve_directory(startup_config *cfg)
 {
     if (!cfg->has_directory) return true;
     if (!cfg->directory[0]) goto invalid;
+    const config_char *path=cfg->directory;
+    config_char joined[4096];
+    if (client_base && path[0]!='/'
+#ifdef _WIN32
+        && path[0]!='\\' && path[1]!=':'
+#endif
+    ) {
+        size_t base=path_len(client_base),len=path_len(path);
+        if (base+len+2>sizeof joined/sizeof *joined) goto invalid;
+        memcpy(joined,client_base,base*sizeof *joined);
+        joined[base]='/';
+        memcpy(joined+base+1,path,(len+1)*sizeof *joined);
+        path=joined;
+    }
 #ifdef _WIN32
     wchar_t absolute[ARRAYSIZE(cfg->directory)];
-    DWORD n=GetFullPathNameW(cfg->directory,ARRAYSIZE(absolute),absolute,NULL);
+    DWORD n=GetFullPathNameW(path,ARRAYSIZE(absolute),absolute,NULL);
     if (!n || n>=ARRAYSIZE(absolute)) goto invalid;
     DWORD attributes=GetFileAttributesW(absolute);
     if (attributes==INVALID_FILE_ATTRIBUTES || !(attributes&FILE_ATTRIBUTE_DIRECTORY)) goto invalid;
     wcscpy(cfg->directory,absolute);
 #else
-    char *absolute=realpath(cfg->directory,NULL);
+    char *absolute=realpath(path,NULL);
     if (!absolute) goto invalid;
     struct stat st;
     bool valid=strlen(absolute)<sizeof cfg->directory && !stat(absolute,&st) &&

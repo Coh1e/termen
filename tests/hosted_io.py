@@ -159,6 +159,26 @@ with tempfile.TemporaryDirectory() as directory:
         assert external.stderr.strip() == b"termole: terminal started", external.stderr
         assert external.returncode == 19, external.returncode
         prefix = [exe, "--client", str(server.pid)]
+        (work / "cwd.cmd").write_text("exit 42\n")
+        source = Path(__file__).with_name("hosted_directory.js").read_text(encoding="utf-8")
+        scripts = root / "scripts"
+        scripts.mkdir()
+        (scripts / "init.js").write_text('if (globalThis.loaded) throw Error("duplicate"); globalThis.loaded=true;')
+        directories = []
+        for code, args in ((43, prefix), (44, prefix + ["-E"]), (45, [exe])):
+            project = root / f"project {code}"
+            project.mkdir()
+            (project / "cwd.cmd").write_text(f"exit {code}\n")
+            (project / "init.js").write_text('throw Error("unexpected project script");')
+            header = f'import "././init.js"; const command="/bin/sh cwd.cmd", expected={code};\n'
+            (scripts / f"{code}.js").write_text(header + source, encoding="utf-8")
+            probe = sp.Popen(args + ["--script", f"../scripts/{code}.js", "--", "/bin/sh"],
+                             cwd=project, env=env, stderr=sp.PIPE)
+            clients.append(probe)
+            directories.append((code, probe))
+        for code, probe in directories:
+            _, errors = probe.communicate(timeout=6)
+            assert probe.returncode == code, (code, probe.returncode, errors)
         client_env = dict(env, TERMOLE_CLIENT_MARK="第一=one", TERMOLE_OVERRIDE="client",
                           TERMOLE_EMPTY="not-empty")
         client_env.pop("TERMOLE_SERVER_ONLY", None)

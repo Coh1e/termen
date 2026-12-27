@@ -1619,9 +1619,11 @@ cleanup:
 static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 {
     hosted_mode=io;
+    config_client_directory(io->client_directory);
     tui_set_host(io);
     int result=window_entry(argc,argv);
     tui_set_host(NULL);
+    config_client_directory(NULL);
     hosted_mode=NULL;
     return result;
 }
@@ -1633,5 +1635,8 @@ int main(int argc,char **argv)
     setlocale(LC_CTYPE,"");
     XSetLocaleModifiers("");
     setenv("TERM", "xterm-256color", 1);
-    return window_entry(argc,argv);
+    int result=window_entry(argc,argv);
+    // Fontconfig is process-wide. All hosted window workers have returned here.
+    FcFini();
+    return result;
 }

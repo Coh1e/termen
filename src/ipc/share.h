@@ -33,6 +33,7 @@ typedef struct {
     const int *streams;
 #endif
     void (*inherited)(void *);
+    const share_char *client_directory;
 } hosted_io;
 typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
 int server_run(const share_char *pid_target, hosted_entry entry);

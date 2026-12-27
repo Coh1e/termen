@@ -168,6 +168,7 @@ bool script_load_candidate(script_host *peer,const config_char *path,startup_con
                            bool reloading);
 bool script_load(const config_char *path, startup_config *out, script_host **host);
 bool config_resolve_directory(startup_config *cfg);
+void config_client_directory(const config_char *base);
 bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host);
 bool config_prepare_options(const config_char *path, const config_char *script, const config_char *directory,

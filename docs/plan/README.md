@@ -415,6 +415,9 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
 
   - rc51 候选独立窗口端到端。Windows 定向投递 F7，Linux Xvfb 按键码 73，均实测父子标题一致，网格 83×19、含空格中文配置与目录、环境默认值以及重复 -o 的最后值生效。OSC 7 指向另一中文目录时子进程在那里写出结果，父进程仍在原目录。覆盖值含空格、双引号、等号和末尾反斜杠，退出后两窗口消失。双端各三轮通过，见 build/history/rc51child.c、rc51spawn.ps1、rc51spawn.sh、rc51spawn-{win,linux}{1,2,3}.log。Linux 默认 Ctrl+Shift+N 另验通过。rc51keys.log 证实本机 xdotool key F7 会发出 Mod1+F7，显式 Alt+F7 绑定通过，裸 F7 由 XSendEvent 与键码输入分别验证。
 
+  - rc53 对照 hosted.zig 的 checkClientDirectory 和 checkScriptDirectory。两端修复前第一次 termole.run 均返回测试失败码 71。带 --script 的内部窗口请求附带客户端绝对基准目录，服务端按窗口线程保存，未改进程工作目录。旧客户端缺少该字段时沿用原行为，新客户端托管脚本需配套新版服务端。回调内设置的相对目录在启动子进程前解析，连续两次访问中文目录返回 42，切回点目录后两个托管客户端（含 -E）及独立窗口各得 43、44、45。脚本从兄弟目录加载，项目同名模块不得执行，Windows 大小写别名、Linux 点路径别名均只执行一次。用 termole.reload 验证重载，未代替旧版外部 reload PID。
+  - rc53-san.log 发现 Linux 托管及独立进程退出时各有 320 字节 Fontconfig 残留。在主入口等全部窗口任务返回后调用 FcFini，未抑制泄漏。rc53final-san.log 的 hosted_io 开启 ASan、UBSan 和泄漏检测连续三轮通过。Linux rc53final-linux-all.log 122/122，Windows rc53-editors、rc53-other 共 172 项通过，锁屏四项在 rc53-desktop 补验通过。
+
 ## 应用验收
 
 Windows editor_helix_shell 曾在启动前因临时目录重名失败（build/history/appid-first.log）。编辑器测试改为独占新建目录，遇到残留的同名目录时尝试新后缀，避免复用其他测试的数据。双端复跑通过。

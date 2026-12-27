@@ -28,6 +28,7 @@
 namespace termole::ipc {
 namespace {
 using Text=std::basic_string<share_char>;
+using TextView=std::basic_string_view<share_char>;
 using Header=std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE>;
 constexpr size_t chunk=16384, max_request=1024*1024;
 enum : uint8_t { input=0x34, output, diagnostic, credit, result, log_message };
@@ -119,7 +120,8 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve)
+constexpr TextView client_base_tag=ARG("--client-base=");
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve,bool& script)
 {
     auto path=[&](Text& value) {
         if (value.empty()) return false;
@@ -150,6 +152,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
         }
         else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
                  arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
+            if (arg==ARG("--script")) script=true;
             if (++i==args.size() || !path(args[i])) return false;
         }
         else if (arg==ARG("-l") || arg==ARG("--log-colorize") ||
@@ -286,6 +289,14 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         base=variables.data();
 #endif
     }
+    // Optional private field before the option list. Old clients start
+    // directly with a flag. Keep the base alive for the entire window.
+    const share_char *directory=nullptr;
+    if (offset<data.size() && TextView(data.data()+offset).starts_with(client_base_tag)) {
+        directory=data.data()+offset+client_base_tag.size();
+        if (!std::filesystem::path(directory).is_absolute()) return;
+        offset+=client_base_tag.size()+TextView(directory).size()+1;
+    }
     std::vector<Text> args{ARG("termole")};
     while (offset<data.size()) {
         if (args.size()>=4096) return;
@@ -294,7 +305,9 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     }
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false) || snapshot!=(forward!=0)) return;
+    bool script=false;
+    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false,script) ||
+        (directory && !script) || snapshot!=(forward!=0)) return;
     for (auto i : {std::max(detach,forward),std::min(detach,forward)})
         if (i) args.erase(args.begin()+i);
     platform::ScopedClientEnvironment scope(base);
@@ -305,7 +318,7 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     if (external_pipe && !channel.streams.acquire(peer,errors ? 3 : 2)) return;
     const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive,
                        detach ? Channel::detach_ready : nullptr,
-                       external_pipe ? channel.streams.handles : nullptr,Channel::inherited};
+                       external_pipe ? channel.streams.handles : nullptr,Channel::inherited,directory};
     app_log_route(Channel::log,&channel);
     int status=entry(static_cast<int>(args.size()),argv.data(),&io);
     app_log_route(nullptr,nullptr);
@@ -332,7 +345,8 @@ int launch(int argc,share_char **argv)
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true)) return 2;
+    bool script=false;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,script)) return 2;
     Text payload;
     if (forward) {
         payload.push_back(0);
@@ -353,6 +367,11 @@ int launch(int argc,share_char **argv)
             if (payload.size()>max_request) return 2;
         }
 #endif
+        payload.push_back(0);
+    }
+    if (script) {
+        payload+=client_base_tag;
+        payload+=std::filesystem::current_path().native();
         payload.push_back(0);
     }
     // The server has a different stderr and may have a different NO_COLOR.

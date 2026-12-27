@@ -648,6 +648,8 @@ static JSValue start_process(JSContext *ctx,const char *command,JSValueConst cal
     if (running>=SCRIPT_PROCESS_LIMIT) return JS_ThrowRangeError(ctx,"external task limit");
     if (host->last_id==INT32_MAX || length>4*1024*1024)
         return JS_ThrowRangeError(ctx,"process input or ID limit exceeded");
+    if (host->config && host->config->directory_pending && !config_resolve_directory(host->config))
+        return JS_ThrowInternalError(ctx,"invalid working directory");
     script_process *task=js_malloc(ctx,sizeof *task);
     if (!task) return JS_EXCEPTION;
     const startup_config *cfg=host->config ? host->config : host->current;
