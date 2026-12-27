@@ -196,6 +196,11 @@ HMENU tray_menu(const termole_notification *message)
 void tray_event(tray_state *tray,script_host *host,WPARAM id,LPARAM event)
 {
     if (tray->helper.active || !tray->shown || id!=tray->id || !IsWindow(tray->window)) return;
+    // The shell callback can arrive before the next periodic tray update.
+    if (tray->deadline && GetTickCount64()>=tray->deadline) {
+        tray_clear(tray,true);
+        return;
+    }
     switch (event) {
     case NIN_BALLOONHIDE: case NIN_BALLOONTIMEOUT:
         tray_clear(tray,true);

@@ -128,6 +128,129 @@ static int tray_sounds(void)
     return ok;
 }
 
+static int wait_foreground(HWND window)
+{
+    ULONGLONG end=GetTickCount64()+3000;
+    while (GetForegroundWindow()!=window && GetTickCount64()<end) {
+        MSG msg;
+        while (PeekMessageW(&msg,NULL,0,0,PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        Sleep(10);
+    }
+    return GetForegroundWindow()==window;
+}
+
+/* Opt-in desktop test. Wait for Explorer's own notification callback. */
+static LRESULT CALLBACK shell_probe_proc(HWND window,UINT message,WPARAM id,LPARAM event)
+{
+    if (message==TERMOLE_TRAY_EVENT) {
+        PostMessageW(window,TERMOLE_TRAY_DISPATCH,id,event);
+        return 0;
+    }
+    return DefWindowProcW(window,message,id,event);
+}
+
+static int tray_shell(int click)
+{
+    WNDCLASSW wc={.lpfnWndProc=shell_probe_proc,.hInstance=GetModuleHandleW(NULL),
+                  .lpszClassName=L"TermoleShellProbe"};
+    if (!RegisterClassW(&wc)) return 0;
+    HWND target=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termole notification probe",
+        WS_POPUP,30,30,180,90,NULL,NULL,wc.hInstance,NULL);
+    if (!target) return 0;
+    if (click) ShowWindow(target,SW_SHOWMINNOACTIVE);
+    tray_state tray={.window=target,.notify=Shell_NotifyIconW};
+    termole_shell_batch batch={.notification_count=1,
+        .notifications={{.title="Termole notification test",.body="Desktop delivery check",
+                          .sound_name="silent",.timeout_ms=10000,.focus=true}}};
+    tray_update(&tray,&batch,0);
+    QUERY_USER_NOTIFICATION_STATE state;
+    HRESULT hr=SHQueryUserNotificationState(&state);
+    fprintf(stderr,"shell registered=%d state=%d\n",tray.shown,SUCCEEDED(hr) ? (int)state : -1);
+    int seen=0,clicked=0;
+    ULONGLONG end=GetTickCount64()+10000;
+    while ((!seen || click) && tray.shown && GetTickCount64()<end) {
+        MSG msg;
+        while (PeekMessageW(&msg,NULL,0,0,PM_REMOVE)) {
+            if (msg.hwnd==target && msg.message==TERMOLE_TRAY_DISPATCH && msg.wParam==tray.id) {
+                fprintf(stderr,"shell callback=%u\n",(UINT)msg.lParam);
+                if (msg.lParam==NIN_BALLOONSHOW) seen=1;
+                if (msg.lParam==NIN_BALLOONUSERCLICK) clicked=1;
+                tray_event(&tray,NULL,msg.wParam,msg.lParam);
+            } else DispatchMessageW(&msg);
+        }
+        Sleep(10);
+    }
+    if (click) {
+        int active=clicked && !IsIconic(target) && wait_foreground(target);
+        fprintf(stderr,"shell clicked=%d active=%d\n",clicked,active);
+        seen=seen && active;
+    }
+    tray_clear(&tray,false);
+    DestroyWindow(target);
+    return seen;
+}
+
+static int tray_activation(int desktop)
+{
+    HWND target=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"Notification target",
+        WS_POPUP,30,30,180,90,NULL,NULL,NULL,NULL);
+    HWND other=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"Notification observer",
+        WS_POPUP|SS_NOTIFY,240,30,180,90,NULL,NULL,NULL,NULL);
+    if (!target || !other) return 0;
+    tray_state tray={.window=target,.notify=probe_icon};
+    termole_shell_batch batch={.notification_count=1,
+        .notifications={{.title="long title 标题",.urgency=2,.sound_name="info",.focus=true}}};
+    const UINT clicks[]={NIN_BALLOONUSERCLICK,WM_LBUTTONUP,NIN_SELECT,NIN_KEYSELECT};
+    int ok=1;
+    for (unsigned i=0;i<ARRAYSIZE(clicks);i++) {
+        ShowWindow(target,SW_SHOWMINNOACTIVE);
+        ShowWindow(other,SW_SHOW);
+        SetActiveWindow(other);
+        if (desktop) {
+            SetForegroundWindow(other);
+            if (!wait_foreground(other)) {
+                fprintf(stderr,"observer did not gain foreground\n");
+                ok=0;
+                break;
+            }
+        }
+        tray_update(&tray,&batch,0);
+        tray_event(&tray,NULL,tray.id-1,clicks[i]);
+        tray_event(&tray,NULL,tray.id,NIN_BALLOONSHOW);
+        tray_event(&tray,NULL,tray.id,WM_RBUTTONUP);
+        if (!tray.shown || !IsIconic(target) || GetActiveWindow()!=other) ok=0;
+        tray_event(&tray,NULL,tray.id,clicks[i]);
+        if (tray.shown || IsIconic(target) || GetActiveWindow()!=target ||
+            (desktop && !wait_foreground(target))) ok=0;
+        fprintf(stderr,"tray click=%u restored=%d active=%d foreground=%d ok=%d\n",clicks[i],
+                !IsIconic(target),GetActiveWindow()==target,GetForegroundWindow()==target,ok);
+        ShowWindow(target,SW_SHOWMINNOACTIVE);
+        SetActiveWindow(other);
+        tray_event(&tray,NULL,tray.id,clicks[i]);
+        if (!IsIconic(target)) ok=0;
+    }
+    batch.notifications[0].focus=false;
+    tray_update(&tray,&batch,0);
+    tray_event(&tray,NULL,tray.id,NIN_BALLOONUSERCLICK);
+    if (tray.shown || !IsIconic(target) || GetActiveWindow()!=other) ok=0;
+    batch.notifications[0].focus=true;
+    tray_update(&tray,&batch,0);
+    tray_event(&tray,NULL,tray.id,NIN_BALLOONTIMEOUT);
+    if (tray.shown || !IsIconic(target) || GetActiveWindow()!=other) ok=0;
+    tray_update(&tray,&batch,0);
+    tray.deadline=1;
+    tray_event(&tray,NULL,tray.id,NIN_BALLOONUSERCLICK);
+    fprintf(stderr,"expired notification dismissed=%d stayed minimized=%d\n",!tray.shown,IsIconic(target));
+    if (tray.shown || !IsIconic(target) || GetActiveWindow()!=other) ok=0;
+    tray_clear(&tray,false);
+    DestroyWindow(target);
+    DestroyWindow(other);
+    return ok;
+}
+
 static int tray_lifetime(void)
 {
     HWND target=CreateWindowExW(0,L"STATIC",L"",0,0,0,0,0,HWND_MESSAGE,NULL,NULL,NULL);
@@ -1065,6 +1188,9 @@ fail:
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"tray-focus")) return tray_activation(1) ? 0 : 93;
+    if (argc==2 && !strcmp(argv[1],"tray-shell")) return tray_shell(0) ? 0 : 93;
+    if (argc==2 && !strcmp(argv[1],"tray-click")) return tray_shell(1) ? 0 : 93;
     if (argc==3 && !strcmp(argv[1],"pipe-sink")) {
         wchar_t name[MAX_PATH+8];
         if (!GetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path,MAX_PATH)) return 8;
@@ -1149,7 +1275,7 @@ int main(int argc, char **argv)
         GetMenuStringW(menu,1,text,ARRAYSIZE(text),MF_BYCOMMAND)!=4 || wcscmp(text,L"A&&B")) return 92;
     DestroyMenu(menu);
     if (!independent_app_ids()) return 94;
-    if (!tray_pixels() || !tray_sounds() || !tray_lifetime()) return 93;
+    if (!tray_pixels() || !tray_sounds() || !tray_lifetime() || !tray_activation(0)) return 93;
     options.notify_icon=tray_probe;
     options.path=path;
     options.session.program=exe;

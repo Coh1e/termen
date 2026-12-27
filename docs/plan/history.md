@@ -564,7 +564,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9366 | OSC 99 split PNG upload produces a red Windows icon and session-local cache | 通过 | vt_adapter、windows_reload、notice_helper | 双端分包、替换、淘汰、会话隔离、重置、助手读取和清理通过。Windows 模拟托盘收到同一 HICON，实际绘制中心为红色。指定缺失助手时，Windows 文件事件和 Linux inotify 均确认同一临时 PNG 创建后在会话退出前删除（rc25-notice-failure） |
 | src/window.zig:9455 | OSC 99 sound fields select one Windows cue or delegate to the helper | 通过 | windows_reload | 核对八种名称、无效字段、助手映射和 Windows 提示音类型，未实际播放 |
 | src/window.zig:9480 | system cursor resources load for every terminal pointer shape | 通过 | windows_reload | 13 种系统指针资源加载通过，隐藏窗口模拟指针位置和显示接口 |
-| src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，实际系统弹窗和焦点切换未测 |
+| src/window.zig:9485 | only active notification clicks request activation | 通过 | windows_reload | Windows 注入托盘接口验证过期编号、超时、隐藏、菜单转义、标题、静音和点击应答，独立沙箱 tray-click 实测系统通知显示、点击回调及前台恢复。tray-focus 覆盖四种激活事件，过期、超时、无焦点和重复事件均不恢复窗口 |
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | windows_hint、links、x11_wheel_reload | 两类标签各五组输入，核对剪贴板、括号粘贴字节、十个标记、主选区、重绑和子进程退出码 42。Linux 验证数字与标点选择及 URL 末键插入 |
 | src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | windows_regex、x11_regex | 原始两行文本、12 标签和 F6/F8/F7/F8 四次独立剪贴板断言 |
