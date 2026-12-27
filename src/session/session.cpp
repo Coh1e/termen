@@ -214,7 +214,7 @@ void NativeSession::view_notify(HWND window, view_notification action)
 
 void NativeSession::read_loop()
 {
-    std::array<char, 8192> buffer{};
+    std::array<char, 32 * 1024> buffer{};
     for (;;) {
         const auto read = pty_->read_output(buffer.data(), buffer.size());
         if (!read) {

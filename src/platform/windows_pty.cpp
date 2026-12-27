@@ -393,7 +393,8 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     HANDLE output_write_raw = nullptr;
     if (!::CreatePipe(&input_read_raw, &input_write_raw, &security, 0))
         return std::unexpected(win::system_error("CreatePipe", ::GetLastError()));
-    if (!::CreatePipe(&output_read_raw, &output_write_raw, &security, 0)) {
+    // Buffer a burst while the reader is parsing or waiting for the view lock.
+    if (!::CreatePipe(&output_read_raw, &output_write_raw, &security, 64 * 1024)) {
         ::CloseHandle(input_read_raw);
         ::CloseHandle(input_write_raw);
         return std::unexpected(win::system_error("CreatePipe", ::GetLastError()));
