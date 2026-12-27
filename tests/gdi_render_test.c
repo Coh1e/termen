@@ -261,6 +261,111 @@ done:
     if (r) termole_gdi_destroy(r);
 }
 
+static void composition_probe(int gamma)
+{
+    termole_face_sizes sizes={.gamma_correct=gamma,.box_font=1};
+    termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",22,0,&sizes,(termole_zoom){0},96);
+    termole_vt *vt=NULL;
+    HDC dc=CreateCompatibleDC(NULL);
+    HBITMAP bitmap=NULL;
+    HGDIOBJ old=NULL;
+    if (!r || !dc || termole_vt_create(12,4,&vt)!=TERMOLE_CORE_OK) {
+        check(0,"composition setup");
+        goto done;
+    }
+    int cw=(int)termole_gdi_cell_width(r),ch=(int)termole_gdi_cell_height(r);
+    int w=12*cw,h=4*ch;
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=w,.biHeight=-h,
+                                       .biPlanes=1,.biBitCount=32};
+    uint32_t *pixels=NULL;
+    bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    if (!bitmap || !(old=SelectObject(dc,bitmap)) || cw<10 || ch<7 ||
+        termole_vt_resize_grid(vt,12,4,cw,ch)!=TERMOLE_CORE_OK) {
+        check(0,"composition geometry");
+        goto done;
+    }
+    termole_style style={.selection_fg=0x78a0c8,.selection_bg=0x102040,
+        .has_selection_fg=1,.has_selection_bg=1,.dim_amount=2,.has_url_color=1,
+        .url_color=0xff00ff,.url_style=1,.has_search_colors={1,1},
+        .search_fg={0xffffff,0xffffff},.search_bg={0x80,0x800000}};
+    termole_gdi_style(r,&style);
+    termole_gdi_colors(r,0xffffff,0);
+    /* With no background override the image uses Sixel palette entry zero. */
+    vt_configure_sixel(vt,(sixel_config){.palette={.mask=1,.rgb={0x123456}}},UINT32_MAX);
+    const char data[]="\033[?25l\033[48;2;0;0;0;38;2;0;255;0m \033]66;w=1;   █\a \033[0m"
+        "\033[1;5H\033[38;2;0;255;0me\xcc\x81\033[2b\033]66;w=2;ABC\a\033[b\033[0m"
+        "\033[2;1H\033P7q\"3;2;5;2#1;2;100;0;0!4B?\033\\"
+        "\033[3;1H \033[2;8;53m\033]66;w=5;AB\a\033[0m "
+        "\033[4;1H \033]66;w=5;https://a\a ";
+    const termole_frame *snapshot=NULL;
+    if (termole_vt_feed(vt,data,sizeof data-1)!=TERMOLE_CORE_OK ||
+        termole_vt_select_range(vt,2,3,2,3,1)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(vt,&snapshot)!=TERMOLE_CORE_OK || snapshot->rows!=4 || snapshot->columns!=12) {
+        check(0,"composition frame");
+        goto done;
+    }
+    termole_frame frame=*snapshot;
+    termole_cell cells[48];
+    memcpy(cells,frame.cells,sizeof cells);
+    cells[37].attributes|=TERMOLE_CELL_URL_HINT;
+    frame.cells=cells;
+    termole_gdi_paint_client(r,dc,&frame,1,w,h);
+    GdiFlush();
+    bool block=false,accent=false,sized=false,repeat=true,clear=true,selection=true,image=true,url=false;
+    for (int y=0;y<ch;y++) {
+        uint32_t *row=pixels+y*w;
+        repeat=repeat && !memcmp(row+4*cw,row+5*cw,cw*4) && !memcmp(row+4*cw,row+6*cw,cw*4) &&
+               !memcmp(row+7*cw,row+9*cw,2*cw*4);
+        for (int x=0;x<cw;x++) {
+            if (x>=cw*3/4 && (row[cw+x]&0xff00)>0x6400) block=true;
+            if (row[2*cw+x]&0xff00) clear=false;
+            if ((row[4*cw+x]&0xff00)>0x6400) accent=true;
+            if ((row[7*cw+x]&0xff00)>0x6400 || (row[8*cw+x]&0xff00)>0x6400) sized=true;
+        }
+        bool line=true;
+        for (int x=0;x<7*cw;x++)
+            if (((row[3*ch*w+x]&0xffffff)==0xff00ff)!=(x>=cw && x<6*cw)) line=false;
+        url|=line;
+    }
+    for (int y=0;y<6;y++) for (int x=0;x<=10;x++) {
+        uint32_t rgb=pixels[(ch+y)*w+x]&0xffffff;
+        if (x<8 ? rgb!=0xff0000 : x<10 ? rgb!=0x123456 : rgb==0x123456) image=false;
+    }
+    for (int x=0;x<7*cw;x++) {
+        bool inside=x>=cw && x<6*cw;
+        if (inside && (pixels[2*ch*w+x]&0xffffff)!=0x3c5064) selection=false;
+        if (((pixels[(3*ch-1)*w+x]&0xffffff)==0x102040)!=inside) selection=false;
+    }
+    check(block && clear,"compressed block ends inside its cell");
+    check(accent && sized && repeat,"REP preserves accent and sized text pixels");
+    check(image && (pixels[(ch+6)*w]&0xffffff)!=0xff0000,"Sixel colored area and background bounds");
+    check(selection,"interior rectangle selects entire dim overline and background");
+    check(url,"URL underline spans exactly the compressed composition");
+    frame.unicode_input=(termole_unicode_input){0x41,4,1};
+    termole_gdi_paint_client(r,dc,&frame,1,w,h);
+    GdiFlush();
+    check((pixels[0]&0xffffff)==style.search_bg[0] &&
+          (pixels[(h-1)*w]&0xffffff)!=style.search_bg[0],"Unicode box avoids the selection");
+    /* Clear the selection before testing the bottom-aligned Unicode box.
+       An overlapping selection intentionally moves it to the top. */
+    for (int i=0;i<48;i++) cells[i].selected=0;
+    for (int miss=0;miss<2;miss++) {
+        frame.unicode_input=(termole_unicode_input){miss ? 0xd800 : 0x41,4,1};
+        termole_gdi_paint_client(r,dc,&frame,1,w,h);
+        GdiFlush();
+        bool ink=false;
+        for (int i=(h-ch)*w;i<h*w;i++) if ((pixels[i]&0xff00)>0x6400) ink=true;
+        check(ink && (pixels[(h-1)*w]&0xffffff)==style.search_bg[miss],"Unicode valid and invalid overlay");
+    }
+done:
+    if (old) SelectObject(dc,old);
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    if (vt) termole_vt_free(vt);
+    if (r) termole_gdi_destroy(r);
+}
+
 static void recovery_probe(void)
 {
     HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"recovery",WS_POPUP,
@@ -656,6 +761,8 @@ int main(int argc, char **argv)
     surface_probe();
     recovery_probe();
     alpha_coverage_probe();
+    composition_probe(0);
+    composition_probe(1);
     check(feature_probe(true),"Aliased OpenType figures");
     check(feature_probe(false),"OpenType old-style figures and per-face features");
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");

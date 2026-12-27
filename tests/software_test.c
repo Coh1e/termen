@@ -145,9 +145,13 @@ static int unicode_input_test(void)
     glyph_count=0;
     CHECK(termole_render(pixels,48,8,&font,&frame,true));
     CHECK(pixels[383]==0x405060 && pixels[3*48+13]==0x102030);
-    CHECK(glyph_count==6 && glyphs[0]=='U' && glyphs[1]=='+' && glyphs[2]=='0' && glyphs[5]=='1');
+    CHECK(glyph_count==6);
+    for (int i=0;i<6;i++) CHECK(glyphs[i]==(uint32_t)"U+0041"[i]);
+    glyph_count=0;
     frame.unicode_input.value=0xd800;
     CHECK(termole_render(pixels,48,8,&font,&frame,true) && pixels[383]==0xab2345);
+    CHECK(glyph_count==6);
+    for (int i=0;i<6;i++) CHECK(glyphs[i]==(uint32_t)"U+D800"[i]);
     cells[47].selected=1;
     CHECK(termole_render(pixels,48,8,&font,&frame,true) && pixels[0]==0xab2345 && pixels[383]!=0xab2345);
     uint32_t tiny[3]={123,0,456};
