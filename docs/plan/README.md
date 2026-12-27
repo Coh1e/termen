@@ -627,6 +627,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc63 Windows 背景刷新。系统透明效果关闭时，在测试窗口改写 DWM 属性后发送 WM_SETTINGCHANGE，修复前仍为 3，修复后设置、主题、合成和显示变化四种消息均恢复 1，半透明像素保持 80091a2b。未修改系统设置，实际亚克力模糊仍待验证。
 
+  - rc63pack 干净 e7cd9f3 Windows Release SHA256 F775F535269FBD55DB8EDDEA07D6B4DC8F93CD7DA843FC7A86F43E7F0C8A6140。173 项直接通过，锁屏跳过的 4 项在隔离桌面补跑通过（合成走 backdrop=1）。最小 PATH 安装 12/12、托管退出与二进制管道、120 DPI 12 组窗口几何通过。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
