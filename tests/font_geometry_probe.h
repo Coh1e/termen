@@ -2,6 +2,7 @@
 #include "config.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "common/diagnostic.h"
 
 static void count_width_warning(void *ctx,const char *line,size_t bytes)
@@ -35,12 +36,13 @@ static bool width_warning_probe(void)
     return true;
 }
 
-static int font_readback(const startup_config *cfg,const termole_frame *frame,uint32_t *pixels)
+static int font_readback_size(const startup_config *cfg,const termole_frame *frame,uint32_t *pixels,int *height)
 {
 #ifdef _WIN32
     termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",32,0,&cfg->face_sizes,(termole_zoom){0},96);
     if (!r) return 0;
     int w=(int)termole_gdi_cell_width(r);
+    if (height) *height=(int)termole_gdi_cell_height(r);
     HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
     HBITMAP bitmap=CreateCompatibleBitmap(screen,128,96);
     HGDIOBJ old=SelectObject(dc,bitmap);
@@ -56,11 +58,17 @@ static int font_readback(const startup_config *cfg,const termole_frame *frame,ui
     typeface f={0};
     if (!load_font(&f,cfg,192)) return 0;
     int w=f.font.width;
+    if (height) *height=f.font.height;
     bool ok=termole_render(pixels,128,96,&f.font,frame,false);
     release_font(&f);
     if (!ok) return 0;
 #endif
     return w;
+}
+
+static int font_readback(const startup_config *cfg,const termole_frame *frame,uint32_t *pixels)
+{
+    return font_readback_size(cfg,frame,pixels,NULL);
 }
 
 static bool timer_probe(void)
@@ -121,14 +129,40 @@ static bool gamma_probe(void)
     };
     termole_frame frame={.columns=2,.rows=1,.cells=cells};
     uint32_t pixels[2][128*96];
-    int advance=0;
+    int advance=0,height=0;
     for (int mode=0;mode<2;++mode) {
         startup_config cfg;
         if (!config_read_text(mode ? "[main]\ngamma-correct-blending=true" : "[main]",&cfg)) return false;
-        int w=font_readback(&cfg,&frame,pixels[mode]);
+        int w=font_readback_size(&cfg,&frame,pixels[mode],&height);
         if (w<1 || w>64 || (mode && advance!=w)) return false;
         advance=w;
     }
+#ifdef _WIN32
+    /* DirectWrite's default LCD rasterizer adjusts contrast and gamma.
+       Its green channel isn't a lower bound for flat grayscale coverage.
+       In linear light the opposite foregrounds must be complementary. */
+    int edges=0,changed=0;
+    if (height<1 || height>96) return false;
+    for (int y=0;y<height;y++) for (int x=0;x<advance;x++) {
+        int i=y*128+x;
+        double luminance=0;
+        for (int col=0;col<2;col++) {
+            int j=i+col*advance;
+            unsigned rgb=pixels[1][j]&0xffffff;
+            if (rgb!=(rgb&255)*0x010101u) return false;
+            double v=(rgb&255)/255.0;
+            luminance+=v<=0.04045 ? v/12.92 : pow((v+0.055)/1.055,2.4);
+            changed+=rgb!=(pixels[0][j]&0xffffff);
+            edges+=v>0 && v<1;
+        }
+        /* Both sRGB channels are rounded to the nearest 8-bit level. */
+        if (fabs(luminance-1)>0.009) {
+            fprintf(stderr,"complement at %d,%d: %x %x %.6f\n",x,y,pixels[1][i],pixels[1][i+advance],luminance);
+            return false;
+        }
+    }
+    return edges>0 && changed>0;
+#else
     for (int col=0;col<2;++col) {
         unsigned gain=0;
         for (int y=0;y<96;++y) for (int x=0;x<advance;++x) {
@@ -140,6 +174,7 @@ static bool gamma_probe(void)
         if (!gain) return false;
     }
     return true;
+#endif
 }
 
 /* Render an I beside a blank decorated cell, as in the Zig renderer test.

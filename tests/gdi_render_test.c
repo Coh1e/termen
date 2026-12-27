@@ -380,6 +380,16 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
             hard_changed+=a!=(original[y*w+x]&0xffffff);
         }
         if (gamma) check(changed && !hard_changed,"gamma changes smooth edges only");
+        if (gamma) {
+            termole_gdi_precision(r,8,false);
+            termole_gdi_paint_client(r,dc,frame,1,w,h);
+            GdiFlush();
+            check(!memcmp(original,pixels,(size_t)w*h*sizeof *pixels),"disabling gamma restores default glyphs");
+            termole_gdi_precision(r,8,true);
+            termole_gdi_paint_client(r,dc,frame,1,w,h);
+            GdiFlush();
+            check(!memcmp(software,pixels,(size_t)w*h*sizeof *pixels),"reenabling gamma restores linear glyphs");
+        }
         for (int i=0;i<2;i++) for (int x=0;x<2*cw;x++) {
             uint32_t p=pixels[ch/2*w+(4+2*i)*cw+x];
             yellow[i]+=((p>>16)&255)>180 && ((p>>8)&255)>100 && (p&255)<100;

@@ -62,6 +62,7 @@ struct termole_gdi_renderer {
     ID2D1SolidColorBrush *brush;
     IDWriteBitmapRenderTarget *target;
     IDWriteRenderingParams *params;
+    IDWriteRenderingParams *linear_params;
     IDWriteTextAnalyzer *analyzer;
     uint32_t *ink;
     bool bottom_up;
@@ -247,6 +248,17 @@ static void init_dc_target(termole_gdi_renderer *r)
         release_dc_target(r);
 }
 
+static void configure_coverage(termole_gdi_renderer *r)
+{
+    if (!r->dc_target) return;
+    /* Linear blending needs uncorrected coverage, without display contrast
+       or subpixel filtering applied by DirectWrite before compositing. */
+    bool linear=r->placement.gamma_correct && r->linear_params;
+    ID2D1DCRenderTarget_SetTextAntialiasMode(r->dc_target,
+        linear ? D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE : D2D1_TEXT_ANTIALIAS_MODE_DEFAULT);
+    ID2D1DCRenderTarget_SetTextRenderingParams(r->dc_target,linear ? r->linear_params : NULL);
+}
+
 /* Keep the DirectWrite bitmap target for systems where the DC target fails. */
 static void init_ink(termole_gdi_renderer *r)
 {
@@ -275,6 +287,9 @@ static void init_ink(termole_gdi_renderer *r)
     }
     if (r->ink) {
         init_dc_target(r);
+        if (r->dc_target && SUCCEEDED(IDWriteFactory_CreateCustomRenderingParams(factory,1,0,0,
+            DWRITE_PIXEL_GEOMETRY_FLAT,DWRITE_RENDERING_MODE_DEFAULT,&r->linear_params)))
+            configure_coverage(r);
         const size_t max_slots=(2u*1024*1024)/(w*h*sizeof(uint32_t));
         r->run_slots=max_slots<ARRAYSIZE(r->runs) ? max_slots : ARRAYSIZE(r->runs);
     }
@@ -398,8 +413,15 @@ void termole_gdi_precision(termole_gdi_renderer *r,unsigned depth,bool gamma)
 {
     if (!depth && gamma) depth=16;
     if (depth!=r->depth) win_surface_close(&r->surface);
-    if (gamma!=r->placement.gamma_correct) render_cache_reset(&r->cache);
-    r->placement.gamma_correct=gamma;
+    if (gamma!=r->placement.gamma_correct) {
+        r->placement.gamma_correct=gamma;
+        configure_coverage(r);
+        render_cache_reset(&r->cache);
+        for (size_t i=0;i<r->run_slots;++i) {
+            free(r->runs[i].pixels);
+            r->runs[i]=(ink_entry){0};
+        }
+    }
     r->depth=depth;
 }
 
@@ -437,6 +459,7 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     if (renderer->target) IDWriteBitmapRenderTarget_Release(renderer->target);
     if (renderer->analyzer) IDWriteTextAnalyzer_Release(renderer->analyzer);
     if (renderer->params) IDWriteRenderingParams_Release(renderer->params);
+    if (renderer->linear_params) IDWriteRenderingParams_Release(renderer->linear_params);
     if (renderer->previous) SelectObject(renderer->scratch, renderer->previous);
     if (renderer->bitmap) DeleteObject(renderer->bitmap);
     if (renderer->scratch) DeleteDC(renderer->scratch);

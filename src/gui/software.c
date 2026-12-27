@@ -607,10 +607,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                request a high-contrast mask with the same polarity per channel. */
             uint32_t ink=fg,paper=bg;
             if (font->opaque && font->placement.gamma_correct) {
-                ink=0;
-                for (int shift=0;shift<=16;shift+=8)
-                    if (((fg>>shift)&255)>=((bg>>shift)&255)) ink|=255u<<shift;
-                paper=ink^0xffffff;
+                /* DirectWrite can change edge coverage when drawing dark
+                   ink. Measure one white mask for both color directions. */
+                ink=0xffffff;
+                paper=0;
             }
             bool translucent=alpha<255 && !(cursor && shape==3) && !cell->selected &&
                 (font->effect.mode==ALPHA_ALL ||
