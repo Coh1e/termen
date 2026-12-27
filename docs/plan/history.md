@@ -551,8 +551,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | gdi_render、timer_script、software（部分） | 回读 WARP 8/10/16/自动色深，逐像素核对缩放、光标、文字增删、彩色 emoji、选区和 Sixel，脚本 1px→4px 与无效值回滚。当前透明路径为 ARGB，选区保持不透明，带图像走全帧。原例中图像跨行移动、透明 FP16 与 10 位透明通道未逐项复现。 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | gdi_render | WARP 保留旧纹理从 160×84 调整至 180×96，10/16 位新交换链格式、首末像素读回通过 |
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | gdi_render | 持有 WARP 后缓冲触发缩放失败，检查资源释放与新帧边角。修复透明度切换清空回退标志后，三次软件缩放及闪屏通过。 |
-| src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | 待映射 | 未测 |
-| src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 通过 | 待映射 | 未测 |
+| src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | windows_recovery_warp | 可见窗口先正常缩放再持有后缓冲强制回退，实测 OSC 背景及选区重置、Sixel、四种光标、闪屏和透明度。 |
+| src/window.zig:6054 | hardware DXGI resize failure retains window pixels through software recovery | 通过 | windows_recovery_hardware | 确认实际驱动为 HARDWARE，同一窗口检查正常缩放、失败回退和重新绘制。若驱动自动降级则跳过。 |
 | src/window.zig:6415 | search editing moves and deletes whole extended grapheme clusters | 通过 | search、grapheme、software | 双端通过组合重音、肤色、ZWJ、国旗及删除后重分组，Unicode 18 分段 853 条通过，检查字形参数及光标像素 |
 | src/window.zig:6442 | search editing counts normalized paste bytes and preserves deliberate spaces | 通过 | search | 双端通过 CRLF 归一、连续空格及 4096 字节容量 |
 | src/window.zig:6455 | search editing respects Unicode scalar boundaries, whitespace and capacity | 通过 | search | 双端通过中文空格、表情、按词移动及容量边界 |

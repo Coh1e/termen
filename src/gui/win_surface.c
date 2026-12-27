@@ -30,6 +30,7 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
     HRESULT hr=D3D11CreateDeviceAndSwapChain(NULL,driver,NULL,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         NULL,0,D3D11_SDK_VERSION,&desc,&s->chain,&s->device,NULL,&s->context);
     if (FAILED(hr)) return hr;
+    s->driver=driver;
     IDXGIFactory *factory=NULL;
     hr=IDXGISwapChain_GetParent(s->chain,&IID_IDXGIFactory,(void **)&factory);
     if (SUCCEEDED(hr)) {

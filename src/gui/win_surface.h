@@ -11,6 +11,7 @@ typedef struct {
     HWND window;
     int width,height;
     unsigned depth;
+    D3D_DRIVER_TYPE driver;
     void *upload;
     bool failed;
 } win_surface;

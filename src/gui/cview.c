@@ -37,7 +37,7 @@ struct termole_cview {
     termole_gdi_renderer* renderer;
     termole_paint_cache *paint_cache;
     background_effect effect;
-    bool standalone_effect,composed,blur_requested;
+    bool standalone_effect,composed,blur_requested,backdrop_active;
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
@@ -1113,8 +1113,14 @@ static void compose_background(termole_cview *view,const termole_dynamic_colors 
             effects=1;
         /* DWMWA_SYSTEMBACKDROP_TYPE on Windows 11. Older DWM versions
            retain per-pixel composition without an acrylic backdrop. */
-        DWORD backdrop=blur && effects ? 3 : 1;
-        DwmSetWindowAttribute(root,38,&backdrop,sizeof backdrop);
+        /* Explicit NONE also suppresses the per-pixel background on some
+           Windows builds. Leave the default alone if acrylic is disabled. */
+        bool acrylic=blur && effects;
+        if (acrylic!=view->backdrop_active) {
+            DWORD backdrop=acrylic ? 3 : 0;
+            if (SUCCEEDED(DwmSetWindowAttribute(root,38,&backdrop,sizeof backdrop)))
+                view->backdrop_active=acrylic;
+        }
         view->blur_requested=blur;
     }
     termole_gdi_effect(view->renderer,view->composed ? &view->effect : NULL);
