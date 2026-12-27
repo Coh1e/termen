@@ -617,6 +617,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc60 QuickJS 2026-06-04 的 M4 打包高字节时，UBSan 报告 168 左移 24 位超出 int。仅在生成引擎时以 unsigned 移位再转回可变参数读取的 int，保留上游原包及校验。Linux ASan、UBSan halt_on_error 和泄漏检查下 13 项 X11 用例及 session_contract 三轮 42/42，无运行时错误，见 build/history/rc60-fixed.log。
 
+  - rc60 补齐 Zig window.zig:352 的 96 DPI 半点增量、4 像素步长在两种基础字号下的结果及极端值检查。Windows 和 Linux config 各三轮通过，见 build/history/rc60-{win,linux}-zoom.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
