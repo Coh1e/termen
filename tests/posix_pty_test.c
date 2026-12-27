@@ -29,7 +29,7 @@ int main(int argc, char **argv)
     }
 
     char *first_args[] = {"/bin/sh", "-c", "exit 0", NULL};
-    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL, false, NULL, NULL};
+    PosixPtyOptions options = {first_args, NULL, 80, 24, false, false, NULL, false, NULL, NULL, false};
     PosixPty first, second;
     if (!spawn_posix_pty(&options, &first)) return 1;
     char fd[32];
@@ -56,7 +56,10 @@ int main(int argc, char **argv)
     const int streams[] = {input[0],output[1],output[1]};
     options.streams = streams;
     options.pipe_io = options.pipe_error = true;
+    options.guard_group = true;
     if (spawn_posix_pty(&options,&first) || errno != ENOTDIR) return 9;
+    if (waitpid(-1,NULL,WNOHANG)!=-1 || errno!=ECHILD) return 14;
+    options.guard_group = false;
     if (write(input[1],"42\n",3) != 3) return 10;
     close(input[1]);
     char *retry[] = {"/bin/sh","-c","read -r n && echo \"$n\" && exit \"$n\"",NULL};

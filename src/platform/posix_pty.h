@@ -15,6 +15,7 @@ typedef struct {
     bool confirm_exec;
     const int *streams; /* Borrowed CLOEXEC descriptors above stderr, or NULL. */
     const char *image; /* Optional executable distinct from argv[0]. */
+    bool guard_group; /* Linux hosted pipes: caller reaps a sibling in the PTY group. */
 } PosixPtyOptions;
 
 typedef struct {

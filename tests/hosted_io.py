@@ -1,6 +1,7 @@
 import ctypes as ct
 import os
 import select
+import signal
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -371,6 +372,49 @@ sys.exit(12 if input() == 'exit' else 13)
         else:
             raise AssertionError("external pipe child survived client")
         assert blocked.stderr.read() == b""
+        # A sibling watching the server must not become the application's
+        # child, retain its output descriptors or leave zombies in the server.
+        check_children = """
+import os, sys, time
+child = os.fork()
+if not child:
+    os._exit(29)
+assert os.wait() == (child, 29 << 8)
+try:
+    os.waitpid(-1, os.WNOHANG)
+except ChildProcessError:
+    pass
+else:
+    sys.exit(51)
+os.close(1)
+if sys.stdin.readline() != 'done\\n':
+    sys.exit(52)
+os.close(0)
+for _ in range(300):
+    if os.path.exists('finish-streams'):
+        sys.exit(41)
+    time.sleep(.01)
+sys.exit(53)
+"""
+        with sp.Popen(prefix + ["--pipe", sys.executable, "-c", check_children],
+                      cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as session:
+            assert select.select([session.stdout], [], [], 4)[0]
+            assert session.stdout.read(1) == b"" and session.poll() is None
+            session.stdin.write(b"done\n")
+            session.stdin.flush()
+            poller = select.poll()
+            poller.register(session.stdin, select.POLLERR)
+            assert poller.poll(2000) == [(session.stdin.fileno(), select.POLLERR)]
+            assert session.poll() is None
+            (root / "finish-streams").touch()
+            assert session.wait(timeout=4) == 41
+        for task in Path(f"/proc/{server.pid}/task").iterdir():
+            try:
+                children = (task / "children").read_text().split()
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            for pid in children:
+                assert alive(pid) or not Path(f"/proc/{pid}").exists(), f"unreaped hosted child {pid}"
         # A descendant holding the PTY and caller streams must not delay
         # delivery of the root exit code, even if it ignores the hangup.
         for finish in (True, False):
@@ -466,29 +510,39 @@ sys.exit(12 if input() == 'exit 12' else 13)
             reply = sp.run([exe, "--client", str(server.pid), "--script", str(Path(sys.argv[4]).resolve()), "-e", stream, "session"],
                            cwd=root, env=env, capture_output=True, timeout=20)
             assert reply.returncode == 43, (reply.returncode, reply.stderr)
-        # Shut down the listener with two active jobs. Keep their input open
-        # so EOF cannot account for either task exiting.
-        pending = []
-        descendants = []
-        for _ in range(2):
-            client = sp.Popen([exe, "--client", str(server.pid), "--pipe", "--",
-                               sys.executable, "-c", idle], cwd=root, env=env,
-                              stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
-            clients.append(client)
-            pending.append(client)
-            assert select.select([client.stdout], [], [], 4)[0]
-            descendants.extend(map(int, client.stdout.readline().split()))
-        assert len(set(descendants)) == 4 and all(map(alive, descendants))
-        assert all(c.poll() is None for c in pending)
-        deadline = time.monotonic() + 5
-        server.terminate()
-        assert server.wait(timeout=5) == 0
-        for client in pending:
-            assert client.wait(timeout=max(0, deadline-time.monotonic())) != 0, "canceled command reported success"
-        while any(map(alive, descendants)) and time.monotonic() < deadline:
-            time.sleep(.02)
-        assert not any(map(alive, descendants)), descendants
-        print("server shutdown reaped both active trees", descendants, flush=True)
+        def shutdown(owner, sig):
+            # Shut down the listener with two active jobs. Keep their input open
+            # so EOF cannot account for either task exiting.
+            pending = []
+            descendants = []
+            for _ in range(2):
+                client = sp.Popen([exe, "--client", str(owner.pid), "--pipe", "--",
+                                   sys.executable, "-c", idle], cwd=root, env=env,
+                                  stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+                clients.append(client)
+                pending.append(client)
+                assert select.select([client.stdout], [], [], 4)[0]
+                descendants.extend(map(int, client.stdout.readline().split()))
+            assert len(set(descendants)) == 4 and all(map(alive, descendants))
+            assert all(c.poll() is None for c in pending)
+            deadline = time.monotonic() + 5
+            owner.send_signal(sig)
+            assert owner.wait(timeout=5) == (0 if sig == signal.SIGTERM else -sig)
+            for client in pending:
+                assert client.wait(timeout=max(0, deadline-time.monotonic())) != 0, "canceled command reported success"
+            while any(map(alive, descendants)) and time.monotonic() < deadline:
+                time.sleep(.02)
+            assert not any(map(alive, descendants)), descendants
+            print("server shutdown", sig, "stopped both active trees", descendants, flush=True)
+
+        shutdown(server, signal.SIGTERM)
+        with sp.Popen([exe, "--server", "--print-pid=1"], cwd=root, env=env, stdout=sp.PIPE) as abrupt:
+            try:
+                assert abrupt.stdout.read() == f"{abrupt.pid}\n".encode()
+                shutdown(abrupt, signal.SIGKILL)
+            finally:
+                if abrupt.poll() is None:
+                    abrupt.kill()
     finally:
         for client in clients:
             if client.poll() is None:

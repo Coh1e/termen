@@ -105,7 +105,8 @@ public:
         environment.push_back(nullptr);
         const PosixPtyOptions request{argv.data(), options.working_directory.c_str(),
             options.columns, options.rows, options.pipe_io, options.pipe_error,
-            environment.data(), options.confirm_exec, options.streams, image};
+            environment.data(), options.confirm_exec, options.streams, image, options.streams && options.pipe_io};
+        guarded_ = request.guard_group;
         if (spawn_posix_pty(&request, &pty_)) {
 #if defined(__linux__) && defined(SYS_pidfd_open)
             root_fd_ = static_cast<int>(::syscall(SYS_pidfd_open,pty_.child,0));
@@ -175,6 +176,10 @@ public:
                 int status = 0;
                 const pid_t waited = stop_remaining_group() ? ::waitpid(pty_.child, &status, WNOHANG) : 0;
                 if (waited == pty_.child || (waited == -1 && errno != EINTR)) {
+#ifdef __linux__
+                    if (guarded_ && waited == pty_.child)
+                        while (::waitpid(-pty_.child,nullptr,0)<0 && errno==EINTR) {}
+#endif
                     pty_.child = -1;
                     if (waited > 0 && WIFEXITED(status)) exit_code_ = WEXITSTATUS(status);
                     if (waited > 0 && WIFSIGNALED(status)) exit_code_ = 128 + WTERMSIG(status);
@@ -220,6 +225,7 @@ private:
         return true;
     }
     int root_fd_ = -1;
+    bool guarded_ = false;
     bool root_exited_ = false; // reader only
     PosixPty pty_{-1, -1};
     int cancel_[2]{ -1, -1 };

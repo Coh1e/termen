@@ -16,6 +16,11 @@
 #include <signal.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sched.h>
+#include <poll.h>
+#include <sys/syscall.h>
+#endif
 #ifdef __APPLE__
 #include <crt_externs.h>
 #define environ (*_NSGetEnviron())
@@ -37,6 +42,49 @@ static void child_failure(int fd, int status)
     }
     _exit(status);
 }
+
+#ifdef __linux__
+/* The PTY leader can ignore SIGHUP, and a death signal on that leader
+   alone cannot stop its descendants. Keep a sibling in the new session
+   so it can signal its own group without looking up a possibly reused PID.
+   CLONE_PARENT also keeps it out of the command's wait()/SIGCHLD stream. */
+static int watch_server(void *arg)
+{
+    pid_t owner=*(const pid_t *)arg;
+#ifdef SYS_close_range
+    if (syscall(SYS_close_range,0u,~0u,0u)<0)
+#endif
+    {
+        long limit=sysconf(_SC_OPEN_MAX);
+        for (long fd=0;fd<limit;fd++) close((int)fd);
+    }
+    bool exited=false;
+#ifdef SYS_pidfd_open
+    struct pollfd server={.fd=(int)syscall(SYS_pidfd_open,owner,0),.events=POLLIN};
+    // Verify the parent after opening the descriptor in case it already exited.
+    if (server.fd>=0 && getppid()==owner) {
+        int ready;
+        do { ready=poll(&server,1,-1); } while (ready<0 && errno==EINTR);
+        exited=ready>0 && (server.revents&POLLIN);
+    }
+#endif
+    // Older kernels and restricted environments may not support pidfds.
+    while (!exited && getppid()==owner) poll(NULL,0,250);
+    kill(0,SIGKILL);
+    _exit(1);
+}
+
+static int guard_group(pid_t owner)
+{
+    _Alignas(16) unsigned char stack[32768];
+    sigset_t all,previous;
+    sigfillset(&all);
+    if (sigprocmask(SIG_SETMASK,&all,&previous)<0) return -1;
+    int guard=clone(watch_server,stack+sizeof stack,CLONE_PARENT|SIGCHLD,&owner);
+    if (sigprocmask(SIG_SETMASK,&previous,NULL)<0) return -1;
+    return guard;
+}
+#endif
 
 bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
 {
@@ -61,6 +109,9 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
 
     /* Other sessions must not keep this terminal open across exec. */
     if (fcntl(master, F_SETFD, FD_CLOEXEC) < 0) goto fail;
+#ifdef __linux__
+    const pid_t owner=getpid();
+#endif
     pid_t child = fork();
     if (child < 0) goto fail;
     if (child == 0) {
@@ -79,6 +130,9 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
             chdir(options->working_directory) != 0) {
             child_failure(report[1], 126);
         }
+#ifdef __linux__
+        if (options->guard_group && guard_group(owner)<0) child_failure(report[1],126);
+#endif
         if (options->environment) environ = options->environment;
         execvp(options->image ? options->image : options->argv[0], options->argv);
         child_failure(report[1], 127);
@@ -95,7 +149,14 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
         if (n != 0) {
             close(master);
             if (n < 0) kill(child, SIGKILL);
+#ifdef __linux__
+            if (options->guard_group) kill(-child,SIGKILL);
+#endif
             while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+#ifdef __linux__
+            if (options->guard_group)
+                while (waitpid(-child,NULL,0)<0 && errno==EINTR) {}
+#endif
             errno = error ? error : EIO;
             return false;
         }

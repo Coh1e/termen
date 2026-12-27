@@ -80,7 +80,15 @@ int relay_streams(LocalHandle peer, unsigned count, int (*wait)(LocalHandle))
     std::memcpy(CMSG_DATA(h),streams,count*sizeof(int));
     ssize_t n;
     do { n=sendmsg(peer,&msg,0); } while (n<0 && errno==EINTR);
-    return n==1 ? wait(peer) : 1;
+    if (n!=1) return 1;
+    // SCM_RIGHTS holds its own references. Keeping the client's ends open
+    // until command exit delays EOF and broken-pipe notification to the caller.
+    // Reserve the descriptor numbers and keep stderr for launcher diagnostics.
+    const int sink=open("/dev/null",O_RDWR|O_CLOEXEC);
+    if (sink<0) return 1;
+    const bool released=dup2(sink,STDIN_FILENO)>=0 && dup2(sink,STDOUT_FILENO)>=0;
+    ::close(sink);
+    return released ? wait(peer) : 1;
 }
 
 bool HostedStreams::acquire(LocalHandle peer, unsigned count)

@@ -692,7 +692,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc82 补齐旧 `checkPidFile` 的磁盘重定向和 PID 发布后首客户端断言。Windows 直接传入独占写句柄给 `-s -p 1`，父进程关闭副本后独占重开，核对 PID 加单 LF。Linux 比对完整字节及重定向文件描述符，额外保留 fd 9 的反例在第 200 次检查被拒绝（rc82-negative.log）。Windows stderr 和 Linux stdout 发布后首客户端各返回 19，服务器继续运行。`da7428e` 两端安装副本各连续 3 轮 hosted_io、server_ready 6/6，见 build/history/rc82-{win,linux}-installed.log。
 
-  - rc83 `da7428e` 两端安装副本各三轮 hosted_io、server_ready 6/6（build/history/rc83-{win,linux}-installed.log）。一个托管客户端停在启动脚本时，第二个客户端可运行命令并返回 23，随后取消首个客户端，原命令未执行。保持两路 stdin 开放，Windows 终止专用测试 Server、Linux 向其发送 SIGTERM，两个客户端均非零退出，两个根任务与两个后代在共用 5 秒期限内停止。Linux 后代忽略 SIGHUP，按 /proc 状态确认不再运行。未测 Linux SIGKILL。
+  - rc83 `da7428e` 两端安装副本各三轮 hosted_io、server_ready 6/6（build/history/rc83-{win,linux}-installed.log）。一个托管客户端停在启动脚本时，第二个客户端可运行命令并返回 23，随后取消首个客户端，原命令未执行。保持两路 stdin 开放，Windows 终止专用测试 Server、Linux 向其发送 SIGTERM，两个客户端均非零退出，两个根任务与两个后代在共用 5 秒期限内停止。Linux 后代忽略 SIGHUP，按 /proc 状态确认不再运行。Linux SIGKILL 见 rc84。
+
+  - rc84 Linux 外部托管 --pipe 在 da7428e 安装包强杀 Server 后仍有任务运行。改为由同组兄弟进程监测 Server，正常结束时回收，客户端转交后释放 stdin/stdout。SIGTERM 和 SIGKILL 均在 5 秒内停止两组任务及忽略 SIGHUP 的后代。验证命令 wait 不见监护进程、启动失败回收、退出前 EOF 和 POLLERR。posix_pty_c、hosted_io、server_ready 连续三轮通过，ASan/UBSan（关闭泄漏检测）3/3，见 build/history/rc84{e,esan}-linux-all.log。
 
 ---
 
