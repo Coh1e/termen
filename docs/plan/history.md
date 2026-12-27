@@ -108,7 +108,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:399 | test-shell-paste | 通过（隔离 PS5 模块目录后） | tests/shell-paste.ps1 | 通过，翻页 105 个采样点变化 |
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
 | build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | 部分，组合闪烁及透明度差异见 5087、5733 |
-| build.zig:449 | test-clipboard | 失败（窗口站权限） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 部分，原生隔离窗口站创建错误 5，当前跳过，模拟及禁用重定向的独立沙箱真实延迟渲染通过 |
+| build.zig:449 | test-clipboard | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |
 | build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 部分，隔离剪贴板受限，详见逐项结果 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
 | build.zig:567 | test-pipe-reload | 通过 | process_reload、process_reload_shell、hosted_io | Windows 复用旧版双 PowerShell 命令，校验原始输入和 CMD 退出 43。Linux 用二进制回显进程和 /bin/sh。双端含托管跨两次重载 |
@@ -591,4 +591,4 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | confirmation、windows_regex、x11_regex | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。windows_regex、x11_regex 验证命名命令预览、取消与允许，使用隔离探针接收首捕获参数。 |
 | src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
 | src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
-| tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 部分，原生隔离窗口站创建错误 5，当前跳过，模拟及禁用重定向的独立沙箱真实延迟渲染通过 |
+| tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |
