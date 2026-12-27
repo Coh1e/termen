@@ -287,7 +287,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:344 | legacy mouse limits and modified releases follow the active wire format | 通过 | mouse | 双端通过 |
 | src/vt.zig:373 | mouse mode queries and events agree after switching tracking and encoding | 通过 | mouse | 双端通过 |
 | src/vt.zig:401 | mouse tracking switches between selection, SGR drag, wheel and motion | 通过 | mouse | 双端通过 |
-| src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | keyboard | 双平台编码通过，含逗号和小数点，Windows 实际区域设置待测 |
+| src/vt.zig:757 | Kitty disambiguation leaves unmodified keypad text to Windows | 通过 | keyboard、windows_layout | 美式与俄语键盘布局下，消歧模式交由 TranslateMessage 输出句点、逗号。完整模式按下、重复携带 46 或 44，释放不附文本，ConPTY 子进程逐字核对。 |
 | src/vt.zig:777 | Kitty report-all keypad identities, locks and release events | 通过 | keyboard、control_keys、x11_keys | 双平台逐键编码通过，PTY 实测 NumLock 数字区 3 |
 | src/vt.zig:794 | Super survives legacy navigation in normal and application cursor modes | 通过 | keyboard | 编码通过，模式切换另测 |
 | src/vt.zig:811 | F13 through F24 use shifted legacy functions and distinct Kitty codes | 通过 | keyboard | 传统模式及 Kitty 按下和释放编码通过，传统模式重复与释放待联测 |

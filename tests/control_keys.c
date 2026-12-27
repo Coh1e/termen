@@ -284,12 +284,21 @@ static int clipboard_probe(termole_cview *view,int w)
 static int layout_child(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
+    const char plain[] = "\033[>1u";
     const char kitty[] = "\033[>31u";
     DWORD n;
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT) ||
         !SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(out, kitty, sizeof kitty - 1, &n, NULL)) return 2;
-    const wchar_t *expected = L"\033[97;;97u\033[1092::97;;1092u\033[1092:1060:97;2;1060u\033[97;;97u.";
+        !WriteFile(out, plain, sizeof plain - 1, &n, NULL)) return 2;
+    for (const wchar_t *p = L".,"; *p; ++p) {
+        wchar_t ch;
+        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 15;
+    }
+    if (!WriteFile(out, kitty, sizeof kitty - 1, &n, NULL)) return 16;
+    const wchar_t *expected =
+        L"\033[97;;97u\033[57409;129;46u\033[57409;129:2;46u\033[57409;129:3u"
+        L"\033[1092::97;;1092u\033[57409;129;44u\033[57409;129:2;44u\033[57409;129:3u"
+        L"\033[1092:1060:97;2;1060u\033[97;;97u.";
     for (int i = 0; expected[i]; ++i) {
         wchar_t ch;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != expected[i]) return 100 + i;
@@ -297,14 +306,19 @@ static int layout_child(void)
     return 0;
 }
 
-static int layout_window(termole_session *s, termole_cview *view)
+static int wait_kitty_flags(termole_session *s, unsigned flags)
 {
     termole_modes modes = {0};
-    for (int i = 0; i < 200 && modes.kitty_flags != 31; ++i) {
+    for (int i = 0; i < 200 && modes.kitty_flags != flags; ++i) {
         Sleep(10);
         termole_session_get_modes(s, &modes);
     }
-    if (modes.kitty_flags != 31) return 3;
+    return modes.kitty_flags == flags;
+}
+
+static int layout_window(termole_session *s, termole_cview *view)
+{
+    if (!wait_kitty_flags(s, 1)) return 3;
     BYTE original[256];
     if (!GetKeyboardState(original)) return 4;
     HKL initial = GetKeyboardLayout(0);
@@ -313,7 +327,21 @@ static int layout_window(termole_session *s, termole_cview *view)
     HWND hwnd = termole_cview_hwnd(view);
     MSG a = {hwnd, WM_KEYDOWN, 'A', 0x001e0001};
     int result = 0;
-    for (int i = 0; i < 4; ++i) {
+    /* With disambiguation alone, TranslateMessage owns keypad text. */
+    for (int i = 0; i < 2; ++i) {
+        BYTE state[256] = {0};
+        state[VK_NUMLOCK] = 1;
+        MSG decimal = {hwnd, WM_KEYDOWN, VK_DECIMAL, 0x00530001};
+        if (!ActivateKeyboardLayout(i ? ru : initial, 0) || !SetKeyboardState(state) ||
+            termole_cview_filter_key(view, &decimal) || !TranslateMessage(&decimal)) {
+            result = 17;
+            break;
+        }
+        DispatchMessageW(&decimal);
+        while (PeekMessageW(&decimal, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&decimal);
+    }
+    if (!result && !wait_kitty_flags(s, 31)) result = 18;
+    for (int i = 0; !result && i < 4; ++i) {
         HKL target = i == 1 || i == 2 ? ru : initial;
         BYTE state[256] = {0};
         if (i == 2) state[VK_SHIFT] = 0x80;
@@ -321,6 +349,17 @@ static int layout_window(termole_session *s, termole_cview *view)
             !SetKeyboardState(state) || !termole_cview_filter_key(view, &a)) {
             result = 6 + i;
             break;
+        }
+        if (i < 2) {
+            state[VK_NUMLOCK] = 1;
+            MSG decimal = {hwnd, WM_KEYDOWN, VK_DECIMAL, 0x00530001};
+            if (!SetKeyboardState(state) || !termole_cview_filter_key(view, &decimal)) result = 12;
+            decimal.lParam |= 1L << 30;
+            if (!termole_cview_filter_key(view, &decimal)) result = 13;
+            decimal.message = WM_KEYUP;
+            decimal.lParam = (LPARAM)0xc0530001u;
+            if (!termole_cview_filter_key(view, &decimal)) result = 14;
+            if (result) break;
         }
     }
     if (!ActivateKeyboardLayout(initial, 0)) result = 10;
