@@ -50,7 +50,11 @@ int main()
 
     CHECK(!termole_vt_create(80,3,&vt));
     std::string lower="abcdefghijklmnopqrstuvwxyz",upper="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    CHECK(!feed("\033]66;w=1;"+lower+"\a\033]66;w=1;"+lower+"\a\033]66;w=1;"+upper));
+    CHECK(!feed("\033]66;w=1;"+lower+"\a\033]66;w=1;"+lower));
+    fail_next=true;
+    CHECK(!feed("\a") && fail_next);
+    fail_next=false;
+    CHECK(!feed("\033]66;w=1;"+upper));
     fail_next=true;
     CHECK(!feed("\a") && !fail_next);
     const termole_frame *frame=nullptr;

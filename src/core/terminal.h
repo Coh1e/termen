@@ -47,6 +47,38 @@ struct Hyperlink {
     std::string id, uri;
 };
 
+// Keep short marks inline. Longer suffixes are immutable and can be shared
+// by different cell widths, history rows and snapshots on other threads.
+class CellSuffix {
+    std::shared_ptr<const std::u32string> text_;
+    char32_t marks_[3]{};
+    uint8_t count_=0;
+public:
+    operator std::u32string_view() const noexcept {
+        if (text_) return *text_;
+        return {marks_,count_};
+    }
+    bool operator==(std::u32string_view s) const noexcept { return std::u32string_view(*this)==s; }
+    const char32_t *begin() const noexcept { return text_ ? text_->data() : marks_; }
+    const char32_t *end() const noexcept { return begin()+size(); }
+    size_t size() const noexcept { return text_ ? text_->size() : count_; }
+    size_t capacity() const noexcept { return text_ ? text_->capacity() : std::size(marks_); }
+    bool empty() const noexcept { return !count_ && !text_; }
+    char32_t back() const noexcept { return end()[-1]; }
+    char32_t operator[](size_t i) const noexcept { return begin()[i]; }
+    void clear() noexcept { text_.reset(); count_=0; }
+    void push_back(char32_t cp) {
+        if (!text_ && count_<std::size(marks_)) marks_[count_++]=cp;
+        else {
+            auto next=std::make_shared<std::u32string>(begin(),end());
+            next->push_back(cp);
+            text_=std::move(next);
+            count_=0;
+        }
+    }
+    void assign(std::u32string_view s,std::weak_ptr<const std::u32string> *slot);
+};
+
 struct Cell {
     char32_t character = 0; // An untouched cell differs from a printed space.
     uint32_t foreground = kColorDefault;
@@ -56,9 +88,9 @@ struct Cell {
     bool continuation = false;
     bool protected_cell = false;
     bool sized = false;
-    std::shared_ptr<const Hyperlink> link;
-    std::u32string combining;
     uint32_t underline_color = kColorDefault;
+    std::shared_ptr<const Hyperlink> link;
+    CellSuffix combining;
     std::shared_ptr<const SixelTile> tile;
 };
 
@@ -454,6 +486,7 @@ private:
     bool have_current_param_ = false;
     char32_t private_marker_ = 0;
     std::u32string osc_payload_;
+    std::vector<std::weak_ptr<const std::u32string>> compositions_;
     std::wstring title_;
     std::vector<std::wstring> title_stack_;
     void change_title(std::wstring title);

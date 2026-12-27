@@ -29,6 +29,40 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    {
+        Terminal t(12,3);
+        const std::string value="跨列组合文本-abcdefghijklmnopqrstuvwxyz";
+        const auto suffix=U"列组合文本-abcdefghijklmnopqrstuvwxyz";
+        feed(t,"\033]66;w=3;"+value+"\a\033]66;w=1;"+value+"\033\\!");
+        auto held=t.snapshot();
+        const auto *storage=held.cells[0].combining.begin();
+        check(held.cursor_column==5 && held.cells[0].width==3 && held.cells[3].width==1 &&
+              held.cells[0].combining==suffix && storage==held.cells[3].combining.begin(),
+              "OSC 66 width does not duplicate long composition storage");
+        t.resize(9,3);
+        check(t.document_cell(0,0).combining.begin()==storage &&
+              t.document_cell(0,3).combining.begin()==storage,"reflow preserves shared suffix");
+        feed(t,"\033c");
+        check(t.snapshot().cells[0].combining.empty() && held.cells[0].combining==suffix,
+              "reset retires compositions without invalidating held text");
+        feed(t,"\033]66;w=1;"+value+"\a");
+        check(t.document_cell(0,0).combining.begin()!=storage,"reset clears composition lookup");
+        held.cells[3].combining.push_back(U'!');
+        check(held.cells[0].combining==suffix && held.cells[3].combining.back()==U'!',
+              "extending one shared composition preserves siblings");
+    }
+    {
+        Terminal t(4,3,300);
+        // More distinct live suffixes than lookup slots. Eviction must
+        // never substitute a different string or invalidate history.
+        for (int i=0;i<300;i++)
+            feed(t,"\033]66;w=1;xpayload-"+std::to_string(i)+"\a\r\n");
+        for (int i=0;i<300;i++) {
+            auto expected="payload-"+std::to_string(i);
+            check(t.document_cell(i,0).combining==std::u32string(expected.begin(),expected.end()),
+                  "composition lookup eviction preserves history");
+        }
+    }
     for (unsigned limit : {0u, 1u, 31u, 1000u}) {
         Terminal t(80, 3, limit);
         const auto empty_capacity = Cell{}.combining.capacity();

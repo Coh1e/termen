@@ -429,8 +429,33 @@ static void grid_clusters(void)
     termole_vt_free(vt);
 }
 
+static void composition_boundaries(void)
+{
+    /* The legacy inline payload ended at 25 bytes. Check both sides and
+       split a multi-codepoint cluster at every UTF-8 byte boundary. */
+    CHECK(!termole_vt_create(12,3,&vt));
+    const termole_frame *f=feed("\033]66;w=1;多字abc\a!\033]66;w=2;zzzzzzzzzzzzzzzzzzzzzzzzz\a");
+    CHECK(f->cursor_column==4 && f->cells[0].sized && f->cells[0].width==1 &&
+          f->cells[2].width==2 && f->cells[3].continuation);
+    text("多字abc!zzzzzzzzzzzzzzzzzzzzzzzzz");
+    check_cell(0,2,"zzzzzzzzzzzzzzzzzzzzzzzzz");
+    feed("\033]66;w=1;zzzzzzzzzzzzzzzzzzzzzzzzzq\a");
+    text("多字abc!zzzzzzzzzzzzzzzzzzzzzzzzz" "zzzzzzzzzzzzzzzzzzzzzzzzzq");
+    const char packet[]="\033c\033]66;w=1;👩🏽‍💻e\u0301👨‍👩‍👧‍👦\033\\!";
+    for (size_t i=0;i<sizeof packet;i++) {
+        CHECK(!termole_vt_feed(vt,packet,i));
+        CHECK(!termole_vt_feed(vt,packet+i,sizeof packet-1-i));
+        f=feed("");
+        CHECK(f->cursor_column==2 && f->cells[0].sized && f->cells[0].width==1);
+        check_cell(0,0,"👩🏽‍💻e\u0301👨‍👩‍👧‍👦");
+        text("👩🏽‍💻e\u0301👨‍👩‍👧‍👦!");
+    }
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    composition_boundaries();
     grid_clusters();
     repeat_character();
     summed_and_rectangular();

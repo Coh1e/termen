@@ -158,6 +158,7 @@ void Terminal::reset_modes()
 
 void Terminal::reset()
 {
+    compositions_.clear();
     first_row_ = 0;
     cells_.assign(static_cast<size_t>(columns_) * rows_, Cell{});
     ++generation_;
@@ -2093,7 +2094,7 @@ void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool sized)
     cell.link=link_;
     cell.width=width;
     cell.sized=sized;
-    if (!cell.combining.empty()) std::u32string{}.swap(cell.combining);
+    if (!cell.combining.empty()) cell.combining.clear();
 }
 
 size_t Terminal::input_ascii(std::string_view bytes)
@@ -2119,13 +2120,37 @@ size_t Terminal::input_ascii(std::string_view bytes)
     return n;
 }
 
+void CellSuffix::assign(std::u32string_view s,std::weak_ptr<const std::u32string> *slot)
+{
+    if (s.size()<=std::size(marks_)) {
+        std::copy(s.begin(),s.end(),marks_);
+        count_=static_cast<uint8_t>(s.size());
+        text_.reset();
+        return;
+    }
+    auto shared=slot ? slot->lock() : nullptr;
+    if (!shared || *shared!=s) {
+        shared=std::make_shared<const std::u32string>(s);
+        if (slot) *slot=shared;
+    }
+    text_=std::move(shared);
+    count_=0;
+}
+
 void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, bool sized)
 {
     // Secure composition storage before wrapping or overwriting any cells.
-    std::u32string composition;
+    CellSuffix composition;
     if (!suffix.empty()) {
         try {
-            composition.assign(suffix);
+            // Bound the lookup table even when every OSC 66 payload differs.
+            // A collision can only evict a lookup, never a cell's text.
+            std::weak_ptr<const std::u32string> *slot=nullptr;
+            if (sized && suffix.size()>composition.capacity()) {
+                if (compositions_.empty()) compositions_.resize(256);
+                slot=&compositions_[std::hash<std::u32string_view>{}(suffix)%compositions_.size()];
+            }
+            composition.assign(suffix,slot);
         } catch (const std::bad_alloc&) {
             if (!sized) throw;
             print(codepoint);
@@ -2286,11 +2311,8 @@ void Terminal::scroll_up(int lines)
                 scrollback_.front().cells.size() == static_cast<size_t>(end - first)) {
                 auto& line = scrollback_.emplace_back();
                 line.cells.swap(scrollback_.front().cells);
-                // Move assignment from a short string can leave the old
-                // combining buffer allocated. Reuse only the row storage.
-                line.cells.clear();
-                line.cells.insert(line.cells.end(), std::make_move_iterator(first),
-                                  std::make_move_iterator(end));
+                // Moving a suffix now releases the old shared contents.
+                std::move(first,end,line.cells.begin());
                 line.wrapped = wraps_[row];
                 line.prompt = prompts_[row] != 0;
             } else {
@@ -2315,9 +2337,6 @@ void Terminal::scroll_up(int lines)
             const size_t begin = row_offset(row);
             for (size_t col = 0; col < stride; ++col) {
                 auto& cell = cells_[begin + col];
-                // Copying an empty string can retain a retired cluster's allocation.
-                if (cell.combining.capacity() > empty.combining.capacity())
-                    std::u32string{}.swap(cell.combining);
                 cell = empty;
             }
         }

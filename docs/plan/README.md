@@ -649,6 +649,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc67pack 干净 a75e087 Windows Release SHA256 8CB4845AD88745CA5A889979403CDDA009594CDA212F0D3B8424A3E5A649DE8E，173 项直接通过，4 项在隔离桌面补跑通过（8 组背景合成，模糊使用 backdrop=1 回退）。安装副本最小 PATH 12/12，托管与 120 DPI 窗口几何通过。
 
+  - rc70 对齐 vt.zig:7103、7259。长 OSC 66 后缀由单元格和快照共享，每终端按需分配 256 个弱引用槽，冲突比较全文后替换，不保留过期文本。Windows 定向与 Linux ASan、UBSan、泄漏检查各 6/6。build/history/rc70-memory.cpp 在 80×24、1000 行历史、每行 40 个重复 512 字节组合下实测额外私有内存从 102504–102520 KiB 降至 7404–7408 KiB。rc42/core.cpp 纯 VT 万行两轮中位数由 8.96/9.53 ms 变为 9.41/8.94 ms，不替代可见窗口验收。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

@@ -368,7 +368,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7053 | OSC 99 rejects corrupt requests, resets and recovers after overflow | 通过 | vt_adapter | 双端通过，取消、错误编码、非法标识、硬重置和超限后恢复 |
 | src/vt.zig:7074 | OSC 66 accepts a full split packet and rejects overflow without losing following text | 通过 | sized_text | 双端逐字节验证 4096 字节上限、超长丢弃和后继文本 |
 | src/vt.zig:7087 | OSC 66 full composition storage still resolves old entries and prints new text | 通过 | osc_storage | 新版按单元存储，无固定表。双端强制第三次存储失败，核对已有两格、普通文本回退及光标列 28 |
-| src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text | 双端重排、重置及释放后快照和复制通过，搜索 xyz! 命中完整组合，去重存储待验 |
+| src/vt.zig:7103 | long OSC 66 compositions survive reflow and a reset between frame phases | 通过 | session_contract、sized_text、reflow、osc_storage | 双端重排、重置及释放后快照和复制通过，搜索 xyz! 命中完整组合。不同宽度共享不可变后缀，命中不分配，重置清空索引，300 个不同后缀覆盖槽位冲突 |
 | src/vt.zig:7135 | natural OSC 66 text follows the width method while explicit spans override it | 通过 | sized_text | 双端核对 wcswidth、max、显式覆盖、文本和后续 OSC 2 标题 |
 | src/vt.zig:7152 | summed width in insert mode shifts the suffix only once | 通过 | sized_text | 插入模式下合并 👩‍💻，保留 left 和 Right，后缀无重复移动 |
 | src/vt.zig:7162 | summed width spans more than seven cells and wraps as a unit | 通过 | sized_text | 12 列下家庭表情占 8 列，整簇换行、尾格复制、单次绘制及改用 max 后光标和全文 |
@@ -377,7 +377,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7215 | REP repeats the last composed character with its entire cell width | 通过 | sized_text | 双端通过单字、中文、组合重音、OSC 66、连字及变体选择符 |
 | src/vt.zig:7228 | REP caps ordinary and wide characters to the current grid across split parameters | 通过 | sized_text | 双端通过重设为 6×3 后逐字节超长参数，含历史共 19 个原字形及一个感叹号 |
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | sized_text | 双端通过待折行、26 字符载荷、缺省与零次数、过大次数及 65535 上限 |
-| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
+| src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，25/26 字节、肤色、ZWJ 家庭及组合音标逐字节切分通过 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | sized_text | 逆向矩形跨显式五列组合、数字与双宽字，逐行复制和首行高亮边界 |
 | src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 五列逐格选择、完整复制及整段重排通过。原坐标重排后反选不同，14 列缩为 6 列后第 2 行第 3 列至第 2 列得到“组合”，Zig 为“组合!”。见 build/history/osc66-reverse.c |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | sized_text | 双端通过，DEC 2027 两种模式下保留空格和 NBSP，重排后搜索忽略占位 |
