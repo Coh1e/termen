@@ -2025,7 +2025,7 @@ void Terminal::print(char32_t codepoint)
         }
     }
 
-    int width = termole_codepoint_width(codepoint);
+    int width = codepoint >= 0x20 && codepoint < 0x7f ? 1 : termole_codepoint_width(codepoint);
     if (width == 0) {
         append_combining(codepoint);
         return;
@@ -2089,7 +2089,12 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
     }
 
     if (insert_mode_) insert_chars(width);
-    for (int i=0;i<width;++i) clear_cell(cursor_column_+i,cursor_row_);
+    // The assignment below replaces a complete single-cell glyph. Only
+    // multi-cell glyphs need their other columns cleared before overwriting.
+    for (int i=0;i<width;++i) {
+        const auto& old = at(cursor_column_+i,cursor_row_);
+        if (old.continuation || old.width > 1) clear_cell(cursor_column_+i,cursor_row_);
+    }
     Cell& cell = at(cursor_column_, cursor_row_);
     cell = Cell{ codepoint, foreground_, background_, attributes_ };
     cell.underline_color = underline_color_;
