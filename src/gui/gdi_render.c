@@ -52,6 +52,9 @@ struct termole_gdi_renderer {
     ink_entry runs[256];
     size_t run_slots;
     win_surface surface;
+#ifdef TERMOLE_GPU_GLYPHS
+    draw_list scene;
+#endif
     background_effect effect;
     bool argb;
     unsigned depth;
@@ -470,6 +473,9 @@ void termole_gdi_destroy(termole_gdi_renderer* renderer)
     for (unsigned i=0;i<4;++i) color_font_destroy(renderer->color[i]);
     render_cache_reset(&renderer->cache);
     win_surface_close(&renderer->surface);
+#ifdef TERMOLE_GPU_GLYPHS
+    draw_list_destroy(&renderer->scene);
+#endif
     free(renderer->pixels);
     free(renderer);
 }
@@ -942,6 +948,15 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
                          r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb, r->border};
     font.search_anchor=&r->search_anchor;
     font.center_coverage=r->placement.gamma_correct;
+#ifdef TERMOLE_GPU_GLYPHS
+    // Experimental opaque surface only. Keep the same platform rasterizer
+    // but request coverage so the shader can apply cell colors.
+    if (window && !r->depth && !r->argb && !r->surface.failed &&
+        (r->scene.pixels || draw_list_init(&r->scene,2048))) {
+        font.scene=&r->scene;
+        font.opaque=NULL;
+    }
+#endif
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;
@@ -962,6 +977,16 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
     TRACE_SPAN("ink_misses",composed,composed,r->ink_misses);
     r->width = width;
     r->height = height;
+#ifdef TERMOLE_GPU_GLYPHS
+    if (font.scene) {
+        if (font.scene->valid &&
+            win_surface_glyphs(&r->surface,window,font.scene,D3D_DRIVER_TYPE_HARDWARE) &&
+            r->surface.synced) return;
+        // DXGI_STATUS_OCCLUDED leaves the window DC stale on inactive desktops.
+        // Replay the shadow in full, including when leaving a GPU-only frame.
+        incremental=false;
+    }
+#endif
     if (incremental && r->cache.bottom==r->cache.top && (!r->depth || r->surface.synced)) return;
 present:
     /* PrintWindow can supply a redirected window DC. Only an explicit

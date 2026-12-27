@@ -61,6 +61,9 @@ static void alpha_rows(void *data,size_t first,size_t end)
 
 void win_surface_close(win_surface *s)
 {
+#ifdef TERMOLE_GPU_GLYPHS
+    win_glyph_close(s->glyphs);
+#endif
     if (s->partial) IDXGISwapChain1_Release(s->partial);
     if (s->chain) IDXGISwapChain_Release(s->chain);
     if (s->context) ID3D11DeviceContext_Release(s->context);
@@ -96,6 +99,38 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
     }
     return hr;
 }
+
+#ifdef TERMOLE_GPU_GLYPHS
+bool win_surface_glyphs(win_surface *s,HWND window,const draw_list *list,D3D_DRIVER_TYPE driver)
+{
+    if (!window || s->failed || !list || !list->valid ||
+        list->width>16384 || list->height>16384) return false;
+    const DXGI_FORMAT format=DXGI_FORMAT_B8G8R8A8_UNORM;
+    if (s->window!=window || s->depth!=8 || s->driver!=driver) win_surface_close(s);
+    if (!s->chain) {
+        if (FAILED(create_chain(s,window,list->width,list->height,format,driver))) goto failed;
+        s->window=window;
+        s->depth=8;
+    } else if ((s->width!=list->width || s->height!=list->height) &&
+               FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,list->width,list->height,format,0))) goto failed;
+    s->width=list->width;
+    s->height=list->height;
+    s->argb=false;
+    s->band=(RECT){0,0,s->width,s->height};
+    if (!win_glyph_render(s,list)) goto failed;
+    TRACE_TIME(start);
+    HRESULT status=IDXGISwapChain_Present(s->chain,0,0);
+    TRACE_SPAN("present",start,render_ticks(),(uint32_t)status);
+    if (FAILED(status)) goto failed;
+    s->synced=status==S_OK;
+    return true;
+failed:
+    win_surface_close(s);
+    s->failed=true;
+    app_log(APP_WARNING,"termole: glyph presentation failed, using software\n");
+    return false;
+}
+#endif
 
 bool win_surface_draw(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
                       unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver)
