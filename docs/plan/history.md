@@ -17,7 +17,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |
 | tests/CMakeLists.txt:112 | t03_t05_session | 通过 | t03_t05_test、cview_test | 旧源码链接当前库通过，剪贴板进程内隔离 |
-| tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | t22_sdk_consumer、t22_original_headers（部分） | 两套独立静态消费者各 90 项通过，示例可编译。测试包沿用旧 C++ 包装器，分别使用当前与原版 C 头，进程内隔离剪贴板。两套测试包均校验静态库 SHA256、头文件、示例、历史文档清单和 18 份 Markdown 链接，含失效锚点反例。排除 Ghostty 和 Zig 库文件。使用测试专用 CMake 配置，未验证旧安装器生成的版本及导出文件，未发布 SDK。 |
+| tests/CMakeLists.txt:122 | t22_sdk_consumer | 通过 | t22_sdk_consumer、t22_original_headers | 两套独立静态消费者各 90 项通过，示例可编译。测试包沿用旧 C++ 包装器，分别使用当前与原版 C 头，进程内隔离剪贴板。两套测试包均校验静态库 SHA256、头文件、示例、历史文档清单和 18 份 Markdown 链接，含失效锚点反例。排除 Ghostty 和 Zig 库文件。现版 LegacySdk 测试组件实际安装并导出 11 个目标，迁移目录后精确匹配 0.3.0、拒绝 999.0.0。历史 Ghostty 导入不保留，未发布 SDK。 |
 | tests/CMakeLists.txt:144 | t19_lazygit | 通过 | editor_lazygit_direct | 双端临时仓库差异、缩放、退出码通过 |
 | tests/CMakeLists.txt:147 | t19_lazygit_shell | 通过 | editor_lazygit_shell | 双端临时仓库差异、缩放、返回 shell 和后续命令通过 |
 | tests/CMakeLists.txt:156 | t18_nvim | 通过 | editor_nvim_direct | 双端中文输入、缩放、UTF-8 与 CRLF 逐字节核对、退出码通过 |

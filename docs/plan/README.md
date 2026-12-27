@@ -666,6 +666,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc74 恢复 T22 历史文档清单、原版链接检查与失效锚点反例。首次失败定位 `docs/sdk.md:165` 指向缺失的 `script.h`，原版头文件组改用完整目录。全新目录两套各 90 项通过、各核对 18 份 Markdown（`build/history/rc74c-fresh.log`，详见对应 ROOT 下 consumer.log 和 markdown-links.log）。测试包单独校验现版静态库内容，不打包旧 VT 依赖，不作为公开 SDK。
 
+  - rc75 T22 已用 CMake 安装及导出替代手写依赖表。全新目录 `rc75c-fresh.log` 两套各 90 项通过、各检查 18 份 Markdown，独立项目精确查找 0.3.0、拒绝 999.0.0，11 个静态库路径全部位于搬迁后的包内。仅显式安装 LegacySdk 组件导出库和配置，默认安装到空目录后仍为 0 项。旧版文档及头文件由测试单独组装，未发布 SDK。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

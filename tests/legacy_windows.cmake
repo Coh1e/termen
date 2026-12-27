@@ -30,11 +30,35 @@ if(MINGW AND CMAKE_OBJDUMP)
   set(sdk_files "")
   foreach(lib IN LISTS sdk_libs)
     list(APPEND sdk_files "$<TARGET_FILE:${lib}>")
+    # Source include paths and the app's embedded ConPTY resource are build-only.
+    foreach(prop IN ITEMS INTERFACE_INCLUDE_DIRECTORIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES INTERFACE_SOURCES)
+      get_target_property(entries ${lib} ${prop})
+      if(entries)
+        set_property(TARGET ${lib} PROPERTY ${prop} "")
+        foreach(entry IN LISTS entries)
+          set_property(TARGET ${lib} APPEND PROPERTY ${prop} "$<BUILD_INTERFACE:${entry}>")
+        endforeach()
+      endif()
+    endforeach()
   endforeach()
+  set_target_properties(termole_session PROPERTIES EXPORT_NAME termole)
+  target_include_directories(termole_session INTERFACE "$<INSTALL_INTERFACE:include>")
+  include(CMakePackageConfigHelpers)
+  set(sdk_dir "${CMAKE_CURRENT_BINARY_DIR}/legacy-sdk")
+  configure_package_config_file(tests/legacy_termoleConfig.cmake.in "${sdk_dir}/termoleConfig.cmake"
+    INSTALL_DESTINATION lib/cmake/termole)
+  write_basic_package_version_file("${sdk_dir}/termoleConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMajorVersion)
+  install(TARGETS ${sdk_libs} EXPORT LegacySdk ARCHIVE DESTINATION lib COMPONENT LegacySdk EXCLUDE_FROM_ALL)
+  install(EXPORT LegacySdk FILE termoleTargets.cmake NAMESPACE Termole::
+    DESTINATION lib/cmake/termole COMPONENT LegacySdk EXCLUDE_FROM_ALL)
+  install(FILES "${sdk_dir}/termoleConfig.cmake" "${sdk_dir}/termoleConfigVersion.cmake"
+    DESTINATION lib/cmake/termole COMPONENT LegacySdk EXCLUDE_FROM_ALL)
   foreach(test IN ITEMS t22_sdk_consumer t22_original_headers)
     add_test(NAME ${test} COMMAND "${CMAKE_COMMAND}"
       "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/${test}" "-DTEST=${test}" "-DOLD=${old}"
       "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}" "-DLIBS=${sdk_files}"
+      "-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DVERSION=${PROJECT_VERSION}"
       "-DHELPER=$<TARGET_FILE:legacy_report>" "-DOBJDUMP=${CMAKE_OBJDUMP}"
       "-DGENERATOR=${CMAKE_GENERATOR}" "-DCXX=${CMAKE_CXX_COMPILER}"
       "-DMAKE=${CMAKE_MAKE_PROGRAM}" "-DCONFIG=$<CONFIG>"

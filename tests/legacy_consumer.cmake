@@ -44,30 +44,6 @@ string(REPLACE "::PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT)"
   capture "${capture}")
 file(WRITE "${client}/capture.cpp" "${capture}")
 
-set(deps "")
-foreach(lib IN LISTS LIBS)
-  get_filename_component(name "${lib}" NAME)
-  file(COPY_FILE "${lib}" "${prefix}/lib/${name}" ONLY_IF_DIFFERENT)
-  if(NOT primary)
-    set(primary "${name}")
-  else()
-    list(APPEND deps "\${base}/lib/${name}")
-  endif()
-endforeach()
-set(package_config [=[
-get_filename_component(base "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-add_library(Termole::termole STATIC IMPORTED)
-set_target_properties(Termole::termole PROPERTIES
-  IMPORTED_CONFIGURATIONS "@UPPER@"
-  IMPORTED_LOCATION_@UPPER@ "${base}/lib/@primary@"
-  INTERFACE_COMPILE_DEFINITIONS TERMOLE_STATIC
-  INTERFACE_INCLUDE_DIRECTORIES "${base}/include"
-  INTERFACE_LINK_LIBRARIES "@deps@;gdi32;user32;dwrite;d2d1;shcore;d3d11;dxguid;dwmapi;imm32;shell32;bcrypt")
-]=])
-string(TOUPPER "${CONFIG}" UPPER)
-string(CONFIGURE "${package_config}" package_config @ONLY)
-file(WRITE "${prefix}/lib/cmake/termole/TermoleConfig.cmake" "${package_config}")
-
 function(run label)
   set(log "${ROOT}/${label}.log")
   execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${ROOT}" OUTPUT_FILE "${log}"
@@ -77,6 +53,48 @@ function(run label)
     message(FATAL_ERROR "${label} failed (${result}): ${detail}")
   endif()
 endfunction()
+
+# Install through the generated export, then consume it from a different prefix.
+set(stage "${ROOT}/install")
+run(install "${CMAKE_COMMAND}" --install "${BUILD_DIR}" --config "${CONFIG}"
+  --component LegacySdk --prefix "${stage}")
+file(COPY "${stage}/lib" DESTINATION "${prefix}")
+
+# Exercise CMake's real version selection and check every exported archive.
+file(WRITE "${ROOT}/probe/CMakeLists.txt" [=[
+cmake_minimum_required(VERSION 3.28)
+project(ImportProbe LANGUAGES CXX)
+find_package(Termole 999.0.0 QUIET CONFIG PATHS "${prefix}" NO_DEFAULT_PATH)
+if(Termole_FOUND OR TARGET Termole::termole)
+  message(FATAL_ERROR "Package accepted an incompatible major")
+endif()
+find_package(Termole ${expected} EXACT REQUIRED CONFIG PATHS "${prefix}" NO_DEFAULT_PATH)
+string(REPLACE "|" ";" libs "${archives}")
+get_property(imports DIRECTORY PROPERTY IMPORTED_TARGETS)
+set(locations "")
+foreach(target IN LISTS imports)
+  if(target MATCHES "^Termole::")
+    get_target_property(path "${target}" "IMPORTED_LOCATION_${config}")
+    cmake_path(IS_PREFIX prefix "${path}" NORMALIZE inside)
+    if(NOT inside OR NOT EXISTS "${path}")
+      message(FATAL_ERROR "${target} did not relocate: ${path}")
+    endif()
+    list(APPEND locations "${path}")
+  endif()
+endforeach()
+foreach(lib IN LISTS libs)
+  get_filename_component(name "${lib}" NAME)
+  if(NOT "${prefix}/lib/${name}" IN_LIST locations)
+    message(FATAL_ERROR "Missing import: ${name}")
+  endif()
+endforeach()
+message(STATUS "Verified relocated Termole ${Termole_VERSION}: ${locations}")
+]=])
+string(TOUPPER "${CONFIG}" upper)
+list(JOIN LIBS "|" archives)
+run(probe-configure "${CMAKE_COMMAND}" -S probe -B probe-build -G "${GENERATOR}"
+  "-DCMAKE_CXX_COMPILER=${CXX}" "-DCMAKE_MAKE_PROGRAM=${MAKE}" "-Dconfig=${upper}"
+  "-Dprefix=${prefix}" "-Dexpected=${VERSION}" "-Darchives=${archives}")
 
 # Recreate the documentation fixture only in the legacy test package.
 # An old SDK manual must never be installed by the product build.
@@ -89,7 +107,8 @@ endforeach()
 file(COPY "${OLD}/docs/adr" DESTINATION "${prefix}/docs" FILES_MATCHING PATTERN "*.md")
 foreach(path IN ITEMS include/termole/termole.h include/termole/core.h include/termole/termole.hpp
     include/termole/script.h include/termole/cview.h
-    lib/cmake/termole/TermoleConfig.cmake share/termole/examples/sdk-host/CMakeLists.txt
+    lib/cmake/termole/termoleConfig.cmake lib/cmake/termole/termoleConfigVersion.cmake
+    lib/cmake/termole/termoleTargets.cmake share/termole/examples/sdk-host/CMakeLists.txt
     share/termole/examples/sdk-host/main.cpp share/termole/examples/sdk-host/README.md
     docs/README.md docs/cli.md docs/config.md docs/sdk.md docs/cross-platform-build.md
     docs/adr/README.md docs/adr/0007-console-launcher-wait.md)
