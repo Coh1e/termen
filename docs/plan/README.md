@@ -676,6 +676,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc77pack Linux 首轮 122/123，解包 63/63。`hosted_io.py` 读取已打开的 `/proc/<pid>/stat` 时进程恰好被回收，抛出 ESRCH（rc77pack-linux-all.log:259）。进程检查兼容打开前 ENOENT 和读取时 ESRCH，保留僵尸判断、存活断言及其余异常。
 
+  - rc77pack Windows `5769fd2` 直接通过 173 项，锁屏跳过的 4 项在隔离桌面通过（backdrop=1，未证明真实 Acrylic），安装副本 12/12，另通过宿主 I/O 与 120 DPI 几何检查。exe SHA256 `6738ed1d9d79a33e9c65b9db82d8311e7d9723e342b4ad2016734ce7135abef8`。rc77fpack Linux `c8185db` 仅改测试和记录，两个包内可执行文件 SHA256 一致。单独核验存活、僵尸、ENOENT、ESRCH 和权限异常，干净重跑 123/123、解包 7/7 和 63/63。tar.gz SHA256 `32aacafd0402fd07cdfb27cefc32d03976c1bad8c765c6af8ab5838ba40579df`。宿主探针 77，未复测宿主 P95。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
