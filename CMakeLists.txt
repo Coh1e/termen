@@ -984,6 +984,10 @@ if(BUILD_TESTING)
   if(WIN32)
     find_program(TERMOLE_PWSH pwsh)
     if(TERMOLE_PWSH)
+      add_test(NAME hosted_geometry COMMAND "${TERMOLE_PWSH}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -GeometryOnly
+        -Exe $<TARGET_FILE:termole> -WindowProbe $<TARGET_FILE:hosted_window>)
+      set_tests_properties(hosted_geometry PROPERTIES TIMEOUT 110 LABELS desktop)
       add_test(NAME hosted_io COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termole>
         -WindowProbe $<TARGET_FILE:hosted_window> -StreamProbe $<TARGET_FILE:process_reload_test>

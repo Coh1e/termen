@@ -137,7 +137,8 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
             if (errors) return false;
             errors=true;
         }
-        else if (arg==ARG("--borderless")) continue;
+        else if (arg==ARG("--borderless") || arg==ARG("-m") || arg==ARG("--maximized") ||
+                 arg==ARG("-F") || arg==ARG("--fullscreen")) continue;
         else if (arg==ARG("-E") || arg==ARG("--client-environment")) {
             if (forward) return false;
             forward=i;

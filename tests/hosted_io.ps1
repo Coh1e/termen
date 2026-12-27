@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mandatory)][string]$WindowProbe,
-      [string]$StreamProbe, [string]$StreamScript)
+      [string]$StreamProbe, [string]$StreamScript, [switch]$GeometryOnly)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
@@ -47,6 +47,39 @@ try {
     $server = Start-HostedProbe @('--server','--print-pid=1')
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
+    if ($GeometryOnly) {
+        Set-Content "$root/geometry.toml" @'
+[main]
+initial-window-size-pixels='643x359'
+initial-window-mode='windowed'
+[key-bindings]
+fullscreen='F7'
+'@
+        $failures = @()
+        foreach ($hosted in $false,$true) {
+            foreach ($pipe in $false,$true) {
+                foreach ($mode in 'normal','maximized','fullscreen') {
+                    $title = "geometry-$PID-$hosted-$pipe-$mode"
+                    $options = @()
+                    if ($hosted) { $options += @('--client',"$($server.Id)") }
+                    $options += @('-c',"$root/geometry.toml",'-T',$title,'-o','locked-title=true')
+                    if ($mode -eq 'maximized') { $options += @('-w','671x373','-F','--maximized') }
+                    if ($mode -eq 'fullscreen') { $options += @('--window-size-pixels=671x373','-m','--fullscreen') }
+                    if ($pipe) { $options += '--pipe' }
+                    $p = Start-HostedProbe ($options + @('--','cmd.exe','/d','/q'))
+                    $clients += $p
+                    $owner = if ($hosted) { $server.Id } else { $p.Id }
+                    & $WindowProbe --geometry $owner $title $mode
+                    if ($LASTEXITCODE -or !$p.WaitForExit(10000) -or [HostedProbe]::Owner($title) -eq $owner) {
+                        if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+                        $failures += "$title exit=$($p.ExitCode) $($p.StandardError.ReadToEnd())"
+                    }
+                }
+            }
+        }
+        if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
+        return
+    }
     $title = "discovery-$PID-$($server.Id)"
     $null = New-Item -ItemType Directory "$root/termole","$root/client/termole"
     Set-Content "$root/client/termole/termole.toml" 'broken = ['

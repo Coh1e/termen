@@ -596,6 +596,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc55 补齐旧 hosted.zig checkDiscovery 中的独立 -C 6+5 组、托管 -E 初始发现。客户端配置故意损坏，窗口标题仍取 Server 配置，子进程单独核对客户端 XDG_CONFIG_HOME 并返回 37。Linux 无 APPDATA 回退，最后一例要求 0。Windows 夹具改用 Join-Path 统一分隔符后，两端 config_discovery、hosted_io 各连续通过三轮，见 build/history/rc55-config-*.log、rc55-host-win2.log、rc55-host-linux.log。删除及恢复配置后的外部 reload PID 尚未对齐。
 
+  - rc56 旧 checkLaunchGeometry 启动矩阵复现托管最大化及全屏 4 组退出 2（rc56-geo.log）。修复客户端和 Server 共用校验遗漏的 -m/--maximized、-F/--fullscreen。独立/托管 × PTY/管道 × 3 种模式及关闭回收，两端各 12×3 通过。Windows 120 DPI 客户区 804×449，最大化与全屏分别以系统恢复及 F7 回到 839×466。Linux Xvfb 检查 643×359、671×373 和 EWMH 属性，不代表真实 WM 已切换。见 build/history/rc56-close.log、rc56-linux-close.log。自定义最大化、最小化快捷键另计。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

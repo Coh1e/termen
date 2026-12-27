@@ -10,6 +10,7 @@
 #include <windows.h>
 #else
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -117,11 +118,11 @@ static bool sample(uint32_t pid,const char *title,bool red,char key)
 }
 #else
 static Display *display;
-static bool sample(uint32_t,const char *title,bool red,char key)
+static Window named_window(const char *title)
 {
     Window root=DefaultRootWindow(display),parent,*children=nullptr,view=None;
     unsigned count=0;
-    if (!XQueryTree(display,root,&root,&parent,&children,&count)) return false;
+    if (!XQueryTree(display,root,&root,&parent,&children,&count)) return None;
     for (unsigned i=0;i<count;i++) {
         char *name=nullptr;
         if (XFetchName(display,children[i],&name)) {
@@ -130,6 +131,42 @@ static bool sample(uint32_t,const char *title,bool red,char key)
         }
     }
     XFree(children);
+    return view;
+}
+
+// Xvfb has no window manager. Inspect the mapped window's initial EWMH request.
+static int geometry(const char *title,std::string_view mode)
+{
+    Atom state=XInternAtom(display,"_NET_WM_STATE",False);
+    Atom full=XInternAtom(display,"_NET_WM_STATE_FULLSCREEN",False);
+    Atom horiz=XInternAtom(display,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
+    Atom vert=XInternAtom(display,"_NET_WM_STATE_MAXIMIZED_VERT",False);
+    for (int i=0;i<150;i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        Window view=named_window(title);
+        XWindowAttributes attr{};
+        if (!view || !XGetWindowAttributes(display,view,&attr) || attr.map_state!=IsViewable) continue;
+        Atom type=None;
+        int format=0;
+        unsigned long count=0,left=0;
+        unsigned char *data=nullptr;
+        if (XGetWindowProperty(display,view,state,0,8,False,XA_ATOM,&type,&format,&count,&left,&data)!=Success)
+            return 6;
+        auto values=reinterpret_cast<Atom *>(data);
+        bool ok=mode=="normal" ? type==None && attr.width==643 && attr.height==359 :
+            type==XA_ATOM && format==32 && !left && attr.width==671 && attr.height==373 &&
+            (mode=="fullscreen" ? count==1 && values[0]==full :
+             count==2 && ((values[0]==horiz && values[1]==vert) || (values[1]==horiz && values[0]==vert)));
+        if (data) XFree(data);
+        std::fprintf(stderr,"%s %dx%d state count=%lu\n",title,attr.width,attr.height,count);
+        return ok ? 0 : 7;
+    }
+    return 8;
+}
+
+static bool sample(uint32_t,const char *title,bool red,char key)
+{
+    Window root=DefaultRootWindow(display),view=named_window(title);
     XWindowAttributes attr{};
     if (!view || !XGetWindowAttributes(display,view,&attr) || attr.map_state!=IsViewable) return false;
     XImage *image=XGetImage(display,view,80,80,161,1,AllPlanes,ZPixmap);
@@ -158,9 +195,67 @@ static bool sample(uint32_t,const char *title,bool red,char key)
 }
 #endif
 
+#ifdef _WIN32
+static int geometry(DWORD pid,const char *title,std::string_view mode)
+{
+    bool restored=false;
+    RECT client{},bounds{};
+    int width=0,height=0;
+    for (int i=0;i<200;i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        HWND window=FindWindowA("TermoleCGui",title);
+        DWORD owner=0;
+        if (!window || !IsWindowVisible(window) || !GetWindowThreadProcessId(window,&owner) || owner!=pid)
+            continue;
+        HWND view=FindWindowExW(window,nullptr,L"TermoleViewWindow",nullptr);
+        UINT dpi=GetDpiForWindow(window);
+        if (!view || !dpi || !GetWindowRect(window,&bounds) || !GetClientRect(window,&client)) continue;
+        bool full=!(GetWindowLongW(window,GWL_STYLE)&WS_SYSMENU);
+        if (!restored) {
+            width=MulDiv(mode=="normal" ? 643 : 671,dpi,96);
+            height=MulDiv(mode=="normal" ? 359 : 373,dpi,96);
+            if (mode=="maximized") {
+                if (!IsZoomed(window) || full) continue;
+                if (!PostMessageW(window,WM_SYSCOMMAND,SC_RESTORE,0)) return 6;
+            } else if (mode=="fullscreen") {
+                MONITORINFO monitor{};
+                monitor.cbSize=sizeof monitor;
+                if (!full || IsZoomed(window) ||
+                    !GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor) ||
+                    !EqualRect(&bounds,&monitor.rcMonitor)) continue;
+                if (!PostMessageW(view,WM_KEYDOWN,VK_F7,1) ||
+                    !PostMessageW(view,WM_KEYUP,VK_F7,0xc0000001)) return 7;
+            }
+            restored=true;
+            continue;
+        }
+        if (!full && !IsZoomed(window) && !IsIconic(window) && client.right==width && client.bottom==height) {
+            std::printf("%s %ldx%ld at %u DPI\n",title,client.right,client.bottom,dpi);
+            return PostMessageW(window,WM_CLOSE,0,0) ? 0 : 8;
+        }
+    }
+    std::fprintf(stderr,"%s restore requested=%d expected %dx%d got %ldx%ld\n",
+        title,restored,width,height,client.right,client.bottom);
+    return 9;
+}
+#endif
+
 int main(int argc,char **argv)
 {
     if (argc==2 && std::string_view(argv[1])=="--child") return child();
+#ifdef _WIN32
+    if (argc==5 && std::string_view(argv[1])=="--geometry") {
+        if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 5;
+        return geometry(std::strtoul(argv[2],nullptr,10),argv[3],argv[4]);
+    }
+#else
+    if (argc==4 && std::string_view(argv[1])=="--geometry") {
+        if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
+        int result=geometry(argv[2],argv[3]);
+        XCloseDisplay(display);
+        return result;
+    }
+#endif
     if (argc!=3) return 4;
     auto pid=static_cast<uint32_t>(std::strtoul(argv[1],nullptr,10));
 #ifdef _WIN32

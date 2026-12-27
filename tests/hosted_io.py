@@ -89,6 +89,31 @@ with tempfile.TemporaryDirectory() as directory:
                 time.sleep(.01)
             assert (root / "released").exists()
         probe = Path(sys.argv[2]).resolve()
+        (root / "geometry.toml").write_text(
+            "[main]\ninitial-window-size-pixels='643x359'\ninitial-window-mode='windowed'")
+        for hosted in (False, True):
+            for pipe in (False, True):
+                for mode, flags in [
+                    ("normal", []),
+                    ("maximized", ["-w", "671x373", "-F", "--maximized"]),
+                    ("fullscreen", ["--window-size-pixels=671x373", "-m", "--fullscreen"]),
+                ]:
+                    title = f"geometry-{hosted}-{pipe}-{mode}"
+                    args = [exe] + (["--client", str(server.pid)] if hosted else [])
+                    args += ["-c", "geometry.toml", "-T", title, "-o", "locked-title=true"] + flags
+                    if pipe:
+                        args.append("--pipe")
+                    args += ["--", "/bin/sh", "-c", 'while ! test -e "$1"; do sleep .03; done; exit 37',
+                             "geometry", title]
+                    session = sp.Popen(args, cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE)
+                    clients.append(session)
+                    sp.run([probe, "--geometry", title, mode], env=env, check=True, timeout=5)
+                    (root / title).touch()
+                    assert session.wait(timeout=5) == 37
+                    clients.remove(session)
+                    session.stdin.close()
+                    session.stdout.close()
+                    assert title.encode() not in titles()
         title = f"IPC-{server.pid}"
         (root / "visual.toml").write_text("[main]\n", encoding="utf-8")
         visual = sp.Popen([exe, "--client", str(server.pid), "-c", "visual.toml", "-T", title, "-W", "80x24",
