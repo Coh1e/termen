@@ -47,7 +47,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:393 | t02_cli_cmd | 通过 | run_cli_cmd.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:403 | t02_cli_powershell | 通过 | run_cli_ps.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
-| tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效图标和坐标未覆盖 |
+| tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效参数另测见 build/history/applet-rc3。--center 两版均返回 0 并写入报告。--icon src/termole.ico 和 --x 90 --y 120 旧 C 均成功启动 40×12，3b29a71 均返回 2 和 unknown option，待确认 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | t14_cli_config、legacy_window | Windows 原脚本通过，档案 44×9、CLI 50×10、坏配置回退、跳过配置与管道诊断。另测中文与空参数、命令绑定和错误回滚 |
 | tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams（部分） | 保留 13 组原始探针，以 --pipe -e 调用。完整语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），见 build/history/t26-compare.log。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。原测试三处差异保留。 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
@@ -55,16 +55,16 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
 | tests/CMakeLists.txt:481 | t01_standalone_smoke | 通过 | t01_standalone_smoke | 当前 --gui 经 JS 输入旧版拆分标记命令，原 run_smoke.cmake 核对屏幕快照通过 |
 | tests/CMakeLists.txt:490 | t01_host_smoke | 通过 | t01_host_smoke | 用原头文件及原 C++ 宿主链接当前实现，原 run_smoke.cmake 屏幕标记通过 |
-| tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | 通过，待逐条复核 |
+| tests/CMakeLists.txt:534 | c_abi_characterization | 通过 | c_session | v0.1.1 原始 c_abi_characterization_test.c 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
 | tests/CMakeLists.txt:564 | ghostty_vt_smoke | 通过 | vt_adapter | 原库链接检查随依赖移除。双端使用 Termole 静态库重放相同 20×4 输入，遍历首行所有格并验证 UTF-8 恰为 HiX、X 为粗体且有显式前景。 |
-| tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | 通过，待逐条复核 |
+| tests/CMakeLists.txt:580 | vt_adapter_contract | 通过 | vt_adapter | v0.1.1 原始 vt_adapter_test.c 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
 | tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | v0.1.1 CheckNoNinja.cmake | 对 78e7835 唯一构建入口的副本运行原检查通过，根 CMake 不指定生成器 |
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
 | tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
 | tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 原 CheckBoundary.cmake 指向当前根目录 | 原检查失败，src/vt 无 C 文件，src/core 包含 C 和 C++，见 current-boundary.log。现版按已确认的 C ABI、C 调用方及依赖验收。593811b Windows c_session、T22 两组通过，双端生成的构建清单未发现 Zig 或 libghostty |
 | tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window、windows_plugins、windows_plugin_popup | 当前 C 接口复测宽高、行列、标题、居中、边框、透明度、CLI 优先级和越界拒绝。根表插件默认关闭，拒绝档案、非 JS 和 UNC 路径。真实窗口右键菜单及隔离剪贴板回滚通过 |
-| tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
-| tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
+| tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | v0.1.1 原始 gdi_render_test.c 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
+| tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | v0.1.1 原始 cview_test.cpp 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
 | tests/CMakeLists.txt:638 | cgui_smoke | 通过 | cgui_smoke | 原 apps/cgui/main.c 和 ABI 1 头文件链接当前实现，计时关闭通过 |
 | tests/CMakeLists.txt:639 | cgui_product_smoke | 通过 | cgui_product_smoke | Windows 原命令和打包后启动均通过 |
 | tests/CMakeLists.txt:640 | cgui_product_options | 通过 | cgui_product_options、legacy_window | 原命令通过，外框尺寸、字体与主题参数解析及浅色像素另测 |
@@ -73,20 +73,20 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:657 | cgui_config_visual | 通过 | legacy_window、原 termole_cgui_visual_test | Windows [window] 原配置、外框、像素及关闭通过，另测客户区深色文字和白底 |
 | tests/CMakeLists.txt:665 | script_abi_stub | 通过 | script_abi_stub、script_abi | Windows 使用原头文件、用例和 Markdown 示例通过，含超时恢复、异常诊断、选区和失败回滚。另由 windows_plugins 和 windows_plugin_popup 验证菜单与隔离剪贴板 |
 | tests/CMakeLists.txt:671 | conventions_quickjs_size | 通过 | conventions_quickjs_size | 原 CheckSize.cmake 验证 Windows Release legacy_script.exe 为 1478956 字节，限额 8388608 字节 |
-| tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | 通过，待逐条复核 |
-| tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | 通过，待逐条复核 |
-| tests/CMakeLists.txt:697 | session_contract_windows | 通过 | session_contract | 通过，待逐条复核 |
+| tests/CMakeLists.txt:685 | windows_pty_contract | 通过 | windows_pty_contract | v0.1.1 原始 windows_pty_test.cpp 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
+| tests/CMakeLists.txt:691 | pty_contract_windows | 通过 | pty_contract | v0.1.1 原始 pty_contract_test.cpp 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
+| tests/CMakeLists.txt:697 | session_contract_windows | 通过 | session_contract | v0.1.1 原始 session_contract_test.cpp 以 TERMOLE_STATIC 直接链接 3b29a71 候选库，退出 0（build/history/compat-static） |
 | tests/CMakeLists.txt:703 | session_ipc_windows | 通过 | hosted_io（部分） | 帧头往返与超长拒绝、真实服务器拒绝错误版本后继续服务、子进程确认 80×24 → 100×30、输入及退出 7 通过。错误版本关闭连接，未返回旧 IPC_ERROR。命名会话断开重连和内容恢复不在当前设计范围。 |
 | tests/CMakeLists.txt:718 | visual_session_ipc_windows | 通过 | hosted_io（部分） | Windows 托管窗口实测三点蓝底，调整尺寸并输入 a 后三点红底，q 退出 7。服务继续接收客户端，未沿用旧版单会话服务器结束语义。 |
-| cmake/TermolePosix.cmake:96 | vt_adapter_linux | 通过 | vt_adapter | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:96 | vt_adapter_linux | 通过 | vt_adapter | v0.1.1 原始 vt_adapter_test.c 直接链接 3b29a71 Linux 候选库，退出 0（build/history/compat-linux） |
 | cmake/TermolePosix.cmake:96 | vt_adapter_macos | 未测 | 待映射 | 未测 |
-| cmake/TermolePosix.cmake:97 | pty_contract_linux | 通过 | pty_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:97 | pty_contract_linux | 通过 | pty_contract | v0.1.1 原始 pty_contract_test.cpp 直接链接 3b29a71 Linux 候选库，退出 0（build/history/compat-linux） |
 | cmake/TermolePosix.cmake:97 | pty_contract_macos | 未测 | 待映射 | 未测 |
-| cmake/TermolePosix.cmake:98 | posix_session_linux | 通过 | posix_session_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:98 | posix_session_linux | 通过 | posix_session_contract | 旧 PTY 头与当前 C 接口不兼容。原 posix_session_test.cpp 经 compat-linux/bridge.cpp 连接现版 spawn 和系统 read/waitpid/close，原断言全过（bridged.log）。现版 Pty::spawn 版本另由 rc3-linux.xml 验证 |
 | cmake/TermolePosix.cmake:98 | posix_session_macos | 未测 | 待映射 | 未测 |
-| cmake/TermolePosix.cmake:99 | posix_interactive_linux | 通过 | posix_interactive_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:99 | posix_interactive_linux | 通过 | posix_interactive_contract | v0.1.1 原始 posix_interactive_test.cpp 直接链接 3b29a71 Linux 候选库，退出 0（build/history/compat-linux） |
 | cmake/TermolePosix.cmake:99 | posix_interactive_macos | 未测 | 待映射 | 未测 |
-| cmake/TermolePosix.cmake:100 | session_contract_linux | 通过 | session_contract | 通过，待逐条复核 |
+| cmake/TermolePosix.cmake:100 | session_contract_linux | 通过 | session_contract | v0.1.1 原始 session_contract_test.cpp 直接链接 3b29a71 Linux 候选库，退出 0（build/history/compat-linux） |
 | cmake/TermolePosix.cmake:100 | session_contract_macos | 未测 | 待映射 | 未测 |
 | cmake/TermolePosix.cmake:101 | session_ipc_linux | 通过 | hosted_io（部分） | 帧头往返与超长拒绝、真实服务器拒绝错误版本后继续服务、子进程确认 80×24 → 100×30、输入及退出 7 通过。错误版本关闭连接，未返回旧 IPC_ERROR。命名会话断开重连和内容恢复不在当前设计范围。 |
 | cmake/TermolePosix.cmake:101 | session_ipc_macos | 未测 | 待映射 | 未测 |
@@ -568,7 +568,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9537 | URL labels filter without ambiguous prefixes at alphabet boundaries | 通过 | links | 双端核心通过，六组字符集和八种数量边界逐对验证 |
 | src/window.zig:9561 | URL labels and named regex copy only paste with Shift on the final key | 通过 | windows_hint、links、x11_wheel_reload | 两类标签各五组输入，核对剪贴板、括号粘贴字节、十个标记、主选区、重绑和子进程退出码 42。Linux 验证数字与标点选择及 URL 末键插入 |
 | src/window.zig:9651 | URL labels route named regex copy bindings to distinct captures | 通过 | windows_regex、x11_regex | 原始两行文本、12 标签和 F6/F8/F7/F8 四次独立剪贴板断言 |
-| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 通过 | links | 部分，冻结、筛选、重复地址与换行已测，x11_wheel_reload 验证复制后粘贴，Windows 剪贴板、布局键和命名正则待验 |
+| src/window.zig:9681 | URL labels filter and copy from the frozen viewport | 通过 | links | links 核对冻结、筛选、重复地址、OSC 8 分组与换行。x11_wheel_reload 验证复制后粘贴，windows_hint 用 F6 命名正则与 F8 普通链接分别核对字母、数字、分号和 Shift 组合的隔离剪贴板，windows_regex 核对独立捕获。见 rc3-win.xml 与 rc3-linux.xml |
 | src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | windows_osc52 | 隔离剪贴板、双目标回退、中文和 BEL/ST 回复通过 |
 | src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | windows_osc52 | 隔离 WM_RENDERFORMAT 保留与撤销授权通过 |
 | src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | windows_osc52 | 64 KiB UTF-8 边界、超限拒绝和双写失败保留主选区通过 |
