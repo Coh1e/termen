@@ -623,6 +623,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc61 原启动方式缩至 regex、hint、touch、wheel_axes、osc52 五项时三项超时。纯 Win32 对照隐藏窗口销毁 0 ms，显示并聚焦后 191062 ms，同一私有桌面另 10 个聚焦进程各 0 至 16 ms。新增测试专用 windows_input_batch，在单批次保持私有桌面与焦点窗口，退出前等待销毁并计时。原 16 项三轮通过，两次完整 Release 回归均 173 项通过，无失败，4 项因锁屏跳过并在 Sandbox 补验 4/4（透明回退）。两轮批次清理 16 和 0 ms。JUnit 与 rc60repeat 的 177 项名单一致；无匹配时原生及批次均返回 8。未变更产品和超时，逐项新建桌面的系统等待仍可能复现。见 build/history/rc61{q,-focus,-shared-*,-run,a-*,b-*,-desktop,-neg*}。
 
+  - rc61pack 以干净工作树 6b2cbaf 构建 Windows Release，使用批次启动器第三轮 173 项通过、4 项锁屏跳过，批次窗口清理 0 ms。独立 Sandbox 补验 4/4（backdrop=1，仅透明回退）。安装副本与候选 EXE 同为 SHA256 4271CFEA76B3B78FEFACD316D1F4AA652ACA6D9697F8EBE339600E8A6EEE2E6D，最小 PATH 下 12/12、hosted_io、应用标识和窗口几何 12 组通过。自动发现个人 TOML 时 120 DPI、16×31、边距 10，fastfetch 标签、中文和边缘通过。宿主呈现探针仍返回 77。见 build/history/rc61pack-*、smoke-rc61pack-min、candidate-6b2cbaf。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
