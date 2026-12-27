@@ -394,8 +394,18 @@ static tui_program *open_program(const tui_options *opts, termole_vt *vt, int co
             goto done;
         }
     }
-    check_result(app, JS_Eval(app->ctx, source, length, name, JS_EVAL_TYPE_GLOBAL));
-    if (request) {
+    if (!request) {
+        check_result(app, JS_Eval(app->ctx,source,length,name,JS_EVAL_TYPE_GLOBAL));
+    } else {
+        /* A malformed program can fall back to the built-in prompt. Once
+           execution begins any exception must reject the request. */
+        JSValue program=JS_Eval(app->ctx,source,length,name,JS_EVAL_TYPE_GLOBAL|JS_EVAL_FLAG_COMPILE_ONLY);
+        if (JS_IsException(program)) {
+            JS_FreeValue(app->ctx,payload);
+            error_value(app,JS_GetException(app->ctx));
+            goto fail;
+        }
+        check_result(app,JS_EvalFunction(app->ctx,program));
         invoke(app,app->events[DATA],payload);
         invoke(app,app->events[END],JS_UNDEFINED);
     }

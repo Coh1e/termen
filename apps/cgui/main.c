@@ -348,6 +348,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     }
 }
 
+/* Keep the standalone default fractional through zoom and DPI scaling.
+   Do not round through the integer ABI or change explicitly sized faces. */
+static void default_face_size(termole_face_sizes *sizes)
+{
+    termole_face *face=&sizes->lists[0].faces[0];
+    if (!face->pixels && !face->points) face->points=16.37*72.0/96.0;
+}
+
 int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, int show)
 {
     closed_by_user=false;
@@ -401,7 +409,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     wchar_t font[64];
     env_text(L"TERMOLE_CGUI_FONT", font, sizeof(font) / sizeof(font[0]));
     view_options.font_family = options->font ? options->font : (font[0] ? font : L"Consolas");
-    const int fallback_size = env_int(L"TERMOLE_CGUI_FONT_SIZE", 20);
+    const int fallback_size = env_int(L"TERMOLE_CGUI_FONT_SIZE", 0);
+    bool default_size=!options->legacy.enabled && (fallback_size<8 || fallback_size>96);
+    termole_face_sizes faces=options->config.face_sizes;
+    if (default_size && !options->font_size && !options->config.points) default_face_size(&faces);
     view_options.font_size = options->font_size ? options->font_size :
         (uint32_t)(fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
     wchar_t theme[16];
@@ -428,7 +439,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
         UINT font_dpi=termole_gdi_font_dpi(window,dpi,&cfg->face_sizes);
         prepared=termole_gdi_create_sized(view_options.font_family,
-            termole_font_pixels(cfg->zoom,base,font_dpi),view_options.theme,&cfg->face_sizes,cfg->zoom,font_dpi);
+            termole_font_pixels(cfg->zoom,base,font_dpi),view_options.theme,&faces,cfg->zoom,font_dpi);
         if (!prepared) { DestroyWindow(window); return 1; }
         RECT area;
         grid_layout layout;
@@ -471,7 +482,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.font_points = options->config.points;
     view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
-    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &options->config.face_sizes, &prepared, &g_view) != TERMOLE_STATUS_OK) {
+    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &faces, &prepared, &g_view) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         app_log(APP_ERROR,"termole: cannot create window\n");
         termole_session_destroy(g_session);
@@ -534,6 +545,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
     startup_config current = options->config;
+    current.face_sizes=faces;
     if (!view_options.tui) {
         cview_regex_rules(g_view,&current.rules,current.confirmations[CONFIRM_COMMAND]);
         cview_url_programs(g_view,current.confirmations[CONFIRM_URL],current.confirmations[CONFIRM_LAUNCHER]);
@@ -727,6 +739,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 (fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
             style.style = next.style;
             style.font_points = next.points;
+            if (default_size && !next.pixels && !next.points) default_face_size(&next.face_sizes);
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
             bool change_id=!app_override && strcmp(current.app_id,next.app_id)!=0;

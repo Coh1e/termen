@@ -100,12 +100,12 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:45 | test | 未测 | 待映射 | 未测 |
 | build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
-| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，拖动 48×14 到 57×17，指针显隐、空闲 CPU 通过 |
+| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，同机默认单元格均为 11×24，拖动 48×14 到 60×18（首次 SnapMismatch，重跑通过），指针显隐、空闲 CPU 通过 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
-| build.zig:398 | test-tui-paste | 失败（沙箱内 CMD 预览差异为 0） | 原 tests/shell-paste.ps1 -Scripted | 失败，前台命中检查未通过 |
-| build.zig:399 | test-shell-paste | 失败（CMD、Clink 通过，PowerShell 等待超时） | 原 tests/shell-paste.ps1 | 失败，前台命中检查未通过 |
+| build.zig:398 | test-tui-paste | 原等待 180 ms 时 CMD 预览差异为 0，等待 1300 ms 后通过 | tests/shell-paste.ps1 -Scripted（子视图命中、物理坐标、PS5 模块隔离） | 通过（180 ms），含无效脚本回退、错误拒绝、长文本与翻页 |
+| build.zig:399 | test-shell-paste | 通过（隔离 PS5 模块目录后） | tests/shell-paste.ps1 | 通过，翻页 105 个采样点变化 |
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
 | build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | 部分，组合闪烁及透明度差异见 5087、5733 |
 | build.zig:449 | test-clipboard | 失败（窗口站权限） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 部分，原生隔离窗口站创建错误 5，当前跳过，模拟及禁用重定向的独立沙箱真实延迟渲染通过 |

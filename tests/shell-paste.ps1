@@ -1,4 +1,4 @@
-# Run with pwsh -STA on an unlocked desktop with Clink on PATH.
+# Run with pwsh -STA on an isolated, unlocked desktop with a private clipboard and Clink on PATH.
 param([Parameter(Mandatory)][string]$Exe, [switch]$Scripted, [string]$Capture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -13,10 +13,13 @@ public static class PasteUI {
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint msg, int a, int b);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long pt);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr w, uint flags);
+    public static IntPtr RootAt(long pt) { return GetAncestor(WindowFromPoint(pt), 2); }
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,uint flags);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr w, string name);
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, [Out] int[] r);
 }
 "@
@@ -69,6 +72,10 @@ function Test-PasteShell($name, $command) {
     Copy-Item (Join-Path $dir 'probe.js') $state
     $info = [Diagnostics.ProcessStartInfo]::new($app)
     $info.UseShellExecute = $false
+    # Windows PowerShell must not pick up the PS7 copy of PSReadLine.
+    if ($name -eq 'PowerShell') {
+        $info.Environment['PSModulePath'] = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+    }
     $info.WorkingDirectory = $state
     $info.Environment['XDG_CONFIG_HOME'] = $dir
     $info.Environment['PROMPT'] = 'PasteReady$G'
@@ -137,10 +144,10 @@ tty.onKey(key => {
                 try {
                     [void][PasteUI]::SetWindowPos($hwnd,[IntPtr](-1),0,0,0,0,3)
                     Start-Sleep -Milliseconds 100
-                    if ([PasteUI]::WindowFromPoint(([long]$pt.Y -shl 32) + $pt.X) -ne $hwnd) { throw 'Test window obstructed' }
+                    if ([PasteUI]::RootAt(([long]$pt.Y -shl 32) + $pt.X) -ne $hwnd) { throw 'Test window obstructed' }
                     [Windows.Forms.Cursor]::Position = $pt
                     Start-Sleep -Milliseconds 80
-                    if ([Windows.Forms.Cursor]::Position -ne $pt -or [PasteUI]::WindowFromPoint(([long]$pt.Y -shl 32) + $pt.X) -ne $hwnd) { throw 'Pointer moved' }
+                    if ([Windows.Forms.Cursor]::Position -ne $pt -or [PasteUI]::RootAt(([long]$pt.Y -shl 32) + $pt.X) -ne $hwnd) { throw 'Pointer moved' }
                     [PasteUI]::mouse_event(6,0,0,0,[UIntPtr]::Zero)
                 } finally {
                     [void][PasteUI]::SetWindowPos($hwnd,[IntPtr](-2),0,0,0,0,3)
@@ -222,7 +229,10 @@ $app = (Resolve-Path $Exe).Path
 $null = Get-Command clink
 $dir = [IO.Directory]::CreateTempSubdirectory('termole-paste-').FullName
 $seq = $null
+# CopyFromScreen samples physical pixels. Use matching geometry for the window and pointer.
+$oldDpi = [PasteUI]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if (!$oldDpi) { throw "Cannot read physical screen coordinates" }
     Copy-Item -LiteralPath $app -Destination (Join-Path $dir 'termole.exe')
     $app = Join-Path $dir 'termole.exe'
     [IO.File]::WriteAllText((Join-Path $dir 'probe.js'), @"
@@ -272,6 +282,7 @@ termole.on("ready", () => {
     if ($LASTEXITCODE -or ![Windows.Forms.Clipboard]::GetText().Contains('PasteFirst-Line-200')) { throw 'clip failed' }
     Test-PasteShell Paging @('cmd.exe','/d')
 } finally {
+    if ($oldDpi) { [void][PasteUI]::SetThreadDpiAwarenessContext($oldDpi) }
     if ($seq -and [PasteUI]::GetClipboardSequenceNumber() -eq $seq) {
         if ($original) { [Windows.Forms.Clipboard]::SetDataObject($saved,$true) }
         else { [Windows.Forms.Clipboard]::Clear() }

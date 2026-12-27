@@ -72,6 +72,10 @@ int main(void)
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     confirmation_request request={CONFIRM_PASTE,"abc",3};
     CHECK(!confirmation_open(config.confirmations[CONFIRM_PASTE],vt,40,10,&request));
+    file=fopen(SCRIPT,"wbx");
+    CHECK(file && fputs("function broken(",file)>=0 && !fclose(file));
+    CHECK(!confirmation_open(config.confirmations[CONFIRM_PASTE],vt,40,10,&request));
+    CHECK(!remove(SCRIPT));
     termole_vt_free(vt);
     return 0;
 }
