@@ -400,6 +400,12 @@ fac2f67 后优化普通单列字符覆盖，避免先写空白再写正文，保
 
 两端 release_artifact 候选在 build/history/candidate-3b29a71。Windows termole.exe SHA256 164dc30809d617e56e8986e44364015974616a015b7d49800b0466beab0589fd，普通目录同哈希单文件精简 PATH 下验证 fastfetch 彩色、单色、边缘、Clink 和两版 PowerShell 默认与显式 Ctrl+R，8/8（smoke-rc3）。Linux tar.gz SHA256 70dbfb6849b0e0e789185a4af9fc52f437dfd0db55118256ef713c25dd266c39，解出唯一程序逐字节一致，PATH=/usr/bin:/bin 通过 X11 冒烟 5/5（linux/smoke.xml）。该 Windows 单文件 --check-config 自动发现、用户目录和 AppData 两份 TOML 均返回 0，诊断为空。未发布，未验证远端回下载。
 
+24e28f2 的干净 Release 复验覆盖上一轮候选。Windows 172/172（含 Windows Sandbox），Ubuntu 120/120，均零跳过，见 build/history/rc4-{win,linux}.xml。build/history/candidate-24e28f2/ 下 win64/termole.exe SHA256 5abfd1b038af4883f28fd8613baebe776012e19a61c3b35b8f87db798651154b，linux/termole-linux-x86_64.tar.gz SHA256 40d6a7601df25d1851d8f013b1029add51d4d3632698cef4c32bc514816eac78。Windows 无额外 MinGW 运行库依赖，Linux 动态依赖无缺失、无构建路径。独立包 Windows 8/8（含两个 PowerShell 的默认和自定义绑定、Clink），Linux 6/6。尚未发布。
+
+build/history/real-window.c 驱动候选包，使用上述 838AC017 开头的实际 TOML，-e 指定受控子进程。smoke-rc4/real-*.log 四组通过。120 DPI、120×30、单元格 16×31，客户区 1940×950，四边 10px。操作表 1070 是旧行高记录，按同配置 Zig 对照核验高度 950。显式配置与自动发现的 fastfetch 黄绿标签命中 162/240 像素，三个中文字形散列相同且互异，禁色输出无标签色，最小化恢复前后两角及边距检查通过。
+
+build/history/bench-rc4/rounds.log 三版轮换各 21 轮，63/63 均为 80×24 且退出 0。沿用物理桌面可见像素判据。按旧 C / Zig / 24e28f2 排列，首轮启动 457.93 / 393.76 / 485.96 ms，未清系统缓存。其余每版 20 次暖启动、400 次按键、40 批万行，P95（ms）分别为 311.23 / 376.00 / 232.10、42.13 / 42.08 / 42.00、141.07 / 96.20 / 100.05。按同轮较快旧版 ×1.2，上限 373.48、50.50、115.44，均过。每轮两万行阶段 GUI CPU P95 均 93.75 ms，末尾私有内存 P95 为 43.12 / 84.88 / 17.60 MiB，句柄 783 / 1080 / 224，线程 21 / 22 / 11。
+
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 

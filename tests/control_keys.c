@@ -327,7 +327,21 @@ static int child(void)
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 201;
     }
-    const char bracket[] = "\033[>4n\033[?1004h\033[?2004h";
+    /* Switch Meta modes in the child so the window must observe PTY output
+       before encoding each group of system characters. */
+    const char *meta_modes[] = {"\033[>4n\033[?1036l", "\033[?1034l", "\033[?1036h"};
+    const wchar_t *meta_text[] = {
+        L"\u00e1\u4e2da!", L"a\u4e2d\U0001f642a!", L"\033a\033\u4e2d\033\U0001f642a!"
+    };
+    for (unsigned i = 0; i < ARRAYSIZE(meta_modes); ++i) {
+        if (!WriteFile(out, meta_modes[i], (DWORD)strlen(meta_modes[i]), &written, NULL)) return 240 + i;
+        for (const wchar_t *p = meta_text[i]; *p; ++p) {
+            wchar_t ch;
+            DWORD n;
+            if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 243 + i;
+        }
+    }
+    const char bracket[] = "\033[?1034h\033[?1004h\033[?2004h";
     if (!WriteFile(out, bracket, sizeof bracket - 1, &written, NULL)) return 202;
     for (const wchar_t *p = L"\033[O\033[I"; *p; ++p) {
         wchar_t ch = 0;
@@ -1241,6 +1255,18 @@ int main(int argc, char **argv)
     MSG protocol_v = {hwnd, WM_KEYDOWN, 'V', (MapVirtualKeyW('V', MAPVK_VK_TO_VSC) << 16) | 1};
     if (modes.modify_other_keys != 2 || !termole_cview_filter_key(view, &protocol_v) || reads) valid = 0;
     SetKeyboardState(original);
+    const unsigned meta_order[] = {1, 2, 0};
+    for (unsigned i = 0; i < ARRAYSIZE(meta_order); ++i) {
+        for (int j = 0; j < 100 && modes.meta_mode != meta_order[i]; ++j) {
+            Sleep(10);
+            termole_session_get_modes(s, &modes);
+        }
+        if (modes.meta_mode != meta_order[i]) valid = 0;
+        const wchar_t *text = i ? L"a\u4e2d\U0001f642" : L"a\u4e2d";
+        for (; *text; ++text) SendMessageW(hwnd, WM_SYSCHAR, *text, (1L << 29) | 1);
+        SendMessageW(hwnd, WM_CHAR, 'a', 1);
+        SendMessageW(hwnd, WM_CHAR, '!', 1);
+    }
     for (int i = 0; i < 100 && !modes.bracketed_paste; ++i) {
         Sleep(10);
         termole_session_get_modes(s, &modes);
