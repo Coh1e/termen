@@ -204,6 +204,8 @@ public:
     }
 
 private:
+    friend size_t test_osc_capacity(const Terminal&) noexcept;
+
     enum class State {
         Ground,
         Escape,

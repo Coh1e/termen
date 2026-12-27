@@ -300,7 +300,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5598 | long OSC 8 preserves groups across wrapping and rectangle edits without sharing terminals | 通过 | terminal_modes | 3000 字节 ID 与长 URI 经换行和 DECCARA 保留，双会话隔离，超过 1 Mi 码点后终止旧链接并可重试。直接存储，无 Zig 内部名称表 |
 | src/vt.zig:5630 | OSC 8 growth failure preserves the buffered prefix and allows retry | 通过 | osc_storage | 双端单字节输入触发链接扩容分配失败，返回内存错误后重试该字节，逐字核对完整 URI |
 | src/vt.zig:5647 | OSC 8 accepts over 2048 unique fields totaling over 8 MiB and clears on RIS | 通过 | rectangle | 双端保留 2049 个 4 KiB 路径链接，逐格核对历史与当前链接，RIS 后弱引用全部失效。当前实现按单元格持有，不维护旧版名称表 |
-| src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 双端长链接和取消后恢复通过，Linux ASan/LSan 已验证进程退出时无泄漏，未测取消当下的分配器计数 |
+| src/vt.zig:5667 | OSC 8 grows beyond the inline and former 16 KiB limits and frees cancelled packets | 通过 | rectangle | 两端 36 组各按 997 字节分片，BEL、ST 和 CAN 后立即核对缓冲容量恢复到空串，再验链接内容与取消后恢复。Linux ASan/UBSan 含泄漏检测三轮通过 |
 | src/vt.zig:5703 | OSC 8 counts UTF-8 bytes across split writes and resumes within the same write | 通过 | rectangle | 双端逐字节 UTF-8 通过 |
 | src/vt.zig:5724 | OSC 8 explicit ID and URI survive styled and long links | 通过 | rectangle | 双端通过 |
 | src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，links 验证重复 ID 宽尾，X11 窗口命中 OSC 8 |

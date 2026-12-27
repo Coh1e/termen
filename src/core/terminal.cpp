@@ -1311,7 +1311,9 @@ void Terminal::reset_osc()
 {
     clipboard_started_ = clipboard_policy_ != ClipboardPolicy::Disabled;
     osc_overflow_ = false;
-    if (osc_payload_.capacity() > 4096) std::u32string{}.swap(osc_payload_);
+    // Drop extended hyperlink storage at BEL, ST or cancellation.
+    const bool long_link = osc_payload_.size() > 2048 && osc_payload_.starts_with(U"8;");
+    if (long_link || osc_payload_.capacity() > 4096) std::u32string{}.swap(osc_payload_);
     else osc_payload_.clear();
 }
 

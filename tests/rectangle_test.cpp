@@ -4,6 +4,10 @@
 #include <array>
 
 using namespace termole;
+namespace termole {
+size_t test_osc_capacity(const Terminal& t) noexcept { return t.osc_payload_.capacity(); }
+}
+
 static int failures;
 static void check(bool ok, const char *name)
 {
@@ -157,8 +161,13 @@ int main()
             for (size_t size : std::array<size_t,6>{max,max+1,4093-params.size(),5000,16385,65537}) {
                 std::string data(size,'x');
                 for (std::string end : {"\a","\033\\","\030"}) {
-                    feed(t,"\033[H\033]8;;https://old\aA\033]8;" + params + ";" + data +
-                           end + "B\033]8;;https://new\aC\033]8;;\a");
+                    feed(t,"\033[H\033]8;;https://old\aA\033]8;" + params + ";");
+                    for (size_t offset=0;offset<size;offset+=997)
+                        feed(t,std::string_view(data).substr(offset,997));
+                    check(test_osc_capacity(t)>=size,"long OSC 8 buffered before terminator");
+                    feed(t,end);
+                    check(test_osc_capacity(t)==std::u32string{}.capacity(),"release long OSC 8 at terminator");
+                    feed(t,"B\033]8;;https://new\aC\033]8;;\a");
                     auto s = t.snapshot();
                     check(s.cells[1].link && s.cells[1].link->uri == (end == "\030" ? "https://old" : data)
                           && s.cells[2].link && s.cells[2].link->uri == "https://new","long OSC 8 split and cancel");

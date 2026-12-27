@@ -208,6 +208,8 @@ Windows 32/32，Linux 33/33。reflow、software 验证 SGR 5/25、9/29、隐藏�
 
 rc37 对照 Zig window.zig:5616，Windows Release software、gdi_render 2/2。伽马关→开→关，普通 H 绿色覆盖总量 36210→37329→36210，粗体 49471→50224→49471，两个 Emoji 黄色像素各 440→456→440。无效帧后重试还原覆盖量。build/history/rc37-desktop 隔离桌面四项通过，含 WARP 和硬件故障回退、透明合成、字体桌面 RGB 14/14。两种伽马均先读回重建后的空白纹理，再将同一快照重绘到 180×96，逐像素核对交换链和桌面。
 
+  - rc49 Windows 合成测试改为每种模式独立创建销毁背景并请求激活终端。只重建背景时第十轮仍被外部窗口挡住。启用前台后 rc49-focus.log 连续 12 轮通过，每轮四点归属与对比度检查保持原条件。两种半透明模式均为 backdrop=1、细纹和宽纹 127/127，不透明为 0/0，本轮未触发实际模糊。rc49 全量时锁屏阻挡合成。带链接修复的 rc49link 宿主 172 项通过，另四项在 rc49link-desktop 隔离桌面补跑，字体 14 帧、WARP、硬件恢复和合成均通过。
+
 ## VT 核心
 
 v0.2.9 的 vt.zig 按 Git 换行规则核对标签一致，独立复跑缓存 Zig 测试程序 227/227，见 build/history/zig-vt-runs.log。双端 vt_chunks 覆盖分段、宽字符、800 行跨 16/32 KiB 的 SGR 复位，rectangle 覆盖 2049 条长链接及重置释放，search 覆盖重复查找与底部空滚。在构建目录单独编译 v0.2.9 的 VT 探针，原始三组输入的 18 个画面共 3696 格。修复前有 58 格与两处光标位置不同，修复左右滚动边界与非 emoji 变体选择符后差异为零。另加 25 个边界画面，固定预期见 tests/vt_chunks.c，原始输出见 build/history/zig-dump.log、zig-margins.log 和 zig-edits.log。两端核对字符与组合符、宽度、续格、粗体、前景色和光标位置。此处未比对实际字体栅格。
@@ -253,6 +255,8 @@ Windows 35/35、Linux 34/34。reflow 按 Zig vt.zig:6025 逐字节核对 SGR 冒
 windows_reload 与 x11_wheel_reload 用真实子进程连续查询 256 色并核对应答，分别覆盖 regular1=#e06c75 和 regular2=#15a23b。X11 另验 OSC 11 动态背景和重载后的查询，F8 后已绘制的单元格和光标保留应用指定的 #11ff33、#cc33dd，OSC 104 恢复当前主题。terminal_modes 覆盖 CSI #P/#Q/#R、128 槽上限、跨主题快照和选择颜色独立复位。OSC 11 支持百分比与 RGBA 解析，X11 合成窗口已验证 OSC 11 设零与 OSC 111 复位。默认选区现已对齐 Zig 的 #265b98 与白色，保留 TOML 和 OSC 覆盖。Windows 35/35、Linux 34/34，见 build/theme-{win,linux}.xml。
 
 本轮 Windows CTest 29/29、Linux CTest 31/31 通过，仅计当前测试。reflow 覆盖软换行与硬换行、缩放时历史与主屏重排、宽字符和链接、滚动后选区跟随原文、切换主备屏清除选区。C 接口在尺寸变化时清除选区，备屏不暴露主屏历史，备屏 ED3 不删除主屏记录。Windows control_keys 通过真实 ConPTY 进入和退出 1049，核对两次切屏后窗口选区均失效。持续输出时的滚动定位、历史淘汰及拖选仍需窗口实测。
+
+  - rc49 对照旧 Zig vt.zig:5667。双端 build/history/rc49osc.cpp 独立探针各 36 组，其中 12 组在 BEL、ST 或 CAN 后保留容量 3072 的 UTF-32 缓冲。超过 2048 个码点的 OSC 8 在重置时释放扩展存储，其他 OSC 保留原策略。两端 rc49after-{win,linux}.log 各 36/36 恢复初始容量 3，rectangle 永久回归同时验证结束前容量、结束后空串容量、旧链接及新链接。Linux Release、ASan/UBSan 含泄漏检测各三轮通过。rc49link Linux 122/122，Windows 172+4，详见视觉与字体。
 
 ## 鼠标、剪贴板与搜索
 

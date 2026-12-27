@@ -81,6 +81,7 @@ static int contrast(HWND bg,int mode)
     if (!SetWindowLongPtrW(root,GWLP_HWNDPARENT,(LONG_PTR)bg) && GetLastError()) return 0;
     if (!SetWindowPos(bg,HWND_TOPMOST,x0,y0,0,0,SWP_NOSIZE|SWP_NOACTIVATE) ||
         !SetWindowPos(root,HWND_TOPMOST,x0+40,y0+40,0,0,SWP_NOSIZE|SWP_NOACTIVATE)) return 0;
+    SetForegroundWindow(root);
     Sleep(400);
     DwmFlush();
     POINT origin={0};
@@ -169,12 +170,14 @@ int wmain(int argc,wchar_t **argv)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WNDCLASSW cls={.lpfnWndProc=pattern,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"ContrastPattern"};
     if (!RegisterClassW(&cls)) return 3;
-    HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termole contrast",WS_POPUP,
-        40,40,800,600,NULL,NULL,GetModuleHandleW(NULL),NULL);
-    if (!bg) return 3;
-    if (desktop) ShowWindow(bg,SW_SHOWNOACTIVATE);
-    UpdateWindow(bg);
     for (int mode=0;mode<3;mode++) {
+        /* Each terminal gets a fresh owner with no inherited topmost state. */
+        pattern_origin=(POINT){0};
+        HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termole contrast",WS_POPUP,
+            40,40,800,600,NULL,NULL,GetModuleHandleW(NULL),NULL);
+        if (!bg) return 3;
+        if (desktop) ShowWindow(bg,SW_SHOW);
+        UpdateWindow(bg);
         wchar_t line[4096],self[1024];
         if (!GetModuleFileNameW(NULL,self,1024)) return 4;
         swprintf(line,4096,L"\"%ls\" -c \"%ls\" -W 48x14 -o colors.background=%ls "
@@ -198,9 +201,9 @@ int wmain(int argc,wchar_t **argv)
         }
         CloseHandle(child.hThread);
         CloseHandle(child.hProcess);
+        DestroyWindow(bg);
         if (ok<0) return 77;
         if (!ok) return 6+mode;
     }
-    DestroyWindow(bg);
     return 0;
 }
