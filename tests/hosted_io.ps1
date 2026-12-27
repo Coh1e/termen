@@ -122,6 +122,19 @@ try {
             throw "log routing failed for $($item.args)"
         }
     }
+    [IO.File]::WriteAllText("$root/broken.toml", '[main')
+    foreach ($flags in @(@('-lnever','-lalways'), @('-lalways','-l'), @('-lalways','-lnever'))) {
+        $bad = Start-HostedProbe (@('-C','-c','broken.toml','-derror') + $flags)
+        $clients += $bad
+        if (!$bad.WaitForExit(3000) -or $bad.ExitCode -ne 230 -or $bad.StandardOutput.ReadToEnd()) {
+            throw "misrouted configuration error for $flags"
+        }
+        $prefix = if ($flags[-1] -eq '-lalways') { "`e[31mtermole:`e[0m " } else { 'termole: ' }
+        $text = $bad.StandardError.ReadToEnd()
+        if (!$text.StartsWith($prefix) -or $text.Substring($prefix.Length) -cnotmatch '^TOML: [^\r\n\x1b]+\n\z') {
+            throw "unexpected error color or reset for $flags"
+        }
+    }
     $silent = Start-HostedProbe @('--log-level=none','-C','-o','locked-title=invalid')
     $clients += $silent
     if (!$silent.WaitForExit(3000) -or $silent.ExitCode -ne 230 -or

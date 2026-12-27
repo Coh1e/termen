@@ -114,6 +114,15 @@ with tempfile.TemporaryDirectory() as directory:
                            capture_output=True, timeout=3, check=True)
             label = b"\033[36mtermole:\033[0m" if flag.endswith("always") else b"termole:"
             assert check.stderr == label + b" configuration valid\n" and not check.stdout
+        (root / "broken.toml").write_text("[main")
+        for flags in (("-lnever", "-lalways"), ("-lalways", "-l"), ("-lalways", "-lnever")):
+            bad = sp.run([exe, "-C", "-c", "broken.toml", "-derror", *flags],
+                         cwd=root, env=env, capture_output=True, timeout=3)
+            assert bad.returncode == 230 and not bad.stdout
+            prefix = b"\033[31mtermole:\033[0m " if flags[-1] == "-lalways" else b"termole: "
+            assert bad.stderr.startswith(prefix + b"TOML: ") and bad.stderr.endswith(b"\n")
+            body = bad.stderr[len(prefix + b"TOML: "):-1]
+            assert body and not any(c in body for c in (b"\r", b"\n", b"\033"))
         for flag in ("--log-colorize=", "-lsometimes"):
             bad = sp.run([exe, "-C", flag], cwd=root, env=env, capture_output=True, timeout=3)
             assert bad.returncode == 2
