@@ -572,7 +572,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     draw_list *scene=font->scene;
     if (scene) {
         draw_list_begin(scene,width,height,canvas);
-        if (font->row_slice || font->argb || font->border.width || timer ||
+        scene->argb=font->argb;
+        if (font->row_slice || alpha<255 || font->border.width || timer ||
             frame->unicode_input.active || frame->find || frame->flash_argb ||
             (frame->scroll_offset && style->indicator_position!=TERMOLE_INDICATOR_NONE))
             scene->valid=false;

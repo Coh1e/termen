@@ -723,6 +723,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc94 内部 TERMOLE_GPU_GLYPHS 构建。D3D11 实例绘制与软件逐像素一致（AMD Radeon 780M 1002:1900 和 WARP 分测），首帧、改色、缩放、销毁重建分别上传 3072/0/0/3072 字节。rc94 直接 T21 两项及 rc94t 私有桌面首帧失败，追踪 Present 返回 0x087A0001。遮挡时整帧回放后 rc94b 5/5、rc94u 23 个观测通过，后者按键 P95 48.315 ms，仅算回退功能证据。仍需可见硬件窗口验收。
 
+  - rc95 内部 GLX 3.3 实例绘制。llvmpipe 与 WSLg D3D12 (AMD Radeon 780M Graphics) 分测，四帧像素和上传量均与 rc94 一致。rc95f Xvfb 绘制列表、GL、X11 延迟通过。WSLg 首轮根窗口查找失败，改用唯一标题后发现 depth 32 实际为 ff1e37dc，临时探针按 32 位校验不透明 Alpha，产品允许不透明 ARGB 视觉走 GL。rc95hw-310 23/23 观测，33 帧无 XPutImage，29 帧图集零上传，共 15488 字节。启动含 xdotool 定位，不纳入性能结论。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

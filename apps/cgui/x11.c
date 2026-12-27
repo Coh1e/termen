@@ -11,6 +11,9 @@
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
+#ifdef TERMOLE_GPU_GLYPHS
+#include "gui/gl_glyph.h"
+#endif
 #include "gui/surface.h"
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
@@ -900,6 +903,11 @@ static int window_entry(int argc, char **argv)
     XImage *image = NULL;
     uint32_t *xrgb=NULL;
     render_cache cache={0};
+#ifdef TERMOLE_GPU_GLYPHS
+    gl_glyph *gpu=NULL;
+    draw_list scene={0};
+    bool gpu_failed=false;
+#endif
     bool exposed=true;
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win,.children=&bell,
@@ -1579,6 +1587,14 @@ static int window_entry(int argc, char **argv)
                 blur=want_blur;
             }
             f.font.border=active_grid.border;
+#ifdef TERMOLE_GPU_GLYPHS
+            f.font.scene=NULL;
+            if (!gpu_failed && !rgb30) {
+                if (!gpu) gpu=gl_glyph_open(d,win);
+                if (gpu && (scene.pixels || draw_list_init(&scene,2048))) f.font.scene=&scene;
+                else gpu_failed=true;
+            }
+#endif
 #ifdef TERMOLE_RENDER_TRACE
             f.mask_loads=0;
 #endif
@@ -1598,6 +1614,23 @@ static int window_entry(int argc, char **argv)
             // may not. A fresh image and cache invalidation also cover all rows.
             int top=exposed ? 0 : cache.top;
             int bottom=exposed ? h : cache.bottom;
+#ifdef TERMOLE_GPU_GLYPHS
+            if (f.font.scene) {
+                uint64_t bytes;
+                if (scene.valid && gl_glyph_render(gpu,&scene,&bytes) && gl_glyph_swap(gpu)) {
+                    bottom=top;
+                } else {
+                    if (scene.valid) {
+                        gl_glyph_close(gpu);
+                        gpu=NULL;
+                        gpu_failed=true;
+                    }
+                    top=0;
+                    bottom=h;
+                }
+                f.font.scene=NULL;
+            }
+#endif
             if (bottom>top) {
                 TRACE_TIME(upload_start);
                 XPutImage(d,win,gc,image,0,top,0,top,w,bottom-top);
@@ -1654,6 +1687,10 @@ done:
     if (shown_pointer) XFreeCursor(d,shown_pointer);
     if (blank) XFreeCursor(d,blank);
     if (cmap) XFreeGC(d,gc);
+#ifdef TERMOLE_GPU_GLYPHS
+    gl_glyph_close(gpu);
+    draw_list_destroy(&scene);
+#endif
     XDestroyWindow(d, win);
     if (cmap) XFreeColormap(d,cmap);
 cleanup:

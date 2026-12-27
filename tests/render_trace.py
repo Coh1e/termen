@@ -32,7 +32,7 @@ def summarize(path, probe=None):
             samples["vt_to_snapshot_start"].append(start - parsed.pop(key))
         # Large XPutImage calls stream multiple requests. The first rows can
         # be visible before XPutImage returns and before the explicit XFlush.
-        elif stage in ("present", "present1", "xput", "gdi"):
+        elif stage in ("present", "present1", "glswap", "xput", "gdi"):
             if not stage.startswith("present") or amount == 0:
                 submits.append((start, end, key))
     if not submits or not all(samples[k] for k in ("vt", "snapshot", "compose")):
@@ -64,7 +64,7 @@ def summarize(path, probe=None):
         if times[0] < 0:
             raise ValueError(f"nonmonotonic {name}")
         p50, p95 = (times[math.ceil(len(times) * p) - 1] / 10000 for p in (.5, .95))
-        size = f" bytes={totals[name]}" if name in ("vt", "upload", "xput", "gdi") else ""
+        size = f" bytes={totals[name]}" if name in ("vt", "atlas", "upload", "xput", "gdi") else ""
         print(f"{name} n={len(times)} p50_ms={p50:.4f} p95_ms={p95:.4f}{size}")
 
 

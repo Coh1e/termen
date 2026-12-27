@@ -39,6 +39,7 @@ void draw_list_begin(draw_list *list,int width,int height,uint32_t canvas)
     list->width=width;
     list->height=height;
     list->canvas=canvas;
+    list->argb=false;
     list->count=list->hits=list->misses=0;
     list->valid=list->pixels && width>0 && height>0;
 }
@@ -125,4 +126,5 @@ void draw_list_software(const draw_list *l,uint32_t *pixels)
                         l->pixels+p->v*l->side+p->u,l->side};
         draw_item_software(pixels,l->width,&item);
     }
+    if (l->argb) for (size_t i=0;i<(size_t)l->width*l->height;i++) pixels[i]^=0xff000000u;
 }

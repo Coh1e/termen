@@ -31,7 +31,7 @@ typedef struct {
     unsigned hits,misses;
     int width,height;
     uint32_t canvas;
-    bool valid,reset;
+    bool valid,reset,argb;
 } draw_list;
 
 bool draw_list_init(draw_list *list,unsigned side);

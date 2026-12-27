@@ -46,6 +46,10 @@ int main(void)
         if (step==6) { f.cursor_visible=1;f.cursor_column=4;f.cursor_row=2; }
         if (step==7) { f.cursor_row=1;cells[22].background=0x884433; }
         int width=w-(step==8 ? 5 : 0),height=h-(step==8 ? 9 : 0);
+        if (step==8) {
+            font.argb=true;
+            font.effect=(background_effect){.specified=true,.alpha=1};
+        }
         font.scene=NULL;
         CHECK(termole_render(ref,width,height,&font,&f,true));
         font.scene=&list;
