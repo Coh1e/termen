@@ -1,4 +1,5 @@
 #include "keyboard.h"
+#include "core/unicode.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -146,6 +147,16 @@ size_t encode_kitty_text(uint32_t active, uint32_t base, uint32_t text, unsigned
     int event = (flags & KITTY_EVENTS) && action != KEY_PRESS;
     int associated = (flags & KITTY_TEXT) && !shortcut && action != KEY_RELEASE && printable(text);
     return finish_kitty(seq, n, mods, action, event, associated ? text : 0, 'u', out, capacity);
+}
+
+size_t encode_modified_utf8(const char *text,size_t length,unsigned mods,termole_modes modes,
+                            char *out,size_t capacity)
+{
+    termole_utf8_decoder decoder={0};
+    uint32_t cp;
+    if (!text || !length || length>4 || !termole_utf8_next(&decoder,&text,&length,&cp) ||
+        decoder.malformed || length) return 0;
+    return encode_modified_text(cp,mods,modes,out,capacity);
 }
 
 size_t encode_modified_text(uint32_t cp, unsigned mods, termole_modes modes,

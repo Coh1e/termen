@@ -472,7 +472,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | keyboard | 七组修饰键在两个 modifyOtherKeys 等级的编码、无事件报告时释放静默及 Kitty Super+Tab |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
-| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过（zig-vt-runs.log 第 205/227 项） | keyboard、terminal_modes、control_keys、x11_keys | 部分。双端验证二级编码、短缓冲区、Kitty 优先及复位。旧版的空串、aa、abcde、FF、C3 已逐项验证共享解码器的有效性与剩余长度。现键盘接口只接收单码点，非法串未直接传给编码器。 |
+| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 通过（zig-vt-runs.log 第 205/227 项） | keyboard、terminal_modes、control_keys、x11_keys、x11_modified_compose | 双端验证二级编码、短缓冲区、Kitty 优先及复位。空串、aa、abcde、FF、C3 直接传入 UTF-8 编码器，拒绝且不改写输入。X11 真实 PTY 核对 XIM 同时返回键符和 aa、🙂 或 Z 时按实际提交发送。 |
 | src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | terminal_modes、x11_keys | 通过 |
 | src/vt.zig:9254 | keyboard protocol query replies | 通过 | terminal_modes | Windows、Linux 逐字节应答通过，版本号取当前构建 |
 | src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | session_contract | 双端通过，逐字节 DCS、取消、非法序列、与 DEC 2026 互通及超时查询 |

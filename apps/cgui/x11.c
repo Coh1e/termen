@@ -618,7 +618,14 @@ static bool keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
         unsigned num_lock = XkbKeysymToModifiers(event->display, XK_Num_Lock);
         encoded = encode_special_key(code, mods, modes, event->state & num_lock, bytes, sizeof bytes);
     } else if (mods && modes.modify_other_keys == 2) {
-        encoded = encode_modified_text(key_scalar(key), mods, modes, bytes, sizeof bytes);
+        /* XIM can return both a keysym and unrelated composed text. Keep
+           multi-scalar commits intact. Ctrl may already have folded a key
+           into a control byte, in which case recover it from the keysym. */
+        if (ic && status==XLookupBoth && n>0 &&
+            !(n==1 && ((unsigned char)bytes[0]<32 || bytes[0]==127)))
+            encoded = encode_modified_utf8(bytes,(size_t)n,mods,modes,bytes,sizeof bytes);
+        else
+            encoded = encode_modified_text(key_scalar(key), mods, modes, bytes, sizeof bytes);
     }
     if (encoded) n = (int)encoded;
     else if (n == 1 && (mods & KM_ALT) && modes.meta_mode == 1 && (unsigned char)bytes[0] < 128) {

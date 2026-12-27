@@ -6,8 +6,7 @@
 
 static int failures;
 
-/* The former UTF-8 keyboard API accepted exactly one scalar. Exercise the
-   original byte fixtures against the shared decoder before scalar encoding. */
+/* Check both the decoder and the in-place modified key encoder. */
 static void modified_utf8_inputs(void)
 {
     const struct { const char *input; const char *expected; } cases[] = {
@@ -22,6 +21,17 @@ static void modified_utf8_inputs(void)
         const char *p=cases[i].input;
         size_t left=strlen(p);
         int single=termole_utf8_next(&decoder,&p,&left,&cp) && !decoder.malformed && !left;
+        char commit[32]={0},original[32];
+        size_t length=strlen(cases[i].input);
+        memcpy(commit,cases[i].input,length);
+        memcpy(original,commit,sizeof original);
+        termole_modes modes={.modify_other_keys=2};
+        size_t encoded=encode_modified_utf8(commit,length,KM_CTRL,modes,commit,sizeof commit);
+        if (cases[i].expected) {
+            if (encoded!=strlen(cases[i].expected) || memcmp(commit,cases[i].expected,encoded)) ++failures;
+        } else if (encoded || memcmp(commit,original,sizeof original)) ++failures;
+        if (encode_modified_utf8(original,length,KM_CTRL,modes,original,1) ||
+            memcmp(original,cases[i].input,length)) ++failures;
         if (single!=(cases[i].expected!=NULL)) {
             fprintf(stderr,"modified UTF-8 input %zu: unexpected scalar count or validity\n",i);
             ++failures;

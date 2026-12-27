@@ -155,9 +155,11 @@ static void paste_probe(Display *d, Window win)
 
 int main(int argc, char **argv)
 {
+    int compose = (argc == 4 && !strcmp(argv[3], "--compose")) ||
+                  (argc == 2 && !strcmp(argv[1], "compose-child"));
     int layout = (argc == 4 && !strcmp(argv[3], "--layout")) ||
                  (argc == 2 && !strcmp(argv[1], "layout-child"));
-    if (argc == 1 || (layout && argc == 2)) {
+    if (argc == 1 || ((layout || compose) && argc == 2)) {
         struct termios mode;
         if (tcgetattr(0, &mode)) return 8;
         cfmakeraw(&mode);
@@ -219,18 +221,24 @@ int main(int argc, char **argv)
             "\033[?1002;1006h\033]2;tracking\a",
             "\033[?1002;1006l\033[?1049l\033[?2004h\033]2;paste\a"
         };
-        const char *responses[] = {"\033[27;5;97~\033[27;5;9~", "\xc3\xa1", "a", "\033a",
+        const char *responses[] = {"\033[27;5;97~\033[27;5;9~\033[27;2;65~!\033[27;4;33~", "\xc3\xa1", "a", "\033a",
                                    "\033[98;5u\033[98;5:2u\033[98;5:3u\033[98:66;2;66u"
                                    "\033[57441;2u\033[57441;1:3u\033[13~\033[13;1:3~\033[57402;129;51u\033[57402;129:3u", "\033[A",
                                    "\033[B\033[B\033[B", "\033OA\033OA\033OA", ".",
                                    "\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m\033[<64;1;1M",
                                    "\033[200~x\ny[201~\033[201~\033[200~中文\033[201~\033[200~!\033[201~"};
+        if (compose) responses[0]="\033[27;5;97~\033[27;5;9~\033[27;2;65~!\033[27;4;33~aa🙂\033[27;2;90~";
         for (int i = 0; i < 11; ++i) {
             size_t size = strlen(commands[i]);
             if (write(1, commands[i], size) != (ssize_t)size) return 11;
             for (const char *p = responses[i]; *p; ++p) {
-                char ch;
-                if (read(0, &ch, 1) != 1 || ch != *p) return 12 + i;
+                char ch=0;
+                if (read(0, &ch, 1) != 1 || ch != *p) {
+                    fprintf(stderr,"\033]2;Mismatch stage %d byte %td expected %02x got %02x\a",
+                            i,p-responses[i],(unsigned char)*p,(unsigned char)ch);
+                    for (int k=0;k<10;k++) delay();
+                    return 12 + i;
+                }
             }
         }
         unsigned char bytes[8192];
@@ -248,7 +256,7 @@ int main(int argc, char **argv)
     }
     int zsh = argc == 5 && !strcmp(argv[4], "--zsh");
     if (argc != 4 && !zsh) return 1;
-    int raw = layout || !strcmp(argv[3], "--raw");
+    int raw = layout || compose || !strcmp(argv[3], "--raw");
     char dir[] = "/tmp/termole-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
     char setup[128],ready[128];
@@ -266,6 +274,7 @@ int main(int argc, char **argv)
             setenv("INPUTRC", "/dev/null", 1) || setenv("PS1", "Ready> ", 1)) _exit(126);
         if (raw) {
             if (layout) execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], "layout-child", (char *)NULL);
+            else if (compose) execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], "compose-child", (char *)NULL);
             else execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
             _exit(127);
         }
@@ -350,6 +359,11 @@ int main(int argc, char **argv)
                 char *name = NULL;
                 if (XFetchName(d, win, &name)) {
                     ready = !strcmp(name, stages[i]);
+                    if (!strncmp(name,"Mismatch ",9)) {
+                        fprintf(stderr,"%s\n",name);
+                        XFree(name);
+                        break;
+                    }
                     XFree(name);
                 }
             }
@@ -395,7 +409,16 @@ int main(int argc, char **argv)
                 send_key(d, win, XK_KP_3, Mod2Mask);
                 send_event(d, win, XK_KP_3, Mod2Mask, KeyRelease);
             } else send_key(d, win, XK_a, i == 0 ? ControlMask : Mod1Mask);
-            if (!i) send_key(d, win, XK_Tab, ControlMask);
+            if (!i) {
+                send_key(d,win,XK_Tab,ControlMask);
+                send_key(d,win,XK_a,ShiftMask);
+                send_key(d,win,XK_1,ShiftMask);
+                send_key(d,win,XK_1,ShiftMask|Mod1Mask);
+                if (compose) for (int k=XK_a;k<=XK_c;k++) {
+                    send_key(d,win,XK_grave,0);
+                    send_key(d,win,k,ShiftMask);
+                }
+            }
             XFlush(d);
         }
     } else if (win) {

@@ -658,6 +658,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc71pack 干净 3a1a902 Windows Release SHA256 E7374C45694BFC8BDA239AC0B060430F69B39D69BACBBA93A986D16049F92B22。173 项直接通过，4 项在隔离桌面补测通过（背景透明回退），最小 PATH 12/12、托管及 120 DPI 几何通过。额外系统通知首轮定时截图未见弹窗，未点击；rc71pack-toast2 改为等待可见，实际收到 1026 和 1029，恢复后前台正确，超时和过期均不恢复。
 
+  - rc72 对齐 `src/vt.zig:9207`。修复前 XIM 提交 `aa` 时 PTY 首字节为 `1b`，应为 `61`。修复后 Linux Release 及 ASan/UBSan（关闭泄漏检查）各 3/3，Windows Release 的 keyboard、terminal_modes、control_keys 3/3。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

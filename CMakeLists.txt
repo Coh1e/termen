@@ -475,6 +475,12 @@ command='regex-command.js'
     add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
       $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --raw)
     set_tests_properties(x11_keys PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/keys.compose"
+      "<grave> <A> : \"aa\" A\n<grave> <B> : \"🙂\" B\n<grave> <C> : \"Z\" C\n")
+    add_test(NAME x11_modified_compose COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
+      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --compose)
+    set_tests_properties(x11_modified_compose PROPERTIES TIMEOUT 10 ENVIRONMENT
+      "TERMOLE_TEST_PRIVATE_XVFB=1;LC_ALL=C.UTF-8;XMODIFIERS=@im=none;XCOMPOSEFILE=${CMAKE_CURRENT_BINARY_DIR}/keys.compose")
     find_program(SETXKBMAP setxkbmap)
     if(SETXKBMAP)
       add_test(NAME x11_layout COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -noreset"

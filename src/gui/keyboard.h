@@ -42,3 +42,7 @@ size_t encode_special_key(int key, unsigned mods, termole_modes modes, int num_l
                           char *out, size_t capacity);
 size_t encode_modified_text(uint32_t cp, unsigned mods, termole_modes modes,
                             char *out, size_t capacity);
+/* Only a single printable scalar can become a modified key. Input and
+   output may overlap. Zero leaves the original commit untouched. */
+size_t encode_modified_utf8(const char *text,size_t length,unsigned mods,termole_modes modes,
+                            char *out,size_t capacity);
