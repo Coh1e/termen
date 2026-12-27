@@ -625,6 +625,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc61pack 以干净工作树 6b2cbaf 构建 Windows Release，使用批次启动器第三轮 173 项通过、4 项锁屏跳过，批次窗口清理 0 ms。独立 Sandbox 补验 4/4（backdrop=1，仅透明回退）。安装副本与候选 EXE 同为 SHA256 4271CFEA76B3B78FEFACD316D1F4AA652ACA6D9697F8EBE339600E8A6EEE2E6D，最小 PATH 下 12/12、hosted_io、应用标识和窗口几何 12 组通过。自动发现个人 TOML 时 120 DPI、16×31、边距 10，fastfetch 标签、中文和边缘通过。宿主呈现探针仍返回 77。见 build/history/rc61pack-*、smoke-rc61pack-min、candidate-6b2cbaf。
 
+  - rc63 Windows 背景刷新。系统透明效果关闭时，在测试窗口改写 DWM 属性后发送 WM_SETTINGCHANGE，修复前仍为 3，修复后设置、主题、合成和显示变化四种消息均恢复 1，半透明像素保持 80091a2b。未修改系统设置，实际亚克力模糊仍待验证。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

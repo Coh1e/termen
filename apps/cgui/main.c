@@ -300,6 +300,12 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_DISPLAYCHANGE:
         cview_monitor_changed(g_view);
         update_pixels(window);
+        cview_background_changed(g_view);
+        return DefWindowProcW(window,message,wparam,lparam);
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED:
+    case WM_DWMCOMPOSITIONCHANGED:
+        cview_background_changed(g_view);
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_WINDOWPOSCHANGED:
         if (!(((WINDOWPOS *)lparam)->flags & SWP_NOMOVE)) cview_monitor_changed(g_view);

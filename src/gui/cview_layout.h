@@ -13,6 +13,7 @@ void cview_touch_delay(termole_cview *,uint32_t);
 struct tagPOINTER_INFO;
 void cview_touch_contact(termole_cview *,UINT,const struct tagPOINTER_INFO *);
 void cview_background(termole_cview *,background_effect);
+void cview_background_changed(termole_cview *);
 void cview_osc52_policy(termole_cview *,osc52_policy);
 char *cview_osc52_read(HWND,size_t *);
 void cview_osc52_pump(termole_cview *);

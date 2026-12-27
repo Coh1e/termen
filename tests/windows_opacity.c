@@ -45,7 +45,24 @@ static int surface(int mode)
             DWORD effects=1,size=sizeof effects;
             if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                      L"EnableTransparency",RRF_RT_REG_DWORD,NULL,&effects,&size)!=ERROR_SUCCESS) effects=1;
-            ok=ok && backdrop==(mode==1 && effects ? 3u : 1u);
+            DWORD expected=mode==1 && effects && !GetSystemMetrics(SM_REMOTESESSION) ? 3u : 1u;
+            ok=ok && backdrop==expected;
+            const UINT changes[]={WM_SETTINGCHANGE,WM_THEMECHANGED,WM_DWMCOMPOSITIONCHANGED,WM_DISPLAYCHANGE};
+            for (unsigned i=0;ok && mode==1 && i<ARRAYSIZE(changes);i++) {
+                /* Simulate a compositor reset on the test window only. */
+                DWORD other=expected==3 ? 1 : 3;
+                hr=DwmSetWindowAttribute(root,38,&other,sizeof other);
+                if (SUCCEEDED(hr)) {
+                    ok=SUCCEEDED(DwmGetWindowAttribute(root,38,&backdrop,sizeof backdrop)) && backdrop==other;
+                    SendMessageW(root,changes[i],0,0);
+                    ok=ok && PrintWindow(view,dc,PW_CLIENTONLY) &&
+                       SUCCEEDED(DwmGetWindowAttribute(root,38,&backdrop,sizeof backdrop)) &&
+                       backdrop==expected;
+                    GdiFlush();
+                    ok=ok && ((DWORD *)bits)[80*area.right+80]==pixel;
+                } else ok=0;
+                fprintf(stderr,"message=%u reset hr=%08lx backdrop=%lu expected=%lu\n",changes[i],(DWORD)hr,backdrop,expected);
+            }
         }
     }
     SelectObject(dc,old);

@@ -1111,13 +1111,20 @@ void cview_background(termole_cview *view,background_effect effect)
     InvalidateRect(view->window,NULL,FALSE);
 }
 
+void cview_background_changed(termole_cview *view)
+{
+    if (!view || !view->standalone_effect) return;
+    view->backdrop_initialized=false;
+    InvalidateRect(view->window,NULL,FALSE);
+}
+
 static void compose_background(termole_cview *view,const termole_dynamic_colors *colors)
 {
     if (!view->standalone_effect) return;
     HWND root=GetAncestor(view->window,GA_ROOT);
     bool enabled=background_opacity(view->effect,colors)<1;
     bool blur=background_blur(view->effect,colors,enabled);
-    bool reset_alpha=false;
+    bool reset_alpha=enabled && !view->backdrop_initialized;
     if (!view->backdrop_initialized || view->blur_requested!=blur) {
         DWORD effects=1,size=sizeof effects;
         if (blur && RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
