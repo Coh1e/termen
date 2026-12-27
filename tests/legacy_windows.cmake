@@ -103,3 +103,34 @@ add_test(NAME t01_standalone_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FI
   "-DAPP_ARGS=--gui -c smoke-empty.toml --script \"${CMAKE_CURRENT_SOURCE_DIR}/tests/standalone_smoke.js\""
   "-DRESULT=${CMAKE_CURRENT_BINARY_DIR}/standalone-smoke.txt" -P "${old}/tests/run_smoke.cmake")
 set_tests_properties(cgui_smoke t01_host_smoke t01_standalone_smoke PROPERTIES TIMEOUT 55 LABELS desktop)
+
+# Run the archived public ABI caller and the standalone window on a private
+# clipboard station. Apply the compatibility patch only to a build-tree copy.
+if(MINGW AND TERMOLE_TEST_WINDOWS_SANDBOX)
+  find_package(Git REQUIRED)
+  find_program(TERMOLE_PWSH pwsh REQUIRED)
+  set(visual_dir "${CMAKE_CURRENT_BINARY_DIR}/legacy-input")
+  file(MAKE_DIRECTORY "${visual_dir}")
+  configure_file("${old}/tests/visual/visual_test.cpp" "${visual_dir}/visual_test.cpp" @ONLY NEWLINE_STYLE LF)
+  configure_file(tests/legacy-input.patch "${visual_dir}/input.patch" @ONLY NEWLINE_STYLE LF)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}"
+      "${GIT_EXECUTABLE}" apply --no-index -p3 input.patch
+      WORKING_DIRECTORY "${visual_dir}" COMMAND_ERROR_IS_FATAL ANY)
+  file(READ "${visual_dir}/visual_test.cpp" patched_input)
+  if(NOT patched_input MATCHES "no clipboard bytes before host confirmation")
+    message(FATAL_ERROR "Historical input patch did not apply")
+  endif()
+  unset(patched_input)
+  add_executable(legacy_input_child "${old}/tests/visual/t12_input_child.cpp")
+  target_compile_definitions(legacy_input_child PRIVATE UNICODE _UNICODE NOMINMAX _WIN32_WINNT=0x0A00)
+  target_link_options(legacy_input_child PRIVATE -municode)
+  add_executable(legacy_input_view "${visual_dir}/visual_test.cpp" "${old}/tests/sdk-consumer/capture.cpp")
+  target_include_directories(legacy_input_view BEFORE PRIVATE "${old}/include" "${old}/tests/visual")
+  target_link_libraries(legacy_input_view PRIVATE termole_session termole_gdi termole_config psapi windowscodecs ole32 dwmapi imm32)
+  target_link_options(legacy_input_view PRIVATE -municode)
+  add_test(NAME windows_legacy_input COMMAND "${TERMOLE_PWSH}" -NoProfile -File
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_input.ps1"
+    -Probe $<TARGET_FILE:legacy_input_view> -Child $<TARGET_FILE:legacy_input_child>
+    -App $<TARGET_FILE:termole> -Capture "${old}/scripts/capture-window.ps1")
+  set_tests_properties(windows_legacy_input PROPERTIES RUN_SERIAL TRUE TIMEOUT 720 LABELS desktop)
+endif()

@@ -366,7 +366,7 @@ static int child(void)
             if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return (int)((i * 100 + p - expected_clip + 1) * 65536 + ch);
         }
     }
-    for (const wchar_t *p = L"\033[O\033[200~x\ny[201~\033[201~!"; *p; ++p) {
+    for (const wchar_t *p = L"\033[Oq\rq\033\033[200~x\ny[201~\033[201~!"; *p; ++p) {
         wchar_t ch;
         DWORD n;
         if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 203;
@@ -1272,6 +1272,23 @@ int main(int argc, char **argv)
         termole_session_get_modes(s, &modes);
     }
     if (!clipboard_probe(view,w)) valid = 0;
+    /* ABI 3 hosts can dispatch posted keys through TranslateMessage without
+       using the standalone filter. Cancelling must not send a command. */
+    const UINT dismiss[] = {VK_RETURN, VK_ESCAPE};
+    for (int i=0;i<2;++i) {
+        termole_cview_paste_text(view,"discard\n",8);
+        if (!termole_cview_paste_pending(view)) valid=0;
+        if (!PostMessageW(hwnd,WM_KEYDOWN,dismiss[i],0) || !PostMessageW(hwnd,WM_KEYUP,dismiss[i],0)) valid=0;
+        MSG posted;
+        /* A keyboard-only pump can leave private queue markers pending. */
+        while (PeekMessageW(&posted,hwnd,i ? WM_KEYFIRST : 0,i ? WM_KEYLAST : 0,PM_REMOVE)) {
+            TranslateMessage(&posted);
+            DispatchMessageW(&posted);
+        }
+        if (termole_cview_paste_pending(view)) valid=0;
+        SendMessageW(hwnd,WM_CHAR,'q',1);
+        SendMessageW(hwnd,WM_CHAR,dismiss[i],1);
+    }
     termole_cview_paste_text(view, "cancel\n", 7);
     if (!termole_cview_paste_pending(view)) valid = 0;
     SendMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1);

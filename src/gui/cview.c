@@ -81,6 +81,7 @@ struct termole_cview {
     int tui;
     int shift_down;
     unsigned sent_modifiers, sent_pipe_key;
+    unsigned prompt_key, prompt_translations, prompt_serial;
     uint16_t high_surrogate;
     HIMC detached_ime;
     int composing;
@@ -1378,9 +1379,38 @@ void cview_touch_contact(termole_cview *view,UINT msg,const POINTER_INFO *p)
     }
 }
 
+/* A host using TranslateMessage can post scanless Enter/Escape pairs with
+   lParam=0 even on key-up. Both messages then enqueue WM_CHAR. Expire the
+   guard behind the translated characters, including when a host skips
+   translation entirely. Physical keys are handled by scan code below. */
+#define END_PROMPT_KEY (WM_USER + 0x341)
+static bool prompt_translation(termole_cview *view, UINT message, WPARAM key, LPARAM flags)
+{
+    if (message == END_PROMPT_KEY) {
+        if (key == view->prompt_serial) view->prompt_translations = 0;
+        return true;
+    }
+    if ((key != VK_RETURN && key != VK_ESCAPE) || (flags & 0xff0000)) return false;
+    bool pending = view->prompt_translations && key == view->prompt_key;
+    if (message == WM_CHAR && pending) {
+        --view->prompt_translations;
+        return true;
+    }
+    if ((message == WM_KEYDOWN && view->paste.text) ||
+        (message == WM_KEYUP && pending && !(flags & (1u << 31)))) {
+        if (PostMessageW(view->window, END_PROMPT_KEY, view->prompt_serial + 1u, 0)) {
+            ++view->prompt_serial;
+            view->prompt_key = (unsigned)key;
+            view->prompt_translations = pending ? view->prompt_translations + 1 : 1;
+        }
+    }
+    return false;
+}
+
 static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     termole_cview* view = (termole_cview*)GetWindowLongPtrW(window, GWLP_USERDATA);
+    if (view && prompt_translation(view,message,wparam,lparam)) return 0;
     if (view && view->pointer_hidden) {
         if (message==WM_MOUSEMOVE || message==WM_SETCURSOR) {
             POINT p;

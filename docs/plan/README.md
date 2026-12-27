@@ -408,6 +408,8 @@ build/history/bench-rc4/rounds.log 三版轮换各 21 轮，63/63 均为 80×24 
 
 补充历史回归（仅测试构建）。build/history/rc4-primary/primary.xml 对应 Windows 窗口四项各三轮通过，17 组手势逐次核对活动选区和内部主选区，逐次松键检查拖动和捕获释放。rc4-merge/{win,linux}.xml 对应 config_include 两端各三轮通过，覆盖导入数量和深度上下界、嵌套覆盖、脚本导入失败回滚、CLI 尺寸覆盖及循环恢复。环境断言比对完整有序列表，未将首项当作生效值。
 
+Windows ABI 3 多行粘贴。build/history/host-input4/triple-export/original.txt 保存旧 C 宿主未适配时从 Shift+Insert 开始的 13 条失败。适配版原断言通过后，host/input.log 仍显示确认后额外 0d0d。旧宿主向 TranslateMessage 投递无扫描码且松开标志为零的按键对，两条都生成 WM_CHAR。修复前 rc4-return/control.xml 取消时子进程报 203。修复后 windows_legacy_input 在离线 Sandbox 校验完整字节，fixed/ 下嵌入 104 条、独立 101 条、各 27 帧。进一步限定仅消费待处理的字符，rc4-return-both/control.xml 两种消息循环、Enter 与 Esc 取消及后续同键输入三轮通过。
+
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
