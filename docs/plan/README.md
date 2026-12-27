@@ -598,6 +598,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc56 旧 checkLaunchGeometry 启动矩阵复现托管最大化及全屏 4 组退出 2（rc56-geo.log）。修复客户端和 Server 共用校验遗漏的 -m/--maximized、-F/--fullscreen。独立/托管 × PTY/管道 × 3 种模式及关闭回收，两端各 12×3 通过。Windows 120 DPI 客户区 804×449，最大化与全屏分别以系统恢复及 F7 回到 839×466。Linux Xvfb 检查 643×359、671×373 和 EWMH 属性，不代表真实 WM 已切换。见 build/history/rc56-close.log、rc56-linux-close.log。自定义最大化、最小化快捷键另计。
 
+  - 371a879 Release 全量 Linux 122/122，Windows 编辑器 6 项和其他 167 项通过，4 项因宿主锁屏跳过后在隔离桌面使用干净构建补验通过（backdrop=1，仅透明回退）。干净工作树打包 Windows SHA256 3D402D0E7334B1E2E5B26FF9A58CFA2EC4B86E791CCFF570EC83BF516CE13246，最小 PATH 安装副本 12 项、hosted_io 和窗口几何 12 组通过；Linux 归档 SHA256 21280EEE66C6043ABE937492C56C8701F104EA3CC3CFB2B4AE3E02E9CC5DBA49，解包独立 7/7、带夹具 62/62。见 build/history/rc56-*、rc56pack-*、smoke-rc56pack-min、candidate-371a879。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
