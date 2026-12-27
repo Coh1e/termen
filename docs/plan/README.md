@@ -79,6 +79,8 @@ v0.2.9 在隔离副本分三批复跑，`build/history/zig-emoji-blink-names.log
 
 Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验证六位限制、退格、小键盘、取消、代理项、上限和零字节，并检查输入框字形、配色、选区避让和窄窗口裁剪。`control_keys` 通过 Windows ConPTY 回读中文、非 BMP、零字节和小键盘输入，`x11_wheel_reload` 在 Xvfb 中回读 UTF-8，验证取消后继续输入。两端采样有效、无效和退出三种背景色。macOS 未验证。
 
+  - `c18a0a0` 在禁用主机剪贴板重定向的 Windows Sandbox 中，保留旧输入探针，另编译独立副本将首次 Ctrl+C/V 改为 WM_APPCOMMAND COPY/PASTE。原独立启动参数将粘贴替换为单一 Shift+Insert，故应用命令复制通过、粘贴断言失败（`build/history/rc9-appcmd`）。显式绑定 `clipboard-paste="Shift+Insert XF86Paste"` 后原宿主默认配置 104/104，独立 EXE 101/101，各 27 帧，系统剪贴板和括号粘贴字节逐项通过。源码、日志和图片见 `build/history/rc9-appcmd-both`。
+
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
@@ -425,6 +427,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - `6f9e94a` 同一 Windows 二进制单独复跑 12/12 通过，3 项跳过在 Windows Sandbox 的 WARP、硬件恢复和合成测试全部通过。三版轮换 63/63 次，80×24，1386 次可见观测通过。去掉各版首次后，新版启动、按键、万行 P95 为 371.89、94.81、440.77 ms，上限 909.14、113.95、454.76 ms。万行两批 CPU 合计 P95 109.38 ms，高于 C 的 62.50 和 Zig 的 78.12 ms。分段诊断共享内存未连通，不能用来归因。证据 `build/history/rc6-retry.xml`、`rc6-anchor/`。
 
   - `210da65` 独立 Release（`build/history/rc7-*`）。Windows 170 通过、0 失败，锁屏跳过的 3 项在 Sandbox 通过，Linux 120/120。`candidate-210da65` 解包 Linux 6/6，Windows 独立运行 8/8、真实 TOML 4/4，125% 下字符格 16×31 px，边距 10 px。`rc7-anchor` 三版各 21 次轮换，63/63 正常退出且均为 80×24，1386 次可见观测通过。每版去除首次后，启动、按键、万行各 20/400/40 样本，P95 毫秒为 C 751.43/95.52/451.53，Zig 717.90/94.85/482.82，新版 367.19/94.81/507.42，均低于 861.48/113.82/541.84。新版两批输出进程 CPU 时间 P95 125 ms，旧版均为 93.75 ms，结束私有内存 P95 17.63 MiB，增长 P95 8.07 MiB。沙盒远程显示与物理桌面分开比较。
+
+  - `cfd8ce0`、`c18a0a0` 独立工作树 Release，证据 `build/history/rc8-*`、`rc9-*`。各自 Linux 120/120，Windows 170 通过、0 失败、锁屏跳过的 3 项在 Sandbox 通过。`c18a0a0` 的 Windows 候选 EXE 与构建结果一致，独立验证 8/8，实际 TOML 4/4，Linux 解包 6/6。`rc9-anchor` 三版轮换均 80×24，63/63 正常退出，1386 次可见观测成功。剔除各自首次，启动/按键/万行 P95（ms）旧 C 705.60/95.47/420.04，Zig 809.04/94.90/482.72，新版 370.65/94.73/500.18，门槛 846.72/113.88/504.05。新版万行仅余 3.87 ms，空闲后首批与连续第二批 P95 545.80/180.56 ms，子进程写入 P95 42.08/42.56 ms。两批 CPU 时间 P95 125 ms，旧版均为 93.75 ms。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

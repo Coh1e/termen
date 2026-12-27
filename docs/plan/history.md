@@ -523,7 +523,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:3916 | unavailable Pipe sources never start a receiver | 通过 | windows_reload、x11_wheel_reload | 键盘路径通过，主备屏无选区和命令输出时不启动，备用屏历史键传给 PTY。鼠标触发待测 |
 | src/window.zig:3939 | multi-button mouse capture follows the oldest held button until release or cancellation | 通过 | control_keys、windows_ime、x11_selection | 双端 PTY 逐字节核对左右键两种松开顺序，Windows 另验失焦 Ctrl 点击与中键加侧键取消 |
 | src/window.zig:4134 | clipboard application commands never extend a drag across screen changes | 通过 | reflow、control_keys | 两端验证 1049、47 往返、1047 后 DECSTR、RIS 清除拖选及重复进入保留 keep。Windows 切屏时验证捕获释放 |
-| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过，系统剪贴板未测 |
+| src/window.zig:4175 | clipboard application commands honor focus, defaults and remapping | 通过 | control_keys | 内存提供者验证 WM_APPCOMMAND 焦点、默认复制粘贴及修饰键，媒体键重映射通过。c18a0a0 在 Sandbox 验证系统剪贴板，旧宿主默认键与独立 EXE 显式 XF86Paste 均通过，见 rc9-appcmd-both |
 | src/window.zig:4336 | IME follows a hidden insertion cell and leaves composition keys to Windows | 通过 | windows_ime | 隐藏光标、组字框、候选框及回车通过，搜索和链接等切换待测 |
 | src/window.zig:4417 | offscreen Direct2D reload changes surface precision without replacing fonts or terminal | 通过 | visual_preview_redraw、timer_script | 保留渲染器、网格与文本，检查 WARP 8/10/16 位、伽马和边框往返。脚本接受 10 位、拒绝 12 位并保留原值。 |
 | src/window.zig:4421 | offscreen Direct2D failed Pipe transfer keeps Sixel and old callbacks | 通过 | failed_transfer | 真实 Pipe 活跃时拒绝无上下文重载，旧 bell 回调可写入并设倍率 17。C 按单元格合成图像，使用 8452 右移分开验证已有和未完成 Sixel。 |
