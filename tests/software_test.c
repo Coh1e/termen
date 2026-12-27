@@ -250,7 +250,10 @@ static int url_styles(void)
     CHECK(termole_links_count(links)==2);
     uint32_t pixels[128*24];
     for (unsigned kind=0;kind<6;++kind) for (int always=0;always<2;++always)
-        for (int mode=0;mode<2;++mode) {
+        for (int step=1;step<=2;++step) for (int pass=0;pass<3;++pass) {
+            font.placement.underline=12-3*step;
+            font.placement.underline_height=step;
+            bool mode=pass==1;
             s->url_style=kind;
             s->osc8_always=always;
             termole_frame frame=*live;
@@ -265,8 +268,20 @@ static int url_styles(void)
                 unsigned count=0;
                 for (int y=0;y<12;++y) for (int x=24;x<32;++x)
                     count+=pixels[(row*12+y)*128+x]==0xff00ff;
-                const unsigned expected[]={0,8,16,8,3,5};
-                CHECK(count==((mode || (!row && always)) ? expected[kind] : 0));
+                const unsigned expected[][6]={{0,8,16,8,4,6},{0,16,32,16,8,16}};
+                bool visible=mode || (!row && always);
+                CHECK(count==(visible ? expected[step-1][kind] : 0));
+                /* Sample beyond the two-column label, at a full pattern boundary. */
+                static const unsigned pattern[][3]={
+                    {0,0,0},{63,0,0},{63,0,63},{6,9,48},{21,0,0},{15,0,0}
+                };
+                for (int dy=0;dy<3*step;++dy) {
+                    int y=row*12+12-3*step+dy;
+                    for (int dx=0;dx<6*step;++dx) {
+                        bool ink=visible && (pattern[kind][dy/step] & (1u<<(dx/step)));
+                        CHECK((pixels[y*128+24+dx]==0xff00ff)==ink);
+                    }
+                }
             }
         }
     termole_frame frame=*live;

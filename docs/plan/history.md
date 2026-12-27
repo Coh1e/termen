@@ -530,7 +530,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:4425 | offscreen Direct2D reload isolates pending bell, notification and shell events | 通过 | pending_alerts | 真实 VT 批次与脚本上下文切换，重载前事件仍触发桌面过滤和限速，模拟点击不进入新上下文。重载后四种回调各一次。 |
 | src/window.zig:4429 | offscreen Direct2D floating window snaps, defers reflow and preserves the grid on zoom | 通过 | windows_grid_resize、windows_reload | 拖动延迟、缩放与字体重载，使用 GDI，未逐帧比对 Direct2D |
 | src/window.zig:4498 | offscreen Direct2D theme and bold settings recolor existing indexed and RGB cells | 通过 | software | 同一 VT 帧按旧版顺序重载 TOML 和触发 F6/F7/F8，检查 10 组共 40 个色块中心像素。使用实心字形掩码，字体栅格化另测。 |
-| src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | 双端离屏验证六种线型像素数、两种策略与两种模式，原版逐点形状差异待核 |
+| src/window.zig:4516 | offscreen Direct2D URL styles follow OSC 8 policy and URL mode | 通过 | software | Windows、Linux 离屏验证六种线型的原版 6×3 点阵、1/2 px 笔宽、两种策略、进入与退出模式，覆盖 OSC 8 和明文链接 |
 | src/window.zig:4606 | offscreen Direct2D scrollback indicator tracks history and hides at bottom | 通过 | software、windows_reload、x11_wheel_reload | 双端共享渲染和窗口位置、隐藏通过，旧 Direct2D 见 build/history/zig-recolor-names.log |
 | src/window.zig:4823 | fixed window reload updates the primary font and preserves temporary taskbar identity | 通过 | windows_font_reload、gdi_render | 缺失首选字体时按 Consolas 的 18、20、16、14px 核对固定窗口内 PTY 行列，跨重载保留临时标识并恢复新值。 |
 | src/window.zig:4871 | automatic log color follows the child's real ConPTY stderr mode | 通过 | windows_log_color、hosted_io | Windows 真实 ConPTY 六组模式与 NO_COLOR 组合通过，保留提示符且后续行不串色。缺失程序报告 program not found 和文件名，区别于旧版 SpawnFailed。Linux PTY 和两端托管重定向通过 |

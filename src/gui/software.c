@@ -36,6 +36,32 @@ static bool underline_pixel(unsigned kind,int x,int y,int height,const glyph_pla
     }
 }
 
+/* Link decorations repeat in stroke units across cell boundaries. */
+static bool url_pixel(unsigned kind,int x,int y,int height,const glyph_placement *p)
+{
+    int thickness=p->underline_height ? p->underline_height : 1;
+    int base=p->underline_height ? p->underline : height*84/100;
+    if (thickness>height) thickness=height;
+    if ((kind==1 || kind==2) && thickness>height/3)
+        thickness=height>=3 ? height/3 : 1;
+    int extent=(kind==1 || kind==2) ? 3*thickness : thickness;
+    if (extent>height) extent=height;
+    base=font_clamp(base,0,height-extent);
+    int phase=x/thickness;
+    bool on=y>=base && y<base+thickness;
+    switch (kind) {
+    case 1: return on || (y>=base+2*thickness && y<base+extent);
+    case 2: {
+        static const int wave[]={1,0,0,1,2,2};
+        int top=font_clamp(base+wave[phase%6]*thickness,0,height-thickness);
+        return y>=top && y<top+thickness;
+    }
+    case 3: return on && phase%2==0;
+    case 4: return on && phase%6<4;
+    default: return on;
+    }
+}
+
 static uint32_t intensity(uint32_t rgb, bool white, float amount)
 {
     if (!(amount > 1)) return rgb & 0xffffff;
@@ -629,10 +655,10 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 line_color=(cell->underline_red<<16) | (cell->underline_green<<8) | cell->underline_blue;
             if (dim && (attrs & (TERMOLE_CELL_UNDERLINE_RGB | TERMOLE_CELL_UNDERLINE_INDEX)))
                 line_color=intensity(line_color,false,style->dim_amount);
-            if (style->url_style && ((attrs & TERMOLE_CELL_URL_HINT) ||
-                ((attrs & TERMOLE_CELL_HYPERLINK) && style->osc8_always))) {
-                attrs = (attrs & ~TERMOLE_CELL_UNDERLINE_KIND) | TERMOLE_CELL_UNDERLINE |
-                        ((unsigned)(style->url_style - 1) << 9);
+            bool url=style->url_style && ((attrs & TERMOLE_CELL_URL_HINT) ||
+                ((attrs & TERMOLE_CELL_HYPERLINK) && style->osc8_always));
+            if (url) {
+                attrs |= TERMOLE_CELL_UNDERLINE;
                 line_color = style->has_url_color ? style->url_color : fg;
             }
             uint32_t *scaled=sized ? sized_pixels(font,cell,span,fg,bg,dim,points,point_count) : NULL;
@@ -679,7 +705,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                     if (cursor && edge) dst[x] = cursor_color;
                     else if (x<span && line) dst[x] = fg;
                     else if (x<span && visible && (attrs & TERMOLE_CELL_UNDERLINE) &&
-                             underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement))
+                             (url ? url_pixel(style->url_style-1,col*cw+x,y,ch,&font->placement) :
+                              underline_pixel((attrs & TERMOLE_CELL_UNDERLINE_KIND)>>9,col*cw+x,y,ch,&font->placement)))
                         dst[x] = line_color;
                     else if (box) {
                         unsigned alpha=box_coverage(box,x,y,span,ch,stroke,font->placement.box_pattern);
