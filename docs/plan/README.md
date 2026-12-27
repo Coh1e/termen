@@ -670,6 +670,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc76 对齐 `src/session.zig:1010`。独立调用方退出 12 后，Linux 两种 --pipe 启动方式下客户端、任务与后代在 5 秒后仍全部存活（rc76-linux-all.log）。检测父进程变化后沿用会话关闭流程，Release 与 ASan/UBSan（禁用泄漏检测）均不再残留，另验仅 EOF 后延迟输出并返回 42。Windows 两种路径均通过，调用方退出后分别 55 和 58 ms 内收齐三进程。
 
+  - `8ca0fa3` 干净 Release（`build/history/rc76pack-*`）。Windows 直接 173 项通过，锁屏跳过的字体、WARP、硬件恢复、合成在隔离桌面通过 4/4（backdrop=1，未验证真实 Acrylic）。安装副本 12/12，另通过宿主 I/O（独立和托管回收分别 55、71 ms）与 120 DPI 几何检查。Linux 123/123，解包后冒烟 7/7、配套测试 63/63，两个调用方退出场景均无存活进程。`candidate-8ca0fa3` 下 exe SHA256 `a55a4842d8bf2e26da2ae8c28bead214656efde56273ab90f5d239b07aa831ec`，tar.gz `5e7147c84504b596b2d356814363eb4a003789c59230b073e196cc870f10357d`。宿主桌面探针返回 77，未复测宿主 P95。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
