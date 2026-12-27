@@ -1,6 +1,7 @@
-# Run the unchanged native station probe as the ordinary sandbox user.
+# Run the native clipboard or keyboard layout probe as the ordinary sandbox user.
 # No clipboard redirection, host profiles or writable host folders.
-param([Parameter(Mandatory)][string]$Probe)
+param([Parameter(Mandatory)][string]$Probe, [switch]$Layout)
+$name = if ($Layout) { 'keyboard layout' } else { 'clipboard' }
 $ErrorActionPreference = 'Stop'
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
@@ -25,14 +26,15 @@ try {
     if ($LASTEXITCODE) { throw 'Sandbox login timed out' }
     # Execute from local storage, not the restricted mapped folder.
     $command = 'cmd.exe /d /c copy /y C:\TermoleTests\probe.exe C:\Windows\Temp\probe.exe && C:\Windows\Temp\probe.exe'
+    if ($Layout) { $command += ' --layout' }
     $output = & $cli exec --id $id -r ExistingLogin -c $command --raw
     if ($LASTEXITCODE) { throw "Guest command failed: $output" }
     $result = $output | ConvertFrom-Json
     if ($result.ExitCode -isnot [int] -and $result.ExitCode -isnot [long]) {
         throw "Missing guest exit code: $output"
     }
-    if ($result.ExitCode -ne 0) { throw "Native clipboard probe failed: $output" }
-    Write-Output "Native clipboard probe passed in $id"
+    if ($result.ExitCode -ne 0) { throw "Native $name probe failed: $output" }
+    Write-Output "Native $name probe passed in $id"
 } finally {
     if ($started) {
         & $cli stop --id $id

@@ -1151,12 +1151,14 @@ args=[4]
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
   add_executable(private_clipboard_test tests/private_clipboard.c)
   target_link_libraries(private_clipboard_test PRIVATE termole_session termole_gdi imm32 termole_config)
-  option(TERMOLE_TEST_WINDOWS_SANDBOX "Run the native clipboard probe inside Windows Sandbox" OFF)
+  option(TERMOLE_TEST_WINDOWS_SANDBOX "Run clipboard and keyboard layout probes inside Windows Sandbox" OFF)
   if(TERMOLE_TEST_WINDOWS_SANDBOX)
     find_program(TERMOLE_PWSH pwsh REQUIRED)
     add_test(NAME windows_private_clipboard COMMAND "${TERMOLE_PWSH}" -NoProfile -File
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_clipboard.ps1" -Probe $<TARGET_FILE:private_clipboard_test>)
-    set_tests_properties(windows_private_clipboard PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+    add_test(NAME windows_layout COMMAND "${TERMOLE_PWSH}" -NoProfile -File
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_clipboard.ps1" -Probe $<TARGET_FILE:control_keys> -Layout)
+    set_tests_properties(windows_private_clipboard windows_layout PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
   else()
     add_test(NAME windows_private_clipboard COMMAND private_clipboard_test)
     set_tests_properties(windows_private_clipboard PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
