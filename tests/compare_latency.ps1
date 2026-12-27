@@ -1,6 +1,6 @@
 # Analyze one or more complete, rotating 80x24 T21 runs.
 # Example: ./tests/compare_latency.ps1 -Directory (Get-Item build/history/rc34-anchor/out-*).FullName
-param([Parameter(Mandatory)][string[]]$Directory, [string]$TraceCsv)
+param([Parameter(Mandatory)][string[]]$Directory, [string]$TraceCsv, [string]$ResourceCsv)
 $ErrorActionPreference = 'Stop'
 $versions = 'old','zig','new'
 $metrics = 'startup','key','bulk'
@@ -9,6 +9,8 @@ $binaries = @{}
 $all = @{}
 $failed = $false
 $traces = [System.Collections.Generic.List[object]]::new()
+$resources = [System.Collections.Generic.List[object]]::new()
+$culture = [Globalization.CultureInfo]::InvariantCulture
 
 function Get-P95([decimal[]]$Values) {
     [array]::Sort($Values)
@@ -66,9 +68,27 @@ foreach ($dir in $Directory) {
         for ($k=0; $k -lt 20; $k++) {
             if ([int]$keys[$k].Groups[1].Value -ne $k) { throw "Invalid key sequence in $file" }
         }
-        # Round zero is cold. Validate it but exclude it from warm distributions.
+        # Record first launches separately. Filesystem caches may already be warm.
+        if ($ResourceCsv) {
+            $steps = [regex]::Matches($log,'(?m)^step=(\d+) cpu_ms=(\d+\.\d+) private=(\d+) handles=(\d+) threads=(\d+)\r?$')
+            $memory = [regex]::Matches($log,'(?m)^working_set_bytes=(\d+) peak_working_set_bytes=(\d+)\r?$')
+            if ($steps.Count -ne 4 -or $memory.Count -ne 1) { throw "Incomplete resource data in $file" }
+            for ($j=0; $j -lt 4; $j++) {
+                if ([int]$steps[$j].Groups[1].Value -ne $j) { throw "Invalid resource sequence in $file" }
+            }
+            $last = $steps[3].Groups
+            $resources.Add([pscustomobject]@{
+                Run=$folder.Parent.Name; Version=$v; Round=$round; FirstLaunch=($round -eq 0)
+                StartupMs=[decimal]::Parse($start[0].Groups[1].Value,$culture)
+                CpuMs=[decimal]::Parse($last[2].Value,$culture)
+                PrivateBytes=[long]$last[3].Value; Handles=[int]$last[4].Value; Threads=[int]$last[5].Value
+                WorkingSetBytes=[long]$memory[0].Groups[1].Value
+                PeakWorkingSetBytes=[long]$memory[0].Groups[2].Value
+                PrivateGrowthBytes=[long]$last[3].Value - [long]$steps[0].Groups[3].Value
+                SecondBatchGrowthBytes=[long]$last[3].Value - [long]$steps[2].Groups[3].Value
+            })
+        }
         if (!$round) { continue }
-        $culture = [Globalization.CultureInfo]::InvariantCulture
         if ($TraceCsv) {
             # Diagnostic only. The gate always uses the entire observed interval.
             $parts = [regex]::Matches($log,'(?m)^dispatch=(\d+\.\d+) bulk=(\d+\.\d+) marker=(\d+\.\d+)\r?$')
@@ -94,5 +114,6 @@ foreach ($dir in $Directory) {
 }
 if ($seen.Count -gt 1) { Compare-Latency 'combined' $all }
 if ($TraceCsv) { $traces | Export-Csv -LiteralPath $TraceCsv -NoTypeInformation }
+if ($ResourceCsv) { $resources | Export-Csv -LiteralPath $ResourceCsv -NoTypeInformation }
 if ($failed) { exit 1 }
 exit 0
