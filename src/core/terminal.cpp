@@ -2065,6 +2065,45 @@ void Terminal::repeat_character(int requested)
     for (int i=0;i<count;++i) print(last_printed_);
 }
 
+void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool sized)
+{
+    // Replace only the text layer. Leave the Sixel tile in place.
+    cell.character=cp;
+    cell.foreground=foreground_;
+    cell.background=background_;
+    cell.attributes=attributes_;
+    cell.continuation=false;
+    cell.underline_color=underline_color_;
+    cell.protected_cell=protected_;
+    cell.link=link_;
+    cell.width=width;
+    cell.sized=sized;
+    if (!cell.combining.empty()) std::u32string{}.swap(cell.combining);
+}
+
+size_t Terminal::input_ascii(std::string_view bytes)
+{
+    // Leave margin handling, shift sequences and overlapping glyphs to input().
+    if (state_!=State::Ground || wrap_pending_ || insert_mode_ || join_next_ ||
+        charsets_.single || charsets_.sets[charsets_.active]!=U'B') return 0;
+    int available=line_limit()-cursor_column_-1;
+    if (available<=0) return 0;
+    size_t limit=std::min(bytes.size(),static_cast<size_t>(available));
+    Cell *row=&at(cursor_column_,cursor_row_);
+    size_t n=0;
+    while (n<limit) {
+        unsigned char ch=bytes[n];
+        if (ch<0x20 || ch>=0x7f || row[n].continuation || row[n].width!=1) break;
+        write_head(row[n],ch,1,false);
+        ++n;
+    }
+    if (n) {
+        last_printed_=bytes[n-1];
+        cursor_column_+=static_cast<uint16_t>(n);
+    }
+    return n;
+}
+
 void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, bool sized)
 {
     // Secure composition storage before wrapping or overwriting any cells.
@@ -2107,12 +2146,7 @@ void Terminal::place(char32_t codepoint, int width, std::u32string_view suffix, 
         if (old.continuation || old.width > 1) clear_cell(cursor_column_+i,cursor_row_,true);
     }
     Cell& cell = at(cursor_column_, cursor_row_);
-    replace_text(cell,Cell{ codepoint, foreground_, background_, attributes_ });
-    cell.underline_color = underline_color_;
-    cell.protected_cell = protected_;
-    cell.link = link_;
-    cell.width = static_cast<uint8_t>(width);
-    cell.sized = sized;
+    write_head(cell,codepoint,static_cast<uint8_t>(width),sized);
     if (!suffix.empty()) cell.combining=std::move(composition);
     for (int i=1;i<width;++i) {
         Cell& continuation = at(static_cast<uint16_t>(cursor_column_ + i), cursor_row_);

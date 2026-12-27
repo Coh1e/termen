@@ -11,12 +11,17 @@ namespace termole {
 class Utf8Decoder {
 public:
     bool malformed() const { return state_.malformed; }
+    bool pending() const { return state_.remaining != 0; }
+    bool next(const char*& data, size_t& size, uint32_t& cp)
+    {
+        return termole_utf8_next(&state_, &data, &size, &cp);
+    }
 
     template <class Emit>
     void feed(const char* data, size_t size, Emit&& emit)
     {
         uint32_t cp;
-        while (termole_utf8_next(&state_, &data, &size, &cp))
+        while (next(data, size, cp))
             emit(static_cast<char32_t>(cp));
     }
 

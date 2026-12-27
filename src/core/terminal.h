@@ -103,6 +103,7 @@ public:
     void reset();
     void resize(uint16_t columns, uint16_t rows, int* tracked_row = nullptr);
     void input(char32_t codepoint, bool malformed = false);
+    size_t input_ascii(std::string_view bytes);
     enum class WidthMethod { DoubleWidth, Max, Wcswidth };
     void width_method(WidthMethod method) { width_method_ = method; }
     void grapheme_default(bool enabled) {
@@ -298,6 +299,7 @@ private:
     void print(char32_t codepoint);
     void sized_text();
     void place(char32_t codepoint, int width, std::u32string_view suffix = {}, bool sized = false);
+    void write_head(Cell& cell, char32_t cp, uint8_t width, bool sized);
     void repeat_character(int requested);
     void append_combining(char32_t codepoint);
     void clear_cell(uint16_t column, uint16_t row, bool keep_image = false);

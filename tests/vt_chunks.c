@@ -38,7 +38,9 @@ static void compare(termole_vt *ref,termole_vt *vt)
           left->history_rows==right->history_rows);
     for (size_t i=0;i<(size_t)left->rows*left->columns;i++) {
         const termole_cell *x=&left->cells[i],*y=&right->cells[i];
-        CHECK(x->width==y->width && x->continuation==y->continuation &&
+        CHECK(x->width==y->width && x->continuation==y->continuation && x->sized==y->sized &&
+              x->underline_red==y->underline_red && x->underline_green==y->underline_green &&
+              x->underline_blue==y->underline_blue &&
               x->codepoint_count==y->codepoint_count &&
               !memcmp(x->codepoints,y->codepoints,x->codepoint_count*sizeof(uint32_t)));
         CHECK(x->attributes==y->attributes && x->foreground_slot==y->foreground_slot &&
@@ -175,8 +177,36 @@ static void run(const char *data,size_t n,unsigned cols,unsigned rows,int two_pa
     termole_vt_free(vt);
 }
 
+static void compare_ascii_runs(void)
+{
+    /* One-byte writes always use the scalar decoder. Compare after each
+       transition, including partial UTF-8 and overwritten clusters. */
+    const char *parts[]={
+        "ASCII run at margin", "\033[3b\r\n", "中x\u0301中\rab", "cdefghijklmnop",
+        "\033[4h\rinsert\033[4l", "\033[?7lno wrap beyond margin\033[?7h",
+        "\033(0lqqqk\033(B ascii", "\033*0\033Nqqq", "\033(A###\033(B###",
+        "\033[?69h\033[2;9s\033[?6hmargin text wraps\033[?69l",
+        "\033[1;4;58;2;3;4;5munderlined\033[0m", "\033[1\"qprotect\033[0\"q\r\033[?0K",
+        "\033]66;w=4;宽\a\rreplace", "\033]8;;https://example.invalid/\alink\033]8;;\a",
+        "\xe4", "abcdef after incomplete UTF-8", "🙂\u200d", "end\r\n"
+    };
+    for (unsigned cols=1;cols<=32;cols*=2) {
+        termole_vt *scalar=create(cols,5),*batch=create(cols,5);
+        for (sample=0;sample<sizeof parts/sizeof *parts;++sample) {
+            const char *p=parts[sample];
+            for (split=0;p[split];++split) feed(scalar,p+split,1);
+            feed(batch,p,split);
+            compare(scalar,batch);
+        }
+        termole_vt_free(scalar);
+        termole_vt_free(batch);
+    }
+    sample=0;
+}
+
 int main(void)
 {
+    compare_ascii_runs();
     const char printable[]="0123456789abcdefghijklmn\r\n\033[1;32mINFO\033[0m 中文é🙂\r\n"
         "\033[38;5;208mcolor\033[0m\033[38:2::5:8:12m!\033[m\r\n"
         "\033(0qqqqqqqqqqqqqqqqqq\033(B\r\n\033[4habc\033[4l\xff\xe4\xb8Z\r\n"
