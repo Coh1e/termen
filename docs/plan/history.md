@@ -333,7 +333,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6433 | ED 3 clears history without erasing visible rows or moving the cursor | 通过 | reflow | 双端整包及拆分通过 |
 | src/vt.zig:6453 | primary DA reflects rectangular editing, graphics and clipboard copy permissions | 通过 | sixel_frame、vt_adapter、windows_pty_contract | Sixel 两种状态与 OSC 52 四策略的 DA，CSI c 与 CSI 0 c 逐字节，另测默认整包及 ConPTY |
 | src/vt.zig:6476 | device status and cursor position follow origin and margins | 通过 | terminal_modes | 通过 |
-| src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | vt_adapter、x11_keys | 双端尺寸、顺序和重复上报通过，Linux 实测 PTY。DA 已按图形开关声明 Sixel，回调接收端限长与 Zig 内部队列有差异 |
+| src/vt.zig:6485 | size replies are ordered, bounded and follow the committed grid | 通过 | vt_adapter、session_contract、x11_keys | 双端尺寸、顺序、重复上报和按图形开关声明 Sixel 通过。分片 1100 次 CSI 16 t 时，测试接收端在第 1024 条完整应答填满 8192 字节，清空后可接收新应答。现版真实会话没有 Zig 的 8192 字节告警缓冲截断，两端 PTY 子进程收到全部 1100 条及末尾网格报告，共 8810 字节。 |
 | src/vt.zig:6521 | rectangle edits preserve pending wrap, edited edge style and saved cursor | 通过 | rectangle | 双端边缘字符、样式及保存光标通过 |
 | src/vt.zig:6543 | pending wrap uses the edited edge across all rectangle operations | 通过 | rectangle | 双端逐格、光标和软换行文本通过 |
 | src/vt.zig:6560 | rectangle outside a linked edge preserves the original OSC 8 target | 通过 | rectangle | 双端通过 |

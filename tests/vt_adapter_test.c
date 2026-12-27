@@ -37,7 +37,7 @@ static void cell_text(const termole_frame* frame, uint16_t row, uint16_t column,
 
 
 typedef struct {
-    char buffer[8192];
+    char buffer[8192 + 1]; /* Full legacy reply capacity plus the test string terminator. */
     size_t length;
     int bells;
     int titles;
@@ -46,7 +46,7 @@ typedef struct {
 static void on_write_pty(void* userdata, const void* data, size_t size)
 {
     callback_state* state = userdata;
-    if (state->length + size < sizeof(state->buffer)) {
+    if (size < sizeof(state->buffer) - state->length) {
         memcpy(state->buffer + state->length, data, size);
         state->length += size;
     }
@@ -484,10 +484,17 @@ static void test_size_replies(void)
     alert_bytes(vt,"\033c\033[18t");
     check(!strcmp(output.buffer,"\033[8;1;1t"),"reset preserves grid");
     memset(&output,0,sizeof output);
-    for (int i=0;i<1100;++i) alert_bytes(vt,"\033[16t");
-    check(output.length==sizeof output.buffer-8,"bounded whole replies in callback sink");
+    for (int i=0;i<1023;++i) alert_bytes(vt,"\033[16t");
+    check(output.length==8184,"one cell report fits before the sink limit");
+    alert_bytes(vt,"\033[16t");
+    check(output.length==8192,"last whole report fills the legacy sink");
+    for (int i=1024;i<1100;++i) alert_bytes(vt,"\033[16t");
+    check(output.length==8192 && !output.buffer[8192],"bounded whole replies in callback sink");
     for (size_t i=0;i<output.length;i+=8)
         check(!memcmp(output.buffer+i,"\033[6;1;1t",8),"intact cell report");
+    memset(&output,0,sizeof output);
+    alert_bytes(vt,"\033[18t");
+    check(!strcmp(output.buffer,"\033[8;1;1t"),"next report after draining a full sink");
     termole_vt_free(vt);
 }
 

@@ -611,6 +611,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc59 关窗对照自然返回，DestroyWindow 耗时 442781 ms。rc59-native-stack.log 显示主线程等待 UninitLocalMsCtfMonitor，所等待线程经 MSCTF 调用 CoCreateInstance，具体阻塞源未确认。未终止对照、重启服务或改动原超时。4043724 原宿主失败项复跑 12/12，随后 Windows 全套 173 项通过、4 项锁屏跳过并在隔离桌面补验通过（backdrop=1），最小 PATH 安装副本 12/12。tests/sandbox_text_services.ps1 从 CTest 读取测试命令与时限，在独立来宾中避免 PowerShell 7 启动器把 PSModulePath 带给 Windows PowerShell，候选包及安装副本分别 12/12。见 build/history/rc59-host.log、rc59host-*、smoke-rc59host-min、rc59-desktop、rc59-cleanenv.log、rc59-installed.log。原 rc58pack 失败证据保留。
 
+  - rc59 复核 Zig vt.zig:6485。vt_adapter 分片验证 8184、8192 字节和溢出后清空，session_contract 使用同一测试程序作真实 PTY 子进程，等 40×10、单元格 1×1 生效后检查 1100 次 CSI 16 t 及 CSI 18 t 应答。Windows、Linux Release 和 Linux ASan/UBSan 带泄漏检查各连续三轮通过。现版将 8810 字节完整传给子进程，区别于旧 Zig 的内部告警缓冲限长。见 build/history/rc59-{win-both,linux-both,san}.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

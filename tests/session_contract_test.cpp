@@ -2,6 +2,8 @@
 #include "session/session.h"
 #else
 #include "platform/posix_session.h"
+#include <termios.h>
+#include <unistd.h>
 #endif
 
 #include "core/clipboard.h"
@@ -168,8 +170,79 @@ static bool clipboard_wire(bool multi)
     return ok;
 }
 
-int main()
+// Exercise the actual session writer, independently of the VT callback fixture.
+static int report_child()
 {
+#ifdef _WIN32
+    if (!SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE),ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        return 21;
+#else
+    termios mode{};
+    if (tcgetattr(STDIN_FILENO,&mode)) return 21;
+    cfmakeraw(&mode);
+    if (tcsetattr(STDIN_FILENO,TCSANOW,&mode)) return 21;
+#endif
+    std::fputs("REPORT-READY",stdout);
+    std::fflush(stdout);
+    if (std::getchar()!='!') return 22;
+    std::string questions,expected;
+    for (int i=0;i<1100;i++) {
+        questions+="\033[16t";
+        expected+="\033[6;1;1t";
+    }
+    questions+="\033[18t";
+    expected+="\033[8;10;40t";
+    if (std::fwrite(questions.data(),1,questions.size(),stdout)!=questions.size() || std::fflush(stdout))
+        return 23;
+    for (char c:expected) if (std::getchar()!=c) return 24;
+    return 0;
+}
+
+static bool report_burst(const char *exe)
+{
+    using namespace std::chrono_literals;
+#ifdef _WIN32
+    (void)exe;
+    wchar_t path[32768];
+    DWORD n=GetModuleFileNameW(nullptr,path,32768);
+    if (!n || n>=32768) return false;
+    termole::SessionOptions options;
+    options.program=path;
+    options.arguments={L"--reports"};
+    auto result=termole::NativeSession::create(options);
+    if (!result) return false;
+    auto &session=*result;
+    auto text=[&]{return session->screen_text();};
+    auto start=[&]{return session->resize(40,10,1,1) && session->write("!");};
+    auto status=[&]{return session->exit_code().value_or(-1);};
+#else
+    termole::platform::PosixSessionOptions options;
+    options.arguments={exe,"--reports"};
+    std::string error;
+    auto session=termole::platform::PosixSession::create(options,error);
+    if (!session) return false;
+    auto text=[&]{return session->text();};
+    auto start=[&]{return session->resize(40,10,error,1,1) && session->write("!",error);};
+    auto status=[&]{return session->wait();};
+#endif
+    const auto deadline=std::chrono::steady_clock::now()+5s;
+    while (text().find("REPORT-READY")==std::string::npos) {
+        if (!session->running() || std::chrono::steady_clock::now()>deadline) return false;
+        std::this_thread::sleep_for(5ms);
+    }
+    if (!start()) return false;
+    while (session->running() && std::chrono::steady_clock::now()<deadline)
+        std::this_thread::sleep_for(5ms);
+    int code=session->running() ? -1 : status();
+    if (code) std::fprintf(stderr,"PTY report burst status %d\n",code);
+    return code==0;
+}
+
+int main(int argc,char **argv)
+{
+    if (argc==2 && std::string_view(argv[1])=="--reports") return report_child();
+    if (!report_burst(argv[0])) return 1;
     if (!clipboard_reader()) {
         std::fputs("Missing OSC 52 copy in the session reader\n",stderr);
         return 1;
