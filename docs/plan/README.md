@@ -674,6 +674,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc77 在独立 --pipe 的启动脚本中等待，调用方正常返回 12 后放行。修复前两端都进入 `pipe started`（rc77-hosted.log、rc77d-linux-all.log），命令可能在回收前已执行。创建会话前复查调用方，修复后 Windows 与 Linux hosted_io 通过，核对未进入启动日志、未生成命令标记、窗口进程已退出，保留原托管客户端断开测试。Linux ASan/UBSan 同样通过（关闭泄漏检测）。
 
+  - rc77pack Linux 首轮 122/123，解包 63/63。`hosted_io.py` 读取已打开的 `/proc/<pid>/stat` 时进程恰好被回收，抛出 ESRCH（rc77pack-linux-all.log:259）。进程检查兼容打开前 ENOENT 和读取时 ESRCH，保留僵尸判断、存活断言及其余异常。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
