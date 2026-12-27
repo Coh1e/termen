@@ -203,7 +203,7 @@ int main(int argc, char **argv)
             "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
             "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\0\x1b\x1c\x1d"
             "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
-            "\033[1;5D\033[Z\033OH\033OF\033OA\033x\033Or\033Ok\033OM\r.";
+            "\033[1;5D\033[Z\033OH\033OF\033OA\033OA\033x\033Or\033Ok\033OM\r\033O8o\033O8o.";
         for (size_t i = 0; i < sizeof expected - 1; ++i) {
             char ch;
             if (read(0, &ch, 1) != 1 || ch != expected[i]) return (int)i + 100;
@@ -330,11 +330,16 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Home, 0);
         send_key(d, win, XK_End, 0);
         send_key(d, win, XK_Up, 0);
+        send_key(d, win, XK_Up, 0);
+        send_event(d, win, XK_Up, 0, KeyRelease);
         send_key(d, win, XK_x, Mod1Mask);
         send_key(d, win, XK_KP_2, Mod2Mask);
         send_key(d, win, XK_KP_Add, 0);
         send_key(d, win, XK_KP_Enter, 0);
         send_key(d, win, XK_Return, 0);
+        send_key(d, win, XK_KP_Divide, ControlMask | Mod1Mask | ShiftMask);
+        send_key(d, win, XK_KP_Divide, ControlMask | Mod1Mask | ShiftMask);
+        send_event(d, win, XK_KP_Divide, 0, KeyRelease);
         send_key(d, win, XK_period, 0);
         XFlush(d);
         const char *stages[] = {"extended", "high-bit", "plain", "escape", "kitty", "reset", "wheel-down", "wheel-up", "wheel-off", "tracking", "paste"};
