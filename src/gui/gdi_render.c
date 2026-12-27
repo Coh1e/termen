@@ -883,17 +883,24 @@ void termole_gdi_paint(termole_gdi_renderer *r, HDC dc, const termole_frame *fra
     termole_gdi_paint_client(r, dc, frame, focused, width, height);
 }
 
-int termole_gdi_replay(const termole_gdi_renderer *r, HDC dc, int width, int height)
+static int replay_rows(const termole_gdi_renderer *r,HDC dc,int top,int bottom)
 {
-    if (!r || !dc || !r->pixels || width != r->width || height != r->height) return 0;
+    int width=r->width,height=bottom-top;
+    if (!height) return 1;
     BITMAPINFO info = {0};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = width;
     info.bmiHeader.biHeight = -height;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
-    return SetDIBitsToDevice(dc, 0, 0, width, height, 0, 0, 0, height,
-                             r->pixels, &info, DIB_RGB_COLORS) != 0;
+    return SetDIBitsToDevice(dc, 0, top, width, height, 0, 0, 0, height,
+                             r->pixels+(size_t)top*width, &info, DIB_RGB_COLORS) != 0;
+}
+
+int termole_gdi_replay(const termole_gdi_renderer *r, HDC dc, int width, int height)
+{
+    if (!r || !dc || !r->pixels || width != r->width || height != r->height) return 0;
+    return replay_rows(r,dc,0,height);
 }
 
 void termole_gdi_paint_client(termole_gdi_renderer *r, HDC dc, const termole_frame *frame,
@@ -921,8 +928,8 @@ bool termole_gdi_search_anchor(const termole_gdi_renderer *r,POINT *point)
     return true;
 }
 
-void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const termole_frame *frame,
-                         int focused, int width, int height)
+static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const termole_frame *frame,
+                          int focused, int width, int height,bool incremental)
 {
     if (r && (frame || width!=r->width || height!=r->height)) r->search_anchor=(search_caret){0};
     if (!r || !dc || width <= 0 || height <= 0 ||
@@ -955,13 +962,33 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
     TRACE_SPAN("ink_misses",composed,composed,r->ink_misses);
     r->width = width;
     r->height = height;
+    if (incremental && r->cache.bottom==r->cache.top && (!r->depth || r->surface.synced)) return;
 present:
     /* PrintWindow can supply a redirected window DC. Only an explicit
        on-screen WM_PAINT may present through the swap chain. */
     if (window && r->depth && win_surface_draw_band(&r->surface,window,r->pixels,width,height,r->depth,
             r->placement.workers,D3D_DRIVER_TYPE_HARDWARE,frame ? r->cache.top : 0,frame ? r->cache.bottom : height,r->argb)) return;
     r->surface.synced=false;
+    // After a swap-chain failure the previous GDI contents are unknown.
+    bool band=incremental && frame && !r->depth;
+    int top=band ? r->cache.top : 0,bottom=band ? r->cache.bottom : height;
     TRACE_TIME(replay_start);
-    termole_gdi_replay(r, dc, width, height);
-    TRACE_SPAN("gdi",replay_start,render_ticks(),(uint64_t)width*height*4);
+    if (!replay_rows(r,dc,top,bottom) && (top || bottom!=height)) {
+        top=0;
+        bottom=height;
+        replay_rows(r,dc,top,bottom);
+    }
+    TRACE_SPAN("gdi",replay_start,render_ticks(),(uint64_t)width*(bottom-top)*4);
+}
+
+void termole_gdi_present(termole_gdi_renderer *r,HWND window,HDC dc,const termole_frame *frame,
+                         int focused,int width,int height)
+{
+    present_frame(r,window,dc,frame,focused,width,height,false);
+}
+
+void termole_gdi_update(termole_gdi_renderer *r,HWND window,HDC dc,const termole_frame *frame,
+                        int focused,int width,int height)
+{
+    present_frame(r,window,dc,frame,focused,width,height,true);
 }

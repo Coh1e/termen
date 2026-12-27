@@ -1158,7 +1158,7 @@ static void compose_background(termole_cview *view,const termole_dynamic_colors 
     termole_gdi_effect(view->renderer,view->composed ? &view->effect : NULL);
 }
 
-static void paint(termole_cview* view, HWND target, HDC hdc)
+static void paint(termole_cview* view, HWND target, HDC hdc,bool incremental)
 {
     RECT client;
     if (!GetClientRect(view->window, &client)) return;
@@ -1169,7 +1169,7 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
     termole_frame frame;
     int state = termole_session_paint(view->session,view->scroll_offset,&view->paint_cache,&frame);
     if (state != PAINT_NEW) {
-        termole_gdi_present(view->renderer,target,hdc,NULL,0,client.right,client.bottom);
+        if (!incremental) termole_gdi_present(view->renderer,target,hdc,NULL,0,client.right,client.bottom);
         return;
     }
     compose_background(view,&frame.colors);
@@ -1232,7 +1232,8 @@ static void paint(termole_cview* view, HWND target, HDC hdc)
         else RemovePropW(root,L"Termole.Confirmation");
         view->paste_indicator=inline_paste;
     }
-    termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
+    if (incremental) termole_gdi_update(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
+    else termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
 }
 
 static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi, UINT font_dpi,
@@ -1569,7 +1570,11 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         }
         return DefWindowProcW(window,message,wparam,lparam);
     case TERMOLE_VIEW_OUTPUT:
-        if (view) InvalidateRect(window,NULL,FALSE);
+        // Request a coalesced paint without discarding the client's valid pixels.
+        // A real exposure retains its own update region and always wins.
+        if (view && (!IsWindowVisible(window) || IsIconic(GetAncestor(window,GA_ROOT)) ||
+            !RedrawWindow(window,NULL,NULL,RDW_INTERNALPAINT|RDW_NOCHILDREN)))
+            InvalidateRect(window,NULL,FALSE);
         return 0;
     case WM_DPICHANGED:
     case WM_DPICHANGED_AFTERPARENT: {
@@ -1646,7 +1651,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             RECT area;
             if (!IsWindowVisible(window) || !GetClientRect(window, &area) ||
                 !termole_gdi_replay(view->renderer, (HDC)wparam, area.right, area.bottom))
-                paint(view, NULL, (HDC)wparam);
+                paint(view, NULL, (HDC)wparam,false);
         }
         return 0;
     case WM_PAINT: {
@@ -1656,7 +1661,13 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             termole_view_notify(view->session,window,VIEW_PAINT);
             /* PrintWindow redirects a synchronous WM_PAINT to its own DC.
                Presenting the swap chain here bypasses the caller's bitmap. */
-            paint(view, (InSendMessageEx(NULL)&ISMEX_SEND) ? NULL : window, hdc);
+            HWND target=(InSendMessageEx(NULL)&ISMEX_SEND) ? NULL : window;
+            // BeginPaint returns an empty clip for RDW_INTERNALPAINT alone.
+            bool internal=target && IsRectEmpty(&state.rcPaint);
+            HDC update=internal ? GetDC(window) : NULL;
+            if (internal && !update) InvalidateRect(window,NULL,FALSE);
+            else paint(view,target,update ? update : hdc,internal);
+            if (update) ReleaseDC(window,update);
             ++view->paint_count;
         }
         EndPaint(window, &state);

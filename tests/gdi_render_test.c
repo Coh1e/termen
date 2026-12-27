@@ -1300,6 +1300,64 @@ static void presentation_variants(termole_gdi_renderer *font, HDC dc)
     }
 }
 
+static void incremental_rows(void)
+{
+    enum { width=144,height=120 };
+    termole_gdi_renderer *r=termole_gdi_create(L"Consolas",16,0);
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=width,.biHeight=-height,
+                                       .biPlanes=1,.biBitCount=32};
+    uint32_t *pixels=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    HGDIOBJ old=bitmap ? SelectObject(dc,bitmap) : NULL;
+    if (!r || !old) {
+        check(false,"GDI damage fixture");
+        goto done;
+    }
+    termole_cell cells[5*8]={0};
+    for (int i=0;i<40;i++)
+        cells[i]=(termole_cell){.width=1,.codepoint_count=1,.codepoints={'a'+i%26},
+            .background=0x224466,.foreground=0xffffff};
+    termole_frame frame={.columns=8,.rows=5,.cells=cells};
+    termole_gdi_present(r,NULL,dc,&frame,1,width,height);
+    GdiFlush();
+    uint32_t before=pixels[0];
+    pixels[0]=0xff00ff00;
+    termole_gdi_update(r,NULL,dc,&frame,1,width,height);
+    GdiFlush();
+    check(pixels[0]==0xff00ff00,"unchanged GDI frame skips transfer");
+    cells[18].background=0xff6600;
+    frame.cursor_visible=1;
+    frame.cursor_row=2;
+    frame.cursor_column=3;
+    termole_gdi_update(r,NULL,dc,&frame,1,width,height);
+    GdiFlush();
+    check(pixels[0]==0xff00ff00,"middle-row GDI upload preserves neighboring pixels");
+    pixels[0]=before;
+    uint32_t partial[width*height];
+    memcpy(partial,pixels,sizeof partial);
+    memset(pixels,0,sizeof partial);
+    check(termole_gdi_replay(r,dc,width,height) && GdiFlush() &&
+          !memcmp(partial,pixels,sizeof partial),"GDI damage matches full replay after exposure");
+    frame.cursor_row=4;
+    cells[27].selected=1;
+    termole_gdi_update(r,NULL,dc,&frame,1,width,height);
+    GdiFlush();
+    memcpy(partial,pixels,sizeof partial);
+    termole_gdi_destroy(r);
+    r=termole_gdi_create(L"Consolas",16,0);
+    memset(pixels,0,sizeof partial);
+    termole_gdi_present(r,NULL,dc,&frame,1,width,height);
+    check(r && GdiFlush() && !memcmp(partial,pixels,sizeof partial),
+          "selection and moved cursor match a fresh full render");
+done:
+    if (old) SelectObject(dc,old);
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    if (r) termole_gdi_destroy(r);
+}
+
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"desktop-fonts")) {
@@ -1320,6 +1378,7 @@ int main(int argc, char **argv)
         warp_scene(8);
         return failures!=0;
     }
+    incremental_rows();
     caption_search_anchor();
     caption_families();
     variants();

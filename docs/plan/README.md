@@ -715,6 +715,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc89 X11 仅提交缓存变化的行，窗口重映射或 Expose 重新上传完整背板。x11_damage 在旧实现返回 34，修改后中行更新保留带外像素、清窗暴露后全图一致。定向三轮 4/4，Linux 全量 125/125（rc89full-linux-all.log）。Xvfb T21 追踪 23 次观测、30 帧合成，rc87w 全量 72,919,440 字节，rc89t 29 次 XPutImage 共 25,836,888 字节。
 
+  - rc90 仅在输出触发且无系统失效区域时向 GDI 提交变化行，保留 WM_PAINT 暴露和 PrintWindow 全图。未变帧、邻行、选区和移动光标与全帧逐像素对照通过，Windows 定向 8/8。rc90full 174 项直接通过，4 项锁屏。首次补测误取 e1cb45c 的 EXE，10 位 0.5 合成得到 127 而非 85，不计为当前结果。rc90verify 核对程序 SHA256 B3A646360F8A7695305D920440CFEC4CBAEDDA3E19DD377E8BC9ADB8094424F9 与全量一致，隔离补跑四项均通过，含三轮合成（backdrop=1）。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
