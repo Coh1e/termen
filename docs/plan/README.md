@@ -613,6 +613,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc59 复核 Zig vt.zig:6485。vt_adapter 分片验证 8184、8192 字节和溢出后清空，session_contract 使用同一测试程序作真实 PTY 子进程，等 40×10、单元格 1×1 生效后检查 1100 次 CSI 16 t 及 CSI 18 t 应答。Windows、Linux Release 和 Linux ASan/UBSan 带泄漏检查各连续三轮通过。现版将 8810 字节完整传给子进程，区别于旧 Zig 的内部告警缓冲限长。见 build/history/rc59-{win-both,linux-both,san}.log。
 
+  - rc60 在真实 XCompose 路径复现 183 字节提交丢失（退出 181）。X11 遇 XBufferOverflow 按所需长度重试同一事件，限于 PTY 输入队列上限。128、129、183 字节及后续单次按键，真实 Fcitx 拼音、键盘和会话各三轮通过。LeakSanitizer 发现 x11_selection 早退未关显示连接（62977 字节），现已统一关闭。扩测 14 项时 11 项通过，3 项对话框触发 QuickJS M4 有符号移位，见 build/history/rc60before-*、rc60bounds-*、rc60-allsan.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

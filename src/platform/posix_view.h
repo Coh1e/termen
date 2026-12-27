@@ -44,6 +44,7 @@ void posix_scroll(posix_view *view, int lines);
 void posix_set_width(posix_view *view, termole_width_policy policy);
 void posix_mouse(posix_view *view, const char *type, int x, int y);
 void posix_close(posix_view *view);
+enum { POSIX_INPUT_QUEUE_LIMIT = 32 * 1024 * 1024 };
 bool posix_send(posix_view *view, const char *bytes, size_t size);
 bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows, uint16_t width, uint16_t height);
 /* Borrowed nonblocking event counter, or -1 when unavailable. */

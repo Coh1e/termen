@@ -508,7 +508,20 @@ static bool keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action ac
     if (action == KEY_RELEASE) ic = NULL;
     int n = ic ? Xutf8LookupString(ic, event, bytes, sizeof(bytes), &key, &status)
                : XLookupString(event, bytes, sizeof(bytes), &key, NULL);
-    if (status == XBufferOverflow) return false;
+    if (status == XBufferOverflow) {
+        // Retry the same event before consulting its keysym. A long XIM commit
+        // is text, and must reach the writer as one unit, including any Meta prefix.
+        int prefix=(event->state & Mod1Mask) && !posix_modes(v).meta_mode;
+        if (n<=0 || n>POSIX_INPUT_QUEUE_LIMIT-prefix) return false;
+        char *commit=malloc((size_t)n+prefix);
+        if (!commit) return false;
+        if (prefix) commit[0]=27;
+        int count=Xutf8LookupString(ic,event,commit+prefix,n,&key,&status);
+        bool sent=(status==XLookupChars || status==XLookupBoth) && count>0 && count<=n &&
+                  posix_send(v,commit,(size_t)count+prefix);
+        free(commit);
+        return sent;
+    }
     int code = SK_NONE;
     switch (key) {
     case XK_KP_Enter: code = SK_KP_ENTER; break;

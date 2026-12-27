@@ -1,5 +1,6 @@
 #include "common/diagnostic.h"
 #include "platform/posix_session.h"
+#include "platform/posix_view.h"
 #include "core/app_id.h"
 #include "core/notification_policy.h"
 #include "core/terminfo.h"
@@ -110,10 +111,9 @@ void PosixSession::read_loop()
 bool PosixSession::write(std::string_view bytes, std::string& error)
 {
     if (bytes.empty()) return true;
-    constexpr size_t max_queue = 32 * 1024 * 1024;
     std::lock_guard lock(input_mutex_);
     if (input_closed_) { error = "PTY is closed"; return false; }
-    if (bytes.size() > max_queue - queued_bytes_) {
+    if (bytes.size() > POSIX_INPUT_QUEUE_LIMIT - queued_bytes_) {
         error = "PTY input queue is full";
         return false;
     }
@@ -477,7 +477,6 @@ void PosixSession::stop()
 
 } // namespace termole::platform
 
-#include "platform/posix_view.h"
 #include <cstdio>
 
 struct posix_view {

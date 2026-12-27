@@ -440,7 +440,11 @@ command='regex-command.js'
     add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection>)
     set_tests_properties(x11_selection PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/search.compose" "<q> <x> : \"中\"\n")
+    string(REPEAT "中" 60 long_commit)
+    string(REPEAT "中" 42 boundary_commit)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/search.compose"
+      "<q> <x> : \"中\"\n<q> <y> : \"${long_commit}尾\"\n"
+      "<q> <a> : \"${boundary_commit}ö\"\n<q> <b> : \"${boundary_commit}尾\"\n")
     add_test(NAME x11_search_ime COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection> search-ime)
     set_tests_properties(x11_search_ime PROPERTIES TIMEOUT 15 ENVIRONMENT

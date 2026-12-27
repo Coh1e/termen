@@ -541,6 +541,16 @@ static int search_ime(Display *d, Window win)
     if (!osc_expect("\033[0n")) return 111;
     compose_pair(d,win);
     if (!osc_expect("中")) return 112;
+    // 128, 129 and 183 UTF-8 bytes. The following key must arrive exactly once.
+    const KeySym commits[]={XK_a,XK_b,XK_y};
+    for (int i=0;i<3;i++) {
+        chord(d,win,XK_q,0);
+        chord(d,win,commits[i],0);
+        chord(d,win,XK_z,0);
+        for (int j=0;j<(i==2 ? 60 : 42);j++)
+            if (!osc_expect("中")) return 181;
+        if (!osc_expect(i==0 ? "öz" : "尾z")) return 182;
+    }
     fputs("\033[?737769l\033[5n",stdout);
     fflush(stdout);
     if (!osc_expect("\033[0n")) return 113;
@@ -697,6 +707,8 @@ static int regex_probe(Display *d,Window win)
     return 127;
 }
 
+static int run_probe(Display *d,int argc,char **argv);
+
 int main(int argc,char **argv)
 {
     if (!getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 2;
@@ -716,9 +728,20 @@ int main(int argc,char **argv)
     if (tcsetattr(0,TCSANOW,&mode)) return 4;
     Display *d=XOpenDisplay(NULL);
     if (!d) return 5;
+    int result=run_probe(d,argc,argv);
+    XCloseDisplay(d);
+    return result;
+}
+
+static int run_probe(Display *d,int argc,char **argv)
+{
     Window root,parent,*children=NULL;
     unsigned count;
-    if (!XQueryTree(d,DefaultRootWindow(d),&root,&parent,&children,&count) || count!=1) return 6;
+    if (!XQueryTree(d,DefaultRootWindow(d),&root,&parent,&children,&count)) return 6;
+    if (count!=1) {
+        XFree(children);
+        return 6;
+    }
     Window win=children[0];
     XFree(children);
     XWindowAttributes a;
@@ -882,6 +905,5 @@ int main(int argc,char **argv)
     XSendEvent(d,win,False,ButtonReleaseMask,&release);
     XFlush(d);
     if (!clipboard_text(d,win,XA_PRIMARY,"0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0\n1\n2\n3\n4\n5\n6\n7\n8")) return 35;
-    XCloseDisplay(d);
     return 0;
 }
