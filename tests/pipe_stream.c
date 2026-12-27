@@ -97,8 +97,8 @@ static int run(arg_char **argv,int redirect)
     CHECK(SetHandleInformation(input,HANDLE_FLAG_INHERIT,0) && SetHandleInformation(output,HANDLE_FLAG_INHERIT,0) &&
           SetHandleInformation(errors,HANDLE_FLAG_INHERIT,0));
     wchar_t command[8192];
-    int len=swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" --pipe %ls -e \"%ls\" echo",
-                     argv[1],argv[2],argv[3],redirect ? L"--stderr" : L"",argv[0]);
+    int len=swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" --pipe %ls -e \"%ls\" echo %ls",
+                     argv[1],argv[2],argv[3],redirect ? L"--stderr" : L"",argv[0],redirect ? L"pipe" : L"console");
     CHECK(len>0 && len<(int)ARRAYSIZE(command));
     CHECK(CreateProcessW(argv[1],command,NULL,NULL,TRUE,CREATE_NO_WINDOW,NULL,NULL,&si,&pi));
     CloseHandle(pi.hThread);
@@ -168,7 +168,18 @@ static int run(arg_char **argv,int redirect)
 #ifdef _WIN32
 int wmain(int argc,wchar_t **argv)
 {
-    if (argc==2 && !wcscmp(argv[1],L"echo")) return echo_bytes();
+    if (argc==3 && !wcscmp(argv[1],L"echo")) {
+        HANDLE error=GetStdHandle(STD_ERROR_HANDLE);
+        DWORD mode;
+        if (!wcscmp(argv[2],L"console")) {
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            CHECK(GetConsoleMode(error,&mode) && GetConsoleScreenBufferInfo(error,&info));
+            CHECK(SetConsoleMode(error,mode|ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING));
+        } else {
+            CHECK(GetFileType(error)==FILE_TYPE_PIPE && !GetConsoleMode(error,&mode));
+        }
+        return echo_bytes();
+    }
 #else
 int main(int argc,char **argv)
 {

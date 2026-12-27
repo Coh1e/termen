@@ -292,6 +292,8 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
   Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。完整对照剩三条失败（build/history/t26-compare.log），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。
   - **禁止发布 `c18a0a0` 及此前含此缺陷的候选包**。Windows 托管高位退出码被 CLI 当作继续启动窗口，导致同一客户端递归。`rc10-exit.log` 末组超时，临时副本改名阻止新实例，进程链自行退出后核实剩余 0。另四组未提供空配置而发生 GridMismatch。修复将启动标志与退出码分开。`rc10-exitfix/` 在两端各连续三次通过托管与服务检查，Windows 新增重复启动保护和八种退出组合。另在限制进程数的作业中提供空配置，旧 Zig `hosted-test.exe --exit-probe` 独立/托管、默认/自定义、控制台/管道 8/8，核对 0、259、0x81234567、FF0080 与 diagnostic。改为 0xffffffff 再跑 8/8。
 
+  - Windows `--pipe` 默认 stderr 原先传出 ConPTY 的传输管道，旧 Zig 子进程无法设置控制台模式。改为让系统提供真实控制台句柄，仅在 `--stderr` 时继承第三条流。`pipe_stream` 对两类句柄增加 Win32 查询，修复前失败，修复后两端管道、托管与定时器各三轮通过。`build/history/rc12-eof` 复用 v0.2.9 `--eof-probe` 与三段脚本。初测默认两组退出 1，重定向两组诊断不匹配；修复后独立/托管 × 默认/重定向全部返回 52，0..255、FF6B00、诊断字节正确。通过现版窗口 F6 触发失败重载，F8 验证旧回调，F6 和 F7 成功重载后 F8 回传 k，窗口身份未变。此处未验证旧版专用 IPC 重载和截图接口。
+
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
 
 POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列上限 32 MiB，写入成功表示已入队。posix_interactive_contract 已验证不读输入时积压 1 MiB、拒绝超限批次、两秒内取消关闭及退出后拒绝写入。队列饱和时应答可能丢弃，持续压力与延迟仍待验收。

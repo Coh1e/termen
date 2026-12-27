@@ -77,8 +77,6 @@ private:
     std::mutex pseudo_mutex_;
     win::unique_handle input_write_;
     win::unique_handle output_read_;
-    // Child stderr stays attached to the terminal in direct stdio mode.
-    win::unique_handle console_output_write_;
     win::unique_handle process_;
     win::unique_handle job_;
     win::unique_pseudo_console pseudo_console_;

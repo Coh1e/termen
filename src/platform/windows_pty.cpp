@@ -416,13 +416,7 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     }
     win::unique_pseudo_console pseudo(pseudo_raw);
     input_read.reset();
-    // In handle-redirect mode the child's stderr is wired to the ConPTY output
-    // stream, so the terminal keeps stderr/UI while stdin/stdout carry raw data.
-    if (handle_redirect) {
-        ::SetHandleInformation(output_write.get(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-    } else {
-        output_write.reset();
-    }
+    output_write.reset();
 
     ProcThreadAttributeList attributes;
     if (!attributes.initialize(2)) {
@@ -499,7 +493,9 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
                                0, TRUE, DUPLICATE_SAME_ACCESS))
             return std::unexpected(win::system_error("DuplicateHandle(stdout)", ::GetLastError()));
         redirected_output.reset(output);
-        child_error = output_write.get();
+        // A null stderr lets the console subsystem supply a real console
+        // handle. Inheriting the VT transport pipe breaks SetConsoleMode.
+        child_error = nullptr;
         if (options.stderr_handle) {
             HANDLE diagnostic = nullptr;
             if (!::DuplicateHandle(current, pty->console_streams_[2].prepare(options.stderr_handle,false), current, &diagnostic,
@@ -514,7 +510,7 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
         inherited_handles[0] = redirected_input.get();
         inherited_handles[1] = redirected_output.get();
         inherited_handles[2] = child_error;
-        const size_t handle_count = handle_redirect ? 3 : 2;
+        const size_t handle_count = redirected_error ? 3 : 2;
         if (!::UpdateProcThreadAttribute(attributes.value, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                          inherited_handles, handle_count * sizeof(HANDLE),
                                          nullptr, nullptr)) {
@@ -590,7 +586,6 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     pty->process_ = std::move(process);
     pty->job_ = std::move(job);
     pty->pseudo_console_ = std::move(pseudo);
-    if (handle_redirect) pty->console_output_write_ = std::move(output_write);
     return pty;
 }
 
@@ -686,7 +681,6 @@ int32_t WindowsPty::wait_for_exit() const
 void WindowsPty::close_console()
 {
     std::lock_guard lock(pseudo_mutex_);
-    console_output_write_.reset();
     pseudo_console_.reset();
 }
 

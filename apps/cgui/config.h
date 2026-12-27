@@ -159,6 +159,8 @@ bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods)
 unsigned config_key(const char *name,unsigned *mods);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
+bool script_load_candidate(script_host *peer,const config_char *path,startup_config *out,script_host **keep,
+                           bool reloading);
 bool script_load(const config_char *path, startup_config *out, script_host **host);
 bool config_resolve_directory(startup_config *cfg);
 bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,

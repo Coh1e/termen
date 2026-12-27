@@ -91,6 +91,7 @@ struct script_host {
     const startup_config *current;
     startup_config *pending;
     bool dirty, allow_reload, requested, reload, rejected;
+    bool evaluating_reload;
     const script_io *io;
     listener *listeners;
     script_timer *timers;
@@ -234,7 +235,11 @@ static void report_error(JSContext *ctx,JSValue error)
     enum { limit=208-(sizeof("ScriptEvaluation: ")-1) };
     char clean[limit+1];
     diagnostic_text(clean,sizeof clean-1,text,length);
-    app_log(APP_ERROR,"termole: ScriptEvaluation%s%s\n",*clean ? ": " : "",clean);
+    script_host *host=JS_GetContextOpaque(ctx);
+    if (host && host->evaluating_reload)
+        app_log(APP_ERROR,"termole: reload failed (ScriptEvaluation%s%s)\n",*clean ? ": " : "",clean);
+    else
+        app_log(APP_ERROR,"termole: ScriptEvaluation%s%s\n",*clean ? ": " : "",clean);
     if (text) JS_FreeCString(ctx,text);
     JS_FreeValue(ctx,message);
     JS_FreeValue(ctx,error);
@@ -1491,6 +1496,12 @@ bool script_load(const config_char *path, startup_config *out,script_host **keep
 
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep)
 {
+    return script_load_candidate(peer,path,out,keep,false);
+}
+
+bool script_load_candidate(script_host *peer,const config_char *path,startup_config *out,script_host **keep,
+                           bool reloading)
+{
     char *name = script_path(path);
     size_t length;
     char *source = name ? script_source(name, &length) : NULL;
@@ -1533,9 +1544,11 @@ bool script_load_peer(script_host *peer,const config_char *path,startup_config *
         host->runtime=runtime;
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
+        host->evaluating_reload=reloading;
         ok=evaluate(ctx,source,length,host->entry) && validate_script_keys(host,next);
         host->reserved_streams=0;
         if (!check_rejections(host,ok)) ok=false;
+        host->evaluating_reload=false;
         host->config=NULL;
         if (ok && keep) *keep=host;
         else script_close(host);

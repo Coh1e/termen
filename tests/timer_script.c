@@ -38,6 +38,9 @@ int main(void)
     app_log_route(record,NULL);
     CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
     CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: candidate failure\n"));
+    diagnostic[0]=0;
+    CHECK(!config_prepare_live(PATH("locked.toml"),PATH("rejected-script.js"),NULL,&cfg,&next,host,&candidate));
+    CHECK(!candidate && !strcmp(diagnostic,"termole: reload failed (ScriptEvaluation: candidate failure)\n"));
     script_host *peer=NULL;
     startup_config peer_cfg={0};
     CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
