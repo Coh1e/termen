@@ -2,6 +2,8 @@
 
 按受影响平台验证。注明 Windows、Linux 和 macOS 各自的实测范围。
 
+Linux 配置时若能找到 Xvfb、dbus-run-session、/usr/bin/python3、fcitx5、fcitx5-remote、xdotool 和 Fcitx 5 的 pinyin.conf，可运行 `ctest --test-dir <构建目录> -R '^x11_pinyin$' --no-tests=error --output-on-failure`。需要 Fcitx 的 XIM、经典界面和拼音词库。测试在独立显示器、会话总线和临时用户目录中启动输入法，先选词，再移动光标、取消组词并按回车，检查两次候选窗位置及 PTY 原始字节。
+
 Windows 配置时若 PATH 中有 Clink，运行 `ctest --test-dir <构建目录> -R "^(windows_clink|control_keys|keyboard)$" --repeat until-fail:5 --output-on-failure`。检查输出中确有 `windows_clink`。它在独立桌面用 CMD /d、临时 Clink 配置和历史启动，向 C 视图发送按键，检查两次反向搜索提示及匹配命令。第一次按 Ctrl+G 取消后执行新命令，第二次按回车后再执行结束标记，核对文件内容严格按 hit、cancel、hit、done 排列。此用例不读取用户的 CMD 启动脚本。
 
 Windows 原生延迟剪贴板测试 windows_private_clipboard 只访问新建的不可见窗口站。当宿主拒绝创建窗口站时，可在装有 Windows Sandbox CLI 和 pwsh 的机器上配置 -DTERMOLE_TEST_WINDOWS_SANDBOX=ON。此时测试只读映射探针，在禁网、关闭剪贴板重定向的临时沙箱中以普通用户身份复制到来宾本地再执行，检查来宾退出码并关闭该实例。退出码 77 在沙箱模式下也算失败。

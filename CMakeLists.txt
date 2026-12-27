@@ -502,6 +502,16 @@ command='regex-command.js'
     set_tests_properties(x11_wheel_reload PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=")
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION AND EXISTS "/usr/bin/python3")
+      find_program(FCITX5_PROGRAM fcitx5)
+      find_program(FCITX5_REMOTE fcitx5-remote)
+      find_program(XDOTOOL_PROGRAM xdotool)
+      find_file(FCITX5_PINYIN pinyin.conf PATH_SUFFIXES share/fcitx5/addon)
+      if(FCITX5_PROGRAM AND FCITX5_REMOTE AND XDOTOOL_PROGRAM AND FCITX5_PINYIN)
+        add_test(NAME x11_pinyin COMMAND ${XVFB_RUN} -a ${DBUS_RUN_SESSION} --
+          /usr/bin/python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11_pinyin.py" --isolated
+          $<TARGET_FILE:termole> "${FCITX5_PROGRAM}" "${FCITX5_REMOTE}" "${XDOTOOL_PROGRAM}")
+        set_tests_properties(x11_pinyin PROPERTIES TIMEOUT 40 LABELS desktop)
+      endif()
       execute_process(COMMAND /usr/bin/python3 -c "import dbus,gi;from gi.repository import GLib;import ctypes;ctypes.CDLL('libsystemd.so.0')"
                       RESULT_VARIABLE notice_dependencies ERROR_QUIET)
       if(notice_dependencies EQUAL 0)

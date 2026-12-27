@@ -446,6 +446,49 @@ static uint32_t key_scalar(KeySym key)
     return xkb_keysym_to_utf32((xkb_keysym_t)key);
 }
 
+static XIC create_input_context(XIM im,Window win,XFontSet *preedit_font)
+{
+    if (!im) return NULL;
+    XIMStyles *styles=NULL;
+    XIMStyle spot=XIMPreeditPosition | XIMStatusNothing;
+    bool supported=false;
+    if (!XGetIMValues(im,XNQueryInputStyle,&styles,NULL) && styles) {
+        for (unsigned i=0;i<styles->count_styles;++i)
+            if (styles->supported_styles[i]==spot) supported=true;
+        XFree(styles);
+    }
+    if (supported) {
+        /* XIMPreeditPosition requires a font set as well as a spot.
+           Its lifetime must cover the input context. */
+        char **missing=NULL, *replacement=NULL;
+        int count=0;
+        XFontSet font=XCreateFontSet(XDisplayOfIM(im),"fixed",&missing,&count,&replacement);
+        if (missing) XFreeStringList(missing);
+        XPoint origin={0};
+        XVaNestedList preedit=font ? XVaCreateNestedList(0,XNSpotLocation,&origin,XNFontSet,font,NULL) : NULL;
+        if (preedit) {
+            XIC ic=XCreateIC(im,XNInputStyle,spot,XNClientWindow,win,
+                             XNPreeditAttributes,preedit,NULL);
+            XFree(preedit);
+            if (ic) { *preedit_font=font; return ic; }
+        }
+        if (font) XFreeFontSet(XDisplayOfIM(im),font);
+    }
+    return XCreateIC(im,XNInputStyle,XIMPreeditNothing | XIMStatusNothing,
+                     XNClientWindow,win,NULL);
+}
+
+static void update_input_spot(XIC ic,XPoint *previous,int x,int y)
+{
+    if (x<0 || y<0 || x>32767 || y>32767 || (previous->x==x && previous->y==y)) return;
+    XPoint point={(short)x,(short)y};
+    XVaNestedList preedit=XVaCreateNestedList(0,XNSpotLocation,&point,NULL);
+    if (preedit) {
+        if (!XSetICValues(ic,XNPreeditAttributes,preedit,NULL)) *previous=point;
+        XFree(preedit);
+    }
+}
+
 static bool keypress(posix_view *v, XIC ic, XKeyEvent *event, enum key_action action)
 {
     char bytes[128];
@@ -776,8 +819,9 @@ static int window_entry(int argc, char **argv)
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, win, &close, 1);
     XIM im = XOpenIM(d, NULL, NULL, NULL);
-    XIC ic = im ? XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
-                            XNClientWindow, win, NULL) : NULL;
+    XFontSet preedit_font=NULL;
+    XPoint spot={-1,-1};
+    XIC ic=create_input_context(im,win,&preedit_font);
     XMapWindow(d, win);
     XFlush(d);
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
@@ -886,6 +930,9 @@ static int window_entry(int argc, char **argv)
             XEvent e={0};
             if (!reload_requested) {
                 XNextEvent(d, &e);
+                /* XIM delivers commits and acknowledgements via its own
+                   communication window, including while focus is changing. */
+                if (e.type!=KeyPress && e.type!=KeyRelease && XFilterEvent(&e,None)) continue;
                 if (x11_confirmation_event(d,&dialog,&e,close)) {
                     /* Apply the new TUI layout before a queued click can
                        reach buttons at their old coordinates. */
@@ -899,7 +946,8 @@ static int window_entry(int argc, char **argv)
                     XDefineCursor(d,win,shown_pointer);
                     pointer_hidden=false;
                 }
-                if (!links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e, None)) continue;
+                if ((e.type==KeyPress || e.type==KeyRelease) &&
+                    !links.snapshot && !unicode_input.active && !ime_disabled && XFilterEvent(&e,None)) continue;
                 if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
                 if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
                     bool was_maximized=maximized;
@@ -1450,6 +1498,9 @@ static int window_entry(int argc, char **argv)
         if (cursor_update(&timer,&frame,&f.font.style,focused,
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (dirty && frame.cells) {
+            if (preedit_font && !ime_disabled)
+                update_input_spot(ic,&spot,f.font.style.pad_x+frame.cursor_column*f.font.width,
+                                  f.font.style.pad_y+(frame.cursor_row+1)*f.font.height);
             if (!image || image->width != w || image->height != h) {
                 render_cache_reset(&cache);
                 if (image) XDestroyImage(image);
@@ -1539,6 +1590,7 @@ done:
     free(xrgb);
     if (image) XDestroyImage(image);
     if (ic) XDestroyIC(ic);
+    if (preedit_font) XFreeFontSet(d,preedit_font);
     if (im) XCloseIM(im);
     if (shown_pointer) XFreeCursor(d,shown_pointer);
     if (blank) XFreeCursor(d,blank);

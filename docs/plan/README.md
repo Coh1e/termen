@@ -86,6 +86,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
 
   - `rc16-ime-repeat.log` Windows 3/3，ConPTY 逐字节发送 737769 禁用、软复位、保存和多参数禁用、恢复、三种非法参数、再次禁用和 RIS，各阶段以 OSC 2 同步后核对模式和 HIMC。Linux `build/history/rc16-xime` 将 83550d4 的 Release 对象与记录器链接，独立 Xvfb 中调用真实 Xutf8ResetIC、XUnsetICFocus、XSetICFocus，分别记 R、U、S。最初假设初始 S，三次均实际 US，在初始条件处失败；计入起始焦点移出后 3/3 得到 USRUSRUSRUS。使用 XMODIFIERS=@im=none，不代表真实中文选词已验。
 
+  - `build/history/rc17-xim` 以 Fcitx 5 拼音、独立 Xvfb 和 D-Bus 复现 Linux 83550d4 有候选框但 PTY 无输入（original/input.bin、negative.log）。事件过滤须在丢弃辅助窗口消息前交给 XIM，定位还需 XNFontSet。修复后真实选词、取消、回车五轮均只提交 e4bda0e5a5bd0d，光标从第 6 行第 12 列到第 12 行第 32 列，候选框从 (121,142) 跟随到 (341,274)，见 ctest-5.log。依赖仅解包到工作区。
+
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
 `http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。
