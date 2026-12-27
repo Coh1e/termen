@@ -591,6 +591,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - rc69 系列在独立 a75e087 工作树加 QPC 内存探针，五组 80×24 各 21/21 成功，诊断不替代 rc68。每组排除首轮。rc69b 静置后首批 VT 累计 P95 22.679 ms，最终帧绘制返回 P95 417.659 ms，读屏命中 P95 495.060 ms。rc69c 同色字形省绘使栅格化 P95 从 412.929 降至 7.892 ms，但 SetDIBitsToDevice 累计 P95 从 3.249 增至 327.681 ms。rc69d 加 8 位 DXGI 仍需 498.862 ms 才观测到，未采用这两项实验改动。
   - rc69e 恢复原 GDI 和字形逻辑，终端 .text 与 rc69b 哈希相同。仅探针延后 80 ms 开始读屏，首批绘制返回 P95 421.330 ms，次批 29.807 ms。第 2 轮首批 SetDIBitsToDevice 在 7.834 ms 进入、461.238 ms 返回，首次读屏 84.208 ms 才开始。证据指向静置后首个图形调用阻塞，不能把延迟全部归因于探针或 VT。详见 build/history/rc69-probe、rc69-analyze.ps1、rc69[b-e]-phases.csv。宿主输入桌面仍返回 77。
 
+  - rc70pack 同一干净提交 b6e7a5b。Windows SHA256 4E2608214C43CB50F1BB62ECACBF35EB0E776AAD3CF1E66C050B18CB5B4E2476，173 项直接通过，4 项隔离桌面补跑通过（透明回退），最小 PATH 12/12、托管和窗口几何通过。Linux SHA256 f6275cd9b0b4b504f28d75e992da763e901afc687f6b9f32a950507c6bcd29ac，122/122，解包 7/7、配套夹具 62/62。
+  - rc70、rc70b、rc70c 原三版 vGPU 沙箱轮换，宿主探针仍返回 77。189/189 完成，4158 帧命中，build/history/rc70-p95.csv 合并 P95 毫秒启动 388.415 ≤ 908.712、按键 94.671 ≤ 113.6688、万行 527.538 ≤ 574.0344。前两组全部达标，第三组万行 518.081 > 454.5312，脚本返回 1。rc70-resources.csv 第二批后旧 C/Zig/新版累计 CPU P95 毫秒 343.75/359.375/203.125，私有内存 MiB 24.895/59.906/17.051。
+
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
   - rc48 从干净工作树 52f7bc6 生成 0.3.0 候选，build/history/candidate-52f7bc6。Windows EXE SHA256 64c7f89346c904a4a5b767c659b69653b476bd83d7f6aa095a940cf8ed00495a，Linux tar.gz 97089cbf1bcc30731fe7124d41ce81e55ddf38664b48acf2af5191fbdc3032e0。两端校验通过，Linux 122/122，解包后 7 项与含夹具的 62 项均通过，见 rc48-linux-all.log 和 linux/{smoke-seven,package-with-fixtures}.log。Windows 独立 EXE 12/12，含 Clink、两种 PowerShell 默认与绑定、个人 TOML 显式与自动发现、fastfetch 和边缘，见 smoke-rc48-min/results.txt。
