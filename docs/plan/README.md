@@ -690,6 +690,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc81 对齐 `src/session.zig:1806`。在脚本入口连续验证含 NUL 的非法命令、可执行前缀后的 NUL、缺失接收器，三次失败均保留四字节输入且不回调。用同一 Uint8Array 重试后立刻清零，接收器核对 `42\r\n` 和 EOF，仅一次成功回调返回 42。Windows、Linux Release 各 3/3，Linux ASan/UBSan 含泄漏检测 2/2。`build/history/rc81-controls.py` 正例退出 0，截断、改写、重复和提前报告四种反例各退出 4。
 
+  - rc82 补齐旧 `checkPidFile` 的磁盘重定向和 PID 发布后首客户端断言。Windows 直接传入独占写句柄给 `-s -p 1`，父进程关闭副本后独占重开，核对 PID 加单 LF。Linux 比对完整字节及重定向文件描述符，额外保留 fd 9 的反例在第 200 次检查被拒绝（rc82-negative.log）。Windows stderr 和 Linux stdout 发布后首客户端各返回 19，服务器继续运行。`da7428e` 两端安装副本各连续 3 轮 hosted_io、server_ready 6/6，见 build/history/rc82-{win,linux}-installed.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

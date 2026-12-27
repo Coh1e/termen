@@ -83,6 +83,47 @@ static bool protocol(uint32_t pid)
 }
 
 #ifdef _WIN32
+// A managed redirect can put a pipe between the child and the output file.
+// Pass the file handle directly and require exclusive access while still live.
+static int redirected_pid(const wchar_t *exe,const wchar_t *path)
+{
+    SECURITY_ATTRIBUTES attr{sizeof attr,nullptr,TRUE};
+    HANDLE file=CreateFileW(path,GENERIC_WRITE,0,&attr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return 20;
+    HANDLE sink=CreateFileW(L"NUL",GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                            &attr,OPEN_EXISTING,0,nullptr);
+    if (sink==INVALID_HANDLE_VALUE) { CloseHandle(file); return 21; }
+    STARTUPINFOW startup{sizeof startup};
+    startup.dwFlags=STARTF_USESTDHANDLES;
+    startup.hStdInput=startup.hStdError=sink;
+    startup.hStdOutput=file;
+    PROCESS_INFORMATION process{};
+    std::wstring args=L"\""+std::wstring(exe)+L"\" -s -p 1";
+    BOOL started=CreateProcessW(exe,args.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,
+                                nullptr,nullptr,&startup,&process);
+    CloseHandle(file);
+    CloseHandle(sink);
+    if (!started) return 22;
+    CloseHandle(process.hThread);
+    const auto expected=std::to_string(process.dwProcessId)+"\n";
+    int result=23;
+    for (int i=0;i<200;i++) {
+        if (WaitForSingleObject(process.hProcess,10)!=WAIT_TIMEOUT) { result=24; break; }
+        file=CreateFileW(path,GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
+        if (file==INVALID_HANDLE_VALUE) continue;
+        char bytes[32];
+        DWORD n=0;
+        result=ReadFile(file,bytes,sizeof bytes,&n,nullptr) && std::string_view(bytes,n)==expected &&
+               WaitForSingleObject(process.hProcess,0)==WAIT_TIMEOUT ? 0 : 25;
+        CloseHandle(file);
+        break;
+    }
+    TerminateProcess(process.hProcess,0);
+    if (WaitForSingleObject(process.hProcess,5000)!=WAIT_OBJECT_0) result=26;
+    CloseHandle(process.hProcess);
+    return result;
+}
+
 static bool sample(uint32_t pid,const char *title,bool red,char key)
 {
     HWND parent=FindWindowA("TermoleCGui",title);
@@ -266,6 +307,13 @@ int main(int argc,char **argv)
 {
     if (argc==2 && std::string_view(argv[1])=="--child") return child();
 #ifdef _WIN32
+    if (argc==4 && std::string_view(argv[1])=="--pid-file") {
+        int count=0;
+        auto args=CommandLineToArgvW(GetCommandLineW(),&count);
+        int result=args && count==4 ? redirected_pid(args[2],args[3]) : 27;
+        if (args) LocalFree(args);
+        return result;
+    }
     if (argc==5 && std::string_view(argv[1])=="--geometry") {
         if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 5;
         return geometry(std::strtoul(argv[2],nullptr,10),argv[3],argv[4]);

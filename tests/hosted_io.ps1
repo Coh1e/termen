@@ -86,6 +86,25 @@ fullscreen='F7'
         if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
         return
     }
+    & $WindowProbe --pid-file $Exe "$root/重定向 ready.pid"
+    if ($LASTEXITCODE) { throw "PID redirect still open or invalid: $LASTEXITCODE" }
+    $announcer = Start-HostedProbe @('--server','--print-pid=2')
+    try {
+        $record = $announcer.StandardError.ReadToEndAsync()
+        if (!$record.Wait(3000) -or $record.Result -cne "$($announcer.Id)`n") { throw 'bad PID record' }
+        $first = Start-HostedProbe @('--client',"$($announcer.Id)",'--','cmd.exe','/d','/c','exit 19')
+        try {
+            if (!$first.WaitForExit(10000) -or $first.ExitCode -ne 19 -or $announcer.HasExited) {
+                throw 'listener not ready at PID announcement'
+            }
+        } finally {
+            if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
+            $first.Dispose()
+        }
+    } finally {
+        if (!$announcer.HasExited) { $announcer.Kill(); $announcer.WaitForExit() }
+        $announcer.Dispose()
+    }
     $title = "discovery-$PID-$($server.Id)"
     $null = New-Item -ItemType Directory "$root/termole","$root/client/termole"
     Set-Content "$root/client/termole/termole.toml" 'broken = ['

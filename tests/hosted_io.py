@@ -58,6 +58,9 @@ with tempfile.TemporaryDirectory() as directory:
     clients = []
     try:
         assert server.stdout.read() == f"{server.pid}\n".encode()
+        first = sp.run([exe, "--client", str(server.pid), "--", "/bin/sh", "-c", "exit 19"],
+                       cwd=root, env=env, timeout=10)
+        assert first.returncode == 19 and server.poll() is None
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"
         profile.parent.mkdir()

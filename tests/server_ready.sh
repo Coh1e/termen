@@ -26,7 +26,23 @@ for mode in file stdout stderr replacement; do
         [ "$i" -lt 200 ]
         sleep 0.01
     done
-    [ "$(cat "$ready")" = "$owner" ]
+    printf '%s\n' "$owner" | cmp - "$ready"
+    if [ "$(uname -s)" = Linux ] && [ "$ready" = "$dir/stream" ]; then
+        # The write can become visible just before dup2 releases the file.
+        # Inspect all descriptors so a retained duplicate also fails the test.
+        while :; do
+            kill -0 "$owner"
+            [ -r "/proc/$owner/fd" ]
+            held=0
+            for fd in /proc/"$owner"/fd/*; do
+                if [ "$fd" -ef "$ready" ]; then held=1; break; fi
+            done
+            [ "$held" = 1 ] || break
+            i=$((i+1))
+            [ "$i" -lt 200 ] || exit 1
+            sleep 0.01
+        done
+    fi
     for n in 1 2 3; do [ "$("$app" cli list --server "$owner")" = '[]' ]; done
     if [ "$mode" = file ]; then
         rc=0
