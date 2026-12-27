@@ -277,7 +277,7 @@ Windows 44/44、Linux 49/49 通过。Windows 随后增加带空格配置路径�
 
 Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720 覆盖 TOML、启动脚本、命令行的目录优先级，最后统一解析相对目录。按 script.zig:2158 删除专用测试目录后，修改标题仍成功，显式重设失效目录不提交，再改到存在的目录成功。`child_directory` 在 Windows 隐藏窗口和 Linux Xvfb 下用带中文与空格的目录作为最后覆盖，子进程检查相对路径标记文件。`invalid_directory` 验证检查配置时拒绝普通文件。目录只传给新建 PTY，宿主不调用 chdir。
 
-- [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。旧 --stdio 与 Applet 别名待用户裁定。
+- [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。Applet 别名待裁定。
 
   Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。完整对照剩三条失败（build/history/t26-compare.log），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
@@ -356,6 +356,22 @@ Windows 迁移 v0.1.1 两项 T21 延迟测试，运行 `ctest --test-dir build/a
 Linux 在独立 Xvfb 运行 `ctest --test-dir build/audit-linux -R x11_latency --repeat until-fail:4 -V`。真实 X11 按键经 PTY 子进程回写，按 Windows T21 的三个采样点检查 20 帧交替红绿。只等 X11 连接时四轮中位数 19.87–19.95ms，P95 35.38–35.87ms。改为同时监听非阻塞 eventfd 后中位数 2.29–2.34ms，P95 2.39–2.67ms。日志 build/latlinux-{before,after}.log。采样间隔 2ms，虚拟显示结果不代表实体屏幕延迟。posix_interactive_contract 验证空闲无信号、输出通知、禁用回显后静默退出仅唤醒一次、关闭释放描述符。无通知描述符时保留 16ms 轮询。Windows 35/35，Linux 34/34。
 
 Windows t21_idle_paint 对照 v0.1.1，窗口失焦并稳定 1.5 秒后采样 5 秒。Direct2D 首轮出现过 1→2，原断言独立复跑三次为 1→1，无法据此确定原因。为排除启动时序干扰，现先要求 CMD 执行带转义符的探针，再保持原 1.5 秒稳定期和 5 秒观察期。唤醒同样要求执行后的文本，不能由输入回显满足。连续三轮均为 2→2，见 build/history/d2d-ready-idle.log。修复前 paint_count 从 32 到 139，修复后从 2 到 2，输出 T21-LATENCY 后再次绘制。窗口定时检查只查文档状态、尺寸和闪烁相位，仍保留 33ms 轮询。此项只证明空闲绘制次数和输出唤醒，CPU 与输入延迟需另测。Windows 33/33、Linux 33/33，见 build/theme-{win,linux}.xml。
+
+593811b 独立工作树 Release 候选包在 build/history/candidate-593811b。Windows 单文件 SHA256 38a9d6a9427987514abf8bc3996ffb6edd766cb1894bf2ba90a4b1278feda941，Linux tar.gz 38758407caeb648580d4c640038c50b882751199e0d39ed38fd661f9ca0c8685。摘要与构建输出一致，压缩包只含 termole，解出与原程序逐字节一致。Ubuntu 复用本地 HarfBuzz、curl 开发文件，第一轮 117/117。补入 XCOMPMGR 和 ZSH_PROGRAM 后 119/119（build/history/clean-linux-all.xml）。解包后 PATH=/usr/bin:/bin，Xvfb 下按键、Readline、Zsh 历史、30 位色和 fastfetch 回放 5/5（linux/smoke.xml）。
+
+Windows 首轮 167/170，旧头消费者、fzf 独立窗口和 control_keys 原样复跑 3/3（clean-win.xml、clean-retry.xml）。旧 SDK 测试在输出文件创建后即读，可能早于实际写入。适配器在原 5 秒期限内等待 SDK-PASTE-OK 并保留原断言。两套 T22 均通过。第二轮误将生成的 CTest 清单移到子目录且未设置可写 TEMP，151/170，缺少相对路径夹具和临时文件写入失败等见 clean-win-second.xml。
+
+第三轮原构建目录 169/170，无跳过（clean-win-third.xml）。control_keys 的 Ctrl+A 编码与后续输入失败，隔离测试桌面后连续 20 次通过（control-20.log）。候选包首次放在工作区，fastfetch 彩色、单色及窗口边缘通过，私有桌面启动失败。换同哈希普通用户临时目录后 PowerShell 5 通过，再将 PATH 中不存在的 PowerShell 7 路径替换成本机实际目录。最终七项通过，含两种 PowerShell 默认与显式绑定 Ctrl+R（build/history/smoke-third）。
+
+Windows 三版交替试测见 build/history/baseline593/bench.c 和分轮日志。旧 C Release、Zig ReleaseFast、593811b Release 各 6 次，首轮分别 405、317、4166 ms，未清系统缓存，不计为冷启动。其余每版 5 次，每轮 20 键、1 秒空闲、两批各 1 万行 78 字节至可见帧。下表为中位数/P95，CPU 为 GUI 进程两批合计，内存和资源取第二批后。各版本空配置，程序路径和默认网格不同，需同路径条件和同网格复核。
+
+| 版本 | 启动 ms | 按键 ms | 万行 ms | CPU ms | 私有 MiB | 句柄 | 线程 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C | 215.60/242.22 | 21.70/34.58 | 77.78/98.41 | 62.50/109.38 | 43.20/43.54 | 810/811 | 21/21 |
+| Zig | 238.96/289.72 | 15.35/18.61 | 28.99/42.77 | 46.88/46.88 | 83.54/84.93 | 1105/1107 | 22/23 |
+| 593811b | 437.24/2246.78 | 14.58/17.69 | 118.99/123.96 | 250/265.62 | 17.68/17.73 | 249/249 | 10/10 |
+
+建议在同网格复核后以较快旧版 P95 的 1.2 倍作为按键、万行和启动上限，待确认。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

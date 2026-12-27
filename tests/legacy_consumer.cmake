@@ -16,6 +16,17 @@ file(COPY "${SRC}/src/gui/win_clipboard.h" "${SRC}/tests/legacy_clipboard.hpp" D
 
 # Preserve all consumer assertions. Redirect only its clipboard calls.
 file(READ "${client}/main.cpp" source)
+# cmd opens the redirected file before echo writes its payload. Keep the
+# original deadline and both assertions, but wait for the write as well.
+set(paste_ready "wait_for([&] { return std::filesystem::exists(paste_file); }, 5000)")
+string(FIND "${source}" "${paste_ready}" paste_offset)
+if(paste_offset EQUAL -1)
+  message(FATAL_ERROR "Unexpected legacy paste probe")
+endif()
+string(REPLACE "${paste_ready}"
+  [=[wait_for([&] { return std::filesystem::exists(paste_file) &&
+      file_contents(paste_file).find("SDK-PASTE-OK") != std::string::npos; }, 5000)]=]
+  source "${source}")
 string(REPLACE "#include <objbase.h>" "#include <objbase.h>\n#include \"legacy_clipboard.hpp\"" source "${source}")
 foreach(pair IN ITEMS OpenClipboard:open EmptyClipboard:empty GetClipboardData:get SetClipboardData:set CloseClipboard:close)
   string(REPLACE ":" ";" names "${pair}")

@@ -9,8 +9,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
 | spikes/core/minimal/CMakeLists.txt:38 | core_probe | 缺 MSVC | vt_adapter minimal_probe | 两端通过，原始序列及中文列宽，字符使用 View 的编码器，未运行 Contour |
-| spikes/native-view/CMakeLists.txt:21 | native_primitives | 缺 MSVC | cview_test、t22_sdk_consumer、windows_recovery_hardware | 部分，子窗口销毁重建、独立宿主与硬件绘制通过，未复现原 WIC 快照及 620×220 断言 |
-| spikes/picker/CMakeLists.txt:25 | picker_channels | 缺 MSVC | t06_fzf、visual_fzf_interaction、visual_fzf_standalone | 部分，实际 fzf 交互通过，未核对原 8 组独立通道边界 |
+| spikes/native-view/CMakeLists.txt:21 | native_primitives | 缺 MSVC | cview_test、t22_sdk_consumer、windows_recovery_hardware | 子窗口销毁重建、独立宿主与硬件绘制通过。MinGW 资源适配后原探针通过 WIC 快照及 620×220 断言，见 build/history/spike-compat/evidence2/native.png |
+| spikes/picker/CMakeLists.txt:25 | picker_channels | 缺 MSVC | t06_fzf、visual_fzf_interaction、visual_fzf_standalone | 实际 fzf 交互通过。MinGW 资源适配后原探针 8/8。Workspace 路径包含就绪词 space，初跑 nul 提前发送回车失败。更换路径后通过，见 build/history/spike-compat/picker2.log |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | t25_pipe_e2e、windows_reload、x11_wheel_reload、pipe_job | 原版源码链接当前实现通过，原 v0.1.1 测试二进制对 Windows 发布包也通过（build/history/t25-pack.log）。可见区 149、选区 809、历史 299 字节，输入仅 Z。 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | release_preview_residue_control | 原脚本及四张历史裁图重放通过，识别 1379 个残留像素及遮挡、合帧等不确定情况。当前窗口另测 visual_preview_redraw。 |
@@ -49,7 +49,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:413 | t03_cli_exit | 通过 | run_cli_exit.cmake | Windows 旧脚本运行当前程序通过 |
 | tests/CMakeLists.txt:423 | t13_cli_applet | 通过 | t13_cli_applet | Windows 原脚本和报告程序通过，40×12 及五组非法参数退出码。有效图标和坐标未覆盖 |
 | tests/CMakeLists.txt:432 | t14_cli_config | 通过 | t14_cli_config、legacy_window | Windows 原脚本通过，档案 44×9、CLI 50×10、坏配置回退、跳过配置与管道诊断。另测中文与空参数、命令绑定和错误回滚 |
-| tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams（部分） | 保留 13 组原始探针，以 --pipe -e 调用。完整语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），见 build/history/t26-compare.log。旧 --stdio 语法和普通启动立即返回待裁定。 |
+| tests/CMakeLists.txt:445 | t26_launcher | 通过 | t26_launcher_streams（部分） | 保留 13 组原始探针，以 --pipe -e 调用。完整语义对照 81 条通过、3 条失败（默认等待的两条和控制台拒绝），见 build/history/t26-compare.log。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。原测试三处差异保留。 |
 | tests/CMakeLists.txt:452 | t26_cli_pipelines | 通过 | run_cli_pipelines.cmake（入口适配） | Windows 当前 Release 通过 CMD、PowerShell 和 fzf，临时副本将 --stdio 换为 --pipe -e |
 | tests/CMakeLists.txt:463 | t26_cli_parallel | 通过 | v0.1.1 run_cli_parallel.cmake | 原脚本直接验证 61d0ec4 Windows 制品通过，两个实例各自的环境、参数、目录与退出码一致 |
 | tests/CMakeLists.txt:472 | t02_cli_no_console | 通过 | v0.1.1 termole_cli_no_console_test.exe | 原程序直接验证 61d0ec4 Windows 制品通过，无控制台启动、带空格参数、目录、环境与 ConPTY 三路句柄 |
@@ -61,7 +61,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | v0.1.1 CheckNoNinja.cmake | 对 78e7835 唯一构建入口的副本运行原检查通过，根 CMake 不指定生成器 |
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
 | tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
-| tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 原 CheckBoundary.cmake 指向当前根目录 | 失败，src/vt 无 C 文件，src/core 包含 C 和 C++，见 current-boundary.log |
+| tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 原 CheckBoundary.cmake 指向当前根目录 | 原检查失败，src/vt 无 C 文件，src/core 包含 C 和 C++，见 current-boundary.log。现版按已确认的 C ABI、C 调用方及依赖验收。593811b Windows c_session、T22 两组通过，双端生成的构建清单未发现 Zig 或 libghostty |
 | tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window、windows_plugins、windows_plugin_popup | 当前 C 接口复测宽高、行列、标题、居中、边框、透明度、CLI 优先级和越界拒绝。根表插件默认关闭，拒绝档案、非 JS 和 UNC 路径。真实窗口右键菜单及隔离剪贴板回滚通过 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
 | tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
