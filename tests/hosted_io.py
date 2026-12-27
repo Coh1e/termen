@@ -91,6 +91,9 @@ with tempfile.TemporaryDirectory() as directory:
                     break
                 time.sleep(.01)
             assert (root / "waiting").exists() and pending.poll() is None
+            sibling = sp.run([exe, "--client", str(server.pid), "--", "/bin/sh", "-c", "exit 23"],
+                             cwd=root, env=env, timeout=3)
+            assert sibling.returncode == 23 and pending.poll() is None
             pending.kill()
             pending.wait(timeout=2)
             (root / "release").write_text("go")
@@ -463,6 +466,29 @@ sys.exit(12 if input() == 'exit 12' else 13)
             reply = sp.run([exe, "--client", str(server.pid), "--script", str(Path(sys.argv[4]).resolve()), "-e", stream, "session"],
                            cwd=root, env=env, capture_output=True, timeout=20)
             assert reply.returncode == 43, (reply.returncode, reply.stderr)
+        # Shut down the listener with two active jobs. Keep their input open
+        # so EOF cannot account for either task exiting.
+        pending = []
+        descendants = []
+        for _ in range(2):
+            client = sp.Popen([exe, "--client", str(server.pid), "--pipe", "--",
+                               sys.executable, "-c", idle], cwd=root, env=env,
+                              stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+            clients.append(client)
+            pending.append(client)
+            assert select.select([client.stdout], [], [], 4)[0]
+            descendants.extend(map(int, client.stdout.readline().split()))
+        assert len(set(descendants)) == 4 and all(map(alive, descendants))
+        assert all(c.poll() is None for c in pending)
+        deadline = time.monotonic() + 5
+        server.terminate()
+        assert server.wait(timeout=5) == 0
+        for client in pending:
+            assert client.wait(timeout=max(0, deadline-time.monotonic())) != 0, "canceled command reported success"
+        while any(map(alive, descendants)) and time.monotonic() < deadline:
+            time.sleep(.02)
+        assert not any(map(alive, descendants)), descendants
+        print("server shutdown reaped both active trees", descendants, flush=True)
     finally:
         for client in clients:
             if client.poll() is None:

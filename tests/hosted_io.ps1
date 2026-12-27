@@ -129,6 +129,15 @@ fullscreen='F7'
     try {
         for ($n=0; $n -lt 200 -and !(Test-Path "$root/waiting"); ++$n) { Start-Sleep -Milliseconds 10 }
         if (!(Test-Path "$root/waiting") -or $pending.HasExited) { throw 'missing startup gate' }
+        $sibling = Start-HostedProbe @('--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 23')
+        try {
+            if (!$sibling.WaitForExit(3000) -or $sibling.ExitCode -ne 23 -or $pending.HasExited) {
+                throw 'independent client blocked during startup'
+            }
+        } finally {
+            if (!$sibling.HasExited) { $sibling.Kill(); $sibling.WaitForExit() }
+            $sibling.Dispose()
+        }
         $pending.Kill()
         $pending.WaitForExit()
         [IO.File]::WriteAllText("$root/release","go")
@@ -601,6 +610,38 @@ exit 21
         if (!$stream.WaitForExit(20000)) { throw 'hosted pipe reload timed out' }
         if ($stream.ExitCode -ne 43) { throw "hosted pipe reload failed $($stream.ExitCode) $($log.Result)" }
     }
+    # Terminating the server must release both jobs without help from stdin
+    # closure or client-side cleanup. Keep handles open to observe the exits.
+    $pendingClients = @()
+    $descendants = @()
+    foreach ($n in 1,2) {
+        $active = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--',
+            'powershell.exe','-NoProfile','-NonInteractive','-Command',$idleTree)
+        $clients += $active
+        $pendingClients += $active
+        $line = $active.StandardOutput.ReadLineAsync()
+        if (!$line.Wait(5000) -or $line.Result -notmatch '^(\d+) (\d+)$') { throw 'missing shutdown tree' }
+        foreach ($index in 1,2) {
+            $member = [Diagnostics.Process]::GetProcessById([int]$Matches[$index])
+            $null = $member.Handle
+            $descendants += $member
+            $clients += $member
+        }
+    }
+    if (($descendants.Id | Sort-Object -Unique).Count -ne 4) { throw 'expected two distinct trees' }
+    foreach ($member in ($pendingClients + $descendants)) {
+        if ($member.HasExited) { throw "process exited before shutdown: $($member.Id)" }
+    }
+    $shutdown = [Diagnostics.Stopwatch]::StartNew()
+    $server.Kill()
+    if (!$server.WaitForExit(5000)) { throw 'server shutdown timed out' }
+    foreach ($member in ($pendingClients + $descendants)) {
+        if (!$member.WaitForExit([Math]::Max(0,5000 - [int]$shutdown.ElapsedMilliseconds))) {
+            throw "process survived shutdown: $($member.Id)"
+        }
+    }
+    if ($pendingClients.ExitCode -contains 0) { throw 'canceled command reported success' }
+    Write-Output "server shutdown reaped both active trees $($descendants.Id)"
 } finally {
     foreach ($p in ($clients + $server)) {
         if ($p) {
