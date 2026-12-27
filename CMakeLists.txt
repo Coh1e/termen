@@ -414,6 +414,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME x11_legacy_render COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child> legacy-render)
     set_tests_properties(x11_legacy_render PROPERTIES TIMEOUT 15 LABELS visual)
+    add_test(NAME x11_damage COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child> damage)
+    set_tests_properties(x11_damage PROPERTIES TIMEOUT 15 LABELS visual)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" -e $<TARGET_FILE:x11_child> locked)
     add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>

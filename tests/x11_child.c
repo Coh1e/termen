@@ -68,6 +68,52 @@ static int expect_title(Display *display, Window window, const char *expected, i
     return locked;
 }
 
+static XImage *wait_pixel(Display *d,Window w,int width,int height,int x,int y,unsigned color)
+{
+    for (int i=0;i<100;++i) {
+        nanosleep(&(struct timespec){0,20000000},NULL);
+        XImage *image=XGetImage(d,w,0,0,width,height,AllPlanes,ZPixmap);
+        if (!image) break;
+        if ((XGetPixel(image,x,y)&0xffffff)==color) return image;
+        XDestroyImage(image);
+    }
+    return NULL;
+}
+
+static int damage(Display *d,Window w)
+{
+    XWindowAttributes a;
+    if (!XGetWindowAttributes(d,w,&a)) return 31;
+    int width=a.width,height=a.height,mid=height/2;
+    fputs("\033[?25l\033[14;1H\033[48;2;170;51;68m     \033[m",stdout);
+    fflush(stdout);
+    XImage *before=wait_pixel(d,w,width,height,2,mid,0xaa3344);
+    if (!before) return 32;
+    // Paint a sentinel outside the changed band. A full upload erases it.
+    GC gc=XCreateGC(d,w,0,NULL);
+    XSetForeground(d,gc,0x00ff00);
+    XDrawPoint(d,w,gc,2,2);
+    XFreeGC(d,gc);
+    XSync(d,False);
+    fputs("\033[14;1H\033[48;2;17;85;153m     \033[m",stdout);
+    fflush(stdout);
+    XImage *partial=wait_pixel(d,w,width,height,2,mid,0x115599);
+    if (!partial) return 33;
+    if ((XGetPixel(partial,2,2)&0xffffff)!=0x00ff00) return 34;
+    XPutPixel(partial,2,2,XGetPixel(before,2,2));
+    XDestroyImage(before);
+    // Expose must restore unchanged cells even with no new PTY bytes.
+    XClearArea(d,w,0,0,0,0,True);
+    XFlush(d);
+    XImage *restored=wait_pixel(d,w,width,height,2,mid,0x115599);
+    if (!restored) return 35;
+    int ok=partial->bytes_per_line==restored->bytes_per_line &&
+        !memcmp(partial->data,restored->data,(size_t)height*partial->bytes_per_line);
+    XDestroyImage(partial);
+    XDestroyImage(restored);
+    return ok ? 0 : 36;
+}
+
 int main(int argc, char **argv)
 {
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return 1;
@@ -91,6 +137,11 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (argc==2 && !strcmp(argv[1],"damage")) {
+        int result=damage(display,window);
+        XCloseDisplay(display);
+        return result;
+    }
     if (argc==2 && !strcmp(argv[1],"legacy-render")) {
         int result=legacy_render(display,window);
         XCloseDisplay(display);

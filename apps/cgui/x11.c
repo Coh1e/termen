@@ -900,6 +900,7 @@ static int window_entry(int argc, char **argv)
     XImage *image = NULL;
     uint32_t *xrgb=NULL;
     render_cache cache={0};
+    bool exposed=true;
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win,.children=&bell,
                            .config=&options.config,.title=shown_title};
@@ -1425,6 +1426,7 @@ static int window_entry(int argc, char **argv)
             if ((e.type==MapNotify && e.xmap.window==win) ||
                 (e.type==UnmapNotify && e.xunmap.window==win)) {
                 mapped=e.type==MapNotify;
+                if (mapped) exposed=dirty=true;
                 posix_visibility(v,mapped);
                 osc_policy(d,v,focused && mapped ? options.config.osc52 : OSC52_DISABLED,&paste,&request);
             }
@@ -1452,7 +1454,7 @@ static int window_entry(int argc, char **argv)
                 if (ic && !focused) XUnsetICFocus(ic);
                 dirty = true;
             }
-            if (e.type == Expose) dirty = true;
+            if (e.type == Expose && e.xexpose.window==win) exposed=dirty=true;
             if (e.type == ConfigureNotify) {
                 if (w != e.xconfigure.width || h != e.xconfigure.height) {
                     paste.pressed=paste.button=0;
@@ -1592,12 +1594,19 @@ static int window_entry(int argc, char **argv)
                 surface_convert(xrgb+offset,(uint32_t *)image->data+offset,w,cache.bottom-cache.top,
                                 10,true,f.font.placement.workers);
             }
-            TRACE_TIME(upload_start);
-            XPutImage(d, win, gc, image, 0, 0, 0, 0, w, h);
-            TRACE_TIME(upload_end);
-            XFlush(d);
-            TRACE_SPAN("xput",upload_start,upload_end,(uint64_t)image->bytes_per_line*h);
-            TRACE_SPAN("xflush",upload_end,render_ticks(),0);
+            // The backing image survives exposure, but the window contents
+            // may not. A fresh image and cache invalidation also cover all rows.
+            int top=exposed ? 0 : cache.top;
+            int bottom=exposed ? h : cache.bottom;
+            if (bottom>top) {
+                TRACE_TIME(upload_start);
+                XPutImage(d,win,gc,image,0,top,0,top,w,bottom-top);
+                TRACE_TIME(upload_end);
+                XFlush(d);
+                TRACE_SPAN("xput",upload_start,upload_end,(uint64_t)image->bytes_per_line*(bottom-top));
+                TRACE_SPAN("xflush",upload_end,render_ticks(),0);
+            }
+            exposed=false;
             dirty = false;
         }
         if (!retained && !posix_running(v)) {
