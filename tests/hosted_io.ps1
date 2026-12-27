@@ -402,9 +402,23 @@ $info.RedirectStandardOutput = $true
 $info.Arguments = $env:TEST_TARGET + '--pipe -- powershell.exe -NoProfile -NonInteractive -EncodedCommand ' + $env:TEST_CHILD
 $client = [Diagnostics.Process]::Start($info)
 [Console]::WriteLine("$($client.Id) $($client.StandardOutput.ReadLine())")
+if ($env:TEST_CALLER_MODE -eq 'normal') {
+    if ([Console]::ReadLine() -eq 'exit 12') { exit 12 }
+    exit 13
+}
 $client.WaitForExit()
 '@
     $writer = '[Console]::WriteLine($PID); $s=[Console]::OpenStandardOutput(); $b=[byte[]]::new(65536); while($true){$s.Write($b,0,$b.Length)}'
+    # Neither process touches the pipes after reporting its PID. A normal
+    # caller exit must wake the owner without a failed write or a stdin read.
+    $idleTree = @'
+$info = [Diagnostics.ProcessStartInfo]::new('powershell.exe','-NoProfile -NonInteractive -Command Start-Sleep 30')
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+$leaf = [Diagnostics.Process]::Start($info)
+[Console]::WriteLine("$PID $($leaf.Id)")
+Start-Sleep 30
+'@
     foreach ($target in @('',"--client $($server.Id) ")) {
         $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',
             '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($callerScript)))
@@ -425,6 +439,33 @@ $client.WaitForExit()
         if ($task.WaitForExit(100)) { throw 'writer exited early' }
         $caller.Kill()
         if (!$client.WaitForExit(5000) -or !$task.WaitForExit(5000)) { throw "pipe survived caller $target" }
+
+        $info.RedirectStandardInput = $true
+        $info.Environment['TEST_CALLER_MODE'] = 'normal'
+        $info.Environment['TEST_CHILD'] = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($idleTree))
+        $caller = [Diagnostics.Process]::Start($info)
+        $clients += $caller
+        $line = $caller.StandardOutput.ReadLineAsync()
+        if (!$line.Wait(8000) -or $line.Result -notmatch '^(\d+) (\d+) (\d+)$') { throw 'missing idle tree IDs' }
+        $owned = foreach ($index in 1,2,3) {
+            [Diagnostics.Process]::GetProcessById([int]$Matches[$index])
+        }
+        $clients += $owned
+        foreach ($process in $owned) {
+            $null = $process.Handle
+            if ($process.WaitForExit(0)) { throw "idle process exited early: $($process.Id)" }
+        }
+        $caller.StandardInput.WriteLine('exit 12')
+        $caller.StandardInput.Flush()
+        if (!$caller.WaitForExit(5000) -or $caller.ExitCode -ne 12) { throw 'lost caller status' }
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($process in $owned) {
+            if (!$process.WaitForExit([Math]::Max(0, 5000 - [int]$deadline.ElapsedMilliseconds))) {
+                throw "idle process survived normal caller exit: $target PID $($process.Id)"
+            }
+        }
+        if ($clients[0].HasExited -or $clients[1].HasExited) { throw 'caller closed unrelated session' }
+        Write-Output "caller exit=12 target=${target}--pipe client/root/leaf stopped in $($deadline.ElapsedMilliseconds) ms"
     }
     # Keep the descendant off the pseudoconsole. Its lifetime must be
     # bounded by the session job, even when the root exits successfully.

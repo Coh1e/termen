@@ -209,6 +209,12 @@ int read_stdin(uint8_t *buffer)
 #endif
 }
 
+#ifndef _WIN32
+// Capture before connecting or passing file descriptors. An idle task can
+// outlive the client launcher without ever reading EOF or writing to a pipe.
+static const pid_t launcher_pid = getppid();
+#endif
+
 int relay(LocalHandle peer,bool pipe,bool errors,bool external=false)
 {
 #ifdef _WIN32
@@ -219,8 +225,6 @@ int relay(LocalHandle peer,bool pipe,bool errors,bool external=false)
     if ((pipe || external) && !caller.handle) return 1;
     if (pipe) _setmode(_fileno(stdout),_O_BINARY);
     if (errors) _setmode(_fileno(stderr),_O_BINARY);
-#else
-    (void)external;
 #endif
     std::array<uint8_t,chunk> buffer{};
     // At most one input chunk outstanding, leaving room for the exit ACK
@@ -229,6 +233,8 @@ int relay(LocalHandle peer,bool pipe,bool errors,bool external=false)
     for (;;) {
 #ifdef _WIN32
         if (caller.handle && WaitForSingleObject(caller.handle,0)==WAIT_OBJECT_0) return 1;
+#else
+        if ((pipe || external) && getppid() != launcher_pid) return 1;
 #endif
         if (writable && !eof) {
             int n=read_stdin(buffer.data());

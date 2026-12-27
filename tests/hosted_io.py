@@ -24,6 +24,13 @@ display = x.XOpenDisplay(None)
 assert display
 
 
+def alive(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
 def titles():
     root, parent, children, count = xid(), xid(), ct.POINTER(xid)(), ct.c_uint()
     assert x.XQueryTree(display, x.XDefaultRootWindow(display), ct.byref(root),
@@ -342,11 +349,6 @@ sys.exit(19 if sys.stdin.readline().strip() == 'finish' else 21)
             clients.append(tree)
             assert select.select([tree.stdout], [], [], 4)[0]
             parent, leaf = map(int, tree.stdout.readline().split())
-            def alive(pid):
-                try:
-                    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-                except FileNotFoundError:
-                    return False
             assert alive(parent) and alive(leaf)
             if finish:
                 tree.stdin.write(b"finish\n")
@@ -363,6 +365,47 @@ sys.exit(19 if sys.stdin.readline().strip() == 'finish' else 21)
                 raise AssertionError(f"tree survived finish={finish}")
             assert tree.stdout.read() == b""
             assert all(p.poll() is None for p in clients[:2])
+        # Do not read or write after startup. EOF and EPIPE cannot wake this
+        # task, so cleanup must be triggered by the launching process exiting.
+        idle = """
+import os, signal, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+child = os.fork()
+if child:
+    print(os.getpid(), child, flush=True)
+time.sleep(8)
+"""
+        caller_script = """
+import subprocess as sp, sys
+client = sp.Popen(sys.argv[1:], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
+print(client.pid, client.stdout.readline().decode().strip(), flush=True)
+sys.exit(12 if input() == 'exit 12' else 13)
+"""
+        survivors = []
+        for target in ([exe], prefix):
+            after_eof = sp.run(target + ["--pipe", "--", sys.executable, "-c",
+                               "import sys,time; assert not sys.stdin.read(); time.sleep(.15); "
+                               "print('after EOF'); sys.exit(42)"],
+                               input=b"", capture_output=True, cwd=root, env=env, timeout=5)
+            assert after_eof.returncode == 42 and after_eof.stdout == b"after EOF\n", after_eof
+            with sp.Popen([sys.executable, "-c", caller_script] + target +
+                          ["--pipe", "--", sys.executable, "-c", idle],
+                          cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as caller:
+                assert select.select([caller.stdout], [], [], 4)[0]
+                owned = list(map(int, caller.stdout.readline().split()))
+                assert len(owned) == 3 and all(map(alive, owned))
+                caller.stdin.write(b"exit 12\n")
+                caller.stdin.flush()
+                assert caller.wait(timeout=5) == 12
+            deadline = time.monotonic() + 5
+            while any(map(alive, owned)) and time.monotonic() < deadline:
+                time.sleep(.02)
+            remaining = [pid for pid in owned if alive(pid)]
+            print("caller exit=12", target, "client/root/leaf", owned, "remaining", remaining, flush=True)
+            if remaining:
+                survivors.append((target, remaining))
+            assert all(p.poll() is None for p in clients[:2])
+        assert not survivors, survivors
         clients[2].kill()
         clients[2].wait()
         for _ in range(100):

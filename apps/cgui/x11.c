@@ -763,6 +763,7 @@ static unsigned font_dpi(Display *d,int screen,const startup_config *cfg)
 
 static int window_entry(int argc, char **argv)
 {
+    const pid_t caller = getppid();
     cli_options options = {0};
     int status = parse_cli(argc, argv, &options);
     if (!options.launch_window) return status;
@@ -906,6 +907,8 @@ static int window_entry(int argc, char **argv)
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
         if (hosted_mode && !hosted_mode->alive(hosted_mode->context)) break;
+        // Hosted windows follow their client connection, not the server's parent.
+        if (!hosted_mode && options.pipe_io && getppid() != caller) break;
         for (int i=0;i<transfer_count;++i)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
