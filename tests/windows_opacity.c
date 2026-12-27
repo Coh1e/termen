@@ -45,7 +45,7 @@ static int surface(int mode)
             DWORD effects=1,size=sizeof effects;
             if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                      L"EnableTransparency",RRF_RT_REG_DWORD,NULL,&effects,&size)!=ERROR_SUCCESS) effects=1;
-            ok=ok && ((backdrop==3)==(mode==1 && effects));
+            ok=ok && backdrop==(mode==1 && effects ? 3u : 1u);
         }
     }
     SelectObject(dc,old);
@@ -89,6 +89,20 @@ static int contrast(HWND bg,int mode)
     if (!view || !ClientToScreen(view,&origin) || !GetClientRect(view,&rect) ||
         rect.right<255 || rect.bottom<130) return 0;
     POINT pts[]={{80,60},{84,60},{60,126},{208,126}};
+    /* The window manager may still be applying activation changes.
+       Wait for unobstructed points before drawing the measurement pattern. */
+    for (int attempt=0;attempt<30;attempt++) {
+        int ready=1;
+        for (int i=0;i<4;i++) {
+            POINT p={origin.x+pts[i].x+1,origin.y+pts[i].y};
+            if (GetAncestor(WindowFromPoint(p),GA_ROOT)!=root) ready=0;
+        }
+        if (ready) break;
+        UINT flags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE;
+        if (!SetWindowPos(root,HWND_TOPMOST,0,0,0,0,flags) ||
+            !SetWindowPos(bg,root,0,0,0,0,flags)) return 0;
+        Sleep(30);
+    }
     pattern_origin=origin;
     if (!ScreenToClient(bg,&pattern_origin)) return 0;
     if (!RedrawWindow(bg,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW)) return 0;

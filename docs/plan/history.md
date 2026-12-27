@@ -100,7 +100,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:45 | test | 未测 | 待映射 | 未测 |
 | build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
-| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 失败，普通透明像素为 127/127，backdrop 0 与旧版 1 不同 |
+| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，拖动 48×14 到 57×17，指针显隐、空闲 CPU 通过 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
