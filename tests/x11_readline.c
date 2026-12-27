@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -47,6 +48,19 @@ static void type_keys(Display *d,Window win,const char *s)
         send_event(d,win,sym,state,KeyRelease);
     }
     XFlush(d);
+}
+
+/* In canonical mode the tty can consume Ctrl+R as VREPRINT before ZLE
+   takes over. Wait for the next editor instance, not a shell command. */
+static int wait_zle(const char *path, int prompt)
+{
+    struct stat st;
+    for (int i=0;i<50;++i) {
+        if (!stat(path,&st) && st.st_size>=prompt) return 1;
+        delay();
+    }
+    fprintf(stderr,"ZLE prompt %d not ready\n",prompt);
+    return 0;
 }
 
 enum { bulk_size = 1024 * 1024 };
@@ -237,6 +251,15 @@ int main(int argc, char **argv)
     int raw = layout || !strcmp(argv[3], "--raw");
     char dir[] = "/tmp/termole-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
+    char setup[128],ready[128];
+    snprintf(setup,sizeof setup,"%s/setup",dir);
+    snprintf(ready,sizeof ready,"%s/ready",dir);
+    if (zsh) {
+        FILE *f=fopen(setup,"w");
+        if (!f) { rmdir(dir); return 2; }
+        fputs("zle-line-init() { print -n x >>ready }\nzle -N zle-line-init\n",f);
+        if (fclose(f)) { unlink(setup); rmdir(dir); return 2; }
+    }
     pid_t child = fork();
     if (child == 0) {
         if (chdir(dir) || setenv("HOME", dir, 1) || setenv("HISTFILE", "/dev/null", 1) ||
@@ -254,7 +277,8 @@ int main(int argc, char **argv)
                      (char *)NULL);
         _exit(127);
     }
-    if (child < 0) { rmdir(dir); return 3; }
+    if (child < 0) { if (zsh) unlink(setup); rmdir(dir); return 3; }
+    int prompts_ok=1;
     Display *d = XOpenDisplay(NULL);
     Window win = None;
     if (d) {
@@ -375,15 +399,21 @@ int main(int argc, char **argv)
         for (int i = 0; i < 15; ++i) delay();
         char keys[192];
         long id=(long)getpid();
-        snprintf(keys,sizeof keys,"echo termole%ld >>log\n"
-                 "\022termole%ld\007echo cancel >>log\n"
-                 "\022termole%ld\necho done >>log\n",id,id,id);
+        if (zsh) type_keys(d,win,"source setup\n");
+        snprintf(keys,sizeof keys,"echo termole%ld >>log\n",id);
+        type_keys(d,win,keys);
+        if (zsh) prompts_ok &= wait_zle(ready,2);
+        snprintf(keys,sizeof keys,"\022termole%ld\007echo cancel >>log\n",id);
+        type_keys(d,win,keys);
+        if (zsh) prompts_ok &= wait_zle(ready,3);
+        snprintf(keys,sizeof keys,"\022termole%ld\necho done >>log\n",id);
         type_keys(d,win,keys);
         for (const char *p = zsh ? "print -s exit 37" : "history -s exit 37"; *p; ++p)
             send_key(d, win, (KeySym)*p, 0);
         send_key(d, win, XK_Return, 0);
         XFlush(d);
-        for (int i = 0; i < 8; ++i) delay();
+        if (zsh) prompts_ok &= wait_zle(ready,6);
+        else for (int i = 0; i < 8; ++i) delay();
         send_key(d, win, XK_r, ControlMask);
         send_key(d, win, XK_3, 0);
         send_key(d, win, XK_7, 0);
@@ -415,8 +445,9 @@ int main(int argc, char **argv)
             done=-1;
         }
     }
+    if (zsh) { unlink(setup); unlink(ready); }
     rmdir(dir);
-    if (done == child && WIFEXITED(status) && WEXITSTATUS(status) == 37) return 0;
+    if (prompts_ok && done == child && WIFEXITED(status) && WEXITSTATUS(status) == 37) return 0;
     fprintf(stderr, "%s failed (wait status %d)\n", raw ? "PTY keys" : zsh ? "ZLE reverse search" : "Readline reverse search", status);
     return 4;
 }

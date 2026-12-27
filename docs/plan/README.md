@@ -82,6 +82,8 @@ Ctrl+Shift+U 进入 Unicode 输入。`software` 按 v0.2.9 window.zig:6524 验�
   - `c18a0a0` 在禁用主机剪贴板重定向的 Windows Sandbox 中，保留旧输入探针，另编译独立副本将首次 Ctrl+C/V 改为 WM_APPCOMMAND COPY/PASTE。原独立启动参数将粘贴替换为单一 Shift+Insert，故应用命令复制通过、粘贴断言失败（`build/history/rc9-appcmd`）。显式绑定 `clipboard-paste="Shift+Insert XF86Paste"` 后原宿主默认配置 104/104，独立 EXE 101/101，各 27 帧，系统剪贴板和括号粘贴字节逐项通过。源码、日志和图片见 `build/history/rc9-appcmd-both`。
 
 - [ ] 真实窗口和 PTY 覆盖 Ctrl+A–Z、Ctrl+R、复制与中断、三种粘贴、Ctrl+Space 和标点、Alt/Shift/Ctrl、编辑导航键、F1–F12、光标和键盘模式。
+  - `efd7089` Linux 全套 120/120，但解包首次 5/6，Zsh Ctrl+R 少执行一次（`candidate-efd7089/linux/smoke-six.log`）。原样复跑 40/40。独立 PTY 绕开 Termole 向同一 Zsh 分块发送原序列，200 次中 10 次同样缺行，输出含 ^R 和 command not found: termole3308。仅在对照 PTY 禁用 VREPRINT 时 0/200 失败，见 build/history/rc13-zsh*.py 和日志。测试改由隔离的 zle-line-init 报告编辑器就绪再发 Ctrl+R，不改用户行规程，保留取消、命中、逐字节日志及退出 37 断言。同一包同步后 6/6，另连续 40/40（sync-six.log、sync-zsh-*.log）。
+
 - [ ] 验证中文 IME、候选框、组合字符、代理对、重复键、焦点及修饰键释放，排除重复回车和粘贴。覆盖 CMD、Clink、两代 PowerShell、WSL、Bash、Zsh。
 
 `http-check-preview` 双端预览包已验哈希。Windows 安装副本通过真实 fastfetch 彩色和单色、托管会话及独立 EXE 的五组 Ctrl+R（`build/history/pkg-history.log`）。再用独立进程、嵌入和排队写入共 15 项连续三轮通过（`build/history/exe-history-check-win.log`）。独立进程用私有桌面投递按键和配置脚本读取视口，核对搜索提示、唯一命中、取消和执行顺序。Linux 安装回归首次返回 1 未定位，两轮带日志重试均通过 Bash、Zsh、fastfetch 回放和 X11 检查（`build/http-pack-test.log`、`build/http-pack-repeat.log`）。
@@ -295,6 +297,8 @@ Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720
   - Windows `--pipe` 默认 stderr 原先传出 ConPTY 的传输管道，旧 Zig 子进程无法设置控制台模式。改为让系统提供真实控制台句柄，仅在 `--stderr` 时继承第三条流。`pipe_stream` 对两类句柄增加 Win32 查询，修复前失败，修复后两端管道、托管与定时器各三轮通过。`build/history/rc12-eof` 复用 v0.2.9 `--eof-probe` 与三段脚本。初测默认两组退出 1，重定向两组诊断不匹配；修复后独立/托管 × 默认/重定向全部返回 52，0..255、FF6B00、诊断字节正确。通过现版窗口 F6 触发失败重载，F8 验证旧回调，F6 和 F7 成功重载后 F8 回传 k，窗口身份未变。此处未验证旧版专用 IPC 重载和截图接口。
 
   - `build/history/rc12-eof/caller{,-fixed}.log` 复用 Zig --blocked-caller，独立和托管分别进入普通、系统菜单和移动循环。调用方异常退出时，修复前 6/6 残留，修复后 6/6 任务、客户端与窗口回收。手动关闭另六组均回收，返回 130，原断言 1 仍失败。新增 hosted_io 调用方退出回归。修复后 rc13-focused.log 三项通过，fixed13.log 原 EOF 四组仍通过。
+
+  - `efd7089` 候选包 `build/history/rc12-eof/rc13-*.log` 和 prompt2.log、sib2.log。旧 Zig --blocked-caller 普通、菜单、移动、URL 确认四种状态，调用方退出 8/8 回收，WM_CLOSE 8/8 回收但客户端返回 130，旧断言 1。确认中正常退出 43 两组通过，未批准打开 URL。使用现版 [tui] 确认窗口代替旧内联提示，未覆盖旧搜索标题断言。断连后确认窗口清理，同服第二窗口持续可用，256 字节前缀、诊断、EOF 后按键及 FF6B00 尾部均正确，退出 52。诊断积压两组仍为 130，正常 EOF 四组通过。
 
 - [ ] 三路标准流、二进制透传、并发大数据、EOF、提前关闭、取消和写失败、调用方异常、--pipe、--stderr、--hold。
 
