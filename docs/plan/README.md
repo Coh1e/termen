@@ -602,6 +602,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc57 双端复现托管 --config=、--working-directory=、--term= 组合退出 2，另验未指定工作目录时找不到客户端目录标记。按 v0.2.9 config.zig:485 将客户端目录用于默认值及相对路径解析，保持 Server 配置发现根独立。两端 hosted_io 各三轮通过，验证 TOML、覆盖项、中文空格和内嵌等号、TERM 优先级。见 build/history/rc57-before-*、rc57-cwd-before-*、rc57-cwd-after-*。新客户端应配套重启 Server。
 
+  - rc57pack 干净 94c4d07 Release。Linux 122/122，归档 SHA256 B987843B854E33C453E0286DD0E11AA1CCF1779FADD87BF721063A5A1D871141 解包独立 7/7、带夹具 62/62。Windows 编辑器 6 项及其他 167 项通过，锁屏跳过的 4 项在隔离桌面通过（backdrop=1，仅透明回退）。EXE SHA256 B0C6EDB66C1F1606C11E630387D1A1B64C1A20EF1007C69A541E3A6513B1FF1E，最小 PATH 安装副本通过 12 项、hosted_io 和 12 组窗口几何。见 build/history/rc57pack-*、smoke-rc57pack-min、candidate-94c4d07。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
