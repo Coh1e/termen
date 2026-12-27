@@ -52,9 +52,47 @@ static int receive(const char *mode)
     return getchar()==EOF && feof(stdin) ? 7 : 32;
 }
 
+static int retry_snapshot(void)
+{
+    char snapshot[]="42\r\n";
+    const char *error=NULL;
+    const char *missing="termole-missing-pipe-recipient.exe";
+    CHECK(!pipe_job_start("",snapshot,4,&error) && error);
+    CHECK(!memcmp(snapshot,"42\r\n",5));
+    pipe_job *job=pipe_job_start(missing,snapshot,4,&error);
+    uint32_t status;
+    bool written;
+    uint64_t start=now();
+#ifdef _WIN32
+    CHECK(!job && error && strstr(error,"could not start"));
+    const char *retry="cmd.exe /d /q /v:on /c \"set /p n= & exit !n!\"";
+#else
+    /* The shell itself starts successfully and reports command not found. */
+    CHECK(job && !error);
+    while (!pipe_job_poll(job,&status,&written)) {
+        CHECK(now()-start<5000);
+        pause_ms(5);
+    }
+    CHECK(status==127);
+    const char *retry="IFS= read -r n && [ \"$n\" = \"42$(printf '\\r')\" ] && exit 42";
+#endif
+    CHECK(!memcmp(snapshot,"42\r\n",5));
+    job=pipe_job_start(retry,snapshot,4,&error);
+    CHECK(job && !error);
+    memset(snapshot,0,sizeof snapshot);
+    start=now();
+    while (!pipe_job_poll(job,&status,&written)) {
+        CHECK(now()-start<5000);
+        pause_ms(5);
+    }
+    CHECK(status==42 && written);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     if (argc==2) return receive(argv[1]);
+    CHECK(!retry_snapshot());
     const char *error;
     CHECK(!pipe_job_start("",payload,sizeof payload-1,&error) && error);
 #ifdef _WIN32

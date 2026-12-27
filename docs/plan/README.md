@@ -303,6 +303,8 @@ Windows 44/44、Linux 49/49 通过。Windows 随后增加带空格配置路径�
 
 Windows 44/44、Linux 49/49 通过。`config_include` 按 v0.2.9 config.zig:1720 覆盖 TOML、启动脚本、命令行的目录优先级，最后统一解析相对目录。按 script.zig:2158 删除专用测试目录后，修改标题仍成功，显式重设失效目录不提交，再改到存在的目录成功。`child_directory` 在 Windows 隐藏窗口和 Linux Xvfb 下用带中文与空格的目录作为最后覆盖，子进程检查相对路径标记文件。`invalid_directory` 验证检查配置时拒绝普通文件。目录只传给新建 PTY，宿主不调用 chdir。
 
+  - Zig session.zig:1806 的管道重试在 Windows 和 Linux 各连续三轮通过。检查空命令、找不到接收器、原始 `42\r\n` 快照不变，以及重试后清空源缓冲仍完整写入并返回 42（build/history/rc21-pipe-win.log、rc21-pipe-linux.log）。命令内嵌 NUL 仍由配置入口验证。
+
 - [ ] 清点两版 CLI，验证工作目录、环境、Shell、引号、Unicode、空参数、ConPTY/POSIX 生命周期、信号、退出码、关闭清理和额外控制台。已确认仅保留 --pipe，独立启动 -- PROGRAM 等待退出。Applet 别名待裁定。
 
   Windows T26 对照将旧命令换成 --pipe -e。修复前两种关窗取消都清理了子进程但返回错误状态，见 build/history/t26-probe.log。现运行中关闭窗口返回 130，已退出程序保留原退出码，旧 --c-gui 仍按其约定关闭。t26_launcher_streams 重用旧测试的 13 组探针，检查 2 MiB 慢读、原始字节、参数、启动失败、控制台、关闭与子进程回收。完整对照剩三条失败（build/history/t26-compare.log），独立启动 -- PROGRAM 目前等待退出，旧版要求立即返回；旧 --stdio 要求拒绝控制台，现版 --pipe 允许控制台。-N 仅适用于 --client。Windows 打包产物在精简 PATH 下通过 75 条断言，2 MiB 慢读用时 4502 ms，见 build/history/t26-pack.log。

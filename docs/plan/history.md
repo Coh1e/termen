@@ -260,7 +260,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | process_drain | 双端宿主保留读端，交互式和普通模式核对输出、写取消、退出 41 和 WriteFailed。交互式最终通知仅一次 |
 | src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | process_script | 双端 1 MiB 输入未完成时退出 27 并返回 WriteFailed |
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | process_script | 双端验证输出超限终止及脚本销毁清理进程树 |
-| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL。键盘及鼠标管道配置均拒绝转义 NUL，双端 --check-config 返回 230。 |
+| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 复用原始 cmd.exe 接收脚本，Linux 检查找不到命令时 shell 返回 127。双端在空命令与缺失接收器后核对原始四字节，用同一快照重试，清空调用方缓冲后仍写入成功并返回 42。C 字符串接口无法表示内嵌 NUL。键盘及鼠标管道配置均拒绝转义 NUL，双端 --check-config 返回 230。 |
 | src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
 | src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | sixel | 双端通过透明叠印、重复列、RGB 和 DEC 蓝色起点 |
 | src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 通过 | sixel | 双端通过零号寄存器填充、跨图共享及显式黑底，失败不提交色表 |
