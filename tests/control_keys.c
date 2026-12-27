@@ -807,6 +807,7 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
+    if (test_ime && !isolate_test_desktop()) return 1;
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
     const wchar_t *args[] = {test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};

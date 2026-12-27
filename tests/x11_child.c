@@ -4,12 +4,56 @@
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 
 /* Runs as the child of Termole on an isolated Xvfb display. */
+static void put32(unsigned char *p,uint32_t value)
+{
+    for (int i=0;i<4;i++) p[i]=(unsigned char)(value>>(8*i));
+}
+
+/* Reuse the v0.1.1 SDL probe's input and channel thresholds on X11. */
+static int legacy_render(Display *display,Window window)
+{
+    fputs("\033[48;2;220;30;30mSDL PIXEL PROBE\033[0m",stdout);
+    fflush(stdout);
+    for (int attempt=0;attempt<80;attempt++) {
+        nanosleep(&(struct timespec){0,50000000},NULL);
+        XWindowAttributes a;
+        if (!XGetWindowAttributes(display,window,&a) || a.width>4096 || a.height>4096) return 1;
+        XImage *image=XGetImage(display,window,0,0,a.width,a.height,AllPlanes,ZPixmap);
+        if (!image) return 2;
+        unsigned red=0,ink=0;
+        for (int y=0;y<a.height;y++) for (int x=0;x<a.width;x++) {
+            unsigned p=XGetPixel(image,x,y),r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+            red+=r>160 && g<90 && b<90;
+            ink+=r>190 && g>190 && b>190;
+        }
+        if (red>=100 && ink>=100) {
+            unsigned char header[54]={'B','M',[10]=54,[14]=40,[26]=1,[28]=32};
+            put32(header+2,54+4*a.width*a.height);
+            put32(header+18,a.width);
+            put32(header+22,a.height);
+            FILE *file=fopen("termole-render.bmp","wb");
+            int ok=file && fwrite(header,sizeof header,1,file)==1;
+            unsigned char row[4096*4];
+            for (int y=a.height-1;ok && y>=0;y--) {
+                for (int x=0;x<a.width;x++) put32(row+4*x,XGetPixel(image,x,y)|0xff000000u);
+                ok=fwrite(row,4*a.width,1,file)==1;
+            }
+            XDestroyImage(image);
+            if (file && fclose(file)) ok=0;
+            return ok ? 0 : 3;
+        }
+        XDestroyImage(image);
+    }
+    return 4;
+}
+
 static int expect_title(Display *display, Window window, const char *expected, int locked)
 {
     for (int i = 0; i < 50; ++i) {
@@ -47,6 +91,11 @@ int main(int argc, char **argv)
     }
     XFree(children);
     if (!window) return 4;
+    if (argc==2 && !strcmp(argv[1],"legacy-render")) {
+        int result=legacy_render(display,window);
+        XCloseDisplay(display);
+        return result;
+    }
     if (argc==2 && (!strcmp(argv[1],"hidden") || !strcmp(argv[1],"undecorated"))) {
         Atom hints=XInternAtom(display,"_MOTIF_WM_HINTS",False);
         Atom state=XInternAtom(display,"_NET_WM_STATE",False);

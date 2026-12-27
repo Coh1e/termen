@@ -90,7 +90,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | cmake/TermolePosix.cmake:100 | session_contract_macos | 未测 | 待映射 | 未测 |
 | cmake/TermolePosix.cmake:101 | session_ipc_linux | 通过 | hosted_io（部分） | 帧头往返与超长拒绝、真实服务器拒绝错误版本后继续服务、子进程确认 80×24 → 100×30、输入及退出 7 通过。错误版本关闭连接，未返回旧 IPC_ERROR。命名会话断开重连和内容恢复不在当前设计范围。 |
 | cmake/TermolePosix.cmake:101 | session_ipc_macos | 未测 | 待映射 | 未测 |
-| cmake/TermoleSDL.cmake:45 | sdl_render_linux | 未测 | 待映射 | 未测 |
+| cmake/TermoleSDL.cmake:45 | sdl_render_linux | 通过（legacy-sdl.xml） | x11_legacy_render | 通过，原序列及阈值，BMP 红底 2816、亮字 596 |
 | cmake/TermoleSDL.cmake:45 | sdl_render_macos | 未测 | 待映射 | 未测 |
 
 ## v0.2.9 构建入口
@@ -100,16 +100,16 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:45 | test | 未测 | 待映射 | 未测 |
 | build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
-| build.zig:161 | test-desktop | 未测 | 待映射 | 未测 |
+| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 失败，普通透明像素为 127/127，backdrop 0 与旧版 1 不同 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
-| build.zig:398 | test-tui-paste | 未测 | 待映射 | 未测 |
-| build.zig:399 | test-shell-paste | 未测 | 待映射 | 未测 |
+| build.zig:398 | test-tui-paste | 失败（沙箱内 CMD 预览差异为 0） | 原 tests/shell-paste.ps1 -Scripted | 失败，前台命中检查未通过 |
+| build.zig:399 | test-shell-paste | 失败（CMD、Clink 通过，PowerShell 等待超时） | 原 tests/shell-paste.ps1 | 失败，前台命中检查未通过 |
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
-| build.zig:439 | test-render | 通过 | 待映射 | 未测 |
-| build.zig:449 | test-clipboard | 失败（窗口站权限） | 待映射 | 未测 |
-| build.zig:450 | test-input | 通过 | 待映射 | 未测 |
+| build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | 部分，组合闪烁及透明度差异见 5087、5733 |
+| build.zig:449 | test-clipboard | 失败（窗口站权限） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 部分，原生隔离窗口站创建错误 5，当前跳过，模拟及禁用重定向的独立沙箱真实延迟渲染通过 |
+| build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 部分，隔离剪贴板受限，详见逐项结果 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
 | build.zig:567 | test-pipe-reload | 通过 | process_reload、process_reload_shell、hosted_io | Windows 复用旧版双 PowerShell 命令，校验原始输入和 CMD 退出 43。Linux 用二进制回显进程和 /bin/sh。双端含托管跨两次重载 |
 
@@ -591,4 +591,4 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | confirmation、windows_regex、x11_regex | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。windows_regex、x11_regex 验证命名命令预览、取消与允许，使用隔离探针接收首捕获参数。 |
 | src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
 | src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
-| tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | 待映射 | 未测 |
+| tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 失败（窗口站权限） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 部分，原生隔离窗口站创建错误 5，当前跳过，模拟及禁用重定向的独立沙箱真实延迟渲染通过 |

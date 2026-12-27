@@ -378,6 +378,9 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
+    add_test(NAME x11_legacy_render COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child> legacy-render)
+    set_tests_properties(x11_legacy_render PROPERTIES TIMEOUT 15 LABELS visual)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" -e $<TARGET_FILE:x11_child> locked)
     add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
@@ -1126,6 +1129,10 @@ args=[4]
   add_test(NAME windows_touch COMMAND control_keys --touch)
   set_tests_properties(windows_touch windows_regex windows_hint PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
+  add_executable(private_clipboard_test tests/private_clipboard.c)
+  target_link_libraries(private_clipboard_test PRIVATE termole_session termole_gdi imm32 termole_config)
+  add_test(NAME windows_private_clipboard COMMAND private_clipboard_test)
+  set_tests_properties(windows_private_clipboard PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
   configure_file(examples/tui/paste.js osc-decision.js COPYONLY)
   configure_file(examples/tui/paste.js "${legacy_dir}/osc-decision.js" COPYONLY)
   add_test(NAME windows_osc52_dialog COMMAND control_keys --osc52-dialog)

@@ -54,33 +54,46 @@ static int surface(int mode)
     return ok;
 }
 
-static int contrast(HWND bg,int mode)
+/* DWM can request a repaint while the foreground window is activating. */
+static POINT pattern_origin;
+static LRESULT CALLBACK pattern(HWND bg,UINT message,WPARAM w,LPARAM l)
 {
-    int x0=(GetSystemMetrics(SM_CXSCREEN)-800)/2,y0=(GetSystemMetrics(SM_CYSCREEN)-600)/2;
-    if (!SetWindowPos(root,HWND_TOPMOST,x0+40,y0+40,0,0,SWP_NOSIZE|SWP_NOACTIVATE) ||
-        !SetWindowPos(bg,root,x0,y0,0,0,SWP_NOSIZE|SWP_NOACTIVATE)) return 0;
-    POINT origin={0};
-    HWND view=FindWindowExW(root,NULL,L"TermoleViewWindow",NULL);
-    RECT rect;
-    if (!view || !ClientToScreen(view,&origin) || !GetClientRect(view,&rect) ||
-        rect.right<255 || rect.bottom<130) return 0;
-    POINT pts[]={{80,60},{84,60},{60,126},{208,126}};
-    HDC paper=GetDC(bg);
-    RECT area;
-    GetClientRect(bg,&area);
-    FillRect(paper,&area,(HBRUSH)GetStockObject(BLACK_BRUSH));
-    POINT local=origin;
-    ScreenToClient(bg,&local);
+    if (message!=WM_PAINT) return DefWindowProcW(bg,message,w,l);
+    PAINTSTRUCT ps;
+    HDC paper=BeginPaint(bg,&ps);
+    POINT local=pattern_origin;
+    FillRect(paper,&ps.rcPaint,(HBRUSH)GetStockObject(BLACK_BRUSH));
     for (int x=0;x<256;x+=8) {
         RECT line={local.x+x,local.y+20,local.x+x+4,local.y+90};
         FillRect(paper,&line,(HBRUSH)GetStockObject(WHITE_BRUSH));
     }
     RECT white={local.x,local.y+90,local.x+128,local.y+210};
     FillRect(paper,&white,(HBRUSH)GetStockObject(WHITE_BRUSH));
-    ReleaseDC(bg,paper);
-    GdiFlush();
-    SetForegroundWindow(root);
+    EndPaint(bg,&ps);
+    return 0;
+}
+
+static int contrast(HWND bg,int mode)
+{
+    int x0=(GetSystemMetrics(SM_CXSCREEN)-800)/2,y0=(GetSystemMetrics(SM_CYSCREEN)-600)/2;
+    /* An owned popup stays above its owner even when focus moves away. */
+    SetLastError(0);
+    if (!SetWindowLongPtrW(root,GWLP_HWNDPARENT,(LONG_PTR)bg) && GetLastError()) return 0;
+    if (!SetWindowPos(bg,HWND_TOPMOST,x0,y0,0,0,SWP_NOSIZE|SWP_NOACTIVATE) ||
+        !SetWindowPos(root,HWND_TOPMOST,x0+40,y0+40,0,0,SWP_NOSIZE|SWP_NOACTIVATE)) return 0;
     Sleep(400);
+    DwmFlush();
+    POINT origin={0};
+    HWND view=FindWindowExW(root,NULL,L"TermoleViewWindow",NULL);
+    RECT rect;
+    if (!view || !ClientToScreen(view,&origin) || !GetClientRect(view,&rect) ||
+        rect.right<255 || rect.bottom<130) return 0;
+    POINT pts[]={{80,60},{84,60},{60,126},{208,126}};
+    pattern_origin=origin;
+    if (!ScreenToClient(bg,&pattern_origin)) return 0;
+    if (!RedrawWindow(bg,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW)) return 0;
+    GdiFlush();
+    DwmFlush();
     DwmFlush();
     int values[4];
     for (int i=0;i<4;i++) {
@@ -92,6 +105,7 @@ static int contrast(HWND bg,int mode)
                 fprintf(stderr,"lock screen covers test window, DWM output unavailable\n");
                 return -1;
             }
+            fwprintf(stdout,L"cover class=%ls foreground=%d minimized=%d\n",cls,GetForegroundWindow()==root,IsIconic(root));
             RECT bounds;
             GetWindowRect(view,&bounds);
             HDESK current=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
@@ -129,7 +143,9 @@ int wmain(int argc,wchar_t **argv)
     int desktop=argc==4 && !wcscmp(argv[3],L"desktop");
     if (!desktop && argc!=3) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"Termole contrast",WS_POPUP,
+    WNDCLASSW cls={.lpfnWndProc=pattern,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"ContrastPattern"};
+    if (!RegisterClassW(&cls)) return 3;
+    HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termole contrast",WS_POPUP,
         40,40,800,600,NULL,NULL,GetModuleHandleW(NULL),NULL);
     if (!bg) return 3;
     if (desktop) ShowWindow(bg,SW_SHOWNOACTIVATE);
