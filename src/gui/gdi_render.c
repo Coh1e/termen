@@ -900,6 +900,7 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
                          r->default_foreground, r->default_background, r, glyph, r->style, color_glyph, cluster, true, r->placement, opaque_glyph, r->effect, r->argb, r->border};
     font.search_anchor=&r->search_anchor;
+    font.center_coverage=r->placement.gamma_correct;
     if (width != r->width || height != r->height) {
         uint32_t *pixels = realloc(r->pixels, (size_t)width * height * sizeof(*pixels));
         if (!pixels) return;

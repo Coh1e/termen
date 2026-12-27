@@ -11,6 +11,7 @@
 #include "font_geometry_probe.h"
 
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 
 static int failures = 0;
@@ -188,6 +189,76 @@ static bool read_surface(win_surface *s,unsigned depth)
     if (read) ID3D11Texture2D_Release(read);
     ID3D11Texture2D_Release(texture);
     return ok;
+}
+
+/* Recover the linear contribution from the premultiplied sRGB DIB that
+   Windows receives. Raw channel bytes alone vary with background opacity. */
+static double contribution(uint32_t pixel,int shift)
+{
+    double alpha=pixel>>24;
+    if (!alpha) return 0;
+    double x=((pixel>>shift)&255)/alpha;
+    return alpha*(x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4));
+}
+
+static void alpha_coverage_probe(void)
+{
+    enum { width=160,height=84 };
+    termole_face_sizes sizes={.gamma_correct=1,.surface_depth=16};
+    termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",32,0,&sizes,(termole_zoom){0},96);
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=width,.biHeight=-height,
+                                       .biPlanes=1,.biBitCount=32};
+    uint32_t *pixels=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    HGDIOBJ old=bitmap ? SelectObject(dc,bitmap) : NULL;
+    termole_vt *vt=NULL;
+    const termole_frame *image=NULL;
+    const char data[]="\033P7q#1;2;0;0;100!48~-!48~-!48~-!48~-!48~-!48~-!48~-!48~\033\\";
+    if (!r || !old || termole_vt_create(2,2,&vt)!=TERMOLE_CORE_OK ||
+        termole_vt_resize_grid(vt,2,2,48,48)!=TERMOLE_CORE_OK ||
+        termole_vt_feed(vt,data,sizeof data-1)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(vt,&image)!=TERMOLE_CORE_OK || !image->extended) {
+        check(0,"alpha probe and Sixel setup");
+        goto done;
+    }
+    termole_cell cell={.width=1,.foreground=0xffffff,.background_is_default=1,
+                        .codepoint_count=1,.codepoints={'H'}};
+    termole_frame frame={.columns=1,.rows=1,.cells=&cell};
+    static uint32_t samples[5][width*height];
+    for (int mode=0;mode<5;mode++) {
+        background_effect effect={.specified=true,.alpha=mode ? 0.5f : 1.0f};
+        termole_gdi_effect(r,mode==4 ? NULL : &effect);
+        termole_gdi_colors(r,0xffffff,mode==2 ? 0xff : 0);
+        frame.extended=mode==3 ? image->extended : NULL;
+        termole_gdi_present(r,NULL,dc,&frame,0,width,height);
+        GdiFlush();
+        memcpy(samples[mode],pixels,sizeof samples[mode]);
+    }
+    check(samples[0][0]==0xff000000 && samples[1][0]==0x80000000 &&
+          samples[2][0]==0x80000080 && samples[3][0]==0xff0000ff,"premultiplied probe backgrounds");
+    unsigned edges=0,errors=0;
+    for (int i=0;i<width*height;i++) {
+        unsigned red=(samples[0][i]>>16)&255;
+        if (red<40 || red>220) continue;
+        ++edges;
+        if ((samples[4][i]&0xffffff)!=red*0x010101u) ++errors;
+        double ink=contribution(samples[0][i],16);
+        for (int j=1;j<=3;j++)
+            if (fabs(contribution(samples[j][i],16)-ink)>2) ++errors;
+        if (fabs(contribution(samples[2][i],0)-(255+ink)/2)>2 ||
+            contribution(samples[3][i],0)<254) ++errors;
+    }
+    if (!edges || errors) fprintf(stderr,"alpha edges=%u errors=%u paper=%08x %08x %08x %08x\n",
+        edges,errors,samples[0][0],samples[1][0],samples[2][0],samples[3][0]);
+    check(edges && !errors,"white glyph coverage over black, translucent blue and Sixel");
+done:
+    if (vt) termole_vt_free(vt);
+    if (old) SelectObject(dc,old);
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    if (r) termole_gdi_destroy(r);
 }
 
 static void recovery_probe(void)
@@ -584,6 +655,7 @@ int main(int argc, char **argv)
     fractional_ink();
     surface_probe();
     recovery_probe();
+    alpha_coverage_probe();
     check(feature_probe(true),"Aliased OpenType figures");
     check(feature_probe(false),"OpenType old-style figures and per-face features");
     check(strike_probe(),"Calibri bitmap scaling, recoloring and repeated draws");

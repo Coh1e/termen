@@ -156,6 +156,10 @@ static uint32_t color_pixel(const termole_font *font,uint32_t bg,uint32_t src)
 
 static uint32_t glyph_pixel(const termole_font *font,uint32_t bg,uint32_t fg,uint32_t mask)
 {
+    /* Linear blending needs the same coverage on translucent paper, opaque
+       cells and Sixel tiles. A premultiplied surface has only one alpha. */
+    if (font->center_coverage)
+        mask=((mask>>8)&255)*0x010101u;
     if (bg>>24) {
         // LCD coverage has no single alpha. Use grayscale on transparent paper.
         unsigned a=font->rgb_coverage ? ((mask&255)+((mask>>8)&255)+((mask>>16)&255)+1)/3 : mask&255;

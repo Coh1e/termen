@@ -32,6 +32,7 @@ typedef struct {
     grid_border border;
     bool row_slice;
     search_caret *search_anchor;
+    bool center_coverage;
 } termole_font;
 
 typedef struct {
