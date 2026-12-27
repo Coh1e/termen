@@ -609,6 +609,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - rc58pack 干净 4043724，Linux 122/122，归档 SHA256 5C7A278AD9C9412E11BFCC1DC27ABE5C10775D4DABB0A10267062955BF887A6E 解包独立 7/7、带夹具 62/62。Windows EXE SHA256 F31E5A2F138DAB96E8FBC04998C029C07DA62E106B14EDFCD8035C31D6EF1638。宿主 161 项通过、4 项跳过、12 项失败或超时；12 项原机重试仍失败。隔离桌面分别补测 4/4（backdrop=1）、12/12 通过。安装副本最小 PATH 下 7/12，另 5 项 Ctrl+R 功能断言通过后关窗超时，隔离桌面用相同 EXE 复测 5/5 通过。安装 hosted_io 和 12 组几何及应用标识通过。宿主问题未关闭，不能计作首轮全绿。证据见 build/history/rc58pack-*、rc58-retry.*、rc58-12-desktop、rc58-installed-desktop、smoke-rc58pack-min、candidate-4043724。
   - 宿主私有桌面对照 94c4d07 和 4043724 均复现 PowerShell 历史回放后关窗超时。无 Termole 依赖的 rc58-native.c 用 STATIC 父子窗口复现 DestroyWindow 逾 245 秒未返回，等待链显示同进程线程等待，根因待查。见 build/history/rc58-*-close.log、rc58-native.log。旧 Zig 27E2001 实测独立和托管 -H/--hold 子进程写标记后留窗，关闭后分别返回原 0 和 37；与 --pipe 两种顺序和 --js 组合共六组返回 2。见 rc58-hold*.log，现版未实现。
 
+  - rc59 关窗对照自然返回，DestroyWindow 耗时 442781 ms。rc59-native-stack.log 显示主线程等待 UninitLocalMsCtfMonitor，所等待线程经 MSCTF 调用 CoCreateInstance，具体阻塞源未确认。未终止对照、重启服务或改动原超时。4043724 原宿主失败项复跑 12/12，随后 Windows 全套 173 项通过、4 项锁屏跳过并在隔离桌面补验通过（backdrop=1），最小 PATH 安装副本 12/12。tests/sandbox_text_services.ps1 从 CTest 读取测试命令与时限，在独立来宾中避免 PowerShell 7 启动器把 PSModulePath 带给 Windows PowerShell，候选包及安装副本分别 12/12。见 build/history/rc59-host.log、rc59host-*、smoke-rc59host-min、rc59-desktop、rc59-cleanenv.log、rc59-installed.log。原 rc58pack 失败证据保留。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
