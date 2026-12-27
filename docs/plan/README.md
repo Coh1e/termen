@@ -118,6 +118,8 @@ Windows Release 65/65（build/history/fresh-metrics.xml）。同机 120 DPI，�
 
 Windows 45/45、WSL Ubuntu 50/50 通过。config 检查 [url] 的字符集、下划线策略、线型以及主题独立的 urls、jump-labels，非法字符集不覆盖旧值。software 在同一帧写入 OSC 8 和普通地址，按六种线型、两种策略、模式开关检查像素，另核对中文标签、宽尾和目标展开。实际 TOML 的 --check-config 退出码为 0。接入窗口后复查实际配置，退出码 0，无 inactive option 提示。
 
+config_discovery 在中文带空格路径写入不同 TERM，实际 PTY 子进程核对 XDG、HOME、USERPROFILE 和 Windows AppData、显式路径及 -t 优先级。高优先级配置无效时 --check-config 必须返回 230 并点名 main.term。3b29a71 解包验证及集成回归 Windows 171/171、Linux 120/120 通过，见 build/history/discovery-win.xml 和 discovery-ctest-linux.xml。
+
 - [ ] 用实际配置和脱敏样本逐项检查路径优先级、历史键及别名、类型、默认值、包含、覆盖、诊断、--check-config 和失败回滚。
 - [ ] 检查字体链、字号和 DPI、窗口尺寸与边距、标题、目录、光标、鼠标、滚动、选区、快捷键、深浅主题切换、16/256 色、搜索与滚动条。每项覆盖解析、传递和实际效果。
 

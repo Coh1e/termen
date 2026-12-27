@@ -53,6 +53,24 @@ int main()
         t.resize(9,4);
         rows(U"ghij");
     }
+    {
+        termole_vt *vt=nullptr;
+        if (termole_vt_create(8,2,&vt)!=TERMOLE_CORE_OK) return 1;
+        const char lines[]="past\r\nfirst\r\nlast";
+        check(termole_vt_feed(vt,lines,sizeof lines-1)==TERMOLE_CORE_OK,"feed viewport sample");
+        char text[64];
+        size_t size=0;
+        check(termole_vt_text_at(vt,-1,text,sizeof text,&size)==TERMOLE_CORE_OK &&
+              std::string_view(text,size)=="past\nfirst\nlast","complete document includes history");
+        check(termole_vt_text_at(vt,0,text,sizeof text,&size)==TERMOLE_CORE_OK &&
+              std::string_view(text,size)=="first\nlast","visible text excludes history");
+        check(termole_vt_select(vt,0,1,0,3)==TERMOLE_CORE_OK &&
+              termole_vt_selected_text(vt,text,sizeof text,&size)==TERMOLE_CORE_OK &&
+              std::string_view(text,size)=="irs","selection uses visible row zero");
+        check(termole_vt_select(vt,0,0,0,8)==TERMOLE_CORE_INVALID_ARGUMENT,
+              "reject selection beyond the last column");
+        termole_vt_free(vt);
+    }
     for (int width : {80,210}) {
         Terminal t(80,24);
         for (int i=0;i<26;++i) feed(t,"history\r\n");

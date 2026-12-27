@@ -460,7 +460,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:8936 | tracked selection normalizes reverse drag and both halves of a wide cell | 通过 | reflow、x11_selection | 双端宽字符、越界拖选通过，X11 实测反向复制 |
 | src/vt.zig:8954 | split UTF-8, SGR, carriage return and erase | 通过 | software | 逐字节擦除旧文本并写入中文，验证光标第 4 列和隐藏状态 |
 | src/vt.zig:8966 | invalid geometry leaves session intact | 通过 | vt_adapter | 旧版见 zig-vt-runs.log:295。C 接口像素宽高为 uint16_t，无法传入旧版 0xffffffff。双端验证零列及单边零像素被拒、无尺寸事件、网格和光标不变，最大宽度 65535 的十列报告 655350 像素，恢复 20×4 后完整文档仍为 ok。见 build/history/invalid-geometry.xml 和 build/invalid-geometry-linux.xml。 |
-| src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端视口与选区通过，完整文档断言待补 |
+| src/vt.zig:8978 | viewport excludes history and selection uses viewport coordinates | 通过 | reflow | 双端原始 8×2 样本核对完整文档、可见两行、反查 irs 和越界列 8。直接链接 3b29a71 两端库通过 |
 | src/vt.zig:9001 | XTGETTCAP recognizes foot 1.28.0 capability names | 通过 | terminal_modes | 逐项比对 v0.2.9 实测的 276 个响应，系统名随平台变化。另测嵌入 NUL、非法修饰键与功能键编号。 |
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |
 | src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes | 验证 128 字节上限、双会话隔离、cup、cr、ind 和 Ms 原始模板。查询不执行剪贴板操作。 |
@@ -576,7 +576,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | windows_words、search | 隔离桌面首次绘制前后双击、Ctrl 双击与搜索扩展共用四组分隔符。两端核对查询文本 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |
-| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 通过 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过，水平滚轮和重绑定待补 |
+| src/window.zig:10431 | high resolution wheel scrolls the viewport and respects mouse tracking | 通过 | control_keys、x11_wheel_reload | 主屏窗口、备屏倍率、余量及跟踪滚轮通过。windows_wheel_axes 配置左右滚轮映射，交替注入两轴半格事件。3b29a71 第 2–4 步丢失余量，分轴累计后偏移 0、0、1、2、1、0 连续五轮通过（wheel-repeat.log） |
 | src/window.zig:10487 | multi-button mouse capture routes middle paste and remapped zoom | 通过 | windows_words、windows_reload、x11_wheel_reload、x11_overlay_palette | Windows 验主选区粘贴、冲突拒绝、改键后中键放大消息和 Ctrl+中键粘贴、Ctrl 滚轮放大还原。X11 验主选区进入查询后匹配状态变化 |
 | src/window.zig:10531 | search editing and scrollback bindings preserve query and viewport boundaries | 通过 | vt_adapter、config、windows_reload、x11_selection | 普通模式 11 步首行序列、快捷键解析和窗口翻页已覆盖，搜索模式和查询保留待测 |
 | src/window.zig:10616 | search editing extends matches, pastes, enters codepoints and recalls the last query | 通过 | search、windows_ime、control_keys、x11_wheel_reload | 双端通过查询扩展、召回及窗口配色，X11 提交后粘贴原文，待完整窗口剪贴板和码点组合流程 |

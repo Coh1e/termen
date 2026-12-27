@@ -571,6 +571,12 @@ if(BUILD_TESTING)
     if(NOT WIN32)
       set(login_runner ${XVFB_RUN} -a)
     endif()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discovery-test")
+    add_test(NAME config_discovery COMMAND ${login_runner} "${CMAKE_COMMAND}"
+      "-Dexe=$<TARGET_FILE:termole>" "-Dprobe=$<TARGET_FILE:login_probe>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/config_discovery.cmake")
+    set_tests_properties(config_discovery PROPERTIES TIMEOUT 100 LABELS desktop
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discovery-test")
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/login-test")
     add_test(NAME login_shell COMMAND ${login_runner} "${CMAKE_COMMAND}"
       "-Dexe=$<TARGET_FILE:termole>" "-Dprobe=$<TARGET_FILE:login_probe>"
@@ -1127,6 +1133,8 @@ args=[4]
   add_test(NAME windows_regex COMMAND control_keys --regex)
   add_test(NAME windows_hint COMMAND control_keys --hint)
   add_test(NAME windows_touch COMMAND control_keys --touch)
+  add_test(NAME windows_wheel_axes COMMAND control_keys --wheel)
+  set_tests_properties(windows_wheel_axes PROPERTIES TIMEOUT 12 LABELS desktop)
   set_tests_properties(windows_touch windows_regex windows_hint PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_osc52 COMMAND control_keys --osc52)
   add_executable(private_clipboard_test tests/private_clipboard.c)

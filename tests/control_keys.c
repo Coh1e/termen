@@ -786,15 +786,68 @@ static int regex_window(termole_session *session,termole_cview *view,const wchar
     return ok?0:13;
 }
 
+static int wheel_child(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD n;
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 1;
+    for (int i=0;i<48;i++) if (!WriteFile(out,"row\r\n",5,&n,NULL)) return 2;
+    if (!WriteFile(out,"\033[?2004h",8,&n,NULL)) return 3;
+    char key;
+    return ReadFile(in,&key,1,&n,NULL) && n==1 && key=='q' ? 0 : 4;
+}
+
+static int wheel_window(termole_session *s,termole_cview *view)
+{
+    static startup_config cfg;
+    if (!config_read_text("[mouse-bindings]\nscrollback-up-mouse='BTN_WHEEL_BACK BTN_WHEEL_LEFT'\n"
+                          "scrollback-down-mouse='BTN_WHEEL_FORWARD BTN_WHEEL_RIGHT'",&cfg)) return 1;
+    cview_mouse_bindings(view,&cfg.mouse);
+    termole_cview_set_scroll_multiplier(view,1);
+    termole_modes modes={0};
+    for (int i=0;i<200 && !modes.bracketed_paste;i++) {
+        Sleep(10);
+        termole_session_get_modes(s,&modes);
+    }
+    if (!modes.bracketed_paste) return 2;
+    const struct {UINT message; int delta,offset;} steps[]={
+        {WM_MOUSEHWHEEL,-60,0},{WM_MOUSEWHEEL,60,0},
+        {WM_MOUSEHWHEEL,-60,1},{WM_MOUSEWHEEL,60,2},
+        {WM_MOUSEHWHEEL,120,1},{WM_MOUSEWHEEL,-120,0}
+    };
+    HWND hwnd=termole_cview_hwnd(view);
+    BYTE neutral[256]={0};
+    if (!SetKeyboardState(neutral)) return 3;
+    int result=0;
+    for (unsigned i=0;i<ARRAYSIZE(steps);i++) {
+        SendMessageW(hwnd,steps[i].message,MAKEWPARAM(0,steps[i].delta),0);
+        int offset=termole_cview_scroll_offset(view);
+        if (offset!=steps[i].offset) {
+            fprintf(stderr,"wheel step %u offset=%d expected=%d\n",i,offset,steps[i].offset);
+            result=4;
+        }
+    }
+    if (termole_session_write(s,"q",1)!=TERMOLE_STATUS_OK) return 5;
+    int32_t code=-1;
+    for (int i=0;i<200;i++) {
+        if (termole_session_get_exit_code(s,&code)==TERMOLE_STATUS_OK) break;
+        Sleep(10);
+    }
+    return code ? 6 : result;
+}
+
 int main(int argc, char **argv)
 {
     if (argc>1 && !strcmp(argv[1],"regex-child")) return regex_child(0);
     if (argc>1 && !strcmp(argv[1],"touch-child")) return regex_child(1);
+    if (argc>1 && !strcmp(argv[1],"wheel-child")) return wheel_child();
+    int test_wheel=argc>1 && !strcmp(argv[1],"--wheel");
     int test_touch=argc>1 && !strcmp(argv[1],"--touch");
     if (argc>1 && !strcmp(argv[1],"hint-child")) return hint_child();
     int test_hint=argc>1 && !strcmp(argv[1],"--hint");
     int test_regex=argc>1 && !strcmp(argv[1],"--regex");
-    if ((test_touch || test_hint || test_regex) && !isolate_test_desktop()) return 1;
+    if ((test_wheel || test_touch || test_hint || test_regex) && !isolate_test_desktop()) return 1;
     if (argc>1 && (!strcmp(argv[1],"--match-probe") || !strcmp(argv[1],"--url-probe") || !strcmp(argv[1],"--literal-probe"))) {
         int count=0;
         wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
@@ -818,7 +871,7 @@ int main(int argc, char **argv)
     if ((argc == 1 || test_ime) && !isolate_test_desktop()) return 1;
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
-    const wchar_t *args[] = {test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
+    const wchar_t *args[] = {test_wheel ? L"wheel-child" : test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     o.arguments = args;
@@ -849,8 +902,8 @@ int main(int argc, char **argv)
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
-    if (test_touch || test_regex || test_hint) {
-        int rc=test_touch ? touch_window(s,view) : test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
+    if (test_wheel || test_touch || test_regex || test_hint) {
+        int rc=test_wheel ? wheel_window(s,view) : test_touch ? touch_window(s,view) : test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
         if (rc) fprintf(stderr,"Window step %d failed\n",rc);
         termole_cview_destroy(view);
         DestroyWindow(parent);

@@ -42,7 +42,7 @@ struct termole_cview {
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
-    wheel_state wheel;
+    wheel_state wheel[2]; /* Each axis retains its fractional detents. */
     touch_state touch;
     uint32_t touch_delay,contact_delay;
     LPARAM last_touch;
@@ -924,7 +924,7 @@ static void sync_document(termole_cview* view)
     const bool changed = next.generation != old.generation;
     if (changed) {
         view->scroll_offset = 0;
-        view->wheel = (wheel_state){0};
+        memset(view->wheel,0,sizeof view->wheel);
     }
     if (view->scroll_offset > 0) {
         const int top = (int)old.history - view->scroll_offset;
@@ -1786,7 +1786,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             bool scroll=action==MOUSE_UP || action==MOUSE_DOWN;
             enum wheel_target target=tracking ? WHEEL_TRACKING : !scroll ? WHEEL_BINDING :
                                      modes.alternate_screen ? WHEEL_ALTERNATE : WHEEL_PRIMARY;
-            int lines=wheel_accumulate(&view->wheel,target,mods|(horizontal ? 16u : 0u),delta,
+            int lines=wheel_accumulate(&view->wheel[horizontal],target,mods,delta,
                                        scroll ? view->scroll_multiplier : 1);
             if (!scroll) {
                 for (int n=abs(lines);n;--n) {
@@ -2087,7 +2087,7 @@ void cview_mouse_bindings(termole_cview *view,const mouse_bindings *map)
     if (!view || !map) return;
     view->mouse=*map;
     view->clicks.count=0;
-    view->wheel=(wheel_state){0};
+    memset(view->wheel,0,sizeof view->wheel);
 }
 
 void termole_cview_set_shortcuts(termole_cview* view,const termole_shortcuts* shortcuts)
@@ -2104,7 +2104,7 @@ void termole_cview_set_scroll_multiplier(termole_cview* view, float multiplier)
 {
     if (view && multiplier >= 0 && multiplier <= 1000 && view->scroll_multiplier != multiplier) {
         view->scroll_multiplier = multiplier;
-        view->wheel = (wheel_state){0};
+        memset(view->wheel,0,sizeof view->wheel);
     }
 }
 
