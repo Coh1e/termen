@@ -594,6 +594,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc54pack 从干净的 e1cb45c 构建 0.3.0。Windows 编辑器 6 项及其余 166 项通过，宿主锁屏跳过的 4 项在隔离桌面用候选包全部通过，14 帧命中。backdrop=1 只验证透明回退。安装副本与候选 EXE 一致（SHA256 65DC3C6CAA9E28FCBBCCF3E4CD9087A8BE84BC8B04158B493CB5A8F606B9B1AE），最小 PATH 下 12 项及 hosted_io 通过，个人 TOML 自动加载后 120 DPI、16×31、边距 10，fastfetch 标签和中文验证通过。Linux 122/122，归档 FA22E4C377DEC4108A3EDD72EBE26206305CEA7E78123940D461DF48BBF5D280 解包后独立 7/7、附测试夹具 62/62。证据见 build/history/rc54pack-*、smoke-rc54pack-min、candidate-e1cb45c。
 
+  - rc55 补齐旧 hosted.zig checkDiscovery 中的独立 -C 6+5 组、托管 -E 初始发现。客户端配置故意损坏，窗口标题仍取 Server 配置，子进程单独核对客户端 XDG_CONFIG_HOME 并返回 37。Linux 无 APPDATA 回退，最后一例要求 0。Windows 夹具改用 Join-Path 统一分隔符后，两端 config_discovery、hosted_io 各连续通过三轮，见 build/history/rc55-config-*.log、rc55-host-win2.log、rc55-host-linux.log。删除及恢复配置后的外部 reload PID 尚未对齐。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

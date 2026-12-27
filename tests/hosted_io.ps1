@@ -18,11 +18,11 @@ public static class HostedProbe {
     }
 }
 "@
-function Start-HostedProbe([string[]]$Arguments, [string]$Directory = $root) {
+function Start-HostedProbe([string[]]$Arguments, [string]$Directory = $root, [string]$ProfileRoot = $root) {
     $si = [Diagnostics.ProcessStartInfo]::new($Exe)
     $si.UseShellExecute = $false
     $si.WorkingDirectory = $Directory
-    $si.Environment['XDG_CONFIG_HOME'] = $root
+    $si.Environment['XDG_CONFIG_HOME'] = $ProfileRoot
     $si.Environment['APPDATA'] = $root
     if ($Arguments[0] -eq '--server') {
         $si.Environment['TERMOLE_CLIENT_MARK'] = 'server'
@@ -47,6 +47,23 @@ try {
     $server = Start-HostedProbe @('--server','--print-pid=1')
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
+    $title = "discovery-$PID-$($server.Id)"
+    $null = New-Item -ItemType Directory "$root/termole","$root/client/termole"
+    Set-Content "$root/client/termole/termole.toml" 'broken = ['
+    Set-Content "$root/termole/termole.toml" "[main]`nlocked-title=true`ntitle='$title'"
+    $discovery = Start-HostedProbe @('--client',"$($server.Id)",'-E','--','powershell.exe',
+        '-NoProfile','-NonInteractive','-Command',
+        'if ($env:XDG_CONFIG_HOME -ne (Join-Path $pwd client)) { exit 51 }; while (!(Test-Path discovered)) { Start-Sleep -Milliseconds 30 }; exit 37') -ProfileRoot (Join-Path $root client)
+    try {
+        for ($n=0; $n -lt 200 -and [HostedProbe]::Owner($title) -ne $server.Id; ++$n) { Start-Sleep -Milliseconds 20 }
+        if ([HostedProbe]::Owner($title) -ne $server.Id) { throw 'server profile not applied' }
+        Set-Content "$root/discovered" ok
+        if (!$discovery.WaitForExit(5000) -or $discovery.ExitCode -ne 37) { throw "client profile not forwarded, exit=$($discovery.ExitCode)" }
+    } finally {
+        if (!$discovery.HasExited) { $discovery.Kill(); $discovery.WaitForExit() }
+        $discovery.Dispose()
+    }
+    Remove-Item -LiteralPath "$root/termole/termole.toml"
     Copy-Item "$PSScriptRoot/hosted_gate.js" "$root/gate.js"
     [IO.File]::WriteAllText("$root/release","wait")
     $pending = Start-HostedProbe @('--client',"$($server.Id)",'--script','gate.js',

@@ -50,6 +50,27 @@ with tempfile.TemporaryDirectory() as directory:
     clients = []
     try:
         assert server.stdout.read() == f"{server.pid}\n".encode()
+        # -E forwards the client's environment only to the child.
+        profile = root / "termole" / "termole.toml"
+        profile.parent.mkdir()
+        profile.write_text("[main]\nlocked-title=true\ntitle='discovery-active'")
+        other = root / "client"
+        (other / "termole").mkdir(parents=True)
+        (other / "termole" / "termole.toml").write_text("broken = [")
+        discovery = sp.Popen([exe, "--client", str(server.pid), "-E", "--", "/bin/sh", "-c",
+                              'test "$XDG_CONFIG_HOME" = "$PWD/client" || exit 51; '
+                              'while ! test -e discovered; do sleep .03; done; exit 37'],
+                             cwd=root, env=dict(env, XDG_CONFIG_HOME=str(other)))
+        clients.append(discovery)
+        for _ in range(200):
+            if b"discovery-active" in titles() or discovery.poll() is not None:
+                break
+            time.sleep(.02)
+        assert b"discovery-active" in titles()
+        (root / "discovered").touch()
+        assert discovery.wait(timeout=5) == 37
+        clients.remove(discovery)
+        profile.unlink()
         (root / "gate.js").write_bytes(Path(__file__).with_name("hosted_gate.js").read_bytes())
         (root / "release").write_text("wait")
         with sp.Popen([exe, "--client", str(server.pid), "--script", "gate.js",
