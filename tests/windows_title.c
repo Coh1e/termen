@@ -1,6 +1,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "gui/gdi_render.h"
 #include <termole/termole.h>
 #include "windows_input_desktop.h"
@@ -378,7 +379,22 @@ done:
     return sent!=9 || code!=0;
 }
 
-static int run_fastfetch(void)
+// The child keeps the PTY open until the parent has verified the rendered
+// pixels. Process exit alone does not guarantee that ConPTY has painted.
+static HANDLE fetch_event(DWORD pid,const wchar_t *phase,int create)
+{
+    wchar_t name[80];
+    swprintf(name,ARRAYSIZE(name),L"Local\\Termole.Fetch.%lu.%ls",pid,phase);
+    if (!create) return OpenEventW(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,name);
+    HANDLE event=CreateEventW(NULL,TRUE,FALSE,name);
+    if (event && GetLastError()==ERROR_ALREADY_EXISTS) {
+        CloseHandle(event);
+        return NULL;
+    }
+    return event;
+}
+
+static int run_fastfetch(DWORD parent)
 {
     wchar_t exe[MAX_PATH], config[MAX_PATH], command[MAX_PATH*2+32];
     DWORD a=GetEnvironmentVariableW(L"FETCH_EXE",exe,MAX_PATH);
@@ -395,8 +411,14 @@ static int run_fastfetch(void)
     else TerminateProcess(pi.hProcess,33);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
-    if (!code) Sleep(1200);
-    return (int)code;
+    if (code) return (int)code;
+    HANDLE ready=fetch_event(parent,L"ready",0);
+    HANDLE captured=fetch_event(parent,L"captured",0);
+    int verified=ready && captured && SetEvent(ready) &&
+        WaitForSingleObject(captured,4000)==WAIT_OBJECT_0;
+    if (ready) CloseHandle(ready);
+    if (captured) CloseHandle(captured);
+    return verified ? 0 : 34;
 }
 
 static int check_fastfetch(HWND window,int mono)
@@ -532,7 +554,7 @@ int main(int argc, char **argv)
         Sleep(1000);
         return 0;
     }
-    if (argc==2 && !strcmp(argv[1],"verify-fetch")) return run_fastfetch();
+    if (argc==3 && !strcmp(argv[1],"verify-fetch")) return run_fastfetch(strtoul(argv[2],NULL,10));
     if (argc==2 && !strcmp(argv[1],"verify-sixel")) {
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD mode;
@@ -602,9 +624,15 @@ int main(int argc, char **argv)
     swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\" -e \"%ls\"", exe, config, child);
     int mono=!strcmp(argv[3],"fetch-mono");
     int fetch=mono || !strcmp(argv[3],"fetch");
+    HANDLE ready=NULL,captured=NULL;
     if (fetch) {
+        DWORD parent=GetCurrentProcessId();
+        ready=fetch_event(parent,L"ready",1);
+        captured=fetch_event(parent,L"captured",1);
+        if (!ready || !captured) return 35;
         SetEnvironmentVariableW(L"NO_COLOR",mono ? L"1" : NULL);
-        wcscat(command,L" verify-fetch");
+        size_t used=wcslen(command);
+        swprintf(command+used,ARRAYSIZE(command)-used,L" verify-fetch %lu",parent);
     }
     if (console_sixel) wcscat(command,L" verify-sixel");
     else if (timer || sixel) {
@@ -651,7 +679,7 @@ int main(int argc, char **argv)
     if (!CreateProcessW(exe, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
         return 4;
     probe p = {.pid=pi.dwProcessId};
-    int samples = 0, changed = 0, minimized = 0;
+    int samples = 0, changed = 0, minimized = 0, attempts = 0;
     while (WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT) {
         p.title[0] = 0;
         EnumWindows(locate, (LPARAM)&p);
@@ -666,7 +694,11 @@ int main(int argc, char **argv)
             continue;
         }
         if (fetch) {
-            if (p.window && !samples) samples=check_fastfetch(p.window,mono);
+            if (p.window && !samples && WaitForSingleObject(ready,0)==WAIT_OBJECT_0) {
+                ++attempts;
+                samples=check_fastfetch(p.window,mono);
+                if (samples && !SetEvent(captured)) samples=-1;
+            }
             continue;
         }
         if (sixel) {
@@ -787,7 +819,14 @@ int main(int argc, char **argv)
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (custom) return code!=130 || samples!=5;
     if (full || maximized) return code || samples!=2 || changed!=2;
-    if (fetch || sixel) return code || !samples;
+    if (fetch) {
+        fprintf(stderr,"fastfetch ready=%d captures=%d verified=%d\n",
+                WaitForSingleObject(ready,0)==WAIT_OBJECT_0,attempts,samples);
+        CloseHandle(ready);
+        CloseHandle(captured);
+        return code || samples!=1;
+    }
+    if (sixel) return code || !samples;
     if (mouse) return code || samples!=9;
     if (timer) return code || !samples || !changed;
     if (grid) return code!=0 || !p.placed || (edges && samples!=2) || (pixels && !samples);
