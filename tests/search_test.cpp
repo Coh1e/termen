@@ -1,4 +1,5 @@
 #include <termole/core.h>
+#include "core/search.h"
 #include "gui/find.h"
 #include <cstdio>
 #include <cstdlib>
@@ -387,7 +388,53 @@ static void configured_words() {
     }
 }
 
+namespace termole {
+struct SearchCacheProbe {
+    static void verify() {
+        Terminal screen(80, 8, 2500);
+        for (int row = 0; row < 2000; ++row) {
+            for (int x = 0; x < 70; ++x) screen.input(U'X');
+            screen.input(U'\r');
+            screen.input(U'\n');
+        }
+        Search search;
+        termole_search_result result{};
+        auto step = [&](termole_search_action action, int64_t preferred = -1) {
+            CHECK(search.run(screen, 1, 0, result.first, action, "X", preferred, result) == TERMOLE_CORE_OK);
+            CHECK(result.total == 140000 && search.cache.size() == 65536);
+            // Verify every resident slot, including both ends of the circular window.
+            for (auto i = search.cached_end - search.cache.size(); i < search.cached_end; ++i) {
+                const auto& hit = search.cache[i % search.cache.size()];
+                const auto cell = static_cast<int64_t>((i / 70) * 80 + i % 70);
+                CHECK(hit.first == cell && hit.last == cell);
+            }
+        };
+        auto contains = [&](uint64_t i) {
+            return i >= search.cached_end - search.cache.size() && i < search.cached_end;
+        };
+        step(TERMOLE_SEARCH_UPDATE);
+        CHECK(!contains(1) && contains(139998));
+        step(TERMOLE_SEARCH_NEWER);
+        CHECK(result.position == 140000);
+        step(TERMOLE_SEARCH_NEWER);
+        CHECK(result.position == 139999 && contains(1) && !contains(139998));
+        step(TERMOLE_SEARCH_OLDER);
+        step(TERMOLE_SEARCH_OLDER);
+        CHECK(result.position == 1);
+        step(TERMOLE_SEARCH_OLDER);
+        CHECK(result.position == 2);
+        step(TERMOLE_SEARCH_UPDATE, 80030);
+        CHECK(result.position == 69970 && contains(70029) && contains(70031));
+        step(TERMOLE_SEARCH_OLDER);
+        CHECK(result.position == 69971 && result.first == 80029);
+        step(TERMOLE_SEARCH_NEWER);
+        CHECK(result.position == 69970 && result.first == 80030);
+    }
+};
+}
+
 int main() {
+    termole::SearchCacheProbe::verify();
     configured_words();
     repeat_search();
     bottom_scroll();

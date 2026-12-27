@@ -400,7 +400,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7653 | theme reports follow committed changes and reset clears only subscriptions | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过 |
 | src/vt.zig:7677 | visibility queries do not subscribe and reports track only changes | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端通过查询、重复状态、关闭订阅及复位，Windows 隐藏窗口、X11 隐藏再显示回报通过 |
 | src/vt.zig:7704 | live search retains matching content and drops overwritten results | 通过 | search | 双端通过，新增输出保留旧命中，覆盖后清空 |
-| src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | search | 双端通过 14 万命中、缓存上限和双向循环，未直接检查内部槽位 |
+| src/vt.zig:7728 | dense smart search rotates through cached ranges and wraps both ways | 通过 | search | 双端通过 14 万命中、缓存上限和双向循环。逐步核对 65536 个槽位的首尾偏移、索引 1 与 139998 的保留和淘汰，以及 70030 两侧的命中与往返定位 |
 | src/vt.zig:7764 | smart search offsets expire on overwrite, reflow, screen switch and reset | 通过 | search | 双端通过覆盖、重排、主备屏及重置 |
 | src/vt.zig:7797 | search extension preserves typed case across different UTF-8 lengths | 通过 | search | 双端通过，输入 ß 命中 ẞ，保持查询大小写和复制原文 |
 | src/vt.zig:7819 | smart search follows case across soft wraps, wide cells and history | 通过 | search | 双端通过，宽字扩展、软换行、大小写和循环导航 |

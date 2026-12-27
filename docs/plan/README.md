@@ -662,6 +662,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - `6095add` 干净 Release（`build/history/rc72pack-*`）。Windows 173 项直接通过，锁屏跳过的字体、WARP、硬件恢复和合成在隔离桌面补跑 4/4（backdrop=1，未证明真实 Acrylic）。安装副本 Ctrl+R、fastfetch、配置与边缘等 12/12，另通过宿主及 120 DPI 几何检查。Linux 123/123，解包后冒烟 7/7、配套测试 63/63。`candidate-6095add` 下 exe SHA256 `ba3a8ad7bb55d36f98a8973f1f17a51ec9aa1bb443a11656977fa07bd5f0f9fc`，tar.gz `9202fe50dfc3c347843cf23b74a55047fd094dbbf050be334b89a44f5c29468e`。宿主输入桌面探针返回 77，本轮未重测宿主 P95。
 
+  - rc73 补齐 `src/vt.zig:7728` 搜索缓存内部断言。Windows、Linux Release 和 Linux ASan/UBSan（含泄漏检测）各通过 search。仅新增测试及内部友元声明，未改变产品行为。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

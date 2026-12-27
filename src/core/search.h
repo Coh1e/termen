@@ -3,6 +3,7 @@
 
 namespace termole {
 class Search {
+    friend struct SearchCacheProbe;
     struct Range { int64_t first = -1, last = -1; };
     static constexpr size_t limit = 65536;
     std::vector<Range> cache;
