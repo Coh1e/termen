@@ -33,6 +33,8 @@ typedef struct {
     initial_window_mode mode_override;
     tui_options tui;
     bool borderless, share, keep_failed;
+    // A forwarded process may return any 32-bit status, including -1.
+    bool launch_window;
     bool pipe_io;
     bool pipe_error;
     const cli_char *const *environment;
@@ -92,7 +94,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             return 2;
         }
         options->borderless=options->legacy.borderless;
-        return hosted_mode || share_prepare(false,false) ? -1 : 1;
+        if (!hosted_mode && !share_prepare(false,false)) return 1;
+        options->launch_window=true;
+        return 0;
     }
 #endif
     bool serve=false, no_syslog=false;
@@ -443,7 +447,8 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         script_close(options->host);
         return 1;
     }
-    return -1;
+    options->launch_window=true;
+    return 0;
 invalid_env:
     fputs("termole: invalid --env, expected NAME=VALUE\n", stderr);
 invalid:

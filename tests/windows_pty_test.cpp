@@ -204,9 +204,36 @@ static void probe_launch_owners()
     }
 }
 
+// Mirror hosted.zig checkExitCodes. A repeated launch must fail with a small
+// positive status so even a client that mistakes negative codes for "run"
+// cannot keep reissuing the same command.
+static int exit_probe(const char *marker, bool pipes, bool custom, DWORD status)
+{
+    HANDLE file=CreateFileA(marker,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return 71;
+    CloseHandle(file);
+    HANDLE output=CreateFileW(L"CONOUT$",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                              nullptr,OPEN_EXISTING,0,nullptr);
+    if (output==INVALID_HANDLE_VALUE) return 72;
+    termole::win::unique_handle screen(output);
+    CONSOLE_SCREEN_BUFFER_INFO info{};
+    if (!screen || !GetConsoleScreenBufferInfo(screen.get(),&info) ||
+        info.dwSize.X!=(custom ? 55 : 80) || info.dwSize.Y!=(custom ? 12 : 24)) return 72;
+    if (custom && std::filesystem::current_path().filename()!=L"tests") return 73;
+    if (pipes) {
+        DWORD n=0;
+        if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),"\xff\0\x80",3,&n,nullptr) || n!=3 ||
+            !WriteFile(GetStdHandle(STD_ERROR_HANDLE),"diagnostic",10,&n,nullptr) || n!=10) return 74;
+    }
+    ExitProcess(status);
+}
+
 int main(int argc, char **argv)
 {
     using namespace termole::platform;
+    if (argc==6 && !std::strcmp(argv[1],"--exit-probe"))
+        return exit_probe(argv[2],!std::strcmp(argv[3],"pipes"),!std::strcmp(argv[4],"custom"),
+                          std::stoul(argv[5]));
     if (argc==2 && !std::strcmp(argv[1],"--exited-owner")) return 42;
     if (argc==3 && !std::strcmp(argv[1],"--launch-marker")) {
         termole::win::unique_handle marker(OpenEventA(EVENT_MODIFY_STATE,FALSE,argv[2]));

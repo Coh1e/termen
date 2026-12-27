@@ -691,7 +691,7 @@ static int window_entry(int argc, char **argv)
 {
     cli_options options = {0};
     int status = parse_cli(argc, argv, &options);
-    if (status >= 0) return status;
+    if (!options.launch_window) return status;
     Display *d = XOpenDisplay(NULL);
     if (!d) { free(options.owned_environment); script_close(options.host); app_log(APP_ERROR,"termole: cannot open X display\n"); return 1; }
     int screen = DefaultScreen(d), code = 1;

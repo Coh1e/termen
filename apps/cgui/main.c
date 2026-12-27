@@ -930,7 +930,7 @@ static int window_entry(int argc,wchar_t **argv)
     cli_options *cli=calloc(1,sizeof *cli);
     if (!cli) return 1;
     int status=parse_cli(argc,argv,cli);
-    if (status<0) {
+    if (cli->launch_window) {
         status=run_cli(argc,argv,cli);
         free(cli->owned_environment);
         script_close(cli->host);

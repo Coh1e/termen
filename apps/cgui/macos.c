@@ -255,7 +255,7 @@ int main(int argc, char **argv)
 {
     cli_options options = {0};
     int status = parse_cli(argc, argv, &options);
-    if (status >= 0) return status;
+    if (!options.launch_window) return status;
     setenv("TERM", "xterm-256color", 1);
     /* Start the PTY before AppKit initializes background threads. */
     bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;

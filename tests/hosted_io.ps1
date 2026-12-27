@@ -196,6 +196,38 @@ TERMOLE_VALUE='中文=a=b'
         throw 'external stream mismatch'
     }
     if ($ConsoleProbe) {
+        $null = New-Item -ItemType Directory "$root/tests"
+        [IO.File]::WriteAllText("$root/empty.toml",'')
+        foreach ($hosted in $false,$true) {
+            foreach ($pipes in $false,$true) {
+                foreach ($custom in $false,$true) {
+                    $flags = @()
+                    if ($hosted) { $flags += @('--client',"$($server.Id)") }
+                    $flags += @('-c',"$root/empty.toml")
+                    if ($custom) { $flags += @('-D','tests','-W','55x12') }
+                    if ($pipes) { $flags += @('--pipe','--stderr') }
+                    $status = if ($pipes) { 0x81234567L } elseif ($hosted) { 259 } else { 0 }
+                    $kind = if ($pipes) { 'pipes' } else { 'console' }
+                    $grid = if ($custom) { 'custom' } else { 'default' }
+                    $marker = "once-$hosted-$kind-$grid"
+                    $p = Start-HostedProbe ($flags + @('--',$ConsoleProbe,'--exit-probe',$marker,$kind,$grid,"$status"))
+                    $clients += $p
+                    $buffer = [IO.MemoryStream]::new()
+                    $copy = $p.StandardOutput.BaseStream.CopyToAsync($buffer)
+                    $errors = $p.StandardError.ReadToEndAsync()
+                    $p.StandardInput.Close()
+                    if (!$p.WaitForExit(10000)) { throw "exit probe timeout $marker" }
+                    $copy.GetAwaiter().GetResult() | Out-Null
+                    $actual = [BitConverter]::ToUInt32([BitConverter]::GetBytes($p.ExitCode),0)
+                    $bytes = [Convert]::ToHexString($buffer.ToArray())
+                    $buffer.Dispose()
+                    if ($actual -ne $status -or ($pipes -and ($bytes -cne 'FF0080' -or $errors.Result -cne 'diagnostic'))) {
+                        throw "exit probe $marker expected=$status actual=$actual stdout=$bytes stderr=$($errors.Result)"
+                    }
+                    Write-Output "$marker exit=$actual stdout=$bytes"
+                }
+            }
+        }
         $env:TERMOLE_PROBE_EXE = $Exe
         & $ConsoleProbe --direct-console
         if ($LASTEXITCODE) { throw "direct outer console failed $LASTEXITCODE" }
