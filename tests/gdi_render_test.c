@@ -257,6 +257,16 @@ static bool warp_stripes(termole_vt *vt,int ch,bool erase_middle,const termole_f
 
 static bool desktop_fonts;
 
+static int sample_ownership(HWND window,POINT origin,int w,int h)
+{
+    int owned=0;
+    for (int y=0;y<3;y++) for (int x=0;x<3;x++) {
+        POINT p={origin.x+x*(w-1)/2,origin.y+y*(h-1)/2};
+        owned+=WindowFromPoint(p)==window;
+    }
+    return owned;
+}
+
 static void check_desktop(HWND window,const uint32_t *expected,int w,int h)
 {
     if (!desktop_fonts) return;
@@ -272,17 +282,23 @@ static void check_desktop(HWND window,const uint32_t *expected,int w,int h)
     if (old && screen && ClientToScreen(window,&origin)) {
         for (int i=0;i<50 && diff;i++) {
             Sleep(20);
+            if (sample_ownership(window,origin,w,h)!=9) {
+                if (i%10==0) {
+                    fprintf(stderr,"font window obscured, retrying at (%ld,%ld)\n",origin.x,origin.y);
+                    SetWindowPos(window,HWND_TOPMOST,0,0,0,0,
+                                 SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE);
+                    UpdateWindow(window);
+                }
+                continue;
+            }
             if (!BitBlt(capture,0,0,w,h,screen,origin.x,origin.y,SRCCOPY|CAPTUREBLT) || !GdiFlush()) break;
+            if (sample_ownership(window,origin,w,h)!=9) continue;
             diff=0;
             for (int j=0;j<w*h;j++) diff+=((actual[j]^expected[j])&0xffffff)!=0;
         }
     }
     if (diff) {
-        int owned=0;
-        for (int y=0;y<3;y++) for (int x=0;x<3;x++) {
-            POINT p={origin.x+x*(w-1)/2,origin.y+y*(h-1)/2};
-            owned+=WindowFromPoint(p)==window;
-        }
+        int owned=sample_ownership(window,origin,w,h);
         fprintf(stderr,"desktop mismatches: %d of %d, window owns %d/9 sample points at (%ld,%ld)\n",
                 diff,w*h,owned,origin.x,origin.y);
     }
@@ -297,7 +313,7 @@ static void check_software_window(termole_gdi_renderer *r,const termole_frame *f
                                   const uint32_t *expected,int w,int h)
 {
     if (!desktop_fonts) return;
-    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,L"STATIC",L"Software fonts",WS_POPUP,
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,L"STATIC",L"Software fonts",WS_POPUP|SS_NOTIFY,
                                 40,160,w,h,NULL,NULL,GetModuleHandleW(NULL),NULL);
     if (!window) { check(0,"software font window"); return; }
     ShowWindow(window,SW_SHOWNOACTIVATE);
@@ -477,7 +493,7 @@ static void warp_scene(unsigned requested)
     const unsigned depth=requested ? requested : 16;
     termole_face_sizes sizes={.surface_depth=requested,.gamma_correct=1};
     termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",16,0,&sizes,(termole_zoom){0},96);
-    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"scene",WS_POPUP,
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW|(desktop_fonts ? WS_EX_TOPMOST : 0),L"STATIC",L"scene",WS_POPUP|(desktop_fonts ? SS_NOTIFY : 0),
                                 0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
     HDC dc=CreateCompatibleDC(NULL);
     BITMAPINFO info={0};

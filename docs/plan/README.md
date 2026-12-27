@@ -571,6 +571,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
+  - rc48 从干净工作树 52f7bc6 生成 0.3.0 候选，build/history/candidate-52f7bc6。Windows EXE SHA256 64c7f89346c904a4a5b767c659b69653b476bd83d7f6aa095a940cf8ed00495a，Linux tar.gz 97089cbf1bcc30731fe7124d41ce81e55ddf38664b48acf2af5191fbdc3032e0。两端校验通过，Linux 122/122，解包后 7 项与含夹具的 62 项均通过，见 rc48-linux-all.log 和 linux/{smoke-seven,package-with-fixtures}.log。Windows 独立 EXE 12/12，含 Clink、两种 PowerShell 默认与绑定、个人 TOML 显式与自动发现、fastfetch 和边缘，见 smoke-rc48-min/results.txt。
+  - Windows rc48-editors、rc48-other 首轮共 175/176，字体 8 帧 RGB 不符，复跑前 22 项再现。STATIC 默认命中透明，直接要求 WindowFromPoint 会令原先通过的 6 帧也失败，旧诊断 0/9 不能证明遮挡。测试窗口增加 SS_NOTIFY，桌面场景创建时置顶，截图前后各验九点归属，仍限 50 次且要求 14 帧全像素一致。前 22 项通过，rc48verify 全套 175/176，字体通过，合成被 ContrastPattern 遮挡。试调测试窗口层级仍见遮挡与一次零对比，已撤回。rc48-final 宿主字体与透明度各 3/3，合成再次被背景挡住。rc48-clean-desktop 原版和 rc48-desktop 更新探针均在隔离桌面 4/4，字体各 14/14，合成 127/127、127/127、0/0。未将宿主两轮合并算作单轮全过。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
