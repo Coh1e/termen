@@ -8,7 +8,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
-| spikes/core/minimal/CMakeLists.txt:38 | core_probe | 缺 MSVC | vt_adapter minimal_probe | 两端通过，原始序列及中文列宽，字符使用 View 的编码器，未运行 Contour |
+| spikes/core/minimal/CMakeLists.txt:38 | core_probe | Ubuntu 通过，缺 MSVC | vt_adapter minimal_probe | 两端通过。Ubuntu GCC 15.2 去除 /utf-8 /bigobj 并调整缓存目录，保留原 main.cpp 和五项依赖提交。原 Contour 探针 1/1，见 build/history/contour-adapter/probe.xml |
 | spikes/native-view/CMakeLists.txt:21 | native_primitives | 缺 MSVC | cview_test、t22_sdk_consumer、windows_recovery_hardware | 子窗口销毁重建、独立宿主与硬件绘制通过。MinGW 资源适配后原探针通过 WIC 快照及 620×220 断言，见 build/history/spike-compat/evidence2/native.png |
 | spikes/picker/CMakeLists.txt:25 | picker_channels | 缺 MSVC | t06_fzf、visual_fzf_interaction、visual_fzf_standalone | 实际 fzf 交互通过。MinGW 资源适配后原探针 8/8。Workspace 路径包含就绪词 space，初跑 nul 提前发送回车失败。更换路径后通过，见 build/history/spike-compat/picker2.log |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
@@ -109,7 +109,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
 | build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | 部分，组合闪烁及透明度差异见 5087、5733 |
 | build.zig:449 | test-clipboard | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |
-| build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 部分，隔离剪贴板受限，详见逐项结果 |
+| build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 原版及现版私有剪贴板已在禁用重定向的 Windows Sandbox 通过，脚本接口差异见逐项结果 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
 | build.zig:567 | test-pipe-reload | 通过 | process_reload、process_reload_shell、hosted_io | Windows 复用旧版双 PowerShell 命令，校验原始输入和 CMD 退出 43。Linux 用二进制回显进程和 /bin/sh。双端含托管跨两次重载 |
 
@@ -379,7 +379,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | sized_text | 双端通过待折行、26 字符载荷、缺省与零次数、过大次数及 65535 上限 |
 | src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，复杂簇待验 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | sized_text | 逆向矩形跨显式五列组合、数字与双宽字，逐行复制和首行高亮边界 |
-| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 部分，五列逐格选择、完整复制及整段重排通过，重排后反向选区待验 |
+| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 五列逐格选择、完整复制及整段重排通过。原坐标重排后反选不同，14 列缩为 6 列后第 2 行第 3 列至第 2 列得到“组合”，Zig 为“组合!”。见 build/history/osc66-reverse.c |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | sized_text | 双端通过，DEC 2027 两种模式下保留空格和 NBSP，重排后搜索忽略占位 |
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
 | src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
@@ -572,7 +572,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:9918 | OSC 52 keeps primary and isolated clipboard replies separate | 通过 | windows_osc52 | 隔离剪贴板、双目标回退、中文和 BEL/ST 回复通过 |
 | src/window.zig:10017 | OSC 52 delayed owner message invalidates a pending grant without publishing clipboard data | 通过 | windows_osc52 | 隔离 WM_RENDERFORMAT 保留与撤销授权通过 |
 | src/window.zig:10092 | OSC 52 clipboard limits precede allocation and failed writes preserve primary selection | 通过 | windows_osc52 | 64 KiB UTF-8 边界、超限拒绝和双写失败保留主选区通过 |
-| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制，脚本共享待验 |
+| src/window.zig:10133 | script and selection copy share Unicode clipboard blocks without publishing | 通过 | control_keys | 部分，隔离剪贴板验证选择与右击链接复制。现版没有旧 clipboardRead 和 clipboardWrite，待确认权限契约 |
 | src/window.zig:10365 | multi-button mouse capture copies to the configured targets on release in either direction | 通过 | control_keys、windows_ime、x11_target_* | 四目标双向拖选通过，Windows 模拟系统剪贴板并读回 PTY，X11 私有显示服务独立读取 |
 | src/window.zig:10369 | multi-button mouse capture and search share configured word boundaries | 通过 | windows_words、search | 隔离桌面首次绘制前后双击、Ctrl 双击与搜索扩展共用四组分隔符。两端核对查询文本 |
 | src/window.zig:10373 | multi-button mouse capture preserves quote, row and rectangle extension modes | 通过 | windows_reload、x11_selection | 两端 12 组及未闭合引号扩展通过，Windows 读选区，X11 读 PRIMARY，Windows 主选区未验证 |

@@ -381,6 +381,23 @@ Linux Debug 核心 20 项开启 ASan、UBSan 和泄漏检查。software_test 的
 
 fac2f67 后优化普通单列字符覆盖，避免先写空白再写正文，保留宽字符头尾清除。首帧诊断见 build/history/bench-ring。客户区 DC 采样在子进程写入后仍可能读到旧像素，取消窗口移动后 6 次中 1 次超过 30 秒。桌面合成采样 6 次为 216–239 ms。旧 Zig 在 125% 缩放时原点虚拟坐标 408×219，实际为 510×274，导致 bench-visible 前四轮 Zig 超时。移动到原点后重新观测到目标色块。诊断数据不用于正式判定。
 
+3b29a71 同源工作区 Release 再测。build/history/bench-physical 下 bench.c 由 T21 扩展，进程使用 Per-Monitor V2，在桌面 DC 上核对三个目标点及背景并检查窗口归属，不移动窗口或请求重绘。原始日志、rounds.log 和 samples.csv 共 63 次成功，三版交替，每次由子进程确认 80×24。首轮单列，其后每版 20 次启动、400 次按键、40 批万行，P95 取排序后向上取整的第 95 百分位。显示数据包含合成与逐点采样，不等同于程序内部渲染用时。编译路径与正式独立构建不同。
+
+| Windows 桌面实测 | 旧 C | Zig | 当前 | 已批准上限 |
+| --- | ---: | ---: | ---: | ---: |
+| 首轮 ms | 443.40 | 383.70 | 476.93 | 未清缓存，单列 |
+| 启动 P95 ms | 347.65 | 352.53 | 226.56 | 417.18 |
+| 按键 P95 ms | 41.52 | 41.93 | 41.95 | 49.82 |
+| 万行 P95 ms | 142.57 | 95.85 | 95.75 | 115.02 |
+| 两批 GUI CPU 中位 ms | 62.50 | 46.88 | 78.12 | |
+| 两批后私有内存中位 MiB | 42.59 | 84.04 | 17.85 | |
+| 句柄/线程中位 | 807/21 | 1102/22 | 249/10 | |
+
+
+3b29a71 独立工作树（build/history/clean-3b29a71）两端 Release 通过 Windows 170/170、Linux 119/119，跳过和禁用均为 0，见 build/history/rc3-win.xml、rc3-linux.xml。Linux 核心 ASan、UBSan 与泄漏检查复跑 20/20（rc3-san.xml）。rc3-compare 两份 20000 步快照日志 SHA256 同为 1c899f5cc62612990978e7a20762a3b30feb1b2c6d29bf30811c2e007d7e4f85。Windows bench-physical/million.log 每万行验证一帧，100 批均通过，从第一批到第 100 批私有内存 18501632→18538496 B、句柄 249→249、线程 10→11。
+
+两端 release_artifact 候选在 build/history/candidate-3b29a71。Windows termole.exe SHA256 164dc30809d617e56e8986e44364015974616a015b7d49800b0466beab0589fd，普通目录同哈希单文件精简 PATH 下验证 fastfetch 彩色、单色、边缘、Clink 和两版 PowerShell 默认与显式 Ctrl+R，8/8（smoke-rc3）。Linux tar.gz SHA256 70dbfb6849b0e0e789185a4af9fc52f437dfd0db55118256ef713c25dd266c39，解出唯一程序逐字节一致，PATH=/usr/bin:/bin 通过 X11 冒烟 5/5（linux/smoke.xml）。该 Windows 单文件 --check-config 自动发现、用户目录和 AppData 两份 TOML 均返回 0，诊断为空。未发布，未验证远端回下载。
+
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
