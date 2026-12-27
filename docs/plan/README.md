@@ -606,6 +606,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc58 复现双端托管 -L 返回 2，独立应用标识正确但托管无法启动。共用参数校验补上 -L/--login-shell、-a/--app-id/--class 及已有等号形式。登录探针验证默认、TOML、短长参数、管道不改 argv[0]，保留中文、空参数、引号和尾反斜杠。几何矩阵增加 Windows IPropertyStore 与 X11 WM_CLASS 实测。双端各三轮通过，见 build/history/rc58-before-*、rc58id-*、rc58fix-geo.log、rc58fix-linux-geo.log。
 
+  - rc58pack 干净 4043724，Linux 122/122，归档 SHA256 5C7A278AD9C9412E11BFCC1DC27ABE5C10775D4DABB0A10267062955BF887A6E 解包独立 7/7、带夹具 62/62。Windows EXE SHA256 F31E5A2F138DAB96E8FBC04998C029C07DA62E106B14EDFCD8035C31D6EF1638。宿主 161 项通过、4 项跳过、12 项失败或超时；12 项原机重试仍失败。隔离桌面分别补测 4/4（backdrop=1）、12/12 通过。安装副本最小 PATH 下 7/12，另 5 项 Ctrl+R 功能断言通过后关窗超时，隔离桌面用相同 EXE 复测 5/5 通过。安装 hosted_io 和 12 组几何及应用标识通过。宿主问题未关闭，不能计作首轮全绿。证据见 build/history/rc58pack-*、rc58-retry.*、rc58-12-desktop、rc58-installed-desktop、smoke-rc58pack-min、candidate-4043724。
+  - 宿主私有桌面对照 94c4d07 和 4043724 均复现 PowerShell 历史回放后关窗超时。无 Termole 依赖的 rc58-native.c 用 STATIC 父子窗口复现 DestroyWindow 逾 245 秒未返回，等待链显示同进程线程等待，根因待查。见 build/history/rc58-*-close.log、rc58-native.log。旧 Zig 27E2001 实测独立和托管 -H/--hold 子进程写标记后留窗，关闭后分别返回原 0 和 37；与 --pipe 两种顺序和 --js 组合共六组返回 2。见 rc58-hold*.log，现版未实现。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
