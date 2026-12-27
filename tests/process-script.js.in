@@ -24,7 +24,34 @@ termole.on("ready", () => {
   termole.set("environment.TERMOLE_RUN_TEST","81");
   let active=false, pending=8;
   setTimeout(() => {active=true;},1);
-  function finish() { if (--pending===0) termole.set("scrollback.multiplier",9); }
+  function finish() {
+    if (--pending!==0) return;
+    // Use a valid executable before the NUL so silent truncation would launch it.
+    const snapshot = new Uint8Array([52,50,13,10]);
+    let reports = 0;
+    function report(r) {
+      ++reports;
+      termole.set("scrollback.multiplier",
+        reports===1 && r.done && !r.error && r.code===42 ? 9 : 99);
+    }
+    for (const [command, error] of [
+      ["invalid\0command", "TypeError"],
+      [cmd+"retry\0ignored", "TypeError"],
+      ["termole-missing-pipe-recipient.exe", "InternalError"]
+    ]) {
+      let failure;
+      try {
+        termole.run(command, snapshot, () => {
+          ++reports;
+          unexpected();
+        });
+      } catch (e) { failure=e; }
+      check(failure?.name===error && !reports, "failed launch sent a report or wrong exception");
+      check(snapshot.join(",")==="52,50,13,10", "failed launch modified snapshot");
+    }
+    termole.run(cmd+"retry",snapshot,report);
+    snapshot.fill(0);
+  }
   const id=termole.run(cmd+"both", r => {
     check(active && r.done && r.code===37 && r.error===null, "result or timer");
     for (const [data,first] of [[r.stdout,128],[r.stderr,255]]) {

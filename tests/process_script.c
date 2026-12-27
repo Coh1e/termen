@@ -33,6 +33,11 @@ static int child(const char *mode)
     _setmode(1,_O_BINARY);
     _setmode(2,_O_BINARY);
 #endif
+    if (!strcmp(mode,"retry")) {
+        char input[5];
+        return fread(input,1,sizeof input,stdin)==4 && feof(stdin) &&
+            !memcmp(input,"42\r\n",4) ? 42 : 43;
+    }
     if (!strcmp(mode,"tree")) {
         FILE *out=fopen(getenv("TERMOLE_TREE_TEST"),"wx");
         if (!out) return 2;

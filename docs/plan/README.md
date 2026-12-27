@@ -688,6 +688,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc80 T26 按已确认契约补回两组。独立 `-- PROGRAM` 传入含空格参数，目标停留 3500 ms，等待期间按旧 1000×640 捕获、至少 8 色及明暗像素各超过 100 的阈值验图，然后核对自然退出、时长、状态 0 和窗口消失。CREATE_NEW_CONSOLE 下 `--pipe -e` 返回 0，旧 `--stdio` 返回 2。15 组本地 90/90，`da7428e` 候选安装副本仅系统 PATH 连续 3 轮 270/270，见 build/history/rc80-{t26,package}.log。
 
+  - rc81 对齐 `src/session.zig:1806`。在脚本入口连续验证含 NUL 的非法命令、可执行前缀后的 NUL、缺失接收器，三次失败均保留四字节输入且不回调。用同一 Uint8Array 重试后立刻清零，接收器核对 `42\r\n` 和 EOF，仅一次成功回调返回 42。Windows、Linux Release 各 3/3，Linux ASan/UBSan 含泄漏检测 2/2。`build/history/rc81-controls.py` 正例退出 0，截断、改写、重复和提前报告四种反例各退出 4。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
