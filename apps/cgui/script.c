@@ -1057,6 +1057,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
                           !strncmp(key, "main.", 5) ? "main" :
                           !strncmp(key, "csd.", 4) ? "csd" :
                           !strncmp(key, "tweak.", 6) ? "tweak" :
+                          !strncmp(key, "cursor.", 7) ? "cursor" :
                           !strncmp(key, "environment.", 12) ? "environment" :
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "mouse-bindings.", 15) ? "mouse-bindings" :

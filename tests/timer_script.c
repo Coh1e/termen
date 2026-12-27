@@ -33,6 +33,7 @@ int main(void)
     script_host *host=NULL,*candidate=NULL;
     const script_io io={.send=capture};
     CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
+    CHECK(cfg.style.beam==1 && !cfg.style.beam_points);
     script_bind(host,&cfg);
     app_log_route(record,NULL);
     CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
@@ -63,6 +64,16 @@ int main(void)
         } else CHECK(update==SCRIPT_NONE);
     }
     CHECK(script_wait(host,5000)==5000);
+    CHECK(script_queue(host,"ready",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.style.beam==4);
+    cfg=next;
+    CHECK(script_queue(host,"promptStart",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&next)==SCRIPT_NONE && cfg.style.beam==4);
+    CHECK(script_queue(host,"inputStart",80,24));
+    script_tick(host,&io);
+    CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.has_title && next.style.beam==4);
     CHECK(script_queue(host,"reload",80,24));
     script_tick(host,&io);
     CHECK(script_take(host,&next)==SCRIPT_NONE);

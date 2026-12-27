@@ -3,6 +3,13 @@ function rejects(fn) {
     throw Error("expected failure");
 }
 rejects(() => termole.reload());
+termole.set("cursor.beam-thickness","1px");
+termole.on("ready",()=>termole.set("cursor.beam-thickness","4px"));
+termole.on("promptStart",()=>{
+    termole.set("cursor.beam-thickness","1px");
+    termole.set("cursor.beam-thickness","-1px");
+});
+termole.on("inputStart",()=>termole.set("main.title","native title only"));
 for (const value of [-1,2**31,NaN,Infinity,"10"]) rejects(() => setTimeout(()=>{},value));
 rejects(() => setInterval(null));
 const handled=Promise.reject("handled later");

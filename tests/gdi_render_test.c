@@ -157,7 +157,41 @@ static void label_suffixes(HDC dc)
     termole_gdi_destroy(r);
 }
 
-static bool read_surface(win_surface *s,unsigned depth)
+static bool matches_upload(const D3D11_MAPPED_SUBRESOURCE *map,const win_surface *s,
+                           const uint32_t *expected)
+{
+    double linear[256];
+    for (unsigned i=0;i<256;i++) {
+        double x=i/255.0;
+        linear[i]=x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4);
+    }
+    for (int y=0;y<s->height;y++) {
+        const uint32_t *row=(const uint32_t *)((const BYTE *)map->pData+y*map->RowPitch);
+        for (int x=0;x<s->width;x++) {
+            unsigned rgb=expected[y*s->width+x]&0xffffff;
+            if (s->depth==8) {
+                if ((row[x]&0xffffff)!=rgb) return false;
+                continue;
+            }
+            for (int c=0;c<4;c++) {
+                unsigned channel=c==3 ? 255 : (rgb>>(16-c*8))&255;
+                if (s->depth==10) {
+                    unsigned max=c==3 ? 3 : 1023;
+                    unsigned actual=(row[x]>>(c*10))&max;
+                    if (actual!=(channel*max+127)/255) return false;
+                } else {
+                    unsigned bits=((const uint16_t *)row)[4*x+c];
+                    int e=bits>>10;
+                    double value=ldexp((bits&1023)+(e ? 1024 : 0),e ? e-25 : -24);
+                    if (fabs(value-linear[channel])>0.0005) return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+static bool read_surface_pixels(win_surface *s,unsigned depth,const uint32_t *expected)
 {
     ID3D11Texture2D *texture=NULL,*read=NULL;
     if (FAILED(IDXGISwapChain_GetBuffer(s->chain,0,&IID_ID3D11Texture2D,(void **)&texture))) return false;
@@ -177,7 +211,8 @@ static bool read_surface(win_surface *s,unsigned depth)
         else {
             uint32_t *first=mapped.pData;
             uint32_t *last=(uint32_t *)((BYTE *)mapped.pData+(s->height-1)*mapped.RowPitch);
-            if (depth==16) {
+            if (expected) ok=matches_upload(&mapped,s,expected);
+            else if (depth==16) {
                 uint16_t *red=(uint16_t *)first,*blue=(uint16_t *)last+4*(s->width-1);
                 ok=red[0]==0x3c00 && !red[1] && !red[2] && red[3]==0x3c00 &&
                    !blue[0] && !blue[1] && blue[2]==0x3c00 && blue[3]==0x3c00;
@@ -189,6 +224,110 @@ static bool read_surface(win_surface *s,unsigned depth)
     if (read) ID3D11Texture2D_Release(read);
     ID3D11Texture2D_Release(texture);
     return ok;
+}
+
+static bool read_surface(win_surface *s,unsigned depth)
+{
+    return read_surface_pixels(s,depth,NULL);
+}
+
+static void warp_scene(unsigned requested)
+{
+    enum { w=180,h=96 };
+    const unsigned depth=requested ? requested : 16;
+    termole_face_sizes sizes={.surface_depth=requested,.gamma_correct=1};
+    termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",16,0,&sizes,(termole_zoom){0},96);
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"scene",WS_POPUP,
+                                0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=w,.biHeight=-h,
+                                     .biPlanes=1,.biBitCount=32};
+    uint32_t *pixels=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    HGDIOBJ old=bitmap ? SelectObject(dc,bitmap) : NULL;
+    termole_vt *vt=NULL;
+    const termole_frame *snapshot=NULL;
+    if (!r || !window || !old || termole_vt_create(12,4,&vt)!=TERMOLE_CORE_OK) {
+        check(0,"WARP scene setup");
+        goto done;
+    }
+    int cw=(int)termole_gdi_cell_width(r),ch=(int)termole_gdi_cell_height(r);
+    const char data[]="\033[3;2H\033P7q#1;2;100;0;0!8~#2;2;0;0;100!8~\033\\"
+        "\033]12;#ff00ff\a\033[2 q\033[1;2H\033[38;2;255;255;255mH\033[1;5H😀\033[2;2H  \033[2;8H";
+    if (cw*12>w || ch*4>h || termole_vt_resize_grid(vt,12,4,cw,ch)!=TERMOLE_CORE_OK ||
+        termole_vt_feed(vt,data,sizeof data-1)!=TERMOLE_CORE_OK ||
+        termole_vt_select_range(vt,1,1,1,2,1)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(vt,&snapshot)!=TERMOLE_CORE_OK || !snapshot->extended) {
+        check(0,"WARP image frame");
+        goto done;
+    }
+    termole_style style={.selection_bg=0x00ff00,.has_selection_bg=1,.cursor_dpi=96};
+    termole_gdi_colors(r,0xffffff,0x256ded);
+    termole_gdi_style(r,&style);
+    win_surface *s=termole_gdi_surface(r);
+    if (!win_surface_draw(s,window,pixels,160,84,depth,1,D3D_DRIVER_TYPE_WARP) ||
+        !SetWindowPos(window,NULL,0,0,w,h,SWP_NOZORDER|SWP_NOACTIVATE)) {
+        check(0,"WARP scene resize");
+        goto done;
+    }
+    IDXGISwapChain *chain=s->chain;
+    termole_frame frame=*snapshot;
+    termole_cell cells[48];
+    memcpy(cells,frame.cells,sizeof cells);
+    frame.cells=cells;
+    static uint32_t base[w*h];
+    for (int step=0;step<10;step++) {
+        frame.extended=step==5 || step==6 ? snapshot->extended : NULL;
+        frame.cursor_row=step ? 1 : 0;
+        frame.cursor_column=step ? 7 : 1;
+        frame.cursor_code=step>=8 ? 6 : 2;
+        if (step>=8) {
+            style.beam=step==8 ? 1 : 4;
+            termole_gdi_style(r,&style);
+        }
+        cells[25]=snapshot->cells[25];
+        if (step==2 || step==3) cells[25]=(termole_cell){.width=1,.foreground=0xff0000,
+            .background_is_default=1,.codepoint_count=1,.codepoints={step==2 ? 'A' : 'B'}};
+        termole_gdi_present(r,window,dc,&frame,1,w,h);
+        if (s->chain!=chain || s->depth!=depth || s->width!=w || s->height!=h ||
+            !termole_gdi_replay(r,dc,w,h) || !GdiFlush() || !read_surface_pixels(s,depth,pixels)) {
+            fprintf(stderr,"WARP mismatch depth=%u step=%d\n",requested,step);
+            check(0,"all swap chain pixels match composited frame");
+            goto done;
+        }
+        if (step==1) memcpy(base,pixels,sizeof base);
+        if (step==2 || step==3) {
+            size_t row=w*ch;
+            check(!memcmp(base,pixels,2*row*4) && memcmp(base+2*row,pixels+2*row,row*4) &&
+                  !memcmp(base+3*row,pixels+3*row,sizeof base-3*row*4),"edit changes only row three");
+        }
+        if (step==4 || step==7) check(!memcmp(base,pixels,sizeof base),"removal restores original frame");
+        if (step==5 || step==6) {
+            int sx=(2*ch+2)*w+cw;
+            check((pixels[sx+2]&0xffffff)==0xff0000 && (pixels[sx+10]&0xffffff)==255,"red and blue Sixel");
+            check((pixels[0]&0xffffff)==0x256ded && (pixels[w*h-1]&0xffffff)==0x256ded &&
+                  (pixels[(ch+1)*w+cw+1]&0xffffff)==0x00ff00 &&
+                  (pixels[(ch+1)*w+7*cw+1]&0xffffff)==0xff00ff,"WARP margins, selection and cursor");
+            int white=0,yellow=0;
+            for (int y=0;y<ch;y++) for (int x=cw;x<6*cw;x++) {
+                uint32_t p=pixels[y*w+x];
+                unsigned red=(p>>16)&255,green=(p>>8)&255,blue=p&255;
+                white+=x<2*cw && red>180 && green>180 && blue>180;
+                yellow+=x>=4*cw && red>180 && green>100 && blue<100;
+            }
+            check(white>=4 && yellow>=4,"white glyph and color emoji");
+        }
+        if (step>=8) check((pixels[(ch+1)*w+7*cw+2]&0xffffff)==(step==8 ? 0x256ded : 0xff00ff),
+                          "beam thickness invalidates pixels");
+    }
+done:
+    if (vt) termole_vt_free(vt);
+    if (r) termole_gdi_destroy(r);
+    if (old) SelectObject(dc,old);
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    if (window) DestroyWindow(window);
 }
 
 /* Recover the linear contribution from the premultiplied sRGB DIB that
@@ -759,6 +898,10 @@ int main(int argc, char **argv)
     fractional_grid();
     fractional_ink();
     surface_probe();
+    warp_scene(8);
+    warp_scene(10);
+    warp_scene(16);
+    warp_scene(0);
     recovery_probe();
     alpha_coverage_probe();
     composition_probe(0);
