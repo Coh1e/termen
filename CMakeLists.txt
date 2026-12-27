@@ -764,6 +764,16 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${qjs_archive}")
 # QuickJS passes NUL-terminated strings to the loader. Check the full JS
 # string before either import path discards the length.
 file(READ "${quickjs_dir}/quickjs.c" engine)
+# M4 packs four bytecodes into an int consumed by va_arg(ap, int).
+# Shift the high byte as unsigned before converting the packed value back.
+set(m4 "((op1) | ((op2) << 8) | ((op3) << 16) | ((op4) << 24))")
+string(FIND "${engine}" "${m4}" m4_position)
+if(m4_position EQUAL -1)
+  message(FATAL_ERROR "Review the QuickJS M4 shift fix for this version")
+endif()
+string(REPLACE "${m4}"
+  "((int)((op1) | ((op2) << 8) | ((op3) << 16) | ((unsigned)(op4) << 24)))"
+  engine "${engine}")
 foreach(binding IN ITEMS cname filename)
   if(binding STREQUAL "cname")
     set(conversion JS_AtomToCString)

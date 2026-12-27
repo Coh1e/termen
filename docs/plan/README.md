@@ -615,6 +615,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc60 在真实 XCompose 路径复现 183 字节提交丢失（退出 181）。X11 遇 XBufferOverflow 按所需长度重试同一事件，限于 PTY 输入队列上限。128、129、183 字节及后续单次按键，真实 Fcitx 拼音、键盘和会话各三轮通过。LeakSanitizer 发现 x11_selection 早退未关显示连接（62977 字节），现已统一关闭。扩测 14 项时 11 项通过，3 项对话框触发 QuickJS M4 有符号移位，见 build/history/rc60before-*、rc60bounds-*、rc60-allsan.log。
 
+  - rc60 QuickJS 2026-06-04 的 M4 打包高字节时，UBSan 报告 168 左移 24 位超出 int。仅在生成引擎时以 unsigned 移位再转回可变参数读取的 int，保留上游原包及校验。Linux ASan、UBSan halt_on_error 和泄漏检查下 13 项 X11 用例及 session_contract 三轮 42/42，无运行时错误，见 build/history/rc60-fixed.log。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
