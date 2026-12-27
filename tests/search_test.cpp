@@ -184,6 +184,75 @@ static void bottom_scroll() {
     CHECK(t.visible()=="3\n4");
 }
 
+static void search_bindings() {
+    Fixture t(20,4);
+    t.feed("a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nj\r\nk\r\nl");
+    termole_find f{};
+    termole_shortcuts keys{};
+    constexpr unsigned F1=112, left=37, right=39, home=36, end=35, del=46, back=8;
+    constexpr unsigned shift=1, alt=2, ctrl=4;
+    const uint8_t actions[]={MODE_SCROLLBACK_UP_LINE,MODE_SCROLLBACK_DOWN_LINE,
+        MODE_SCROLLBACK_UP_HALF_PAGE,MODE_SCROLLBACK_DOWN_HALF_PAGE,MODE_SCROLLBACK_HOME,MODE_SCROLLBACK_END};
+    for (auto action:actions) {
+        auto &m=keys.modes;
+        m.bindings[m.count]={static_cast<uint16_t>(F1+m.count),0,action};
+        ++m.count;
+    }
+    auto apply=[&](int op,const std::string &s="") {
+        CHECK(op>0 && find_apply(t.vt,&f,op,s.data(),s.size(),-1));
+    };
+    auto press=[&](unsigned key,unsigned mods=0) { apply(find_binding(&keys,key,mods)); };
+    auto check=[&](const char *query,size_t cursor) {
+        CHECK(f.active && std::string(f.query,f.length)==query && f.cursor==cursor);
+    };
+    const struct { unsigned key, mods; char first; } scroll[]={
+        {F1+5,0,'i'},{F1+1,0,'i'},{33,shift,'e'},{F1,0,'d'},{F1+1,0,'e'},
+        {F1+2,0,'c'},{F1+3,0,'e'},{F1+4,0,'a'},{F1,0,'a'},{34,shift,'e'},{F1+5,0,'i'}
+    };
+    apply(FIND_BEGIN);
+    apply(FIND_INSERT,"kl");
+    press(left);
+    for (auto step:scroll) {
+        press(step.key,step.mods);
+        CHECK(t.visible().at(0)==step.first);
+        check("kl",1);
+    }
+    press(27);
+    t.feed("\033[?1049h");
+    apply(FIND_BEGIN);
+    apply(FIND_INSERT,"alt");
+    for (auto step:scroll) {
+        press(step.key,step.mods);
+        check("alt",3);
+        CHECK(!f.hit.scroll_offset);
+    }
+    press(27);
+    t.feed("\033[?1049l");
+    apply(FIND_BEGIN);
+    const char *phrase="中e\u0301 🦀z";
+    apply(FIND_INSERT,phrase);
+    const struct { unsigned key, mods; size_t cursor; const char *query; } edits[]={
+        {end,0,12,phrase},{del,0,12,phrase},{left,ctrl,7,phrase},{'B',alt,0,phrase},
+        {back,0,0,phrase},{right,0,3,phrase},{'F',ctrl,6,phrase},{'B',ctrl,3,phrase},
+        {left,0,0,phrase},{right,ctrl,7,phrase},{'F',alt,12,phrase},{'A',ctrl,0,phrase},
+        {del,0,0,"e\u0301 🦀z"},{right,0,3,"e\u0301 🦀z"},{back,0,0," 🦀z"},
+        {'E',ctrl,6," 🦀z"},{back,ctrl,1," "},{'U',ctrl,0,""},{del,0,0,""},{back,0,0,""}
+    };
+    for (auto step:edits) {
+        press(step.key,step.mods);
+        check(step.query,step.cursor);
+    }
+    for (bool use_alt:{false,true}) {
+        apply(FIND_INSERT,phrase);
+        press(home);
+        press(use_alt?'D':del,use_alt?alt:ctrl);
+        check("🦀z",0);
+        press('K',ctrl);
+        check("",0);
+    }
+    press(27);
+}
+
 static void editor() {
     Fixture t(24, 4);
     termole_find f{};
@@ -295,6 +364,7 @@ int main() {
     configured_words();
     repeat_search();
     bottom_scroll();
+    search_bindings();
     editor();
     extensions();
     restoration();
