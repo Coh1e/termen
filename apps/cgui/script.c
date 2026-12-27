@@ -528,6 +528,12 @@ static JSValue unlisten(JSContext *ctx,JSValueConst self,int argc,JSValueConst *
     return JS_UNDEFINED;
 }
 
+static bool session_field(JSContext *ctx,JSValueConst obj,const char *name,JSValue value)
+{
+    // Build a data snapshot without invoking setters on Object.prototype.
+    return !JS_IsException(value) && JS_DefinePropertyValueStr(ctx,obj,name,value,JS_PROP_C_W_E)>0;
+}
+
 static JSValue session_info(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
 {
     (void)self;
@@ -541,13 +547,13 @@ static JSValue session_info(JSContext *ctx,JSValueConst self,int argc,JSValueCon
     if (!io->info(io->view,&data)) return JS_ThrowInternalError(ctx,"session query failed");
     JSValue obj=JS_NewObject(ctx);
     if (JS_IsException(obj)) return obj;
-    if (JS_SetPropertyStr(ctx,obj,"id",JS_NewInt32(ctx,1))<0 ||
-        JS_SetPropertyStr(ctx,obj,"cols",JS_NewInt32(ctx,data.cols))<0 ||
-        JS_SetPropertyStr(ctx,obj,"rows",JS_NewInt32(ctx,data.rows))<0 ||
-        JS_SetPropertyStr(ctx,obj,"visible",JS_NewBool(ctx,data.visible))<0 ||
-        JS_SetPropertyStr(ctx,obj,"alternateScreen",JS_NewBool(ctx,data.alternate))<0 ||
-        JS_SetPropertyStr(ctx,obj,"title",*data.title ? JS_NewString(ctx,data.title) : JS_NULL)<0 ||
-        JS_SetPropertyStr(ctx,obj,"directoryUri",*data.directory ? JS_NewString(ctx,data.directory) : JS_NULL)<0) {
+    if (!session_field(ctx,obj,"id",JS_NewInt32(ctx,1)) ||
+        !session_field(ctx,obj,"cols",JS_NewInt32(ctx,data.cols)) ||
+        !session_field(ctx,obj,"rows",JS_NewInt32(ctx,data.rows)) ||
+        !session_field(ctx,obj,"visible",JS_NewBool(ctx,data.visible)) ||
+        !session_field(ctx,obj,"alternateScreen",JS_NewBool(ctx,data.alternate)) ||
+        !session_field(ctx,obj,"title",*data.title ? JS_NewString(ctx,data.title) : JS_NULL) ||
+        !session_field(ctx,obj,"directoryUri",*data.directory ? JS_NewString(ctx,data.directory) : JS_NULL)) {
         JS_FreeValue(ctx,obj);
         return JS_EXCEPTION;
     }

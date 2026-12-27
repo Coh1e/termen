@@ -15,7 +15,12 @@ rejects(() => termole.on("not-an-event", () => {}));
 const first = termole.on("ready", e => {
     termole.off(first);
     termole.off(skip);
-    termole.on("ready", () => termole.send("later"));
+    termole.on("ready", () => {
+        const info = termole.sessionInfo();
+        check(!info.visible && info.alternateScreen);
+        check(info.title === null && info.directoryUri === null);
+        termole.send("later");
+    });
     throw Error("intentional listener failure");
 });
 const skip = termole.on("ready", () => termole.send("skipped"));
@@ -23,10 +28,30 @@ const main = termole.on("ready", async e => {
     termole.off(main);
     await 0;
     check(e.type === "ready" && e.cols === 20 && e.rows === 2);
-    const info = termole.sessionInfo();
+    const fields = ["id", "cols", "rows", "visible", "alternateScreen", "title", "directoryUri"];
+    for (const name of fields)
+        Object.defineProperty(Object.prototype, name, {
+            configurable: true,
+            set() { throw Error("inherited session setter " + name); }
+        });
+    let info;
+    try {
+        info = termole.sessionInfo();
+        for (const name of fields) {
+            const desc = Object.getOwnPropertyDescriptor(info, name);
+            check(desc && desc.enumerable && desc.writable && desc.configurable);
+        }
+    } finally {
+        for (const name of fields) delete Object.prototype[name];
+    }
     check(info.cols === 20 && info.rows === 2 && info.visible && !info.alternateScreen);
     check(info.title === "窗口" && termole.sessionInfo(info.id).directoryUri === "file:///D:/demo");
-    for (const id of [0, -1, 1.5, "1", null]) rejects(() => termole.sessionInfo(id));
+    for (const id of [0, -1, 1.5, "1", null, 999]) rejects(() => termole.sessionInfo(id));
+    rejects(() => termole.sessionInfo(info.id, 1));
+    let rejected = false;
+    try { termole.send(new Uint8Array(257)); }
+    catch (err) { rejected = err.message === "cannot queue terminal input"; }
+    check(rejected);
     check(termole.text() === "hello 世界\nlast");
     check(termole.text("visible") === termole.text());
     check(termole.text("scrollback") === "history\nhello 世界\nlast");
@@ -85,4 +110,7 @@ termole.on("commandEnd", e => {
     check(e.error === "failure" && e.exitCode === null);
     termole.send(e.error);
 });
-termole.on("reload", () => termole.send(termole.text("command-output")));
+termole.on("reload", () => {
+    rejects(() => termole.sessionInfo());
+    termole.send(termole.text("command-output"));
+});

@@ -214,7 +214,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:2670 | script shortcuts reject duplicates, system keys and conflicting changes | 通过 | command_script | 双端通过，重复按键、系统保留键及配置冲突 |
 | src/script.zig:2698 | script setting names reject isolated surrogates without restricting explicit byte bindings | 通过 | command_script | 双端通过，孤立代理项拒绝、显式字节和有效代理对保留 |
 | src/script.zig:2719 | failed callback cannot remove a live text binding or reuse its chord | 通过 | command_script | 双端通过，回调失败保留 F7 文本并拒绝复用 |
-| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话元数据、文本、反向与矩形选区、二进制输入通过。跨会话、窗口模式与队列错误待补 |
+| src/script.zig:2742 | session callbacks expose VT snapshots, selection and length-delimited UTF-8 input | 通过 | session_script、windows_reload、x11_wheel_reload | 双端当前会话快照自有字段、元数据变化与查询失败、文本、反向与矩形选区、二进制输入及拒收后恢复通过。跨会话、窗口模式与远端命令队列满待补 |
 | src/script.zig:2868 | reload requests are deferred, coalesced and discarded on callback error | 通过 | timer_script、windows_script_timer、x11_script_timer | 双端通过 |
 | src/script.zig:2899 | events coalesce dimensions, isolate errors and allow cancellation while dispatching | 通过 | command_script | 双端通过，尺寸合并、异常隔离和派发中注销 |
 | src/script.zig:2936 | shell events own their data until dispatch, cancellation or teardown | 通过 | session_script | 双端通过，覆盖源缓冲清空、派发中注销、缺省退出码、关闭时仍有事件排队 |

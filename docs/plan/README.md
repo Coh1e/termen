@@ -385,6 +385,8 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 - Linux X11 已接入可选的系统 libsystemd sd-bus。Windows 41/41、WSL Linux 46/46，见 `build/theme-win.log` 和 `build/theme-linux.log`。`x11_notification` 在 dbus-run-session 与 Xvfb 内启动模拟通知服务和真实 Termole、PTY 子进程，核对中文、正文转义、按钮、过期编号、点击与关闭顺序、超时、取消后迟到的服务应答。服务收到 3 条通知和对 17、19 的关闭请求，见 `build/desktop.log`。另由 `x11_wheel_reload` 禁用会话总线验证脚本独立工作。WSL 本机 libsystemd0 259.5-0ubuntu3.4。真实桌面服务的显示、焦点及人工点击仍未验收。
 
+  - rc45 对照 src/script.zig:2742。两端复现 Object.prototype.id setter 中断 sessionInfo，修复为直接定义七个可枚举、可写、可配置的自有属性。补验隐藏备用屏、空标题和目录、查询失败、非法参数、拒绝 257 字节输入后继续发送。双端 Release 各三轮和 Linux ASan/UBSan 三轮通过。Linux 全量 122/122，Windows 首轮 174/176，字体桌面像素与独立 fzf 最终退出失败，隔离桌面四项通过。加窗口采样归属诊断后宿主两项各复跑三轮通过，首次原因未定。见 build/history/rc45-{linux-all,editors,other,font,san}.log。
+
 ## Server 与 IPC
 
 Windows 托管请求按分隔字段划出环境块，在交给 PTY 前校验完整双 NUL 结尾和每项名称。`terminal_environment`、`hosted_io`、`server_ready` 两端各 3 项通过（build/history/snapshot-block.xml、build/snapshot-block-linux.xml），Windows 另验旧 Zig 六种非法输入、空块和真实子进程中的盘符变量。

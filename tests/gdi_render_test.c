@@ -277,7 +277,15 @@ static void check_desktop(HWND window,const uint32_t *expected,int w,int h)
             for (int j=0;j<w*h;j++) diff+=((actual[j]^expected[j])&0xffffff)!=0;
         }
     }
-    if (diff) fprintf(stderr,"desktop mismatches: %d of %d\n",diff,w*h);
+    if (diff) {
+        int owned=0;
+        for (int y=0;y<3;y++) for (int x=0;x<3;x++) {
+            POINT p={origin.x+x*(w-1)/2,origin.y+y*(h-1)/2};
+            owned+=WindowFromPoint(p)==window;
+        }
+        fprintf(stderr,"desktop mismatches: %d of %d, window owns %d/9 sample points at (%ld,%ld)\n",
+                diff,w*h,owned,origin.x,origin.y);
+    }
     check(!diff,"desktop RGB matches font frame");
     if (old) SelectObject(capture,old);
     if (image) DeleteObject(image);

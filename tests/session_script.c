@@ -15,6 +15,20 @@ static char *read_snapshot(void *vt,enum script_text source,size_t *size)
     return NULL;
 }
 
+static bool alternate_metadata(void *view,script_info *out)
+{
+    (void)view;
+    out->alternate=true;
+    return true;
+}
+
+static bool unavailable(void *view,script_info *out)
+{
+    (void)view;
+    (void)out;
+    return false;
+}
+
 static bool metadata(void *view,script_info *out)
 {
     (void)view;
@@ -60,11 +74,15 @@ int main(void)
     script_tick(host,&io);
     CHECK(script_wait(host,1000)==1000);
     CHECK(script_queue(host,"ready",20,2));
-    script_tick(host,&io);
+    script_io changed_io=io;
+    changed_io.visible=false;
+    changed_io.info=alternate_metadata;
+    script_tick(host,&changed_io);
     const char result[]="\r\n\033]133;C\aresult\033]133;D\a";
     CHECK(termole_vt_feed(vt,result,sizeof result-1)==TERMOLE_CORE_OK);
     CHECK(script_queue(host,"reload",20,2));
-    script_tick(host,&io);
+    changed_io.info=unavailable;
+    script_tick(host,&changed_io);
     termole_vt_reset_shell_events(vt,1);
     startup_config other={0};
     script_host *peer=NULL;
