@@ -248,18 +248,28 @@ static void warp_scene(unsigned requested)
     HGDIOBJ old=bitmap ? SelectObject(dc,bitmap) : NULL;
     termole_vt *vt=NULL;
     const termole_frame *snapshot=NULL;
+    termole_vt *shifted=NULL;
+    const termole_frame *moved=NULL;
     if (!r || !window || !old || termole_vt_create(12,4,&vt)!=TERMOLE_CORE_OK) {
         check(0,"WARP scene setup");
         goto done;
     }
     int cw=(int)termole_gdi_cell_width(r),ch=(int)termole_gdi_cell_height(r);
-    const char data[]="\033[3;2H\033P7q#1;2;100;0;0!8~#2;2;0;0;100!8~\033\\"
+    const char data[]="\033[3;2H\033P7;1q#1;2;100;0;0?!7~#2;2;0;0;100!8~\033\\"
         "\033]12;#ff00ff\a\033[2 q\033[1;2H\033[38;2;255;255;255mH\033[1;5H😀\033[2;2H  \033[2;8H";
     if (cw*12>w || ch*4>h || termole_vt_resize_grid(vt,12,4,cw,ch)!=TERMOLE_CORE_OK ||
         termole_vt_feed(vt,data,sizeof data-1)!=TERMOLE_CORE_OK ||
         termole_vt_select_range(vt,1,1,1,2,1)!=TERMOLE_CORE_OK ||
         termole_vt_frame(vt,&snapshot)!=TERMOLE_CORE_OK || !snapshot->extended) {
         check(0,"WARP image frame");
+        goto done;
+    }
+    const char up[]="\033[2;2H\033P7;1q#1;2;100;0;0?!7~#2;2;0;0;100!8~\033\\";
+    if (termole_vt_create(12,4,&shifted)!=TERMOLE_CORE_OK ||
+        termole_vt_resize_grid(shifted,12,4,cw,ch)!=TERMOLE_CORE_OK ||
+        termole_vt_feed(shifted,up,sizeof up-1)!=TERMOLE_CORE_OK ||
+        termole_vt_frame(shifted,&moved)!=TERMOLE_CORE_OK || !moved->extended) {
+        check(0,"WARP shifted Sixel setup");
         goto done;
     }
     termole_style style={.selection_bg=0x00ff00,.has_selection_bg=1,.cursor_dpi=96};
@@ -277,13 +287,14 @@ static void warp_scene(unsigned requested)
     memcpy(cells,frame.cells,sizeof cells);
     frame.cells=cells;
     static uint32_t base[w*h];
-    for (int step=0;step<10;step++) {
+    for (int step=0;step<11;step++) {
         frame.extended=step==5 || step==6 ? snapshot->extended : NULL;
+        if (step==7) frame.extended=moved->extended;
         frame.cursor_row=step ? 1 : 0;
         frame.cursor_column=step ? 7 : 1;
-        frame.cursor_code=step>=8 ? 6 : 2;
-        if (step>=8) {
-            style.beam=step==8 ? 1 : 4;
+        frame.cursor_code=step>=9 ? 6 : 2;
+        if (step>=9) {
+            style.beam=step==9 ? 1 : 4;
             termole_gdi_style(r,&style);
         }
         cells[25]=snapshot->cells[25];
@@ -302,7 +313,18 @@ static void warp_scene(unsigned requested)
             check(!memcmp(base,pixels,2*row*4) && memcmp(base+2*row,pixels+2*row,row*4) &&
                   !memcmp(base+3*row,pixels+3*row,sizeof base-3*row*4),"edit changes only row three");
         }
-        if (step==4 || step==7) check(!memcmp(base,pixels,sizeof base),"removal restores original frame");
+        if (step==4 || step==8) check(!memcmp(base,pixels,sizeof base),"removal restores original frame");
+        if (step==7) {
+            int sx=(ch+2)*w+cw;
+            size_t row=w*ch;
+            check((pixels[sx+2]&0xffffff)==0xff0000 && (pixels[sx+10]&0xffffff)==255,
+                  "shifted Sixel covers selection");
+            check((pixels[sx]&0xffffff)==0x00ff00 && (pixels[(ch+6)*w+cw+2]&0xffffff)==0x00ff00,
+                  "selection remains visible below Sixel");
+            check(!memcmp(base,pixels,row*4) &&
+                  !memcmp(base+2*row,pixels+2*row,sizeof base-2*row*4),
+                  "moving Sixel restores old row and preserves surrounding rows");
+        }
         if (step==5 || step==6) {
             int sx=(2*ch+2)*w+cw;
             check((pixels[sx+2]&0xffffff)==0xff0000 && (pixels[sx+10]&0xffffff)==255,"red and blue Sixel");
@@ -318,10 +340,11 @@ static void warp_scene(unsigned requested)
             }
             check(white>=4 && yellow>=4,"white glyph and color emoji");
         }
-        if (step>=8) check((pixels[(ch+1)*w+7*cw+2]&0xffffff)==(step==8 ? 0x256ded : 0xff00ff),
+        if (step>=9) check((pixels[(ch+1)*w+7*cw+2]&0xffffff)==(step==9 ? 0x256ded : 0xff00ff),
                           "beam thickness invalidates pixels");
     }
 done:
+    if (shifted) termole_vt_free(shifted);
     if (vt) termole_vt_free(vt);
     if (r) termole_gdi_destroy(r);
     if (old) SelectObject(dc,old);

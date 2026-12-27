@@ -646,7 +646,8 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             bool under=spill_col==col && spill_bg==bg && !cursor && !cell->selected && !sized;
             const uint32_t *tiles[max_columns]={0};
             unsigned tw[max_columns],th[max_columns];
-            if (frame->extended && !cell->selected && !(cursor && shape==3)) {
+            /* Selection replaces the background beneath Sixel pixels. */
+            if (frame->extended && !(cursor && shape==3)) {
                 for (int i=0;i<columns;i++)
                     tiles[i]=frame_tile(frame,(size_t)row*frame->columns+col+i,&tw[i],&th[i]);
             }

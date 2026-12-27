@@ -367,8 +367,15 @@ static int gamma_overflow()
     font.style.cursor_color=0x123abc;
     CHECK(render() && edge[0]==0x123abc && edge[1]==0x123abc);
     frame.cursor_visible=0;
+    cells[11].selected=1;
+    font.style.has_selection_bg=true;
+    font.style.selection_bg=0x00ff00;
+    CHECK(render() && edge[0]==0x123456 && edge[1]==0x00ff00 &&
+          edge[40]==0x112233 && edge[41]==0x445566);
     extra.tiles.clear();
     extra.tiles[7]=tile;
+    CHECK(render() && edge[0]==0x00ff00 && edge[41]==0x00ff00);
+    cells[11].selected=0;
     CHECK(render() && edge[0]==0xbcbcbc && edge[40]==0xbcbcbc);
     return 0;
 }
