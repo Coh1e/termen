@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include "latency_block.h"
 
 static int child(void)
 {
@@ -27,6 +28,13 @@ static int child(void)
         do {
             if (!ReadFile(in,&key,1,&count,NULL) || count!=1) return 3;
             if (key=='q') return 0;
+            if (key=='f' || key=='g') {
+                latency_block block;
+                fill_latency_block(block);
+                for (int i=0;i<100;++i)
+                    if (!WriteFile(out,block,sizeof block,&count,NULL) || count!=sizeof block) return 4;
+                key=key=='f' ? 'a' : 'b';
+            }
         } while (key!='a' && key!='b');
     }
 }
@@ -39,7 +47,7 @@ static double now(void)
     return 1000.0*t.QuadPart/f.QuadPart;
 }
 
-static int wait_frame(HWND view,int channel)
+static int wait_frame(HWND view,int channel,double *read_ms)
 {
     double end=now()+5000;
     COLORREF last=CLR_INVALID;
@@ -50,6 +58,7 @@ static int wait_frame(HWND view,int channel)
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        double read_start=read_ms ? now() : 0;
         HDC dc=GetDC(view);
         if (!dc) return 0;
         int ok=1;
@@ -70,6 +79,7 @@ static int wait_frame(HWND view,int channel)
                 ok=0;
         }
         ReleaseDC(view,dc);
+        if (read_ms) *read_ms+=now()-read_start;
         if (ok) return 1;
         if (channel==2 && now()>=retry) {
             // An early move can race desktop composition. Only retry exposure
@@ -120,14 +130,14 @@ static int compare(const void *a,const void *b)
     return (x>y)-(x<y);
 }
 
-static int measure(HWND view,HANDLE process,double start,int standalone)
+static int measure(HWND view,HANDLE process,double start,int standalone,int own_child)
 {
     double samples[20];
-    int ok=wait_frame(view,2);
+    int ok=wait_frame(view,2,NULL);
     printf("startup_to_observed_frame_ms=%.3f ready=%d\n",now()-start,ok);
     for (int i=0;ok && i<20;++i) {
         double begin=now();
-        ok=PostMessageW(view,WM_CHAR,i%2 ? 'b' : 'a',1) && wait_frame(view,i%2);
+        ok=PostMessageW(view,WM_CHAR,i%2 ? 'b' : 'a',1) && wait_frame(view,i%2,NULL);
         samples[i]=now()-begin;
         printf("frame_sample=%d input_to_observed_frame_ms=%.3f observed=%d\n",i,samples[i],ok);
     }
@@ -141,6 +151,17 @@ static int measure(HWND view,HANDLE process,double start,int standalone)
     if (!GetProcessMemoryInfo(process,&mem,sizeof mem)) return 0;
     printf("working_set_bytes=%llu peak_working_set_bytes=%llu\n",
            (unsigned long long)mem.WorkingSetSize,(unsigned long long)mem.PeakWorkingSetSize);
+    /* External legacy probes only understand a/b. Keep both original
+       measurements and their screenshot ahead of this additional workload. */
+    if (own_child && ok) {
+        Sleep(1000);
+        for (int i=0;ok && i<2;++i) {
+            double read_ms=0,begin=now();
+            ok=PostMessageW(view,WM_CHAR,'f'+i,1) && wait_frame(view,i,&read_ms);
+            printf("batch=%d rows=10000 elapsed_ms=%.3f read_ms=%.3f observed=%d\n",
+                   i,now()-begin,read_ms,ok);
+        }
+    }
     return ok;
 }
 
@@ -206,7 +227,7 @@ int wmain(int argc,wchar_t **argv)
     }
     if (!view) goto done;
     SetWindowPos(parent,HWND_TOPMOST,40,40,0,0,SWP_NOSIZE|SWP_SHOWWINDOW|SWP_NOCOPYBITS);
-    ok=measure(view,standalone ? gui : GetCurrentProcess(),start,standalone);
+    ok=measure(view,standalone ? gui : GetCurrentProcess(),start,standalone,argc==2);
     if (standalone) {
         PostMessageW(parent,WM_CLOSE,0,0);
         if (WaitForSingleObject(pi.hProcess,15000)!=WAIT_OBJECT_0) ok=0;

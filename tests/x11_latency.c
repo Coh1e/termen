@@ -10,6 +10,7 @@
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+#include "latency_block.h"
 
 static double now(void)
 {
@@ -28,13 +29,23 @@ static int child(void)
     if (tcsetattr(0,TCSANOW,&mode)) return 3;
     char key=0;
     printf("\033[?25l");
-    for (int i=0;i<=20;++i) {
+    for (int i=0;i<=22;++i) {
         const char *rgb=key=='a' ? "220;30;55" : key=='b' ? "30;220;55" : "30;55;220";
         printf("\033[H\033[0m\033[48;2;%smT21 %s\033[38;2;%sm",rgb,
                key=='a' ? "FRAME A" : key=='b' ? "FRAME B" : "READY",rgb);
         for (int row=2;row<=8;++row) printf("\033[%d;1HXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",row);
         fflush(stdout);
-        if (read(0,&key,1)!=1 || key!=(i==20 ? 'q' : i%2 ? 'b' : 'a')) return 4;
+        char expected=i<20 ? (i%2 ? 'b' : 'a') : "fgq"[i-20];
+        if (read(0,&key,1)!=1 || key!=expected) return 4;
+        if (key=='f' || key=='g') {
+            mode.c_oflag &= ~OPOST;
+            if (tcsetattr(0,TCSANOW,&mode)) return 5;
+            latency_block block;
+            fill_latency_block(block);
+            for (int j=0;j<100;++j)
+                if (write(1,block,sizeof block)!=(ssize_t)sizeof block) return 6;
+            key=key=='f' ? 'a' : 'b';
+        }
     }
     return 0;
 }
@@ -60,15 +71,17 @@ static int key(Display *d,Window w,KeySym sym)
     return ok;
 }
 
-static int frame(Display *d,Window w,unsigned long rgb)
+static int frame(Display *d,Window w,unsigned long rgb,double *read_ms)
 {
     double end=now()+5000;
     do {
+        double read_start=read_ms ? now() : 0;
         XImage *line=XGetImage(d,w,80,80,161,1,AllPlanes,ZPixmap);
         if (!line) return 0;
         int ok=1;
         for (int x=0;x<=160;x+=80) if (XGetPixel(line,x,0)!=rgb) ok=0;
         XDestroyImage(line);
+        if (read_ms) *read_ms+=now()-read_start;
         if (ok) return 1;
         nanosleep(&(struct timespec){0,2000000},NULL);
     } while (now()<end);
@@ -99,12 +112,12 @@ int main(int argc,char **argv)
         if (windows) XFree(windows);
         if (!w) nanosleep(&(struct timespec){0,2000000},NULL);
     }
-    int ok=w && frame(d,w,0x1e37dc);
+    int ok=w && frame(d,w,0x1e37dc,NULL);
     printf("startup_to_observed_frame_ms=%.3f ready=%d\n",now()-start,ok);
     double samples[20];
     for (int i=0;ok && i<20;++i) {
         double begin=now();
-        ok=key(d,w,i%2 ? XK_b : XK_a) && frame(d,w,i%2 ? 0x1edc37 : 0xdc1e37);
+        ok=key(d,w,i%2 ? XK_b : XK_a) && frame(d,w,i%2 ? 0x1edc37 : 0xdc1e37,NULL);
         samples[i]=now()-begin;
         printf("frame_sample=%d input_to_observed_frame_ms=%.3f observed=%d\n",i,samples[i],ok);
     }
@@ -112,7 +125,14 @@ int main(int argc,char **argv)
         qsort(samples,20,sizeof(double),compare);
         printf("frame_min_ms=%.3f frame_median_ms=%.3f frame_p95_ms=%.3f frame_max_ms=%.3f\n",
                samples[0],(samples[9]+samples[10])/2,samples[18],samples[19]);
-        ok=key(d,w,XK_q);
+        sleep(1);
+        for (int i=0;ok && i<2;++i) {
+            double read_ms=0,begin=now();
+            ok=key(d,w,i ? XK_g : XK_f) && frame(d,w,i ? 0x1edc37 : 0xdc1e37,&read_ms);
+            printf("batch=%d rows=10000 elapsed_ms=%.3f read_ms=%.3f observed=%d\n",
+                   i,now()-begin,read_ms,ok);
+        }
+        if (ok) ok=key(d,w,XK_q);
     }
     XCloseDisplay(d);
     if (!ok) kill(pid,SIGTERM);
