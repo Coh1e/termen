@@ -30,7 +30,22 @@ static int wait_text(termole_session *s,const char *wanted,const char *absent)
     return 0;
 }
 
-enum phase { MAIN, LIST, FILTERED, CANCELLED, SELECTED, APP_SELECTED };
+enum phase { MAIN, LIST, FILTERED, APP_FILTERED, CANCELLED, SELECTED, APP_SELECTED };
+
+/* A single 'b' already leaves banana as the only match. Wait for all of
+   "> ban" and the cursor in the standalone 81x25 grid before Enter. */
+static int query_ready(const DWORD *pixels,int width,int rows,int height)
+{
+    int cell=width/81;
+    if (!cell || height<1 || rows<25*height) return 0;
+    DWORD bg=pixels[width/2];
+    int ink[4]={0};
+    for (int j=24*height;j<25*height;++j)
+        for (int i=2*cell;i<6*cell;++i)
+            ink[i/cell-2]+=pixels[j*width+i]!=bg;
+    printf("query ink=%d,%d,%d cursor=%d\n",ink[0],ink[1],ink[2],ink[3]);
+    return ink[0] && ink[1] && ink[2] && ink[3];
+}
 static int restored(const DWORD *pixels,int width,int height,int cell,int rows,enum phase phase)
 {
     int last=phase==CANCELLED ? 3 : phase==APP_SELECTED ? 7 : 6;
@@ -84,7 +99,7 @@ static int capture(HWND view,const char *file,enum phase phase,int y,int height)
             if (row<r.bottom/2) ++top;
             else ++bottom;
             if (row>=y && row<y+height && x<10 && ((rgb>>16)&255)>(rgb&255)+40) ++pointer;
-            if (row>=y-(phase==FILTERED ? 2 : 1)*height && row<y && x>=20 && x<160) ++above;
+            if (row>=y-((phase==FILTERED || phase==APP_FILTERED) ? 2 : 1)*height && row<y && x>=20 && x<160) ++above;
             if (row>=y+height && row<y+2*height) ++footer;
         }
         printf("%s top=%d bottom=%d pointer=%d above=%d footer=%d\n",file,top,bottom,pointer,above,footer);
@@ -92,6 +107,7 @@ static int capture(HWND view,const char *file,enum phase phase,int y,int height)
             ok=bottom==0 && restored(pixels,r.right,height,y,r.bottom,phase);
         else if (phase==MAIN) ok=top>50 && bottom==0;
         else ok=pointer>20 && footer>100 && (phase==LIST ? above>40 : above==0);
+        if (ok && phase==APP_FILTERED) ok=query_ready(pixels,r.right,r.bottom,height);
     }
     SelectObject(copy,old);
     DeleteObject(image);
@@ -218,13 +234,16 @@ static int standalone(const wchar_t *app,const wchar_t *work,const wchar_t *scri
     PostMessageW(view,WM_KEYDOWN,VK_RETURN,0x1c0001);
     REQUIRE(wait_capture(view,"fz-app-second.bmp",LIST,y,height));
     for (const char *p="ban";*p;++p) PostMessageW(view,WM_CHAR,*p,1);
-    REQUIRE(wait_capture(view,"fz-app-filtered.bmp",FILTERED,y,height));
+    REQUIRE(wait_capture(view,"fz-app-filtered.bmp",APP_FILTERED,y,height));
     PostMessageW(view,WM_KEYDOWN,VK_RETURN,0x1c0001);
     REQUIRE(wait_capture(view,"fz-app-return.bmp",APP_SELECTED,cell,height));
     for (const char *p="hello";*p;++p) PostMessageW(view,WM_CHAR,*p,1);
     PostMessageW(view,WM_KEYDOWN,VK_RETURN,0x1c0001);
     DWORD code=1;
-    REQUIRE(WaitForSingleObject(pi.hProcess,8000)==WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess,&code) && !code);
+    REQUIRE(WaitForSingleObject(pi.hProcess,8000)==WAIT_OBJECT_0);
+    REQUIRE(GetExitCodeProcess(pi.hProcess,&code));
+    if (code) fprintf(stderr,"standalone exit=%lu (31 cancel, 32 select, 33 post-selection input)\n",code);
+    REQUIRE(!code);
     file=_wfopen(result,L"rb");
     REQUIRE(file);
     char line[32]={0};

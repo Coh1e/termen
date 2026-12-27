@@ -417,6 +417,8 @@ Ubuntu 26.04 通过真实 PTY 验证 tmux 3.6、fzf 0.67.0、htop 3.4.1、btop 1
 
 - [ ] CMD、Clink、PowerShell 7、fastfetch、WSL、Bash/Zsh、fzf、Neovim、Helix、lazygit、tmux、htop/btop 逐一完成启动、实际操作、结果和退出恢复验证。
 
+  - rc46 独立 fzf 退出检查分开记录进程等待、取码、取消、选择和后续输入错误。仅加诊断复跑 60/60 未复现 rc45 退出失败。build/history/rc46-prefix.c 对照仅输入 b 时已经唯一匹配 banana，旧截图检查放行，新检查识别输入格 93/264/0、光标格 0，等待补齐 an 后 93/78/69、光标格 264 才提交。保留原快速输入和选中内容、后续 hello 断言。rc46-check.log 三种 fzf 各 20/20，首轮退出失败原因仍未证实。
+
 ## 性能、稳定性和发布
 
 `dialog-check-preview` Windows 包复制到干净临时安装目录后哈希一致，弹窗、鼠标、fastfetch 彩色与单色、通知、透明度与托管通过。工作区副本 `-C` 和默认桌面窗口测试通过，但直接从工作区在私有桌面启动时 `windows_dialog_app` 与鼠标探针均返回 `0xc0000142`，未进入测试交互。相同 SHA-256 的构建、分发及临时安装目录副本均能启动，原因待查。
