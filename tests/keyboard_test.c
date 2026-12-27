@@ -1,9 +1,37 @@
 #include "gui/keyboard.h"
 #include "gui/wheel.h"
+#include "core/unicode.h"
 #include <stdio.h>
 #include <string.h>
 
 static int failures;
+
+/* The former UTF-8 keyboard API accepted exactly one scalar. Exercise the
+   original byte fixtures against the shared decoder before scalar encoding. */
+static void modified_utf8_inputs(void)
+{
+    const struct { const char *input; const char *expected; } cases[] = {
+        {"", NULL}, {"aa", NULL}, {"abcde", NULL}, {"\xff", NULL}, {"\xc3", NULL},
+        {"\xed\xa0\x80", NULL}, {"\xf4\x90\x80\x80", NULL}, {"\xc0\xaf", NULL},
+        {"a", "\033[27;5;97~"}, {"ö", "\033[27;5;246~"},
+        {"\xef\xbf\xbd", "\033[27;5;65533~"}, {"🙂", "\033[27;5;128578~"}
+    };
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        termole_utf8_decoder decoder={0};
+        uint32_t cp=0;
+        const char *p=cases[i].input;
+        size_t left=strlen(p);
+        int single=termole_utf8_next(&decoder,&p,&left,&cp) && !decoder.malformed && !left;
+        if (single!=(cases[i].expected!=NULL)) {
+            fprintf(stderr,"modified UTF-8 input %zu: unexpected scalar count or validity\n",i);
+            ++failures;
+        } else if (single) {
+            char out[32];
+            size_t n=encode_modified_text(cp,KM_CTRL,(termole_modes){.modify_other_keys=2},out,sizeof out);
+            if (n!=strlen(cases[i].expected) || memcmp(out,cases[i].expected,n)) ++failures;
+        }
+    }
+}
 
 static void check(int key, unsigned mods, int app, const char *expected)
 {
@@ -48,6 +76,7 @@ static void modified_keys(void)
 
 int main(void)
 {
+    modified_utf8_inputs();
     modified_keys();
     wheel_state wheel = {0};
     const struct { enum wheel_target target; unsigned mods; int delta; float scale; int expected; } cases[] = {

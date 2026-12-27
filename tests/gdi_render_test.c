@@ -1175,6 +1175,38 @@ static void caption_families(void)
     DeleteDC(dc);
 }
 
+static void presentation_variants(termole_gdi_renderer *font, HDC dc)
+{
+    const int cw=(int)termole_gdi_cell_width(font), ch=(int)termole_gdi_cell_height(font);
+    termole_gdi_colors(font,0xffffff,0);
+    for (unsigned style=0;style<4;style++) {
+        termole_cell cells[14]={0};
+        termole_frame frame={.cells=cells,.columns=14,.rows=1};
+        for (int pair=0;pair<2;pair++) {
+            termole_cell *row=cells+7*pair;
+            row[0]=(termole_cell){.codepoints={0xa9,0xfe0e},.codepoint_count=2,.width=1};
+            row[2]=(termole_cell){.codepoints={0xa9,0xfe0f},.codepoint_count=2,.width=2};
+            row[4]=(termole_cell){.codepoints={0x1f469,0x1f3fd,0x200d,0x1f4bb},.codepoint_count=4,.width=2};
+            row[3].continuation=row[5].continuation=1;
+            for (int i=0;i<7;i++) {
+                row[i].attributes=(style&1 ? TERMOLE_CELL_BOLD : 0) | (style&2 ? TERMOLE_CELL_ITALIC : 0);
+                row[i].foreground=pair ? 0xff00ff : 0xffffff;
+            }
+        }
+        termole_gdi_paint(font,dc,&frame,0);
+        int changed[3]={0}, ink[3]={0};
+        for (int y=0;y<ch;y++) for (int x=0;x<6*cw;x++) {
+            int glyph=x/(2*cw);
+            COLORREF a=GetPixel(dc,x,y), b=GetPixel(dc,x+7*cw,y);
+            ink[glyph]+=a!=CLR_INVALID && a!=RGB(0,0,0);
+            changed[glyph]+=a!=b;
+        }
+        check(ink[0] && changed[0],"VS15 copyright follows foreground");
+        check(ink[1] && !changed[1],"VS16 copyright keeps color layers");
+        check(ink[2] && !changed[2],"skin tone ZWJ emoji keeps color layers");
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"desktop-fonts")) {
@@ -1289,12 +1321,18 @@ int main(int argc, char **argv)
     termole_gdi_renderer *courier = termole_gdi_create(L"Courier New", 20, 0);
     check(termole_gdi_cell_width(courier) == 12, "Courier New grid");
     termole_gdi_destroy(courier);
-    termole_gdi_destroy(chain);
-
     HDC screen = GetDC(NULL);
     HDC memory = CreateCompatibleDC(screen);
     HBITMAP bitmap = CreateCompatibleBitmap(screen, 400, 160);
     HGDIOBJ previous = SelectObject(memory, bitmap);
+    presentation_variants(chain,memory);
+    termole_gdi_renderer *fallback=termole_gdi_create(L"TermoleMissingFont",20,0);
+    check(fallback && termole_gdi_cell_width(fallback)==termole_gdi_cell_width(chain) &&
+          termole_gdi_cell_height(fallback)==termole_gdi_cell_height(chain),"missing family default grid");
+    if (fallback) presentation_variants(fallback,memory);
+    termole_gdi_destroy(fallback);
+    termole_gdi_destroy(chain);
+
     RECT clear = { 0, 0, 400, 160 };
     HBRUSH black = CreateSolidBrush(RGB(0, 0, 0));
     FillRect(memory, &clear, black);

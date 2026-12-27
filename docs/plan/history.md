@@ -472,7 +472,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | keyboard | 七组修饰键在两个 modifyOtherKeys 等级的编码、无事件报告时释放静默及 Kitty Super+Tab |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |
-| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 部分 | keyboard、terminal_modes、control_keys、x11_keys | 双端验证二级编码、短缓冲区、Kitty 优先及复位。现接口接收单码点，已测代理区、越界值及布局转换的空输入和多字符。旧版直接传入非法 UTF-8 字节串的断言未原样执行。 |
+| src/vt.zig:9207 | modifyOtherKeys level two encodes modified printable keys and yields to Kitty | 部分 | keyboard、terminal_modes、control_keys、x11_keys | 双端验证二级编码、短缓冲区、Kitty 优先及复位。旧版的空串、aa、abcde、FF、C3 已逐项验证共享解码器的有效性与剩余长度。现键盘接口只接收单码点，非法串未直接传给编码器。 |
 | src/vt.zig:9235 | Meta mode precedence, combined parameters, save and reset are session local | 通过 | terminal_modes、x11_keys | 通过 |
 | src/vt.zig:9254 | keyboard protocol query replies | 通过 | terminal_modes | Windows、Linux 逐字节应答通过，版本号取当前构建 |
 | src/vt.zig:9261 | legacy synchronized output interoperates with mode 2026 | 通过 | session_contract | 双端通过，逐字节 DCS、取消、非法序列、与 DEC 2026 互通及超时查询 |
@@ -494,7 +494,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:331 | asymmetric padding remains stable through resize and fullscreen | 通过 | config、windows_default_grid、x11_padding | 验证余量、模式切换与 X11 实际像素，windows_fullscreen、windows_maximized 和 x11_window_manager 以四边 1x3x6x8 验证同一窗口两轮往返、首末格像素与 PTY 恢复 |
 | src/window.zig:352 | zoom increments retain their units across DPI, step changes and reset | 通过 | config | 144、192 DPI 混合步长及重置通过，栅格上下限仍不同 |
 | src/window.zig:370 | fractional DPI and zoom round trip the initial grid | 通过 | gdi_render、windows_oversize_grid | 6 档 DPI × 5 档缩放，核对基线、109×31 和 80×24 往返、640×480 换算、零空间下限与超限拒绝。当前字号上限 96px。 |
-| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测，彩色图层和变体待测 |
+| src/window.zig:393 | DirectWrite chooses installed faces and keeps one grid across fallback styles | 通过 | gdi_render、ft_font | 四种样式、网格及回退已测。Windows 显式字体链和缺失首选字体两种情况下，改变前景色均只改变 VS15 版权字符，VS16 与肤色 ZWJ 字形保留彩色图层。 |
 | src/window.zig:417 | grid spacing and decoration geometry follow zoom and preserve cell boundaries | 通过 | software、gdi_render、ft_font | 32px 行高缩放至 48px、字距最小 1px、下划线位置、过大行高拒绝及相邻格像素 |
 | src/window.zig:450 | DirectWrite keeps requested weight and slant per face across automatic and explicit variants | 通过 | config、gdi_render | 验证四种样式的主字体、回退字体请求及 HFONT 字重与倾斜标记。GDI 对 oblique 与 italic 都使用倾斜标记。 |
 | src/window.zig:477 | per-family points and pixels follow configured positions across missing faces | 通过 | config、gdi_render、ft_font | 缺失首选字体时按原位置取字号，Windows 192 DPI 下四组回退字号为 24、15、24、24px。 |

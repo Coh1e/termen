@@ -515,12 +515,18 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Linux 在原 20 项 ASan、UBSan、泄漏检查上加入 ft_font，首次发现 320 字节残留（rc25-san.log）。无项目代码的 Fontconfig 最小程序复现，FcFini 后归零（fc25.c、fc25-default.log、fc25-finalize.log）。仅在独立测试进程退出时清理全局配置，未抑制泄漏报告。复跑 21/21，加入标题用例后再跑 21/21（rc25-san-final.xml、rc25-san-title.xml）。
 
+  - `428d87b` 干净工作树 Release（build/history/clean-428d87b）。Windows 6 项编辑器单用工作区 TEMP、TMP，其余 170 项串行，主机 172 项通过，锁屏 4 项在 rc34-anchor 的独立桌面补验，字体 12 帧、WARP、硬件恢复、合成通过。Linux 122/122。清单见 rc34-editors.xml、rc34-other.xml、rc34-linux-all.xml。
+  - candidate-428d87b 两端校验值已复核。Windows EXE SHA256 f13709161de0d08e372267afd02f0bea87e18413cf53847fae694b79ab811000，工作区低完整性下初测失败，普通安装目录相同哈希、移除开发工具路径后 12/12（smoke-rc34-min）。个人配置须按实际 120×30、锁定标题和主题色核对，40×8 测试配色断言不适用。显式和自动配置均验证 120 DPI、1940×950、16×31 单元格、10 像素边距与真实 fastfetch 中文及颜色。Clink 和两代 PowerShell 共五组历史搜索通过。Linux 压缩包 SHA256 f8bd81fa8a05a6978bd9f3fb683a6a319b0f400777fdd040e43dfbd4fe93f9bc，解包启动 7/7，扩展测试初次 60/62，补齐测试目录的 stream.toml、stream.js 和 process_reload_test 后 62/62（rc34-package-linux-fixtures.xml）。归档仍只含 termole。
+
   - `6e8bbde` 当前工作树 Release 全量，见 build/history/rc33-*。Linux 122/122，无跳过。Windows 首轮 176 项中 166 通过、6 失败、4 跳过（win-all.xml）。系统临时目录下 6 项编辑器失败可重现，单独运行无配置 Neovim 写入同样报 E212，工作区编辑器带低完整性标签。仅调整测试进程 TEMP、TMP 到工作区新目录后同名 6/6 通过（editor-alt.xml）。主机锁屏的 WARP、硬件恢复、窗口合成、字体在 rc33-desktop/out-482cc9f4-c767-4e9e-9e4c-e6f8e75e8a58 四项退出 0，字体 12 帧匹配。合并复测覆盖 Windows 176 项，未据此认定发布包已验收。
 
   - `911653a` 干净 Release。Windows 首轮通知探针占用单实例沙盒，旧输入和私有剪贴板无法启动（rc25-win.log）。释放后串行全量主机 170 项通过，4 项锁屏跳过。rc25-anchor 补验 WARP、硬件恢复和桌面合成均为 0。沙盒字体首轮桌面未就绪返回 77，等待就绪后 rc25-font-recheck 连续三轮 36 帧 RGB 通过。Linux 121/121，解包 6/6。见 rc25-serial.xml、rc25-linux.xml。Windows 独立 8/8 含 Clink 和两代 PowerShell 历史搜索，个人 TOML 4/4（smoke-rc25）。本地 candidate-911653a 的 Windows EXE SHA256 244ee3966eec4ac1bcbc902051cb93cc8a4af84a2cf8befeca1a5e8a3be3330f，Linux tar.gz SHA256 985a8f70fedc84c7bfb5e1351f39cdad00dc29085dd05212534ac7577cd3b618，尚未正式发布。
   - rc25、rc25b、rc25c 的 anchor 共 189 轮退出 0，80×24 观测 4158 帧。每版 60 次暖启动、1200 次按键、120 批万行，旧 C/Zig/新版合并 P95（ms）启动 709.65/816.47/368.03，按键 96.24/94.88/94.90，万行 437.88/446.67/504.57，合并满足较快旧版 1.2 倍。单组万行 468.12/423.64、472.24/462.65、533.76/561.68（实测/上限），前两组超标。首组有并行内存检查，后两组无并行编译。新版空闲后首批 P95 533.20，连续第二批 180.36，首批子进程写入 29.04。首批尾延迟仍有波动。
 
   - rc26 诊断（不计入验收）：首批万行开始后立即读屏和推迟 80 ms 读屏各 12 次，交错执行，两组最大耗时分别为 570/563 ms，仍出现 BeginDraw 或 GDI 提交长等待。跳过前景背景同色的字形绘制后，配对测试万行 P95 从 398.38 升至 437.69 ms，已撤回优化。配对组 42 轮抓到 924 帧，未记录退出码。保留同色粗体、独立下划线与相邻字形回归，恢复原路径后 software、sixel_frame、gdi_render 3/3，独立桌面三轮 36/36 像素检查通过。
+
+  - rc34-anchor 三版 80×24 轮换 63/63 退出 0，1386 帧命中。每版首轮单列，余 20 次启动、400 次按键、40 批万行。旧 C/Zig/428d87b P95（毫秒）启动 692.58/782.32/368.39、按键 95.36/95.00/94.84、万行 388.68/501.09/500.60，万行超过上限 466.42。新版首批 P95 500.92，第二批 180.64，首批写入 P95 26.81。该轮未通过，保留独立结果。
+  - rc35 在候选提交之外补回归。Windows、Linux keyboard 各连续 3/3，Windows gdi_render 3/3。版权字符 VS15 与 VS16 紧邻时斜体前景色对照有四处差异，隔开一格保留斜体右伸空间后再次逐像素比较，字体链和缺失字体的四种样式均通过。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
