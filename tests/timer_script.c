@@ -60,6 +60,32 @@ int main(void)
         if (changes[i]) {
             CHECK(update==SCRIPT_SETTINGS && next.scroll_multiplier==changes[i]);
             CHECK(!next.has_title && next.face_sizes.surface_depth==10);
+            CHECK(!strcmp(next.shell,"custom.exe") && next.child_env_count==1 &&
+                  !strcmp(next.child_env,"TEST.name=中文"));
+            CHECK(!strcmp(next.word_delimiters,"/。") && !strcmp(next.style.indicator_format,"历史"));
+            CHECK(!strcmp(next.family,"Consolas") && next.face_sizes.lists[0].faces[0].weight==500 &&
+                  next.face_sizes.lists[0].faces[0].slant==1);
+            CHECK(!strcmp(next.face_sizes.lists[1].names,"Courier New"));
+            CHECK(next.face_sizes.lists[1].faces[0].points==12 && next.face_sizes.lists[1].faces[0].weight==700);
+            const termole_shortcuts *keys=&next.shortcuts;
+            CHECK(termole_mode_lookup(keys,0,119,0)==MODE_CURSOR_HOME);
+            CHECK(termole_mode_lookup(keys,1,120,0)==MODE_URL_TOGGLE_URL_VISIBLE);
+            unsigned length=0;
+            const char *bytes=termole_shortcut_bytes(keys,termole_shortcut(keys,117,0),&length);
+            CHECK(bytes && length==4 && !memcmp(bytes,"a.\0b",4));
+            const regex_rule *rule=regex_bound_rule(&next.rules,termole_shortcut(keys,121,0));
+            CHECK(rule && rule->pattern && !strcmp(regex_value(&next.rules,rule->pattern),"id:([0-9]+)"));
+            CHECK(next.rules.url && !strcmp(regex_value(&next.rules,next.rules.url),"(https://[[:alpha:]]+)"));
+            const unsigned chords[]={118,112,113,114};
+            const char *commands[]={"example.exe","a.exe","a.exe","b.exe"};
+            for (unsigned j=0;j<4;++j) {
+                unsigned action=termole_shortcut(keys,chords[j],0);
+                CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&next,action),commands[j]));
+            }
+            unsigned mouse=mouse_lookup(&next.mouse,2,2,1);
+            CHECK(termole_pipe_action(mouse) && !strcmp(config_pipe_command(&next,mouse),"alternate.exe"));
+            mouse=mouse_lookup(&next.mouse,0,2,3);
+            CHECK(termole_pipe_action(mouse) && !strcmp(config_pipe_command(&next,mouse),"two.exe"));
             cfg=next;
         } else CHECK(update==SCRIPT_NONE);
     }

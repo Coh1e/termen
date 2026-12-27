@@ -1062,6 +1062,9 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
                           !strncmp(key, "text-bindings.", 14) ? "text-bindings" :
                           !strncmp(key, "mouse-bindings.", 15) ? "mouse-bindings" :
                           !strncmp(key, "key-bindings.", 13) ? "key-bindings" :
+                          !strncmp(key, "search-bindings.", 16) ? "search-bindings" :
+                          !strncmp(key, "url-bindings.", 13) ? "url-bindings" :
+                          !strncmp(key, "scrollback.", 11) ? "scrollback" :
                           !strncmp(key, "desktop-notifications.", 22) ? "desktop-notifications" :
                           !strncmp(key, "bell.", 5) ? "bell" :
                           !strncmp(key, "colors.", 7) ? "colors" : NULL;

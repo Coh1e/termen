@@ -294,6 +294,8 @@ POSIX 的 PTY 输入与设备应答按入队顺序交给独立写线程，队列
 
 v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步骤，原脚本十项通过。当前 C 版用同一脚本通过 hello、deny、cancel、stream、select、mouse、external，早期停在 --server 启动（build/history/tui-new-recheck.log）。加入监听后通过 ready.pid 等待，因 --client 未实现停在 tests/tui.ps1 第 154 行 hosted result mismatch（build/history/tui-server-ready.log）。独立保留原脚本末尾 CMD 和 PowerShell 用例，初测 CMD 收到两次 Tab 和一次 Enter，选项回到 no（tui-shell-trace.log）。Windows 消息循环对无扫描码且已在按下时发送的 Tab、Enter、Backspace、Escape 跳过 TranslateMessage，保留直接注入的 WM_CHAR。复测两个 Shell 均通过（tui-shell-fixed.log）。最终 windows_mouse_wire 对修复前预览版报 153609，即第六阶段首字节多出 0x09（tab-before.log）。修复后两个入口各十轮通过，九对截图重新核对一致（wire-tab-release.log）。修复后用只移除 Server 段的脚本副本连续跑通九项（tui-nine-audit.log），接入托管后原脚本不做删改，十项全部通过，Windows 打包产物复测十项通过（build/history/tui-detach-release.log）。build/history/detach-preview 两个平台产物均核验 SHA256。Windows 从仓库低完整性目录直接启动时，-N 子进程未写出普通临时目录的完成文件，诊断命令确认托管子进程带 S-1-16-4096。将原包复制到普通临时目录后哈希不变，子进程无此低完整性标签，hosted_io 连续三轮通过，Linux 解包后通过 hosted_io、流式传输、原始按键与 Bash Readline。
 
+  - `script.zig:3069` 旧输入两端均复现 `invalid or unsupported configuration option`。已将 `termole.set` 的 search-bindings、url-bindings 和 scrollback 字符串接入现有配置校验。`timer_script` 在每次回调提交后读取配置，覆盖三击绑定与含 NUL 文本，双端连续三次通过。见 `build/history/rc8-timer-before` 与 `rc8-timer-final`。
+
 - [ ] 清点 JS API，验证配置和运行时、模块缓存与路径、定时器、事件、独立和管道 TUI、termole.run、超时异常与释放、重载监听器、确认交互及全部示例，复用外部 JS 和 PowerShell 用例。
 
 当前窗口保留显式启动脚本的 QuickJS 上下文。Windows 37/37、Linux 41/41（`build/theme-{win,linux}.xml`）。`session_script` 核对 ready 的尺寸、异常隔离、撤销监听器、可见文本与历史、普通和矩形选区、NUL、非法代理项和二进制视图。初测可变 ArrayBuffer 从 4 增至 7 字节后少发 33 44，恢复旧版 QuickJS 构建修正，通过增长、缩小和越界测试。`windows_reload`、`x11_wheel_reload` 在真实窗口重载回调里读取视口，反向框选 dir 后清空选区，再将 OSC 133 输出 X 或 Q 送回子进程。无效重载不应多发字节。跨会话寻址和其他配置字段仍待验证。

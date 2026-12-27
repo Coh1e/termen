@@ -3,6 +3,24 @@ function rejects(fn) {
     throw Error("expected failure");
 }
 rejects(() => termole.reload());
+termole.set("main.shell","custom.exe");
+termole.set("environment.TEST.name","中文");
+termole.set("main.word-delimiters","/。");
+termole.set("scrollback.indicator-format","历史");
+termole.set("main.font","Consolas:weight=medium:slant=oblique");
+termole.set("main.font-bold","Courier New:weight=bold:size=12");
+termole.set("key-bindings.pipe-visible","[example.exe] F7");
+termole.set("key-bindings.pipe-selected",["[a.exe] F1 F2","[b.exe] F3"]);
+termole.set("mouse-bindings.pipe-selected",["[one.exe] Alt+BTN_LEFT","[two.exe] Alt+BTN_LEFT-2"]);
+for (const bad of [[],["[bad.exe] F4","oops"],[null],new Array(1025)])
+    rejects(()=>termole.set("key-bindings.pipe-selected",bad));
+termole.set("search-bindings.cursor-home","F8");
+termole.set("regex:id.regex","id:([0-9]+)");
+termole.set("url.regex","(https://[[:alpha:]]+)");
+termole.set("key-bindings.regex-copy","[id] F10");
+termole.set("text-bindings.a.\\x00b","F6");
+termole.set("url-bindings.toggle-url-visible","F9");
+termole.set("mouse-bindings.pipe-visible","[alternate.exe] Alt+BTN_RIGHT");
 termole.set("cursor.beam-thickness","1px");
 termole.on("ready",()=>termole.set("cursor.beam-thickness","4px"));
 termole.on("promptStart",()=>{
