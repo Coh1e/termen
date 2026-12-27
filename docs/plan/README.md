@@ -585,6 +585,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc47-resources.csv 同批进程第二次万行后的 P95，旧 C/Zig/新版累计 CPU 毫秒 421.875/421.875/250，私有内存 MiB 43.273/84.703/17.625，峰值工作集 MiB 58.938/64.156/35.328，句柄 808/1104/249，线程 22/22/11。新版按键后到第二批结束私有内存增量 P95 为 8.223 MiB，两批结束之间增量最大为 0。此结果不覆盖长期泄漏或冷缓存，保留 rc44 隔离桌面的超限记录。
 
+  - rc68、rc68b、rc68c 三组独立 vGPU 沙箱复验 a75e087（宿主输入桌面探针返回 77）。rc44 原版程序、bench 和 run.cmd，189/189 次 80×24 轮换、4158/4158 个按键及输出帧。每版暖启动 60 次、按键 1200 次、万行 120 批。合并 P95 毫秒启动 386.092 ≤ 880.8588、按键 94.641 ≤ 113.6544、万行 526.598 ≤ 562.8192。分组万行 501.127 > 428.1144、571.845 > 537.4116、510.414 > 465.2712，验收脚本退出 1，不能放行。
+  - tests/compare_latency.ps1 -TraceCsv 可导出子进程分段，rc68 全部 12 行统计与原计算一致，rc47 旧宿主记录仍返回 0。build/history/rc68-timings.csv 中首批与次批新版耗时 P95 分别 571.845、180.083，写完标记至观测分别 547.474、160.559，包含终端处理、合成和读屏，未扣减。rc68-resources.csv 第二批后旧 C/Zig/新版累计 CPU P95 毫秒 359.375/328.125/218.750，私有内存 MiB 24.883/59.914/17.594。
+
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 
   - rc48 从干净工作树 52f7bc6 生成 0.3.0 候选，build/history/candidate-52f7bc6。Windows EXE SHA256 64c7f89346c904a4a5b767c659b69653b476bd83d7f6aa095a940cf8ed00495a，Linux tar.gz 97089cbf1bcc30731fe7124d41ce81e55ddf38664b48acf2af5191fbdc3032e0。两端校验通过，Linux 122/122，解包后 7 项与含夹具的 62 项均通过，见 rc48-linux-all.log 和 linux/{smoke-seven,package-with-fixtures}.log。Windows 独立 EXE 12/12，含 Clink、两种 PowerShell 默认与绑定、个人 TOML 显式与自动发现、fastfetch 和边缘，见 smoke-rc48-min/results.txt。

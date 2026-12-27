@@ -1,6 +1,6 @@
 # Analyze one or more complete, rotating 80x24 T21 runs.
 # Example: ./tests/compare_latency.ps1 -Directory (Get-Item build/history/rc34-anchor/out-*).FullName
-param([Parameter(Mandatory)][string[]]$Directory)
+param([Parameter(Mandatory)][string[]]$Directory, [string]$TraceCsv)
 $ErrorActionPreference = 'Stop'
 $versions = 'old','zig','new'
 $metrics = 'startup','key','bulk'
@@ -8,6 +8,7 @@ $seen = @{}
 $binaries = @{}
 $all = @{}
 $failed = $false
+$traces = [System.Collections.Generic.List[object]]::new()
 
 function Get-P95([decimal[]]$Values) {
     [array]::Sort($Values)
@@ -68,6 +69,22 @@ foreach ($dir in $Directory) {
         # Round zero is cold. Validate it but exclude it from warm distributions.
         if (!$round) { continue }
         $culture = [Globalization.CultureInfo]::InvariantCulture
+        if ($TraceCsv) {
+            # Diagnostic only. The gate always uses the entire observed interval.
+            $parts = [regex]::Matches($log,'(?m)^dispatch=(\d+\.\d+) bulk=(\d+\.\d+) marker=(\d+\.\d+)\r?$')
+            if ($parts.Count -ne 2) { throw "Missing child timings in $file" }
+            for ($j=0; $j -lt 2; $j++) {
+                $dispatch,$write,$marker = foreach ($n in 1..3) {
+                    [decimal]::Parse($parts[$j].Groups[$n].Value,$culture)
+                }
+                $elapsed = [decimal]::Parse($bulk[$j].Groups[1].Value,$culture)
+                $traces.Add([pscustomobject]@{
+                    Run=$folder.Parent.Name; Version=$v; Round=$round; Batch=$j+1
+                    DispatchMs=$dispatch; WriteMs=$write; MarkerMs=$marker
+                    AfterWriteMs=$elapsed-$dispatch-$write-$marker; ElapsedMs=$elapsed
+                })
+            }
+        }
         $samples["$v-startup"] += @([decimal]::Parse($start[0].Groups[1].Value,$culture))
         $samples["$v-key"] += @(foreach ($key in $keys) { [decimal]::Parse($key.Groups[2].Value,$culture) })
         $samples["$v-bulk"] += @(foreach ($batch in $bulk) { [decimal]::Parse($batch.Groups[1].Value,$culture) })
@@ -76,5 +93,6 @@ foreach ($dir in $Directory) {
     foreach ($key in $samples.Keys) { $all[$key] += $samples[$key] }
 }
 if ($seen.Count -gt 1) { Compare-Latency 'combined' $all }
+if ($TraceCsv) { $traces | Export-Csv -LiteralPath $TraceCsv -NoTypeInformation }
 if ($failed) { exit 1 }
 exit 0
