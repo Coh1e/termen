@@ -633,6 +633,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc65 Sixel 缓存按图块变化重绘行带，弱引用不占用旧图像预算。首次回归发现首帧复制范围错误，已修正。rc65b Linux 122/122，ASan、UBSan 与泄漏检查 software、sixel_frame 均通过，Windows software、sixel_frame、gdi_render 通过。
 
+  - rc65pack 干净 1d01bab。Windows SHA256 92315316653674EFEC7F52262FA62E9C7F655CF3015183CB59577B450C3AB593，173 项直接通过，4 项在隔离桌面补跑通过（合成 backdrop=1）。安装副本最小 PATH 12/12、托管及几何通过。Linux 包 SHA256 a0c576bba9c09916d15d6007d43c9735bfe7b76c2087c53761caf9b0bb7d1505，122/122，解包 7/7、配套夹具 62/62。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
