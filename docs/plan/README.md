@@ -592,6 +592,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc51 干净工作树 246d0da 含长链接和 Sixel 修复。build/history/candidate-246d0da 的 0.3.0 Windows EXE SHA256 ffff7a18c466cbb7fc3e3de89e198ba643bc4c573c089b24ab610e01911bc9f6，Linux tar.gz 50cb118a560022bb78816fea2c25fe168ef7e849828ab3759adebc2fba19595d。Linux 122/122，解包后 7 项冒烟和 62 项回归通过。Windows 172 项通过，锁屏四项在 rc51-desktop 全部补验通过，含 14 帧字体、两种恢复和透明合成回退。独立 EXE 12/12，含个人配置自动发现、fastfetch、Clink 和 PowerShell 搜索，120 DPI、16×31 字格、10 px 内边距。见 rc51-{editors,other,linux-all}.log、smoke-rc51-min/results.txt 和候选目录 linux/{smoke-seven,package-with-fixtures}.log。尚未发布。
 
+  - rc54pack 从干净的 e1cb45c 构建 0.3.0。Windows 编辑器 6 项及其余 166 项通过，宿主锁屏跳过的 4 项在隔离桌面用候选包全部通过，14 帧命中。backdrop=1 只验证透明回退。安装副本与候选 EXE 一致（SHA256 65DC3C6CAA9E28FCBBCCF3E4CD9087A8BE84BC8B04158B493CB5A8F606B9B1AE），最小 PATH 下 12 项及 hosted_io 通过，个人 TOML 自动加载后 120 DPI、16×31、边距 10，fastfetch 标签和中文验证通过。Linux 122/122，归档 FA22E4C377DEC4108A3EDD72EBE26206305CEA7E78123940D461DF48BBF5D280 解包后独立 7/7、附测试夹具 62/62。证据见 build/history/rc54pack-*、smoke-rc54pack-min、candidate-e1cb45c。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
