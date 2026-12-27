@@ -2265,11 +2265,22 @@ void Terminal::scroll_up(int lines)
                     c.link || c.tile || !c.combining.empty() || c.underline_color != kColorDefault) break;
                 --end;
             }
-            scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row], prompts_[row]!=0});
-        }
-        while (scrollback_.size() > history_limit_) {
-            ++evicted_;
-            scrollback_.pop_front();
+            // Only reuse equal lengths: short lines should not keep wide buffers.
+            // Grow the deque before transferring any live cell contents.
+            if (scrollback_.size() == history_limit_ &&
+                scrollback_.front().cells.size() == static_cast<size_t>(end - first)) {
+                auto& line = scrollback_.emplace_back();
+                line.cells.swap(scrollback_.front().cells);
+                std::move(first, end, line.cells.begin());
+                line.wrapped = wraps_[row];
+                line.prompt = prompts_[row] != 0;
+            } else {
+                scrollback_.push_back({std::vector<Cell>(first, end), wraps_[row], prompts_[row]!=0});
+            }
+            if (scrollback_.size() > history_limit_) {
+                ++evicted_;
+                scrollback_.pop_front();
+            }
         }
     }
 
@@ -2280,9 +2291,16 @@ void Terminal::scroll_up(int lines)
     }
     if (full_region) {
         // Reuse only the outgoing rows, without moving every surviving Cell.
+        const auto empty = blank();
         for (int row = 0; row < lines; ++row) {
             const size_t begin = row_offset(row);
-            for (size_t col = 0; col < stride; ++col) cells_[begin + col] = blank();
+            for (size_t col = 0; col < stride; ++col) {
+                auto& cell = cells_[begin + col];
+                // Copying an empty string can retain a retired cluster's allocation.
+                if (cell.combining.capacity() > empty.combining.capacity())
+                    std::u32string{}.swap(cell.combining);
+                cell = empty;
+            }
         }
         first_row_ = static_cast<uint16_t>((first_row_ + lines) % rows_);
         return;

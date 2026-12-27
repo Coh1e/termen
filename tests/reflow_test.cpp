@@ -30,6 +30,30 @@ static void validate(const Snapshot& s)
 int main()
 {
     {
+        Terminal t(4,2,1);
+        feed(t,"abcd\033[S\033[H\033]133;A\a\033]8;;https://a.org\a"
+               "中e\u0301\u0302\u0303\u0304Z\033]8;;\a!");
+        feed(t,"\033[S");
+        const auto held=t.snapshot(1);
+        validate(held);
+        check(t.scrollback_line_count()==1 && t.evicted_lines()==1 &&
+              t.document_wrap(0)==4 && t.prompt_offset(0,-1)==1,"recycled history row metadata");
+        check(held.cells[0].link && held.cells[0].link->uri=="https://a.org" &&
+              held.cells[1].continuation && held.cells[2].combining==U"\u0301\u0302\u0303\u0304",
+              "recycled history retains link, wide glyph and combining marks");
+        feed(t,"\033[H1234\033[S");
+        const auto plain=t.snapshot(1);
+        check(!t.document_wrap(0) && !t.prompt_offset(0,-1) && t.evicted_lines()==2,
+              "retired prompt and wrap cleared");
+        for (int i=0;i<4;i++)
+            check(plain.cells[i].character==U'1'+i && !plain.cells[i].link &&
+                  !plain.cells[i].continuation && plain.cells[i].combining.empty(),
+                  "plain history replaces previous contents");
+        check(held.cells[0].link && held.cells[2].combining.size()==4,"held snapshot survives recycling");
+        feed(t,"\033[Hxy\r\nzz\033[2S");
+        check(t.evicted_lines()==4 && t.scrollback_text()=="zz","batch scroll beyond history limit");
+    }
+    {
         Terminal t(8,4);
         auto rows = [&](std::u32string_view expected) {
             const auto s = t.snapshot();

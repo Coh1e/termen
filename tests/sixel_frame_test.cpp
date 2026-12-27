@@ -316,6 +316,15 @@ static int snapshots()
     CHECK(!history.snapshot().cells[0].tile && history.snapshot(1).cells[0].tile);
     write(history,"\033[3J");
     CHECK(!history.snapshot(1).cells[0].tile && !history.scrollback_line_count());
+    Terminal recycled(3,3,1);
+    recycled.commit_size(2,3,false);
+    write(recycled,"abc\033[S\033[H\033P7q#2!6~\033\\\033[S");
+    auto image=recycled.snapshot(1);
+    CHECK(image.cells[0].tile && image.cells[2].tile);
+    write(recycled,"\033[H\033[2Kxyz\033[S");
+    auto text=recycled.snapshot(1);
+    CHECK(!text.cells[0].tile && !text.cells[2].tile && text.cells[0].character=='x');
+    CHECK(image.cells[0].tile && image.cells[2].tile);
     return 0;
 }
 
