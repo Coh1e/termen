@@ -558,6 +558,8 @@ int main()
     for (unsigned char ch : std::string_view("\033[2;6r\033[1;31m\033[5 q\033P$qr\033\\\033P$qm\033\\\033P$q q\033\\\033P$qz\033\\"))
         query.input(ch);
     reply("\033P1$r2;6r\033\\\033P1$r0;1;31m\033\\\033P1$r5 q\033\\\033P0$r\033\\");
+    feed("\033P1$r2;6;7r\033\\\033P1$r0;1\am\033\\\033P1$r7 q\033\\\033P1$r0m\033\\tail");
+    reply("");
     std::string requests,palette_replies;
     for (unsigned slot=0;slot<256;++slot) {
         requests+="\033]4;"+std::to_string(slot)+";?\033\\";
@@ -582,6 +584,25 @@ int main()
     reply("\033]4;5;rgb:1111/2222/3333\a\033]11;rgb:abab/cdcd/efef\a\033[?0;1#Q");
     feed("\033c");
     termole_style style{};
+    style.palette_mask[0]=1u<<5;
+    style.palette[5]=0xab1234;
+    style.cursor_color=0xff0000;
+    style.has_cursor=1;
+    t.set_colors({&style,0xab1234,0});
+    feed("\033]4;5;?\a\033]10;?\033\\\033]11;?\a\033]12;?\a");
+    reply("\033]4;5;rgb:abab/1212/3434\a\033]10;rgb:abab/1212/3434\033\\"
+          "\033]11;rgb:0000/0000/0000\a\033]12;rgb:ffff/0000/0000\a");
+    feed("\033]12;#112233\a\033]12;?\a\033]112\a\033]12;?\a");
+    reply("\033]12;rgb:1111/2222/3333\a\033]12;rgb:ffff/0000/0000\a");
+    style.has_cursor=0;
+    t.set_colors({&style,0xab1234,0});
+    feed("\033]4;255;#224466\a\033]4;255;?\033\\\033]12;?\a");
+    reply("\033]4;255;rgb:2222/4444/6666\033\\\033]12;rgb:abab/1212/3434\a");
+    feed("\033]52;rgb:0000/0000/0000\a\033]4;256;rgb:0000/0000/0000\a"
+         "\033]10;rgb:0000/00\0330/0000\a\033]10;rgb:0000/0000/0000x\030");
+    reply("");
+    feed("\033c");
+    style={};
     style.palette_mask[7]=1u<<31;
     style.palette[255]=style.cursor_color=0xff0000;
     style.has_cursor=1;

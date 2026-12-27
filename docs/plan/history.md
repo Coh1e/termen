@@ -154,7 +154,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1796 | font geometry accepts signed points and pixels and rejects invalid lengths | 通过 | software | 四边距、七项字体长度、负偏移、单位换算及十种非法设置保留旧值 |
 | src/config.zig:1829 | bell options and notification focus policy validate before replacement | 通过 | config | 双端通过，默认值、响铃选项、通知焦点策略、闪屏颜色与透明度、错误配置回滚 |
 | src/config.zig:1860 | URL labels launch template validates before replacing active settings | 通过 | config、control_keys、x11_wheel_reload | 双端非法模板回滚、UTF-16 长度和确认后启动通过 |
-| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，正则错误待验 |
+| src/config.zig:1872 | URL labels validate BMP characters, underline policy and color | 通过 | links | 字符集、失败保留原值、config 策略与颜色、software 像素已测，config 双端拒绝缺捕获、未知字符类、非法排序元素和等价类范围 |
 | src/config.zig:1896 | cursor defaults and blink settings are validated before reload | 通过 | config、software、x11_wheel_reload | 双端配置和单位通过，QuickJS 覆盖在 Linux 实测 |
 | src/config.zig:1919 | render delays allow disabling either bound and validate the merged pair | 通过 | config、config_include | 上下界、分数、负数、合并后相等拒绝、失败保留旧配置、任一端为零关闭 |
 | src/config.zig:1937 | theme opacity checks bounds and keeps flash alpha separate | 通过 | config、config_include、software | 通过。深色 0.25 matching + blur，浅色 0 all，闪屏默认 0.5。拒绝错误类型、未知模式、越界、NaN、Inf，检查回滚与跨主题覆盖。 |
@@ -260,7 +260,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:1625 | external exit does not wait on a stalled input reader outside the job | 通过 | process_drain | 双端宿主保留读端，交互式和普通模式核对输出、写取消、退出 41 和 WriteFailed。交互式最终通知仅一次 |
 | src/session.zig:1676 | early external process exit unblocks input and retains its exit status | 通过 | process_script | 双端 1 MiB 输入未完成时退出 27 并返回 WriteFailed |
 | src/session.zig:1691 | external tasks bound output and cancel descendants with the job | 通过 | process_script | 双端验证输出超限终止及脚本销毁清理进程树 |
-| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL 的命令，配置入口待验。 |
+| src/session.zig:1806 | Pipe launch failure keeps the snapshot for retry and reports receiver status | 通过 | pipe_job（部分） | Windows 启动失败后原字节可重试，双端读取进程状态。C 字符串接口无法表示内嵌 NUL。键盘及鼠标管道配置均拒绝转义 NUL，双端 --check-config 返回 230。 |
 | src/session.zig:1836 | closing Pipe cancels a blocked write while the reader remains open | 通过 | pipe_job | 1 MiB 快照，接收程序读四字节后停读 1.8 秒，写线程取消在 500 ms 内返回，退出码 9。 |
 | src/sixel.zig:206 | sixel transparent layers, repeats, RGB and DEC hue | 通过 | sixel | 双端通过透明叠印、重复列、RGB 和 DEC 蓝色起点 |
 | src/sixel.zig:214 | opaque fill follows register zero at allocation and shared palette changes across images | 通过 | sixel | 双端通过零号寄存器填充、跨图共享及显式黑底，失败不提交色表 |
@@ -306,7 +306,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5747 | links use OSC 8 targets, include wide tails and end with the closing marker | 通过 | rectangle | 双端核心宽尾和结束标记通过，links 验证重复 ID 宽尾，X11 窗口命中 OSC 8 |
 | src/vt.zig:5765 | plain link hit testing follows compressed and expanded OSC 66 spans | 通过 | sized_text | 双端逐格验证压缩、扩展、软换行、标点及混入中文 |
 | src/vt.zig:5784 | plain link copy recognizes schemes and balanced delimiters across soft wraps | 通过 | links、x11_wheel_reload | 双端 15 种协议和成对符号，Linux 复制两种目标，Windows control_keys 右击普通地址 |
-| src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，鼠标待验 |
+| src/vt.zig:5817 | plain links cannot borrow visible text from an OSC 8 target | 通过 | links | 双端验证排除伪前缀、显式和普通地址列范围，link_pick 以 9×17 像素网格在 (0,0)、(1,1)、(7,1) 三处分别未命中、命中 real 和 ok |
 | src/vt.zig:5829 | plain links join soft wraps only and trim unbalanced punctuation | 通过 | links | 双端验证软硬换行、括号范围、混合字符、非法目标和逐格命中 |
 | src/vt.zig:5845 | grid applies foot and foot-direct terminfo setaf and setab sequences | 通过 | software | 逐个切分位置核对索引 123 与直彩 123456 的前景和背景 |
 | src/vt.zig:5864 | grid preserves truecolor, inverse, wide cells and combining marks | 通过 | sized_text | 双端通过样式、真彩色、反色像素、宽字尾格及重音原文 |
@@ -322,7 +322,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | terminal_modes | 128 槽、补位、覆盖、会话隔离和复位通过，索引 3 恢复显式 25%，索引 2 重新使用默认值 |
 | src/vt.zig:6155 | selection OSC overrides survive default changes and reset independently | 通过 | terminal_modes | 双端默认颜色、应用覆盖及单项复位通过 |
 | src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端真实 PTY 连续 256 项应答通过 |
-| src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 常用查询通过，原应答校验器未映射 |
+| src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端逐字节检查调色板 5/255、前背景色、光标复位及回退，四条非法应答输入无回送。现版自行生成应答，无旧引擎回调注入接口 |
 | src/vt.zig:6216 | palette reload recolors existing cells and preserves OSC overrides until reset | 通过 | windows_reload、x11_wheel_reload | 双端重载，X11 应用改色跨主题保留与复位通过 |
 | src/vt.zig:6251 | clearing theme colors restores the original default foreground and background | 通过 | software | 双端复用原帧切换前背景色再恢复，完整像素缓冲一致 |
 | src/vt.zig:6272 | grid preserves explicit matching background even on erased cells | 通过 | software | 双端检查显式背景与默认同色，EL 后至行尾保留显式背景，换色不变 |
@@ -468,7 +468,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes、sixel_frame | 双端通过输入模式、标题栈、响铃、IME 状态、文本、调色板及 Sixel 存储释放。windows_ime 用 ConPTY 关闭 737769，实际检查 HIMC 解除绑定及逐字节 DECSTR 后恢复同一 HIMC。现版由窗口读取模式同步，无独立 Zig 告警对象 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
-| src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |
+| src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端逐字节核对四种应答，另测四条错误应答输入不被回送。未将输入端测试计为旧引擎内部回调测试 |
 | src/vt.zig:9148 | legacy Return Escape and Backspace retain modifiers and yield to Kitty | 通过 | keyboard | 七组修饰键在两个 modifyOtherKeys 等级的编码、无事件报告时释放静默及 Kitty Super+Tab |
 | src/vt.zig:9173 | modified Tab distinguishes backtab, Control and Super at both modifyOtherKeys levels | 通过 | keyboard | 通过 |
 | src/vt.zig:9190 | XTMODKEYS keeps modifyOtherKeys independent of other keyboard resources | 通过 | terminal_modes | 通过 |

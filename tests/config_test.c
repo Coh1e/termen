@@ -366,6 +366,12 @@ int main(int count,char **args)
     CHECK(!config_assign(&cfg,"url","label-letters","aA") && cfg.style.url_letters.letters[0]=='Z');
     CHECK(!config_read_text("[url]\nstyle='bold'",&cfg));
     CHECK(!config_read_text("[url]\nosc8-underline='never'",&cfg));
+    CHECK(!config_read_text("[url]\nregex='https?://test'",&cfg));
+    CHECK(!config_read_text("[url]\nregex='([[:wrong:]])'",&cfg));
+    CHECK(!config_read_text("[url]\nregex='([[.ab.]])'",&cfg));
+    CHECK(!config_read_text("['regex:bad']\nregex='([[=a=]-z])'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\npipe-selected=\"[save\\u0000other] F8\"",&cfg));
+    CHECK(!config_read_text("[mouse-bindings]\npipe-scrollback=[\"[save\\u0000other] BTN_SIDE\"]",&cfg));
     CHECK(!config_read_text("[colors]\njump-labels='ffffff 112233 extra'",&cfg));
     CHECK(config_read_text("[key-bindings]\nunicode-input='F6'\n[colors-dark]\nsearch-box-match='102030 405060'\n"
         "search-box-no-match='ffffff ab2345'\n[colors-light]\nsearch-box-match='010203 040506'",&cfg));

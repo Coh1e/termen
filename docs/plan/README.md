@@ -126,6 +126,8 @@ Windows 45/45、WSL Ubuntu 50/50 通过。config 检查 [url] 的字符集、下
 
 config_discovery 在中文带空格路径写入不同 TERM，实际 PTY 子进程核对 XDG、HOME、USERPROFILE 和 Windows AppData、显式路径及 -t 优先级。高优先级配置无效时 --check-config 必须返回 230 并点名 main.term。3b29a71 解包验证及集成回归 Windows 171/171、Linux 120/120 通过，见 build/history/discovery-win.xml 和 discovery-ctest-linux.xml。
 
+  - `build/history/rc16-config` 双端候选包 83550d4 执行 --check-config -c FILE，有效正则与管道配置返回 0。旧 Zig 四条非法正则、键盘和鼠标管道命令嵌入转义 NUL 六项均返回 230，诊断定位到键。rc16-suite-{win,linux}.log 各 3/3，覆盖 config、links（OSC 8 三处坐标）、terminal_modes（颜色及 DECRQSS）。旧 Zig 直接调用引擎回调的非法应答只在现版测试了输入不回送，未等同为内部回调测试。
+
 - [ ] 用实际配置和脱敏样本逐项检查路径优先级、历史键及别名、类型、默认值、包含、覆盖、诊断、--check-config 和失败回滚。
 - [ ] 检查字体链、字号和 DPI、窗口尺寸与边距、标题、目录、光标、鼠标、滚动、选区、快捷键、深浅主题切换、16/256 色、搜索与滚动条。每项覆盖解析、传递和实际效果。
 

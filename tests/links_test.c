@@ -109,6 +109,14 @@ static void plain_links(void) {
     CHECK(!strcmp(termole_links_target(l,0,&first,&last),"https://real") && first==13 && last==20);
     CHECK(!strcmp(termole_links_target(l,1,&first,&last),"https://ok") && first==22 && last==31);
     termole_links_free(l);
+    link_mode picked={0};
+    CHECK(!link_pick(&picked,termole_links_capture(vt,-1,&a,true),0,0,9,17,false));
+    const char *hit=link_pick(&picked,termole_links_capture(vt,-1,&a,true),9+4,17+8,9,17,false);
+    CHECK(hit && !strcmp(hit,"https://real"));
+    link_close(&picked);
+    hit=link_pick(&picked,termole_links_capture(vt,-1,&a,true),7*9+4,17+8,9,17,false);
+    CHECK(hit && !strcmp(hit,"https://ok"));
+    link_close(&picked);
     termole_vt_free(vt);
 }
 
