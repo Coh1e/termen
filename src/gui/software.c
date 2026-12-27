@@ -569,6 +569,14 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         ((255u-alpha)<<24) | blend(0,font->background,alpha);
     const pixel_ops *ops=pixel_ops_native();
     ops->fill(pixels,count,canvas);
+    draw_list *scene=font->scene;
+    if (scene) {
+        draw_list_begin(scene,width,height,canvas);
+        if (font->row_slice || font->argb || font->border.width || timer ||
+            frame->unicode_input.active || frame->find || frame->flash_argb ||
+            (frame->scroll_offset && style->indicator_position!=TERMOLE_INDICATOR_NONE))
+            scene->valid=false;
+    }
     width -= 2 * left;
     height -= 2 * top;
     if (width <= 0 || height <= 0) goto overlay;
@@ -578,7 +586,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         // Identical adjacent rows share glyphs and decorations. The cursor
         // and extended frame data (tiles, long clusters) live outside cells.
         const termole_cell *line_cells=frame->cells+(size_t)row*frame->columns;
-        if (row && !frame->extended &&
+        if (row && !scene && !frame->extended &&
             (!frame->cursor_visible || (frame->cursor_row!=row && frame->cursor_row!=row-1)) &&
             !memcmp(line_cells,line_cells-frame->columns,(size_t)frame->columns*sizeof *line_cells)) {
             if (painted) {
@@ -591,6 +599,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
         }
         painted=false;
         int spill_col=-1;
+        bool overhang=false;
         uint32_t spill_bg=0;
         for (int col = 0; col < frame->columns && col * cw < width; ++col) {
             const termole_cell *cell = line_cells + col;
@@ -704,18 +713,19 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             spill_bg=bg;
             // A uniform paper color lets us blend a whole mask row at once.
             // LCD on translucent paper needs the scalar grayscale conversion.
-            bool plain=mask && !under && !box && !cursor && !frame->extended &&
+            bool plain=mask && (!under || (scene && scene->valid && !overhang)) && !box && !cursor && !frame->extended &&
                 !font->placement.gamma_correct && !font->center_coverage &&
                 !(font->rgb_coverage && (bg>>24)) && span<=2*cw &&
                 !(attrs&(TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_OVERLINE|TERMOLE_CELL_STRIKETHROUGH));
-            for (int y = 0; y < ch && row * ch + y < height; ++y) {
+            int clipped=width-col*cw,rows=height-row*ch;
+            if (rows>ch) rows=ch;
+            int extent=spill ? 2*cw : span;
+            if (extent>clipped) extent=clipped;
+            draw_item item={left+col*cw,top+row*ch,extent,rows,fg,bg,
+                            font->rgb_coverage ? DRAW_LCD : DRAW_GRAY,mask,2*cw};
+            if (plain) draw_item_software(surface,stride,&item);
+            else for (int y = 0; y < rows; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
-                if (plain) {
-                    int n=spill ? 2*cw : span;
-                    if (n>width-col*cw) n=width-col*cw;
-                    if (n>0) ops->ink(dst,mask+(size_t)y*cw*2,n,bg,fg,font->rgb_coverage);
-                    continue;
-                }
                 bool line = visible && (((attrs & TERMOLE_CELL_OVERLINE) && y < overline)
                     || ((attrs & TERMOLE_CELL_STRIKETHROUGH) && y>=strike && y<strike+strike_height));
                 for (int x = 0; x < (spill ? 2*cw : span) && col * cw + x < width; ++x) {
@@ -757,6 +767,26 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                         dst[x] = color_pixel(font,base,src);
                     } else dst[x] = coverage ? glyph_pixel(font, base, fg, coverage) : base;
                 }
+            }
+            if (scene && scene->valid) {
+                const uint32_t *origin=surface+(size_t)item.y*stride+item.x;
+                item.width=span<clipped ? span : clipped;
+                if (!plain) {
+                    // Capture the affected cell only. This also preserves
+                    // overhang under ink, cursor edges and inline Sixel layers.
+                    item.kind=DRAW_COLOR;
+                    item.source=origin;
+                    item.pitch=stride;
+                    if (!under && !draw && !attrs && !box && !tiles[0] && !cursor && columns==1)
+                        item.kind=DRAW_PAPER;
+                }
+                draw_list_add(scene,&item,attrs);
+                overhang=false;
+                if (spill) for (int y=0;y<rows && !overhang;y++)
+                    for (int x=cw;x<extent;x++) if (origin[(size_t)y*stride+x]!=bg) {
+                        overhang=true;
+                        break;
+                    }
             }
             free(scaled);
         }
@@ -818,7 +848,7 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
 {
     int pad=font->style.pad_y, ch=font->height;
     size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
-    if (frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
+    if (font->scene || frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
         !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
         ch>(height-2*pad-(font->border.open_top ? font->border.width : 0))/frame->rows || row_bytes>16777216u/frame->rows ||
         frame->scroll_offset || frame->unicode_input.active ||

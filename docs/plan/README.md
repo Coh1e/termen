@@ -719,6 +719,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc91b 核对每种内核 2400 万像素。10 像素灰度行标量/SSE2/AVX2 为 57.51/13.22/9.08 ms，20 像素 RGB 行 39.09/7.94/4.95 ms，10 位转换 14.37/12.47/6.22 ms。独立源的尾部覆盖最后一个向量，原地转换保留标量尾。此为内核测量。WSLg 默认 llvmpipe；只给探针指定 GALLIUM_DRIVER 和 MESA_LOADER_DRIVER_OVERRIDE 为 d3d12、LD_LIBRARY_PATH 包含 /usr/lib/wsl/lib 后，GLX 报告 AMD Radeon 780M、Mesa 26.0.3、OpenGL 4.6、Accelerated yes（rc91-arm/gpu-hw.txt）。待 Termole 实际字形合成验收。
 
+  - rc93 可选绘制列表用可见矩形、颜色和掩码描述字形，立即复制平台临时缓冲。图集按内容逐行复核，达到上限只在帧间清空。draw_list 对照普通软件绘制、生成列表时的帧和重放结果，覆盖裁切、重复行、灰度/LCD、重叠、选区、框线、光标、容量和跨帧失效。Windows 8/8、Linux 8/8、Linux ASan/UBSan 5/5。此时尚未启用 GPU。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

@@ -19,6 +19,7 @@ target_include_directories(termole_unicode PUBLIC include PRIVATE src)
 add_library(termole_core STATIC
   src/common/diagnostic.c
   src/gui/software.c
+  src/gui/draw_list.c
   src/gui/box.c
   src/gui/bitmap.c
   src/gui/surface.c
@@ -114,6 +115,10 @@ if(BUILD_TESTING)
   target_include_directories(software_test PRIVATE src)
   target_link_libraries(software_test PRIVATE termole_core termole_config)
   add_test(NAME software COMMAND software_test)
+  add_executable(draw_list_test tests/draw_list.c)
+  target_include_directories(draw_list_test PRIVATE src)
+  target_link_libraries(draw_list_test PRIVATE termole_core)
+  add_test(NAME draw_list COMMAND draw_list_test)
   add_executable(bitmap_test tests/bitmap_test.cpp)
   target_include_directories(bitmap_test PRIVATE src)
   target_link_libraries(bitmap_test PRIVATE termole_core Threads::Threads)

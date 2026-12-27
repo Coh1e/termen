@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "font_geometry.h"
 #include "opacity.h"
+#include "draw_list.h"
 
 typedef struct { int x,y; bool visible; } search_caret;
 
@@ -34,6 +35,7 @@ typedef struct {
     search_caret *search_anchor;
     bool center_coverage;
     size_t tile_offset;
+    draw_list *scene;
 } termole_font;
 
 typedef struct {
