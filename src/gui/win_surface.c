@@ -3,6 +3,60 @@
 #include "gui/surface.h"
 #include "common/diagnostic.h"
 #include <stdlib.h>
+#include <math.h>
+
+/* The software frame is premultiplied in sRGB. Convert straight color to
+   linear light before premultiplying again for scRGB. */
+static uint16_t linear[256][256],opacity[256];
+static INIT_ONCE tables=INIT_ONCE_STATIC_INIT;
+
+static uint16_t half_unit(double value)
+{
+    if (value<=0) return 0;
+    int exponent;
+    double fraction=frexp(value,&exponent);
+    if (exponent < -13) return (uint16_t)(value*16777216+0.5);
+    return (uint16_t)(((exponent+13)<<10)+(int)(fraction*2048+0.5));
+}
+
+static BOOL CALLBACK build_tables(PINIT_ONCE once,PVOID data,PVOID *context)
+{
+    (void)once; (void)data; (void)context;
+    for (unsigned a=1;a<256;a++) {
+        opacity[a]=half_unit(a/255.0);
+        for (unsigned c=1;c<256;c++) {
+            double s=c<a ? (double)c/a : 1;
+            linear[a][c]=half_unit((s<=0.04045 ? s/12.92 : pow((s+0.055)/1.055,2.4))*a/255.0);
+        }
+    }
+    return TRUE;
+}
+
+typedef struct {
+    const uint32_t *src;
+    void *dst;
+    unsigned width,depth;
+} alpha_job;
+
+static void alpha_rows(void *data,size_t first,size_t end)
+{
+    const alpha_job *job=data;
+    for (size_t i=first*job->width;i<end*job->width;i++) {
+        unsigned p=job->src[i],a=p>>24,r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+        if (job->depth==16) {
+            uint16_t *out=(uint16_t *)job->dst+4*i;
+            out[0]=linear[a][r]; out[1]=linear[a][g]; out[2]=linear[a][b]; out[3]=opacity[a];
+        } else {
+            /* Round alpha to A2 first to keep RGB premultiplied. */
+            unsigned alpha=(a+42)/85,scale=alpha*341;
+            if (r>a) r=a;
+            if (g>a) g=a;
+            if (b>a) b=a;
+            ((uint32_t *)job->dst)[i]=!alpha ? 0 : (alpha<<30) |
+                ((r*scale+a/2)/a) | (((g*scale+a/2)/a)<<10) | (((b*scale+a/2)/a)<<20);
+        }
+    }
+}
 
 void win_surface_close(win_surface *s)
 {
@@ -45,11 +99,11 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
 bool win_surface_draw(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
                       unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver)
 {
-    return win_surface_draw_band(s,window,pixels,width,height,depth,workers,driver,0,height);
+    return win_surface_draw_band(s,window,pixels,width,height,depth,workers,driver,0,height,false);
 }
 
 bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
-                           unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver,int top,int bottom)
+                           unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver,int top,int bottom,bool argb)
 {
     if (!window || !pixels || width<=0 || height<=0 || width>16384 || height>16384 ||
         (depth!=8 && depth!=10 && depth!=16) || s->failed) return false;
@@ -81,16 +135,21 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
     }
     /* SEQUENTIAL retains the back buffer. After resize, occlusion or an
        off-screen paint it may no longer match the CPU cache. */
-    bool band=s->partial && s->synced && width==s->width && height==s->height &&
+    bool band=s->partial && s->synced && s->argb==argb && width==s->width && height==s->height &&
         top>=0 && bottom<=height && top<bottom && (top || bottom<height);
     if (!band) { top=0; bottom=height; }
+    s->argb=argb;
     s->width=width;
     s->height=height;
     ID3D11Texture2D *texture=NULL;
     if (FAILED(IDXGISwapChain_GetBuffer(s->chain,0,&IID_ID3D11Texture2D,(void **)&texture))) goto failed;
     D3D11_BOX box={0,top,0,width,bottom,1};
     pixels+=(size_t)top*width;
-    if (depth!=8) surface_convert(pixels,s->upload,width,bottom-top,depth,false,workers);
+    if (depth!=8 && argb) {
+        if (depth==16) InitOnceExecuteOnce(&tables,build_tables,NULL,NULL);
+        alpha_job job={pixels,s->upload,width,depth};
+        render_rows(alpha_rows,&job,bottom-top,(size_t)width*(bottom-top)/65536,workers);
+    } else if (depth!=8) surface_convert(pixels,s->upload,width,bottom-top,depth,false,workers);
     ID3D11DeviceContext_UpdateSubresource(s->context,(ID3D11Resource *)texture,0,band ? &box : NULL,
                                          depth==8 ? pixels : s->upload,pitch,0);
     ID3D11Texture2D_Release(texture);

@@ -90,7 +90,7 @@ static LRESULT CALLBACK pattern(HWND bg,UINT message,WPARAM w,LPARAM l)
     return 0;
 }
 
-static int contrast(HWND bg,int mode)
+static int contrast(HWND bg,int mode,int expected)
 {
     int x0=(GetSystemMetrics(SM_CXSCREEN)-800)/2,y0=(GetSystemMetrics(SM_CYSCREEN)-600)/2;
     /* An owned popup stays above its owner even when focus moves away. */
@@ -172,6 +172,7 @@ static int contrast(HWND bg,int mode)
     if (mode==2) return !fine && !broad && backdrop!=3;
     if (mode==1 && SUCCEEDED(hr) && backdrop==3)
         return abs(fine)<=15 && broad>=3 && broad>2*abs(fine);
+    if (expected) return abs(fine-expected)<=5 && abs(broad-expected)<=5;
     return fine>=90 && fine<=200 && abs(fine-broad)<=10;
 }
 
@@ -187,7 +188,13 @@ int wmain(int argc,wchar_t **argv)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WNDCLASSW cls={.lpfnWndProc=pattern,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"ContrastPattern"};
     if (!RegisterClassW(&cls)) return 3;
-    for (int mode=0;mode<3;mode++) {
+    const wchar_t *depths[]={L"",L"",L"",L" -o tweak.surface-bit-depth=8-bit",
+        L" -o tweak.surface-bit-depth=10-bit",L" -o tweak.surface-bit-depth=16-bit",
+        L" -o main.gamma-correct-blending=true",L" -o tweak.surface-bit-depth=10-bit"};
+    const int expected[]={0,0,0,127,170,127,127,85};
+    for (unsigned test=0;test<ARRAYSIZE(depths);test++) {
+        int mode=test<3 ? (int)test : 0;
+        fprintf(stderr,"composition case %u\n",test);
         /* Each terminal gets a fresh owner with no inherited topmost state. */
         pattern_origin=(POINT){0};
         HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termole contrast",WS_POPUP,
@@ -198,8 +205,9 @@ int wmain(int argc,wchar_t **argv)
         wchar_t line[4096],self[1024];
         if (!GetModuleFileNameW(NULL,self,1024)) return 4;
         swprintf(line,4096,L"\"%ls\" -c \"%ls\" -W 48x14 -o colors.background=%ls "
-            L"-o colors.alpha=%ls -o colors.blur=%ls -- \"%ls\"",argv[1],argv[2],
-            desktop ? L"000000" : L"123456",mode==2 ? L"1" : L"0.5",mode ? L"true" : L"false",self);
+            L"-o colors.alpha=%ls -o colors.blur=%ls%ls -- \"%ls\"",argv[1],argv[2],
+            desktop ? L"000000" : L"123456",mode==2 ? L"1" : desktop && test==4 ? L"0.333333" : L"0.5",
+            mode ? L"true" : L"false",depths[test],self);
         STARTUPINFOW si={.cb=sizeof si};
         PROCESS_INFORMATION child={0};
         if (!CreateProcessW(argv[1],line,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&si,&child)) return 5;
@@ -210,7 +218,7 @@ int wmain(int argc,wchar_t **argv)
             EnumWindows(locate,0);
         }
         Sleep(250);
-        int ok=!root ? 0 : desktop ? contrast(bg,mode) : surface(mode);
+        int ok=!root ? 0 : desktop ? contrast(bg,mode,expected[test]) : surface(mode);
         if (root) PostMessageW(root,WM_CLOSE,0,0);
         if (WaitForSingleObject(child.hProcess,2500)!=WAIT_OBJECT_0) {
             TerminateProcess(child.hProcess,1);

@@ -169,8 +169,9 @@ static bool matches_upload(const D3D11_MAPPED_SUBRESOURCE *map,const win_surface
         const uint32_t *row=(const uint32_t *)((const BYTE *)map->pData+y*map->RowPitch);
         for (int x=0;x<s->width;x++) {
             unsigned rgb=expected[y*s->width+x]&0xffffff;
+            unsigned alpha=s->argb ? expected[y*s->width+x]>>24 : 255;
             if (s->depth==8) {
-                if ((row[x]&0xffffff)!=rgb) return false;
+                if ((row[x]&0xffffff)!=rgb || (s->argb && row[x]>>24!=alpha)) return false;
                 continue;
             }
             for (int c=0;c<4;c++) {
@@ -178,12 +179,20 @@ static bool matches_upload(const D3D11_MAPPED_SUBRESOURCE *map,const win_surface
                 if (s->depth==10) {
                     unsigned max=c==3 ? 3 : 1023;
                     unsigned actual=(row[x]>>(c*10))&max;
-                    if (actual!=(channel*max+127)/255) return false;
+                    unsigned a2=(alpha*3+127)/255;
+                    unsigned wanted=c==3 ? a2 : alpha ? (channel*(max/3)*a2+alpha/2)/alpha : 0;
+                    if (actual!=wanted) return false;
                 } else {
                     unsigned bits=((const uint16_t *)row)[4*x+c];
                     int e=bits>>10;
                     double value=ldexp((bits&1023)+(e ? 1024 : 0),e ? e-25 : -24);
-                    if (fabs(value-linear[channel])>0.0005) return false;
+                    double wanted=linear[channel];
+                    if (s->argb) {
+                        double v=alpha ? (double)channel/alpha : 0;
+                        wanted=c==3 ? alpha/255.0 : alpha/255.0*
+                            (v<=0.04045 ? v/12.92 : pow((v+0.055)/1.055,2.4));
+                    }
+                    if (fabs(value-wanted)>0.0005) return false;
                 }
             }
         }
@@ -664,6 +673,27 @@ static void warp_scene(unsigned requested)
     termole_gdi_present(r,window,dc,&frame,1,w,h);
     check(!s->band.top && s->band.bottom==h && termole_gdi_replay(r,dc,w,h) &&
           GdiFlush() && read_surface_pixels(s,depth,pixels),"full upload after redirected paint");
+    const float levels[]={0.65f,0.3f,0,0.5f,1};
+    for (unsigned i=0;i<ARRAYSIZE(levels);i++) {
+        background_effect effect={.specified=true,.alpha=levels[i],.mode=ALPHA_ALL};
+        termole_gdi_effect(r,&effect);
+        termole_gdi_present(r,window,dc,&frame,1,w,h);
+        check(s->chain==chain && s->argb && !s->band.top && s->band.bottom==h &&
+              termole_gdi_replay(r,dc,w,h) && GdiFlush() &&
+              pixels[w*h-1]>>24==(unsigned)(levels[i]*255+0.5f) &&
+              read_surface_pixels(s,depth,pixels),"premultiplied color and alpha across swap chain");
+        cells[25].background_is_default=0;
+        cells[25].background=i%2 ? 0x3388ff : 0x22ffcc;
+        bool partial=s->synced;
+        termole_gdi_present(r,window,dc,&frame,1,w,h);
+        check((!partial || (s->band.top==2*ch && s->band.bottom==3*ch)) &&
+              termole_gdi_replay(r,dc,w,h) && GdiFlush() && read_surface_pixels(s,depth,pixels),
+              "transparent partial update matches full CPU frame");
+    }
+    termole_gdi_effect(r,NULL);
+    termole_gdi_present(r,window,dc,&frame,1,w,h);
+    check(!s->argb && termole_gdi_replay(r,dc,w,h) && GdiFlush() &&
+          read_surface_pixels(s,depth,pixels),"opaque swap chain after alpha");
     if (requested==8) {
         weight_frames(window,dc,pixels,w,h,shifted);
         mixed_faces(window,dc,pixels,w,h,shifted,base,before);

@@ -282,6 +282,8 @@ Windows 和 Linux 上，如果 Shell 用 OSC 133 A 标记提示符，Ctrl+Shift+
 
 `[tweak]` 的 `surface-bit-depth` 可设为 `"auto"`（默认）、`"8-bit"`、`"10-bit"` 或 `"16-bit"`。Windows 在自动模式下通常使用 GDI，开启线性混色时请求 16 位浮点交换链。显式指定位深时使用 DXGI，提交失败可退回 GDI。Linux X11 使用服务器默认的 24 位或 30 位 TrueColor 格式。更高的输出位深不会恢复合成时已经舍入的颜色。
 
+Windows 的 10 位交换链只有 2 位 Alpha，不透明度会取整到 0、1/3、2/3 或 1。例如 `alpha = 0.5` 显示为约 2/3 不透明。需要精细调整背景透明度时，可选择 8 位或 16 位。
+
 `[main]` 的 `dpi-aware` 默认为 `false`。Windows 默认按系统缩放换算 `size`（磅）和 `pixelsize`（像素），X11 默认按 96 DPI 换算。设为 `true` 后，`pixelsize` 固定为物理像素，`size` 和磅值缩放步长使用 Windows 当前显示器或 X11 屏幕报告的物理 DPI。报告值无效时回退到默认 DPI。此选项不改变窗口和边距的缩放规则。例如，Windows 在 125% 缩放下，`pixelsize=16` 默认显示为 20px，开启后为 16px。
 
 显式传入 `--script FILE` 可加载启动配置脚本。请只加载可信脚本。启动脚本在 TOML 之后执行，可用 `termole.set` 覆盖上述选项。脚本最大 1 MiB，运行时内存上限 16 MiB，执行预算约一秒。
