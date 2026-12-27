@@ -231,6 +231,30 @@ static bool read_surface(win_surface *s,unsigned depth)
     return read_surface_pixels(s,depth,NULL);
 }
 
+/* A single Sixel with three cell-height stripes. Six-pixel bands can
+   straddle cell boundaries, so emit a separate mask for each color. */
+static bool warp_stripes(termole_vt *vt,int ch,bool erase_middle,const termole_frame **frame)
+{
+    char data[1024]="\033c\033[1;2H\033P7;1q#1;2;100;0;0#2;2;0;100;0#3;2;0;0;100";
+    size_t n=strlen(data);
+    for (int y=0;y<3*ch;y+=6) {
+        for (int i=0;i<3;i++) {
+            if (erase_middle && i==1) continue;
+            int mask=0;
+            for (int bit=0;bit<6;bit++) if ((y+bit)/ch==i) mask|=1<<bit;
+            if (!mask) continue;
+            int count=snprintf(data+n,sizeof data-n,"#%d!16%c$",i+1,'?'+mask);
+            if (count<0 || (size_t)count+3>=sizeof data-n) return false;
+            n+=count;
+        }
+        if (y+6<3*ch) data[n++]='-';
+    }
+    data[n++]='\033';
+    data[n++]='\\';
+    return termole_vt_feed(vt,data,n)==TERMOLE_CORE_OK &&
+           termole_vt_frame(vt,frame)==TERMOLE_CORE_OK && (*frame)->extended;
+}
+
 static void warp_scene(unsigned requested)
 {
     enum { w=180,h=96 };
@@ -342,6 +366,47 @@ static void warp_scene(unsigned requested)
         }
         if (step>=9) check((pixels[(ch+1)*w+7*cw+2]&0xffffff)==(step==9 ? 0x256ded : 0xff00ff),
                           "beam thickness invalidates pixels");
+    }
+    static uint32_t before[w*h];
+    style.selection_bg=0xff8000;
+    termole_gdi_style(r,&style);
+    frame.cursor_code=2;
+    for (int pass=0;pass<4;pass++) {
+        if ((pass==0 || pass==2) && !warp_stripes(shifted,ch,pass==2,&moved)) {
+            check(0,"three-row Sixel setup");
+            goto done;
+        }
+        frame.extended=pass==3 ? NULL : moved->extended;
+        frame.cursor_visible=pass==0 || pass==3;
+        if (pass==3) {
+            style.selection_bg=0x00ff00;
+            termole_gdi_style(r,&style);
+        }
+        termole_gdi_present(r,window,dc,&frame,1,w,h);
+        if (s->chain!=chain || !termole_gdi_replay(r,dc,w,h) ||
+            !GdiFlush() || !read_surface_pixels(s,depth,pixels)) {
+            check(0,"three-row WARP readback");
+            goto done;
+        }
+        if (pass==3) {
+            check(!memcmp(base,pixels,sizeof base),"clearing three-row Sixel restores full frame");
+            break;
+        }
+        size_t row=w*ch;
+        if (!pass) memcpy(before,pixels,sizeof before);
+        else check(!memcmp(before,pixels,row*4) &&
+                   !memcmp(before+2*row,pixels+2*row,sizeof before-2*row*4),
+                   "cursor and stripe changes preserve pixels outside middle row");
+        check((pixels[cw+2]&0xffffff)==0xff0000 &&
+              (pixels[2*row+cw+2]&0xffffff)==255,"red and blue stripes");
+        check((pixels[row+w+7*cw+1]&0xffffff)==(pass ? 0x256ded : 0xff00ff),
+              "cursor disappears without erasing stripes");
+        bool exact=true;
+        for (int y=ch;y<2*ch;y++) for (int x=0;x<16;x++) {
+            uint32_t expected=pass!=2 ? 0x00ff00 : x<2*cw ? 0xff8000 : 0x256ded;
+            if ((pixels[y*w+cw+x]&0xffffff)!=expected) exact=false;
+        }
+        check(exact,"middle stripe reveals selection only when erased");
     }
 done:
     if (shifted) termole_vt_free(shifted);

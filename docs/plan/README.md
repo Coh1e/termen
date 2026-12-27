@@ -217,6 +217,8 @@ Windows 42/42、Linux 47/47 通过。`vt_adapter` 逐字节复现 v0.2.9 vt.zig:
 - [ ] 对照 221 个 Zig VT 测试及旧 C 测试，覆盖 UTF-8、C0/C1、ESC/CSI/OSC/DCS、光标、换行、制表、编辑、边距、主备屏、DEC、SGR、颜色、宽字符、重排和历史。
   - 复核 Zig window.zig:5733 时，WARP 四档色深全部复现移入选区的 Sixel 消失。共享合成器改为选区替换底色，保留非透明图像像素。跨行移动、透明孔和移除恢复已通过 Windows 4/4、Linux 3/3（build/history/rc19-warp.log、rc19-linux.log）。
 
+  - Zig window.zig:5733 三行图像在 WARP 四档色深连续三轮通过。逐像素核对中间色带擦除后露出的选区、光标显隐、其余行不变及移除图像后全帧恢复。现版仍走全帧合成（build/history/rc20-warp.log）。
+
 - [ ] 设备应答、鼠标、括号粘贴、焦点、同步输出、标题、链接、剪贴板、通知、OSC 133、Sixel、非法和截断输入、资源限制。流式用例按切分位置验证屏幕、属性、光标、模式、历史、应答和图文位置。
   - C 解码器的 sixel 用例复跑 v0.2.9 src/sixel.zig 五组原始输入，原版 build/history/zig-sixel-direct.log 5/5。双端同时跑 vt_chunks、rectangle、terminal_modes 和 sixel 各 4/4，见 build/history/sixel-decode.xml 和 build/sixel-decode-linux.xml。WSL 使用 cc -std=c11 -fsanitize=address,undefined 检查 tests/sixel_test.c，另用 build/sixel-random.c 对 5 万条固定种子输入检查尺寸及失败时不改变共享状态，见 build/sixel-{sanitize,stress}.log。现已接入 DCS、主题调色板、图块快照、历史及备屏。sixel_frame 逐字节覆盖 XTSMGRAPHICS、80/1070/8452、滚动边距、透明末行、1 MiB 跨 resize 输入、1024² 图像 128 次快照和跨线程释放。Windows 用 windows_sixel、windows_console_sixel 分别测内置 TUI 和 ConPTY，Linux 用 x11_sixel 测 PTY，均检查背景、自定义色号 15 和叠印后的实际窗口像素。图块按引用持有，估算存储上限 96 MiB。达到上限后拒绝新图，和旧版按图淘汰不同。sixel_frame 已核对备屏 47/1047/1049 和软重置后的图块释放、矩形擦除及填充。修复重排时将双宽字符首格图块错误复制到尾格的问题，双色图块各自保留。字体改变后跨格拼接、极限资源回收和图文重叠仍需验证。
 
