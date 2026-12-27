@@ -21,6 +21,14 @@ typedef struct {
     bool disabled;
 } sixel_config;
 
+typedef struct {
+    sixel_config sixel;
+    float alpha;
+    bool has_alpha;
+} vt_graphics_config;
+
+void vt_configure_graphics(termole_vt *vt,vt_graphics_config config,uint32_t background);
+
 void vt_configure_sixel(termole_vt *vt,sixel_config config,uint32_t background);
 
 typedef struct {

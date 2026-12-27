@@ -204,6 +204,8 @@ OSC 66 最初在 w=0;abc 上不推进光标。新增 sized_text 逐字节验证�
 
 Windows 42/42、Linux 47/47 通过。`vt_adapter` 逐字节复现 v0.2.9 vt.zig:7615 的 OSC 22 和 OSC 555，覆盖取消、相似编号、空名称、关闭响铃、单次消费和会话隔离。Windows 隐藏窗口用真实 ConPTY 输出指定手形，模拟指针位置和显示接口，检查全部 13 种系统资源及隐藏后恢复。`x11_wheel_reload` 用 Xfixes 检查指针变化和恢复时的序列号，并采样两次闪烁出现和恢复。OSC 555 的 50 毫秒计时由 `config` 断言，普通 BEL 仍使用 150 毫秒。macOS 仅接入原生可用形状，缺少的形状回退为箭头，未验证。
 
+  - Zig vt.zig:6102、6126 的透明度断言已纳入 terminal_modes，另用 failed_transfer 串起 TOML、C 桥接和 VT 文档状态。修复前 Windows 两项在恢复 75% 处失败（build/history/rc14-BEFORE.log），修复后 2/2，Linux 连同合成与 Bash/Zsh 搜索 5/5（rc14-fixed.log、rc14-focused-linux.log）。调色板入栈时取有效值，出栈与当下主题比较，等于默认值则不锁定透明度。未改公开头文件。
+
 - [ ] 对照 221 个 Zig VT 测试及旧 C 测试，覆盖 UTF-8、C0/C1、ESC/CSI/OSC/DCS、光标、换行、制表、编辑、边距、主备屏、DEC、SGR、颜色、宽字符、重排和历史。
 - [ ] 设备应答、鼠标、括号粘贴、焦点、同步输出、标题、链接、剪贴板、通知、OSC 133、Sixel、非法和截断输入、资源限制。流式用例按切分位置验证屏幕、属性、光标、模式、历史、应答和图文位置。
   - C 解码器的 sixel 用例复跑 v0.2.9 src/sixel.zig 五组原始输入，原版 build/history/zig-sixel-direct.log 5/5。双端同时跑 vt_chunks、rectangle、terminal_modes 和 sixel 各 4/4，见 build/history/sixel-decode.xml 和 build/sixel-decode-linux.xml。WSL 使用 cc -std=c11 -fsanitize=address,undefined 检查 tests/sixel_test.c，另用 build/sixel-random.c 对 5 万条固定种子输入检查尺寸及失败时不改变共享状态，见 build/sixel-{sanitize,stress}.log。现已接入 DCS、主题调色板、图块快照、历史及备屏。sixel_frame 逐字节覆盖 XTSMGRAPHICS、80/1070/8452、滚动边距、透明末行、1 MiB 跨 resize 输入、1024² 图像 128 次快照和跨线程释放。Windows 用 windows_sixel、windows_console_sixel 分别测内置 TUI 和 ConPTY，Linux 用 x11_sixel 测 PTY，均检查背景、自定义色号 15 和叠印后的实际窗口像素。图块按引用持有，估算存储上限 96 MiB。达到上限后拒绝新图，和旧版按图淘汰不同。sixel_frame 已核对备屏 47/1047/1049 和软重置后的图块释放、矩形擦除及填充。修复重排时将双宽字符首格图块错误复制到尾格的问题，双色图块各自保留。字体改变后跨格拼接、极限资源回收和图文重叠仍需验证。
@@ -328,7 +330,7 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 - OSC 99 文本通知已接入脚本。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 覆盖分片、Base64、元数据、按钮标签、损坏和超长输入恢复。`session_script` 覆盖两个上下文各自持有通知。两端窗口要求先收到 OSC 777，再从 OSC 99 读取 build、工具和中文后才返回 J。图标、实际桌面点击和显示策略仍未完成。
 
-- OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。X11 在两次空存活查询中间插入 CSI 5 n 并核对应答顺序。默认能力应答含图标、动作回报和声音。允许聚焦通知时尚未追加 always。
+- OSC 99 控制请求和查询顺序已复验。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`vt_adapter` 核对独立的显示和控制容量、软重置位置、后端确认活动标识后的关闭与存活应答、按钮编号及点击后关闭的字节顺序。X11 在两次空存活查询中间插入 CSI 5 n 并核对应答顺序。默认能力应答含图标、动作回报和声音。允许聚焦通知时追加 always，策略切换与重置证据见 rc8-osc99 和 rc8-reload。
 
 - 响铃配置和闪屏回归通过。Windows 41/41、WSL Linux 45/45，见 `build/theme-win.log` 和 `build/theme-linux.log`。`config` 覆盖默认值、深浅主题和非法类型或透明度回滚。`software` 检查 25% 混色和边距。Windows 通过 WM_PRINTCLIENT、X11 通过 XGetImage 读取真实子进程响铃后的橙色闪屏及恢复。系统声音和失焦提示已接入平台调用，尚未验证实际听感和任务栏提示。响铃命令和脚本通知已接入。Windows 41/41、WSL Linux 45/45。`config` 以可控时间检查命令聚焦策略、通知开关、可见性和两条独立的 1 秒限流。`windows_reload` 通过测试子进程和信号量验证带空格参数，`x11_wheel_reload` 在临时目录检查命令调用次数。两端均连续发送两条通知，验证只收到第一条回执，超过 1 秒后再验证分包中文通知。实际系统弹窗和点击仍待验收。
 
@@ -454,6 +456,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - `rc12-eof` 仅在子进程移除 LOCALAPPDATA 强制系统 ConPTY，pipe_stream 通过，旧 Zig EOF 四组均超时退出 90。原始字节对照中内嵌版完整转发 DCS +q5846 ST，系统版仅转发后续标记，不能把系统回退计为等价。另用旧 Zig --blocked-output stderr 积压 65,575 字节，F8 后 WM_CLOSE 独立/托管分别 29/35 ms 关闭且回收任务，退出 130 与旧断言 1 不符。
 
   - `rc12-anchor` 80×24 三版轮换 63 次，全部退出 0，1386/1386 帧。每版去首次后启动 20、按键 400、万行 40 个样本。旧 C/Zig/454fc99 P95（ms）启动 718.36/818.29/366.52，按键 95.25/95.03/94.93，万行 451.54/385.72/473.08。前两项通过，万行超过上限 462.86。最慢三次写入约 33–35 ms，不能定位提交到屏幕采样间的具体瓶颈。两批 CPU P95 为 109.38/93.75/140.62 ms，私有内存 P95 为 24.89/59.96/17.66 MiB。
+
+  - `efd7089` 干净 Release：Windows 170 项，锁屏跳过的三项在沙盒补测通过，Linux 120/120。Windows 单文件冒烟 8/8、实际 TOML 4/4；Linux 解包首次 Zsh 失败与修正见输入章。rc13-anchor 同条件 63/63，1386 帧齐全。旧 C/Zig/现版 P95（ms）启动 733.89/831.92/368.09，按键 97.87/94.95/94.97，万行 389.71/390.77/360.25，均在同轮较快旧版的 1.2 倍内。两批 CPU 78.12/93.75/140.62 ms，末次私有内存 24.88/59.85/17.56 MiB。
 
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。

@@ -178,7 +178,7 @@ int main(int argc,char **argv)
         goto ready;
     }
     if (queued) {
-        REQUIRE(termole_create_tray_session(&options,&session,0,(sixel_config){0},NULL,false)==TERMOLE_STATUS_OK);
+        REQUIRE(termole_create_tray_session(&options,&session,0,(vt_graphics_config){0},NULL,false)==TERMOLE_STATUS_OK);
     } else REQUIRE(termole_session_create(&options,&session)==TERMOLE_STATUS_OK);
     termole_cview_options window=TERMOLE_CVIEW_OPTIONS_INIT;
     window.columns=100;

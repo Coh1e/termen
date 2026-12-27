@@ -101,7 +101,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
 | build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 按 tests/legacy-desktop.patch 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，同机默认单元格均为 11×24，拖动 48×14 到 60×18（首次 SnapMismatch，重跑通过），指针显隐、空闲 CPU 通过 |
-| build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。checkExitCodes 旧 --exit-probe 8/8 及管道改用 0xffffffff 的扩展 8/8 通过，见 rc10-limited.log 和 rc10-sentinel.log。原始 --eof-probe 四种组合的二进制、诊断、按键、重载和退出码见 rc12-eof，使用现版窗口类和 F6 触发失败重载；未复刻 Zig 专用捕获接口。完整 hosted.zig 仍待验证。 |
+| build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。checkExitCodes 旧 --exit-probe 8/8 及管道改用 0xffffffff 的扩展 8/8 通过，见 rc10-limited.log 和 rc10-sentinel.log。原始 --eof-probe 四种组合的二进制、诊断、按键、重载和退出码见 rc12-eof，使用现版窗口类和 F6 触发失败重载；未复刻 Zig 专用捕获接口。efd7089 另复用 --blocked-caller 验证普通、菜单、移动、URL 确认的调用方退出 8/8 及相邻窗口断连，正常退出 43 两组通过。WM_CLOSE 和诊断积压共 10 组回收成功，返回 130，仍与旧断言 1 不同。完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |
 | build.zig:398 | test-tui-paste | 原等待 180 ms 时 CMD 预览差异为 0，等待 1300 ms 后通过 | tests/shell-paste.ps1 -Scripted（子视图命中、物理坐标、PS5 模块隔离） | 通过（180 ms），含无效脚本回退、错误拒绝、长文本与翻页 |
@@ -316,10 +316,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:5976 | rectangular selection preserves intensity across all columns of an OSC 66 glyph | 通过 | sized_text | 双端逐格选中五列组合，检查两行强度 60/187、选区背景和相邻格 |
 | src/vt.zig:6001 | decorations span wide and explicitly sized glyphs before and after selection | 通过 | sized_text | 双端像素验证宽字、Emoji 和四列组合的波浪线颜色、删除线、上划线及选中背景 |
 | src/vt.zig:6025 | SGR decoration styles, palette references, resets and concealment | 通过 | reflow、software、x11_wheel_reload | 双端核心和像素通过，X11 动态改色通过 |
-| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，x11_opacity 另验匹配背景半透明、OSC 11 设零及 OSC 111 恢复。Windows 最终桌面合成待验 |
+| src/vt.zig:6047 | OSC 11 alpha is local, preserves RGB queries and resets on plain colors | 通过 | terminal_modes | RGB、透明度解析和复位通过，x11_opacity 另验匹配背景半透明、OSC 11 设零及 OSC 111 恢复。Windows 沙盒另验最终桌面合成（rc13-anchor） |
 | src/vt.zig:6093 | palette stack restores indexed and dynamic colors | 通过 | terminal_modes | 双端通过 |
-| src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | terminal_modes | RGB 通过，默认透明度快照待验 |
-| src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | terminal_modes | 128 槽、补位、覆盖、会话隔离和复位通过，透明度待验 |
+| src/vt.zig:6102 | palette pop after reload restores the snapshot without replacing new theme defaults | 通过 | terminal_modes | 双端 RGB 和默认透明度快照通过，failed_transfer 从 TOML 读取 0.75，恢复后 OSC 111 回到新默认值 |
+| src/vt.zig:6126 | indexed palette stack fills gaps, overwrites in place, bounds slots and isolates sessions | 通过 | terminal_modes | 128 槽、补位、覆盖、会话隔离和复位通过，索引 3 恢复显式 25%，索引 2 重新使用默认值 |
 | src/vt.zig:6155 | selection OSC overrides survive default changes and reset independently | 通过 | terminal_modes | 双端默认颜色、应用覆盖及单项复位通过 |
 | src/vt.zig:6179 | all 256 palette queries fit before the next window dispatch | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 双端真实 PTY 连续 256 项应答通过 |
 | src/vt.zig:6197 | OSC color queries return current RGB values | 通过 | terminal_modes、windows_reload、x11_wheel_reload | 常用查询通过，原应答校验器未映射 |
@@ -358,7 +358,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:6844 | BEL and OSC notifications are owned, coalesced and scoped to one terminal | 通过 | vt_adapter | 双端通过，双 VT 隔离、BEL 合并、分片、Emoji 截断和 RIS 清除 |
 | src/vt.zig:6865 | OSC 99 metadata follows the message across packets and ignores malformed fields | 通过 | vt_adapter | 双端通过，跨包元数据、无效字段、255 字节边界和完成后清空 |
 | src/vt.zig:6885 | OSC 99 joins split title and base64 body only on the final packet | 通过 | vt_adapter、windows_reload、x11_wheel_reload | 双端通过，逐字节标题及 Base64 正文、窗口脚本读取中文 |
-| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | vt_adapter | 双端查询不破坏分包、标识与终端隔离通过，默认能力列表含图标、动作、声音，允许聚焦通知时尚未追加 always |
+| src/vt.zig:6899 | OSC 99 queries preserve pending content and isolate identifiers and terminals | 通过 | vt_adapter | 双端查询不破坏分包、标识与终端隔离通过，默认能力列表含图标、动作、声音，允许聚焦通知时追加 always，terminal_modes 覆盖重置，x11_notification 和 windows_reload 验证实际应答 |
 | src/vt.zig:6921 | OSC 99 full display queue leaves room for close and alive controls | 通过 | vt_adapter | 双端通过，8 个显示槽、128 个控制槽、8192 字节标识上限分别验证 |
 | src/vt.zig:6946 | OSC 99 control replies interleave with immediate query replies across input chunks | 通过 | vt_adapter | 双端通过，跨分片交错查询按字节核对，直接回写 PTY |
 | src/vt.zig:6962 | OSC 99 orders controls, carries actions across parts and reports activation before closure | 通过 | vt_adapter | 双端核心通过，活动标识由测试后端确认，匹配关闭、点击先于关闭、分包动作与取消均验证 |

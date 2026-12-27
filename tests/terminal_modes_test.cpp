@@ -586,19 +586,28 @@ int main()
     style.palette[255]=style.cursor_color=0xff0000;
     style.has_cursor=1;
     t.set_colors({&style,0xff0000,0xff});
+    t.set_default_alpha(0.75f);
     feed("\033[#P");
     style.palette[255]=style.cursor_color=0xff;
     t.set_colors({&style,0xff,0xff0000});
+    t.set_default_alpha(1.0f);
     const char *colors="\033]4;255;?\a\033]10;?\a\033]11;?\a\033]12;?\a";
     feed("\033[#Q");
+    check(t.dynamic_colors().has_alpha && t.dynamic_colors().background_alpha==0.75f,
+          "palette restores pre-reload default opacity");
     feed(colors);
     reply("\033]4;255;rgb:ffff/0000/0000\a\033]10;rgb:ffff/0000/0000\a\033]11;rgb:0000/0000/ffff\a\033]12;rgb:ffff/0000/0000\a");
     feed("\033]104\a\033]110\a\033]111\a\033]112\a");
+    check(!t.dynamic_colors().has_alpha,"palette reset uses reloaded opacity");
     feed(colors);
     reply("\033]4;255;rgb:0000/0000/ffff\a\033]10;rgb:0000/0000/ffff\a\033]11;rgb:ffff/0000/0000\a\033]12;rgb:0000/0000/ffff\a");
-    feed("\033c\033]17;#ff0000\a\033[3#P\033[#R\033[2#Q\033[#R\033]17;?\a");
+    feed("\033c\033]17;#ff0000\a\033]11;[25]#808080\a\033[3#P\033[#R\033[2#Q\033[#R\033]17;?\a");
     reply("\033[?3;3#Q\033[?1;3#Q\033]17;rgb:ffff/0000/0000\a");
-    feed("\033]17;#0000ff\a\033[#P\033[9#Q\033[#R\033[3#Q\033]17;?\a\033[#Q\033]17;?\a\033[#R");
+    feed("\033]17;#0000ff\a\033]111\a\033[#P\033[9#Q\033[#R\033[3#Q\033]17;?\a");
+    check(t.dynamic_colors().has_alpha && t.dynamic_colors().background_alpha==0.25f,
+          "indexed snapshot retains explicit opacity");
+    feed("\033[#Q\033]17;?\a\033[#R");
+    check(!t.dynamic_colors().has_alpha,"indexed snapshot uses current default");
     reply("\033[?2;3#Q\033]17;rgb:ffff/0000/0000\a\033]17;rgb:0000/0000/ffff\a\033[?1;3#Q");
     feed("\033[99999#P\033[#P\033[1#\030Q\033[#R");
     reply("\033[?128;128#Q");

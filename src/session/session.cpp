@@ -144,7 +144,7 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     vt_allow_focused_notifications(session->vt_, options.allow_focused_notifications);
     termole_vt_set_colors(session->vt_,options.colors);
-    vt_configure_sixel(session->vt_,options.sixel,options.colors.background);
+    vt_configure_graphics(session->vt_,options.graphics,options.colors.background);
     if (options.tray_controls) termole_vt_use_tray(session->vt_,&session->tray_);
     termole_vt_reset_shell_events(session->vt_, options.shell_events);
     termole_vt_set_cursor_default(session->vt_, options.cursor_default);
@@ -566,11 +566,11 @@ bool NativeSession::set_word_delimiters(const char* text)
     return termole_vt_set_word_delimiters(vt_,text)==TERMOLE_CORE_OK;
 }
 
-void NativeSession::set_colors(termole_color_defaults colors,const sixel_config *graphics)
+void NativeSession::set_colors(termole_color_defaults colors,const vt_graphics_config *graphics)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_colors(vt_,colors);
-    if (graphics) vt_configure_sixel(vt_,*graphics,colors.background);
+    if (graphics) vt_configure_graphics(vt_,*graphics,colors.background);
     ++revision_;
 }
 

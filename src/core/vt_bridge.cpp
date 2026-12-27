@@ -166,6 +166,13 @@ void vt_configure_sixel(termole_vt *vt,sixel_config config,uint32_t background)
     if (vt) vt->screen.configure_sixel(!config.disabled,palette,background);
 }
 
+void vt_configure_graphics(termole_vt *vt,vt_graphics_config config,uint32_t background)
+{
+    if (!vt) return;
+    vt->screen.set_default_alpha(config.has_alpha ? config.alpha : 1.0f);
+    vt_configure_sixel(vt,config.sixel,background);
+}
+
 void termole_vt_set_colors(termole_vt* vt,termole_color_defaults colors) {
     if (vt) vt->screen.set_colors(colors);
 }

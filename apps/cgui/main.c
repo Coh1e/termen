@@ -469,7 +469,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             session_options.rows=grid_cells(area.bottom-grid_window_height(layout),(int)termole_gdi_cell_height(prepared));
         }
     }
-    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_sixel(&options->config),hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
+    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_graphics(&options->config),hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         app_log(APP_ERROR,"termole: %s\n", termole_last_error());
         DestroyWindow(window);
@@ -762,7 +762,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             cview_background(g_view,next.effect);
-            termole_tray_colors(g_session,config_colors(&next),config_sixel(&next));
+            termole_tray_colors(g_session,config_colors(&next),config_graphics(&next));
             termole_session_set_light_theme(g_session,next.light);
             termole_tray_allow_focused_notifications(g_session,next.allow_focused_notifications);
             if (action!=ACTION_RELOAD) {

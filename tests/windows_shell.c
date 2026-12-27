@@ -186,7 +186,7 @@ int wmain(int argc,wchar_t **argv)
         options.argument_count=ARRAYSIZE(args);
         bool window=!wcscmp(argv[1],L"window-input");
         if (window) {
-            REQUIRE(!termole_create_tray_session(&options,&s,0,(sixel_config){0},NULL,false));
+            REQUIRE(!termole_create_tray_session(&options,&s,0,(vt_graphics_config){0},NULL,false));
             void *large=calloc(INPUT_PIPE_CAPACITY+1,1);
             REQUIRE(large);
             termole_status status=termole_session_write(s,large,INPUT_PIPE_CAPACITY+1);

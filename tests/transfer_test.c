@@ -108,7 +108,17 @@ int main(int argc,char **argv)
     script_tick(host,&io);
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     CHECK(termole_vt_resize_grid(vt,40,10,8,16)==TERMOLE_CORE_OK);
-    vt_configure_sixel(vt,config_sixel(&cfg),0);
+    termole_document_state state={0};
+    CHECK(config_read_text("[colors]\nalpha=0.75\n",&next));
+    vt_configure_graphics(vt,config_graphics(&next),0);
+    CHECK(termole_vt_feed(vt,"\033[#P",4)==TERMOLE_CORE_OK);
+    vt_configure_graphics(vt,config_graphics(&cfg),0);
+    CHECK(termole_vt_feed(vt,"\033[#Q",4)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_document_state(vt,&state)==TERMOLE_CORE_OK &&
+          state.colors.has_alpha && state.colors.background_alpha==0.75f);
+    CHECK(termole_vt_feed(vt,"\033]111\a",6)==TERMOLE_CORE_OK);
+    CHECK(termole_vt_document_state(vt,&state)==TERMOLE_CORE_OK && !state.colors.has_alpha);
+    next=cfg;
     /* The C grid composites overlapping images. Advance to distinct tiles so
        a dropped first image or an interrupted second DCS is observable. */
     const char start[]="\033[?8452h\033P7q#2!6~\033\\\033P7q#2!6";

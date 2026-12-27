@@ -36,7 +36,7 @@ std::unique_ptr<PosixSession> PosixSession::create(const PosixSessionOptions& op
     termole_vt_set_light_theme(session->vt_, options.light_theme);
     vt_allow_focused_notifications(session->vt_, options.allow_focused_notifications);
     termole_vt_set_colors(session->vt_,options.colors);
-    vt_configure_sixel(session->vt_,options.sixel,options.colors.background);
+    vt_configure_graphics(session->vt_,options.graphics,options.colors.background);
     termole_vt_reset_shell_events(session->vt_, options.shell_events);
     termole_vt_set_cursor_default(session->vt_, options.cursor_default);
     termole_vt_set_alternate_scroll(session->vt_, !options.disable_alternate_scroll);
@@ -217,11 +217,11 @@ bool PosixSession::set_word_delimiters(const char* text)
     return termole_vt_set_word_delimiters(vt_,text)==TERMOLE_CORE_OK;
 }
 
-void PosixSession::set_colors(termole_color_defaults colors,const sixel_config *graphics)
+void PosixSession::set_colors(termole_color_defaults colors,const vt_graphics_config *graphics)
 {
     std::lock_guard lock(mutex_);
     termole_vt_set_colors(vt_,colors);
-    if (graphics) vt_configure_sixel(vt_,*graphics,colors.background);
+    if (graphics) vt_configure_graphics(vt_,*graphics,colors.background);
     ++revision_;
 }
 
@@ -523,7 +523,7 @@ static bool login_arguments(const char *p, std::vector<std::string>& args)
 
 posix_view *posix_open(char **args, int count, const char *directory, const char *const *env, int env_count, unsigned short cols, unsigned short rows,
                        bool pipe_io, bool pipe_error, const tui_options *tui, termole_width_policy policy, bool disable_scroll,
-                       bool light, bool allow_focused, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, sixel_config graphics, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell)
+                       bool light, bool allow_focused, uint32_t history, uint8_t cursor_code, termole_color_defaults colors, vt_graphics_config graphics, bool shell_events, uint16_t width, uint16_t height, termole_window_pixels pixels, bool confirm_exec, const int *streams, bool login_shell, const char *configured_shell)
 try {
     auto view = std::make_unique<posix_view>();
     if (tui && tui->path) {
@@ -535,7 +535,7 @@ try {
         termole_vt_set_light_theme(view->vt, light);
         vt_allow_focused_notifications(view->vt, allow_focused);
         termole_vt_set_colors(view->vt,colors);
-        vt_configure_sixel(view->vt,graphics,colors.background);
+        vt_configure_graphics(view->vt,graphics,colors.background);
         termole_vt_reset_shell_events(view->vt, shell_events);
         termole_vt_set_cursor_default(view->vt, cursor_code);
         view->app = tui_open(tui, view->vt, cols, rows);
@@ -567,7 +567,7 @@ try {
     opts.light_theme = light;
     opts.allow_focused_notifications = allow_focused;
     opts.colors = colors;
-    opts.sixel = graphics;
+    opts.graphics = graphics;
     opts.cursor_default = cursor_code;
     opts.scrollback_lines = history;
     opts.pixels = pixels;
@@ -593,11 +593,11 @@ bool posix_set_word_delimiters(posix_view *v,const char *text)
                     v->session->set_word_delimiters(text);
 }
 
-void posix_set_colors(posix_view *v,termole_color_defaults colors,sixel_config graphics)
+void posix_set_colors(posix_view *v,termole_color_defaults colors,vt_graphics_config graphics)
 {
     if (v->app) {
         termole_vt_set_colors(v->vt,colors);
-        vt_configure_sixel(v->vt,graphics,colors.background);
+        vt_configure_graphics(v->vt,graphics,colors.background);
     } else v->session->set_colors(colors,&graphics);
 }
 

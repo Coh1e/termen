@@ -111,6 +111,7 @@ public:
     }
 
     void set_colors(termole_color_defaults colors);
+    void set_default_alpha(float alpha) { default_alpha_=alpha; }
     termole_dynamic_colors dynamic_colors() const;
     const auto& palette_overrides() const { return palette_overrides_; }
     uint32_t resolve_palette(uint32_t color) const;
@@ -269,6 +270,7 @@ private:
     using Palette = std::array<uint32_t,256>;
     Palette theme_palette_{};
     termole_dynamic_colors theme_colors_{}, dynamic_{};
+    float default_alpha_=1.0f;
     struct PaletteSnapshot { Palette palette; termole_dynamic_colors colors; };
     std::vector<PaletteSnapshot> palette_stack_;
     size_t palette_position_ = 0;

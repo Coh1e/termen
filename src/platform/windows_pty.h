@@ -19,7 +19,7 @@ struct WindowsPtyOptions {
     termole_width_policy width_policy{};
     uint32_t scrollback_lines = 1000;
     uint8_t cursor_default = 2;
-    sixel_config sixel{};
+    vt_graphics_config graphics{};
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
     bool allow_focused_notifications = false;

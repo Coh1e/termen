@@ -38,7 +38,7 @@ struct PosixSessionOptions {
     termole_window_pixels pixels{};
     uint16_t cell_width=0, cell_height=0;
     uint8_t cursor_default = 2;
-    sixel_config sixel{};
+    vt_graphics_config graphics{};
     termole_color_defaults colors{nullptr,0xcccccc,0x0c0c0c};
     bool light_theme = false;
     bool allow_focused_notifications = false;
@@ -68,7 +68,7 @@ public:
     bool title(char *out, size_t capacity) const;
     std::optional<PosixFrame> frame_after(uint64_t revision) const;
     bool set_word_delimiters(const char* text);
-    void set_colors(termole_color_defaults colors,const sixel_config *graphics=nullptr);
+    void set_colors(termole_color_defaults colors,const vt_graphics_config *graphics=nullptr);
     void set_osc52(osc52_policy policy);
     bool check_osc52(uint64_t epoch,std::string_view reply);
     notice_icon *get_icon(unsigned index);

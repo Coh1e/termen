@@ -1385,8 +1385,8 @@ void Terminal::palette_stack(char32_t op)
         for (unsigned i=0;i<256;++i) snapshot.palette[i]=palette_entry(i);
         for (unsigned i=0;i<TERMOLE_COLOR_ROLES;++i) snapshot.colors.rgb[i]=active_color(i);
         snapshot.colors.mask=(1u<<TERMOLE_COLOR_ROLES)-1;
-        snapshot.colors.has_alpha=dynamic_.has_alpha;
-        snapshot.colors.background_alpha=dynamic_.background_alpha;
+        // Save the effective opacity. A theme reload may change the default before pop.
+        snapshot.colors.background_alpha=dynamic_.has_alpha ? dynamic_.background_alpha : default_alpha_;
         if (slot>palette_stack_.size()) palette_stack_.resize(slot,snapshot);
         else palette_stack_[slot-1]=snapshot;
         palette_position_=slot;
@@ -1398,6 +1398,7 @@ void Terminal::palette_stack(char32_t op)
         for (unsigned i=0;i<256;++i) restored.emplace(i,snapshot.palette[i]);
         palette_overrides_.swap(restored);
         dynamic_=snapshot.colors;
+        dynamic_.has_alpha=dynamic_.background_alpha!=default_alpha_;
         palette_position_=slot-1;
     }
 }
