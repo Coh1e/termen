@@ -29,6 +29,37 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    for (unsigned limit : {0u, 1u, 31u, 1000u}) {
+        Terminal t(80, 3, limit);
+        const auto empty_capacity = Cell{}.combining.capacity();
+        const unsigned count = limit ? limit : 1;
+        for (unsigned pass = 0; pass < 4; ++pass) {
+            const bool marked = pass % 2 == 0;
+            for (unsigned row = 0; row < count; ++row) {
+                // Reuse the same lengths once, then reverse the pattern.
+                const unsigned width = (row + pass / 2) % 2 ? 1 : 79;
+                std::string line = "\033[H";
+                for (unsigned col = 0; col < width; ++col) {
+                    line += marked ? 'a' : 'b';
+                    if (marked) line += "\u0301\u0302\u0303\u0304\u0305\u0306\u0307\u0308";
+                }
+                feed(t, line + "\033[S");
+            }
+            check(t.scrollback_line_count() == limit && t.evicted_lines() == count * (pass+1) - limit,
+                  "mixed length scrollback remains bounded");
+            for (unsigned row = 0; row < limit; ++row) {
+                const unsigned width = (row + pass / 2) % 2 ? 1 : 79;
+                const auto& last = t.document_cell(row, width-1);
+                check(last.character == (marked ? 'a' : 'b') &&
+                      last.combining.size() == (marked ? 8u : 0u) &&
+                      !t.document_cell(row, width).character, "mixed length history text");
+                if (!marked) check(last.combining.capacity() == empty_capacity,
+                                   "plain history releases cluster storage");
+            }
+            check(t.document_cell(limit,0).combining.capacity() == empty_capacity,
+                  "live row releases cluster storage");
+        }
+    }
     {
         Terminal t(4,2,1);
         feed(t,"abcd\033[S\033[H\033]133;A\a\033]8;;https://a.org\a"
@@ -43,6 +74,8 @@ int main()
               "recycled history retains link, wide glyph and combining marks");
         feed(t,"\033[H1234\033[S");
         const auto plain=t.snapshot(1);
+        check(t.document_cell(0,2).combining.capacity()==Cell{}.combining.capacity(),
+              "recycled history releases retired combining storage");
         check(!t.document_wrap(0) && !t.prompt_offset(0,-1) && t.evicted_lines()==2,
               "retired prompt and wrap cleared");
         for (int i=0;i<4;i++)

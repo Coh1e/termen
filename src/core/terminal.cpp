@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <charconv>
+#include <iterator>
 
 namespace termole {
 namespace {
@@ -2271,7 +2272,11 @@ void Terminal::scroll_up(int lines)
                 scrollback_.front().cells.size() == static_cast<size_t>(end - first)) {
                 auto& line = scrollback_.emplace_back();
                 line.cells.swap(scrollback_.front().cells);
-                std::move(first, end, line.cells.begin());
+                // Move assignment from a short string can leave the old
+                // combining buffer allocated. Reuse only the row storage.
+                line.cells.clear();
+                line.cells.insert(line.cells.end(), std::make_move_iterator(first),
+                                  std::make_move_iterator(end));
                 line.wrapped = wraps_[row];
                 line.prompt = prompts_[row] != 0;
             } else {
