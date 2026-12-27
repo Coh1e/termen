@@ -571,11 +571,27 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     height -= 2 * top;
     if (width <= 0 || height <= 0) goto overlay;
     pixels += (size_t)top * stride + left;
+    bool painted=false;
     for (int row = 0; row < frame->rows && row * ch < height; ++row) {
+        // Identical adjacent rows share glyphs and decorations. The cursor
+        // and extended frame data (tiles, long clusters) live outside cells.
+        const termole_cell *line_cells=frame->cells+(size_t)row*frame->columns;
+        if (row && !frame->extended &&
+            (!frame->cursor_visible || (frame->cursor_row!=row && frame->cursor_row!=row-1)) &&
+            !memcmp(line_cells,line_cells-frame->columns,(size_t)frame->columns*sizeof *line_cells)) {
+            if (painted) {
+                int lines=height-row*ch;
+                if (lines>ch) lines=ch;
+                uint32_t *dst=surface+(size_t)(top+row*ch)*stride;
+                memcpy(dst,dst-(size_t)ch*stride,(size_t)lines*stride*sizeof *dst);
+            }
+            continue;
+        }
+        painted=false;
         int spill_col=-1;
         uint32_t spill_bg=0;
         for (int col = 0; col < frame->columns && col * cw < width; ++col) {
-            const termole_cell *cell = frame->cells + (size_t)row * frame->columns + col;
+            const termole_cell *cell = line_cells + col;
             if (cell->continuation) continue;
             unsigned attrs = cell->attributes;
             uint32_t fg = cell->foreground_is_default ? font->foreground : cell->foreground;
@@ -677,6 +693,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             if (spill_col!=col && !tiles[0] && !box && !scaled && !opaque && !cursor && !mask &&
                 !color && !attrs && bg==canvas) continue;
+            painted=true;
             bool spill=columns==1 && !sized && !font->placement.clip_glyphs &&
                 !cursor && !cell->selected && col+1<frame->columns && (opaque || mask || color);
             if (spill && frame->extended)

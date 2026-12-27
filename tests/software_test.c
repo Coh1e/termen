@@ -1005,8 +1005,42 @@ static int prompt_pixels(void)
     return 0;
 }
 
+static int repeated_rows(void)
+{
+    enum { columns=5, rows=6, width=23, height=34 };
+    uint32_t actual[width*height],reference[width*height];
+    termole_cell cells[rows*columns]={0};
+    termole_font font={.width=4,.height=5,.glyph=mask,.foreground=0xffffff,
+        .style={.pad_x=2,.pad_y=2,.has_cursor=1,.cursor_color=0xabcdef}};
+    termole_frame frame={.cells=cells,.columns=columns,.rows=rows,.cursor_column=1};
+    for (int i=0;i<columns*rows;i++)
+        cells[i]=(termole_cell){.width=1,.foreground=0xffffff,.background=0x304050,
+            .codepoints={'A'+i%columns},.codepoint_count=1,.attributes=TERMOLE_CELL_UNDERLINE};
+    font.glyph=record;
+    glyph_count=0;
+    CHECK(termole_render(actual,width,height,&font,&frame,true));
+    CHECK(glyph_count==columns);
+    font.glyph=mask;
+    font.border.width=1;
+    font.border.color=0x112233;
+    for (int cursor=-1;cursor<rows;cursor++) for (int crop=0;crop<5;crop++) {
+        frame.cursor_visible=cursor>=0;
+        frame.cursor_row=cursor<0 ? 0 : cursor;
+        cells[3*columns+2].selected=crop%2;
+        CHECK(termole_render(actual,width,height-crop,&font,&frame,true));
+        // Without UNDERLINE_RGB or UNDERLINE_INDEX these bytes are ignored
+        // by the rasterizer but make every row distinct for comparison.
+        for (int i=0;i<rows;i++) cells[i*columns].underline_red=i;
+        CHECK(termole_render(reference,width,height-crop,&font,&frame,true));
+        CHECK(!memcmp(actual,reference,width*(height-crop)*sizeof *actual));
+        for (int i=0;i<rows;i++) cells[i*columns].underline_red=0;
+    }
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!repeated_rows());
     CHECK(!prompt_pixels());
     CHECK(!caption_search());
     CHECK(!client_border());
