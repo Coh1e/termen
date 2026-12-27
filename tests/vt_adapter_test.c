@@ -7,6 +7,7 @@
  */
 #include <termole/core.h>
 #include "core/app_id.h"
+#include "core/utf8_encode.h"
 #include "notice_png.h"
 #include <stdlib.h>
 #include <termole/shortcuts.h>
@@ -561,8 +562,46 @@ static void independent_screens(void)
     termole_vt_free(b);
 }
 
+/* v0.1.1 spikes/core/minimal. Printable input goes through the encoder
+   used by the native view rather than through the VT output parser. */
+static void minimal_probe(void)
+{
+    termole_vt *vt=NULL;
+    if (termole_vt_create(20,4,&vt)!=TERMOLE_CORE_OK) {
+        check(0,"minimal probe grid");
+        return;
+    }
+    const char first[]="hello\033[31m red\033[0m\r\n";
+    char text[128]={0};
+    check(termole_vt_feed(vt,first,sizeof first-1)==TERMOLE_CORE_OK &&
+          termole_vt_text(vt,text,sizeof text,NULL)==TERMOLE_CORE_OK &&
+          !strcmp(text,"hello red"),"minimal probe first line");
+    const char alt[]="\033[?1049hALT";
+    termole_modes modes={0};
+    check(termole_vt_feed(vt,alt,sizeof alt-1)==TERMOLE_CORE_OK &&
+          termole_vt_modes(vt,&modes)==TERMOLE_CORE_OK && modes.alternate_screen,
+          "minimal probe alternate");
+    const char restore[]="\033[?1049l";
+    check(termole_vt_feed(vt,restore,sizeof restore-1)==TERMOLE_CORE_OK &&
+          termole_vt_modes(vt,&modes)==TERMOLE_CORE_OK && !modes.alternate_screen,
+          "minimal probe primary");
+    char encoded[12];
+    size_t n=0;
+    for (int ch='a';ch<='c';ch++) n+=termole_utf8_encode(ch,encoded+n);
+    check(n==3 && !memcmp(encoded,"abc",3),"minimal probe printable input");
+    const char wide[]="\r\n中文";
+    termole_cell cell={0};
+    check(termole_vt_feed(vt,wide,sizeof wide-1)==TERMOLE_CORE_OK &&
+          termole_vt_text(vt,text,sizeof text,NULL)==TERMOLE_CORE_OK &&
+          !strcmp(text,"hello red\n\n中文") &&
+          termole_vt_cell(vt,2,0,&cell)==TERMOLE_CORE_OK && cell.width==2,
+          "minimal probe restored text and CJK width");
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    minimal_probe();
     interrupted_queries();
     independent_screens();
     test_window_reports();

@@ -184,11 +184,18 @@ static int clipboard_probe(termole_cview *view,int w)
     shortcuts.replaced=TERMOLE_SHORTCUT_PASTE;
     shortcuts.assigned[1][VK_INSERT]=TERMOLE_SHORTCUT_PASTE;
     termole_cview_set_shortcuts(view,&shortcuts);
+    /* Mirror the historical PostMessage Shift+Insert chord. */
+    keys[VK_SHIFT]=0;
+    SetKeyboardState(keys);
+    SendMessageW(hwnd,WM_KEYDOWN,VK_SHIFT,0);
     MSG insert={hwnd,WM_KEYDOWN,VK_INSERT,1 | (1L<<24)};
     if (!termole_cview_filter_key(view,&insert)) ok=0;
     insert.message=WM_KEYUP;
     if (!termole_cview_filter_key(view,&insert)) ok=0;
     shortcuts.replaced=TERMOLE_SHORTCUT_PRIMARY;
+    SendMessageW(hwnd,WM_KEYUP,VK_SHIFT,0);
+    keys[VK_SHIFT]=0x80;
+    SetKeyboardState(keys);
     shortcuts.assigned[1][VK_INSERT]=0;
     termole_cview_set_shortcuts(view,&shortcuts);
     insert.message=WM_KEYDOWN;

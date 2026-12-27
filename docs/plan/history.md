@@ -8,9 +8,9 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 
 | 位置 | 用例 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
-| spikes/core/minimal/CMakeLists.txt:38 | core_probe | 未测 | 待映射 | 未测 |
-| spikes/native-view/CMakeLists.txt:21 | native_primitives | 未测 | 待映射 | 未测 |
-| spikes/picker/CMakeLists.txt:25 | picker_channels | 未测 | 待映射 | 未测 |
+| spikes/core/minimal/CMakeLists.txt:38 | core_probe | 缺 MSVC | vt_adapter minimal_probe | 两端通过，原始序列及中文列宽，字符使用 View 的编码器，未运行 Contour |
+| spikes/native-view/CMakeLists.txt:21 | native_primitives | 缺 MSVC | cview_test、t22_sdk_consumer、windows_recovery_hardware | 部分，子窗口销毁重建、独立宿主与硬件绘制通过，未复现原 WIC 快照及 620×220 断言 |
+| spikes/picker/CMakeLists.txt:25 | picker_channels | 缺 MSVC | t06_fzf、visual_fzf_interaction、visual_fzf_standalone | 部分，实际 fzf 交互通过，未核对原 8 组独立通道边界 |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
 | tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | t25_pipe_e2e、windows_reload、x11_wheel_reload、pipe_job | 原版源码链接当前实现通过，原 v0.1.1 测试二进制对 Windows 发布包也通过（build/history/t25-pack.log）。可见区 149、选区 809、历史 299 字节，输入仅 Z。 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | release_preview_residue_control | 原脚本及四张历史裁图重放通过，识别 1379 个残留像素及遮挡、合帧等不确定情况。当前窗口另测 visual_preview_redraw。 |
@@ -31,8 +31,8 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:227 | visual_t21_latency-standalone | 通过 | visual_t21_latency-standalone | Windows 独立 20 帧、截图和工作集通过，另复跑原版子进程 |
 | tests/CMakeLists.txt:238 | visual_preview_redraw | 首轮失败，单独复跑通过 | visual_preview_redraw、cview_test | 原包装层直接链接当前库 34/34 通过，未含 Direct2D 故障注入 |
 | tests/CMakeLists.txt:244 | visual_alt_screen | 通过 | visual_test --mode alt-screen | 原始源码链接当前库通过，标记行 1286 个墨迹像素 |
-| tests/CMakeLists.txt:258 | visual_input_interaction | 未测 | windows_host_mouse_wire、control_keys、mouse | 部分覆盖，公开 ABI 3 接入真实 ConPTY，按像素度量验证 80×24 到 93×27 的九阶段输入、标记及报告字形，九帧与独立窗口逐文件一致。另有隐藏 View 注入测试剪贴板核对 Shift+Insert、Unicode 括号粘贴与选区。缺原版系统剪贴板和逐步文本截图。 |
-| tests/CMakeLists.txt:272 | visual_input_standalone | 未测 | windows_mouse_wire | 部分覆盖，独立程序经 Win32 消息与 ConPTY 核对 SGR 拖动、双向滚轮、1000 抑制拖动、1003 无按键移动、X10 按下释放、应用和普通方向键。93×27 后验证第 4 列第 2 行和右下角最后一个像素的点击与重绘。九阶段截图对照当前嵌入窗口一致。未覆盖系统剪贴板和原版逐步文本截图。 |
+| tests/CMakeLists.txt:258 | visual_input_interaction | 通过（独立沙箱） | windows_host_mouse_wire、control_keys、mouse | 部分覆盖，公开 ABI 3 接入真实 ConPTY，按像素度量验证 80×24 到 93×27 的九阶段输入、标记及报告字形，九帧与独立窗口逐文件一致。另有隐藏 View 注入测试剪贴板核对 Shift+Insert、Unicode 括号粘贴与选区。缺原版系统剪贴板和逐步文本截图。 |
+| tests/CMakeLists.txt:272 | visual_input_standalone | 通过（独立沙箱） | windows_mouse_wire | 部分覆盖，独立程序经 Win32 消息与 ConPTY 核对 SGR 拖动、双向滚轮、1000 抑制拖动、1003 无按键移动、X10 按下释放、应用和普通方向键。93×27 后验证第 4 列第 2 行和右下角最后一个像素的点击与重绘。九阶段截图对照当前嵌入窗口一致。旧 C 原探针直跑迁移版时 10 条失败，从 Shift+Insert 和多行确认开始。修复投递的 Shift 键状态后，按 tests/legacy-input.patch 适配当前启动参数、显式绑定系统剪贴板、确认步骤和换行编码，复测 99 条通过，保存 27 张截图。原版无确认直发 CRLF 的行为仍不同。 |
 | tests/CMakeLists.txt:287 | visual_fzf | 通过 | visual_fzf_interaction | Windows 实测候选行和 U+258C 指针像素，方向键移动高亮通过 |
 | tests/CMakeLists.txt:304 | visual_fzf_interaction | 通过 | visual_fzf_interaction | Windows 上下键、Esc 130、筛选、Enter 0、回传、主屏恢复和光标像素通过 |
 | tests/CMakeLists.txt:321 | visual_fzf_standalone | 通过 | visual_fzf_standalone | Windows 独立窗口 81×25，方向键高亮、Esc 130、筛选、Enter 0、回传字节、主屏、光标和后续输入通过 |
@@ -61,7 +61,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | tests/CMakeLists.txt:587 | conventions_no_ninja | 通过 | v0.1.1 CheckNoNinja.cmake | 对 78e7835 唯一构建入口的副本运行原检查通过，根 CMake 不指定生成器 |
 | tests/CMakeLists.txt:591 | conventions_static_deps | 通过 | v0.1.1 CheckDeps.cmake | Windows Release 通过，无 MinGW 运行时和 termole.dll 导入 |
 | tests/CMakeLists.txt:598 | conventions_release_size | 通过 | v0.1.1 CheckSize.cmake | 78e7835 干净构建 Windows Release 6529426 字节，低于 7340032 字节 |
-| tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 待映射 | 未测 |
+| tests/CMakeLists.txt:605 | conventions_c_core | 通过 | 原 CheckBoundary.cmake 指向当前根目录 | 失败，src/vt 无 C 文件，src/core 包含 C 和 C++，见 current-boundary.log |
 | tests/CMakeLists.txt:615 | t14_window_config | 通过 | legacy_window、windows_plugins、windows_plugin_popup | 当前 C 接口复测宽高、行列、标题、居中、边框、透明度、CLI 优先级和越界拒绝。根表插件默认关闭，拒绝档案、非 JS 和 UNC 路径。真实窗口右键菜单及隔离剪贴板回滚通过 |
 | tests/CMakeLists.txt:628 | gdi_render_contract | 通过 | gdi_render | 通过，待逐条复核 |
 | tests/CMakeLists.txt:635 | cview_contract | 通过 | cview_test | 通过，待逐条复核 |
@@ -97,10 +97,10 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 
 | 位置 | 入口 | 原版 | 新版测试 | 新版 |
 |---|---|---|---|---|
-| build.zig:45 | test | 未测 | 待映射 | 未测 |
+| build.zig:45 | test | 通过，108/108 步、246/246 用例（orig-zig-all.log） | 下列分项及 Windows / Linux CTest | 部分，见各用例及独立入口 |
 | build.zig:46 | test-vt | 通过 | vt.zig 的 221 条映射及 windows_pty_contract（部分） | 原版 hosted --check-modes 在 settings 第 232 字节遇到 0.2.9 与 0.3.0 的版本差异。保留 tests/hosted.zig 源码，仅把 metadata 设为 0.3.0、000300，使用原 modes.js、modes.toml 和启动参数，通过真实 ConPTY 全部阶段。Sixel 等单项差异保留在各行。 |
 | build.zig:66 | test-session | 通过 | session.zig 的 30 条映射（部分） | 对应双端 PTY、托管、Pipe 和进程退出测试。独立 caller/client 组合、等待返回值和命令内嵌 NUL 仍有差异，见 985、1010、1806 行。 |
-| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，同机默认单元格均为 11×24，拖动 48×14 到 60×18（首次 SnapMismatch，重跑通过），指针显隐、空闲 CPU 通过 |
+| build.zig:161 | test-desktop | 通过（独立沙箱） | windows_composition、原 desktop.zig 按 tests/legacy-desktop.patch 适配 TermoleCGui 和子视图命中 | 通过，字符与滚轮发往命中的视图。透明 127/127、模糊 0/30、不透明 0/0，背景类型 1/3/1，同机默认单元格均为 11×24，拖动 48×14 到 60×18（首次 SnapMismatch，重跑通过），指针显隐、空闲 CPU 通过 |
 | build.zig:367 | test-hosted | 通过 | server_ready、share_metadata、hosted_io | 部分覆盖 checkPidFile 的输出、中文文件名、独占创建、清理及客户端等待 cmd.exe 返回 19。另验工作目录、-E 环境隔离及 TOML、脚本、命令行覆盖、-N 脱离后运行、缺失程序和 --pipe 冲突。外部程序管道实测双向原始字节、默认及独立 stderr、客户端终止回收和 Windows 嵌套控制台。原 hosted-test.exe 的 --env-stream 两组、--argv-probe 独立及托管各十组通过（build/history/zig-overrides-probes.log）。完整 hosted.zig 仍待验证。 |
 | build.zig:378 | test-shell | 通过 | hosted_io、旧 hosted-test --isolated --shell-driver | 原驱动通过管道后查找 Termole.Zig 失败。仅替换窗口类名为 TermoleCGui 后原 shell-pipe.js、退出 42、无额外控制台与关闭断言通过 |
 | build.zig:392 | test-tui | 通过（原入口 10 项） | 原 tests/tui.ps1、windows_mouse_wire | 当前 Windows C 版通过未修改的原脚本全部十项，包括托管、CMD 和 PowerShell（build/history/tui-hosted-release.log）。 |

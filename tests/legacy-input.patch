@@ -1,0 +1,42 @@
+diff --git a/tests/visual/visual_test.cpp b/tests/visual/visual_test.cpp
+index 808b165..c8999f3 100644
+--- a/tests/visual/visual_test.cpp
++++ b/tests/visual/visual_test.cpp
+@@ -2761,7 +2761,12 @@ int run_input_phases(InputTarget& target)
+     // ---- Shift+Insert uses the real key chord and the same paste path ----
+     const std::wstring shift_insert_text = L"shift-insert-line-one\r\nshift-insert-line-two";
+-    const std::string shift_insert_utf8 = "shift-insert-line-one\r\nshift-insert-line-two";
++    const std::string shift_insert_utf8 = "shift-insert-line-one\nshift-insert-line-two";
+     check(set_clipboard(shift_insert_text), "set the clipboard for Shift+Insert");
+     check(send_shift_insert(target), "sent a real Shift+Insert key chord");
++    if (target.standalone) {
++        for (int retry=0;retry<100 && !GetPropW(target.top,L"Termole.Confirmation");retry++) pump_for(20);
++        check(GetPropW(target.top,L"Termole.Confirmation")==reinterpret_cast<HANDLE>(4),"multiline confirmation pending");
++        check(post_input_key(target,VK_TAB) && post_input_key(target,VK_RETURN),"accept paste");
++    }
+     check(wait_for_log(
+               target.log,
+@@ -2781,9 +2786,14 @@ int run_input_phases(InputTarget& target)
+     check(apply_input_modes(target, "1002,1006", "1002,1006"),
+           "disabled ?2004 for the plain-paste phase");
+-    const std::string plain_paste = "plain-paste-one\r\nplain-paste-two";
+-    check(set_clipboard(std::wstring(plain_paste.begin(), plain_paste.end())),
++    const std::string plain_paste = "plain-paste-one\rplain-paste-two";
++    check(set_clipboard(L"plain-paste-one\r\nplain-paste-two"),
+           "set the clipboard for a plain paste");
+     const size_t paste_events_before = count_occurrences(read_file(target.log), "PASTE|");
+     post_input_char(target, 0x16);
++    if (target.standalone) {
++        for (int retry=0;retry<100 && !GetPropW(target.top,L"Termole.Confirmation");retry++) pump_for(20);
++        check(GetPropW(target.top,L"Termole.Confirmation")==reinterpret_cast<HANDLE>(4),"multiline confirmation pending");
++        check(post_input_key(target,VK_TAB) && post_input_key(target,VK_RETURN),"accept paste");
++    }
+     check(wait_for_log(
+               target.log,
+@@ -3177,5 +3187,5 @@ int run_input_standalone(const Options& options)
+     const std::wstring title = L"Termole T12 input " + std::to_wstring(::GetCurrentProcessId());
+     const std::wstring app_command = quote(options.app) +
+-        L" --no-config --borderless --columns 80 --rows 24 --title " + quote(title) + L" -e " +
++        L" -o pad=0x0 -o key-bindings.primary-paste=F9 -o key-bindings.clipboard-paste=Shift+Insert --borderless -W 80x24 -T " + quote(title) + L" -e " +
+         quote(options.input_child) + L" " + quote(log.wstring());
+     std::wstring mutable_command = app_command;

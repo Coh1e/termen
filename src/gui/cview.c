@@ -377,6 +377,9 @@ int termole_cview_filter_key(termole_cview *view, const MSG *msg)
     WPARAM key = msg->wParam;
     int numeric = key >= VK_NUMPAD0 && key <= VK_DIVIDE;
     unsigned mods = key_modifiers();
+    /* Posted key chords do not change the thread keyboard state. Match the
+       Shift-down already dispatched to this view until key-up or focus loss. */
+    if (key==VK_INSERT && view->shift_down) mods|=KM_SHIFT;
     if (key == VK_PROCESSKEY) return 0;
     if (!up && view->menu && view->selection_active &&
         ((key==VK_APPS && !mods) || (key==VK_F10 && mods==KM_SHIFT))) {
@@ -1845,7 +1848,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 return DefWindowProcW(window, message, wparam, lparam);
             if (wparam == VK_SHIFT) view->shift_down = 1;
 
-            unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),key_modifiers()) : 0;
+            unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,
+                shortcut_key(wparam,lparam),key_modifiers()|(view->shift_down ? KM_SHIFT : 0)) : 0;
             /* Directly sent keys bypass the host message loop and do not
                update GetKeyState. Keep these modifiers local to sent keys. */
             if (InSendMessageEx(NULL)&ISMEX_SEND) {
