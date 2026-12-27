@@ -6,6 +6,7 @@
 
 void win_surface_close(win_surface *s)
 {
+    if (s->partial) IDXGISwapChain1_Release(s->partial);
     if (s->chain) IDXGISwapChain_Release(s->chain);
     if (s->context) ID3D11DeviceContext_Release(s->context);
     if (s->device) ID3D11Device_Release(s->device);
@@ -31,6 +32,7 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
         NULL,0,D3D11_SDK_VERSION,&desc,&s->chain,&s->device,NULL,&s->context);
     if (FAILED(hr)) return hr;
     s->driver=driver;
+    IDXGISwapChain_QueryInterface(s->chain,&IID_IDXGISwapChain1,(void **)&s->partial);
     IDXGIFactory *factory=NULL;
     hr=IDXGISwapChain_GetParent(s->chain,&IID_IDXGIFactory,(void **)&factory);
     if (SUCCEEDED(hr)) {
@@ -42,6 +44,12 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
 
 bool win_surface_draw(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
                       unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver)
+{
+    return win_surface_draw_band(s,window,pixels,width,height,depth,workers,driver,0,height);
+}
+
+bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int width,int height,
+                           unsigned depth,uint32_t workers,D3D_DRIVER_TYPE driver,int top,int bottom)
 {
     if (!window || !pixels || width<=0 || height<=0 || width>16384 || height>16384 ||
         (depth!=8 && depth!=10 && depth!=16) || s->failed) return false;
@@ -71,15 +79,34 @@ bool win_surface_draw(win_surface *s,HWND window,const uint32_t *pixels,int widt
         s->upload=malloc((size_t)pitch*height);
         if (!s->upload) goto failed;
     }
+    /* SEQUENTIAL retains the back buffer. After resize, occlusion or an
+       off-screen paint it may no longer match the CPU cache. */
+    bool band=s->partial && s->synced && width==s->width && height==s->height &&
+        top>=0 && bottom<=height && top<bottom && (top || bottom<height);
+    if (!band) { top=0; bottom=height; }
     s->width=width;
     s->height=height;
     ID3D11Texture2D *texture=NULL;
     if (FAILED(IDXGISwapChain_GetBuffer(s->chain,0,&IID_ID3D11Texture2D,(void **)&texture))) goto failed;
-    if (depth!=8) surface_convert(pixels,s->upload,width,height,depth,false,workers);
-    ID3D11DeviceContext_UpdateSubresource(s->context,(ID3D11Resource *)texture,0,NULL,
+    D3D11_BOX box={0,top,0,width,bottom,1};
+    pixels+=(size_t)top*width;
+    if (depth!=8) surface_convert(pixels,s->upload,width,bottom-top,depth,false,workers);
+    ID3D11DeviceContext_UpdateSubresource(s->context,(ID3D11Resource *)texture,0,band ? &box : NULL,
                                          depth==8 ? pixels : s->upload,pitch,0);
     ID3D11Texture2D_Release(texture);
-    if (FAILED(IDXGISwapChain_Present(s->chain,0,0))) goto failed;
+    s->band=(RECT){0,top,width,bottom};
+    if (band) {
+        DXGI_PRESENT_PARAMETERS params={.DirtyRectsCount=1,.pDirtyRects=&s->band};
+        HRESULT status=IDXGISwapChain1_Present1(s->partial,0,0,&params);
+        s->synced=status==S_OK;
+        if (SUCCEEDED(status)) return true;
+        IDXGISwapChain1_Release(s->partial);
+        s->partial=NULL;
+        s->band=(RECT){0,0,width,height};
+    }
+    HRESULT status=IDXGISwapChain_Present(s->chain,0,0);
+    if (FAILED(status)) goto failed;
+    s->synced=status==S_OK;
     return true;
 failed:
     win_surface_close(s);

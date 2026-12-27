@@ -640,11 +640,31 @@ static void warp_scene(unsigned requested)
         }
         check(exact,"middle stripe reveals selection only when erased");
     }
+    if (desktop_fonts) {
+        SetWindowPos(window,HWND_TOPMOST,40,40,w,h,SWP_SHOWWINDOW|SWP_NOACTIVATE);
+        UpdateWindow(window);
+    }
+    frame.colors=(termole_dynamic_colors){0};
+    frame.cursor_visible=0;
+    frame.extended=snapshot->extended;
+    termole_gdi_present(r,window,dc,&frame,1,w,h);
+    bool ready=s->synced;
+    frame.extended=NULL;
+    termole_gdi_present(r,window,dc,&frame,1,w,h);
+    fprintf(stderr,"WARP depth=%u synced=%d band=%ld..%ld expected=%d..%d\n",
+            requested,ready,s->band.top,s->band.bottom,2*ch,3*ch);
+    if (ready || desktop_fonts)
+        check(s->partial && s->band.top==2*ch && s->band.bottom==3*ch,"Present1 Sixel removal band");
+    check(termole_gdi_replay(r,dc,w,h) && GdiFlush() && read_surface_pixels(s,depth,pixels),
+          "Sixel removal matches CPU frame");
+    frame.extended=moved->extended;
+    termole_gdi_present(r,NULL,dc,&frame,1,w,h);
+    cells[0].background_is_default=0;
+    cells[0].background=0x123456;
+    termole_gdi_present(r,window,dc,&frame,1,w,h);
+    check(!s->band.top && s->band.bottom==h && termole_gdi_replay(r,dc,w,h) &&
+          GdiFlush() && read_surface_pixels(s,depth,pixels),"full upload after redirected paint");
     if (requested==8) {
-        if (desktop_fonts) {
-            SetWindowPos(window,HWND_TOPMOST,40,40,w,h,SWP_SHOWWINDOW|SWP_NOACTIVATE);
-            UpdateWindow(window);
-        }
         weight_frames(window,dc,pixels,w,h,shifted);
         mixed_faces(window,dc,pixels,w,h,shifted,base,before);
     }

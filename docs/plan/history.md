@@ -107,7 +107,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | build.zig:398 | test-tui-paste | 原等待 180 ms 时 CMD 预览差异为 0，等待 1300 ms 后通过 | tests/shell-paste.ps1 -Scripted（子视图命中、物理坐标、PS5 模块隔离） | 通过（180 ms），含无效脚本回退、错误拒绝、长文本与翻页 |
 | build.zig:399 | test-shell-paste | 通过（隔离 PS5 模块目录后） | tests/shell-paste.ps1 | 通过，翻页 105 个采样点变化 |
 | build.zig:437 | test-script | 通过 | script.zig 的 44 条映射 | 原入口过滤 script.test.。对照双端 stream-final-full 的 JUnit，15 个对应 CTest 均有通过记录，含 QuickJS 模块、回调、热重载和 HTTP。 |
-| build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | Windows 联合闪烁通过，透明度及局部重绘差异见 5733 |
+| build.zig:439 | test-render | 通过 | 下列 40 项渲染用例 | Windows 联合闪烁通过，局部提交已验，透明度差异见 5733 |
 | build.zig:449 | test-clipboard | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |
 | build.zig:450 | test-input | 通过 | 下列 65 项输入用例 | 原版及现版私有剪贴板已在禁用重定向的 Windows Sandbox 通过，脚本接口差异见逐项结果 |
 | build.zig:461 | test-notification | 普通用户目录原程序与探针通过，低完整性工作区失败 | Windows tray_update、windows_reload、原 hosted-test --tray-probe | 普通用户目录打包版通过，低完整性工作区失败 |
@@ -548,7 +548,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:5519 | offscreen Direct2D scRGB white glyph coverage is independent of black background opacity | 通过 | gdi_render | Windows 32px 白 H 在实黑、半透明黑与蓝、Sixel 蓝底和普通不透明输出对照。当前透明路径为预乘 sRGB DIB，转为线性贡献后容差 2/255，未直接读旧版 scRGB 浮点缓冲。 |
 | src/window.zig:5573 | offscreen Direct2D linear blending lightens glyph edges on both backgrounds | 通过 | gdi_render、ft_font、software | 双端实测黑白互换的 A，边缘绿色通道总值增加，端点不变。另测灰阶、LCD 和预乘彩色像素 |
 | src/window.zig:5616 | offscreen Direct2D font weight and system emoji fallback reach WARP pixels | 通过 | gdi_render、windows_font_desktop、sized_text、ft_font | 原版见 zig-emoji-blink-names.log。Windows 两种伽马下验证字重、彩色字形和闪烁暗相绿色下划线。旧 GammaInk 掩码路径已移除，现版注入 600×600 无效帧，检查旧帧不可重放，重建空白 WARP 目标后核对整帧 RGB 与桌面。Windows 和 Linux 验证 OSC 66 两种顺序和两种宽度。 |
-| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | gdi_render、timer_script、software（部分） | 回读 WARP 8/10/16/自动色深，逐像素核对缩放、光标、文字增删、彩色 emoji、选区和 Sixel，脚本 1px→4px 与无效值回滚。当前透明路径为 ARGB，选区保持不透明，纯 Sixel 扩展按变化行重绘，混合长字簇或动态调色板仍走全帧。四档色深复测图像从第三行移入第二行选区，透明像素露出选区，旧行及移除后全帧恢复。三行图像已验证隐藏光标与擦除中间色带后其余行不变，sixel_frame 验证增删、替换及跨行移动与全帧像素一致，删除中间行只重画该行。尚未验证交换链提交范围、透明 FP16 与 10 位透明通道。 |
+| src/window.zig:5733 | offscreen Direct2D WARP swap chain depth and resize | 通过 | gdi_render、timer_script、software（部分） | 回读 WARP 8/10/16/自动色深，逐像素核对缩放、光标、文字增删、彩色 emoji、选区和 Sixel，脚本 1px→4px 与无效值回滚。当前透明路径为 ARGB，选区保持不透明，纯 Sixel 扩展按变化行重绘，混合长字簇或动态调色板仍走全帧。四档色深复测图像从第三行移入第二行选区，透明像素露出选区，旧行及移除后全帧恢复。三行图像已验证隐藏光标与擦除中间色带后其余行不变，sixel_frame 验证增删、替换及跨行移动与全帧像素一致，删除中间行只重画该行。四档 WARP 验证删除图像的 Present1 范围及重定向后完整恢复，8 位硬件和 WARP 桌面核对相邻行。尚未验证透明 FP16 与 10 位透明通道。 |
 | src/window.zig:5984 | offscreen Direct2D retained buffers do not downgrade high precision on resize | 通过 | gdi_render | WARP 保留旧纹理从 160×84 调整至 180×96，10/16 位新交换链格式、首末像素读回通过 |
 | src/window.zig:6008 | offscreen Direct2D forced DXGI resize failure releases damage state and survives software resizes | 通过 | gdi_render | 持有 WARP 后缓冲触发缩放失败，检查资源释放与新帧边角。修复透明度切换清空回退标志后，三次软件缩放及闪屏通过。 |
 | src/window.zig:6050 | DXGI presentation and resize recover through a software target | 通过 | windows_recovery_warp | 可见窗口先正常缩放再持有后缓冲强制回退，实测 OSC 背景及选区重置、Sixel、四种光标、闪屏和透明度。 |

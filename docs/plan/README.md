@@ -635,6 +635,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc65pack 干净 1d01bab。Windows SHA256 92315316653674EFEC7F52262FA62E9C7F655CF3015183CB59577B450C3AB593，173 项直接通过，4 项在隔离桌面补跑通过（合成 backdrop=1）。安装副本最小 PATH 12/12、托管及几何通过。Linux 包 SHA256 a0c576bba9c09916d15d6007d43c9735bfe7b76c2087c53761caf9b0bb7d1505，122/122，解包 7/7、配套夹具 62/62。
 
+  - rc66 Windows 将行带范围传至 D3D11 上传和 Present1。WARP 8/10/16/自动色深删除 Sixel 仅提交 [38,57)，回读与 CPU 一致，重定向后全幅恢复。隔离桌面硬件及 WARP 实测中间行 [19,38) 更新且相邻像素不变，强制缩放失败仍可回退 GDI。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

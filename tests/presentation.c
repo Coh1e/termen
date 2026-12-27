@@ -167,6 +167,17 @@ int main(int argc,char **argv)
     }
     IDXGISwapChain *chain=surface->chain;
     REQUIRE(paint(&s,&frame) && pixel(&s,50,50,RGB(16,32,64)));
+    int ch=(int)termole_gdi_cell_height(s.renderer);
+    termole_cell stripes[]={cell,cell,cell};
+    termole_frame rows={.columns=1,.rows=3,.cells=stripes};
+    REQUIRE(ch>1 && 3*ch<=s.height && paint(&s,&rows));
+    stripes[1].background_is_default=0;
+    stripes[1].background=0x44cc88;
+    REQUIRE(paint(&s,&rows) && surface->partial && surface->band.top==ch &&
+            surface->band.bottom==2*ch && surface->synced);
+    REQUIRE(pixel(&s,1,ch+1,RGB(68,204,136)) && pixel(&s,1,ch-1,RGB(16,32,64)) &&
+            pixel(&s,1,2*ch,RGB(16,32,64)));
+    fprintf(stderr,"Present1 middle row %d..%d, adjacent pixels intact\n",ch,2*ch-1);
     REQUIRE(overlays(&s));
     s.width=240;
     s.height=126;

@@ -939,7 +939,8 @@ void termole_gdi_present(termole_gdi_renderer *r, HWND window, HDC dc, const ter
 present:
     /* PrintWindow can supply a redirected window DC. Only an explicit
        on-screen WM_PAINT may present through the swap chain. */
-    if (window && !r->argb && r->depth && win_surface_draw(&r->surface,window,r->pixels,width,height,r->depth,
-                                              r->placement.workers,D3D_DRIVER_TYPE_HARDWARE)) return;
+    if (window && !r->argb && r->depth && win_surface_draw_band(&r->surface,window,r->pixels,width,height,r->depth,
+            r->placement.workers,D3D_DRIVER_TYPE_HARDWARE,frame ? r->cache.top : 0,frame ? r->cache.bottom : height)) return;
+    r->surface.synced=false;
     termole_gdi_replay(r, dc, width, height);
 }
