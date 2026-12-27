@@ -255,6 +255,89 @@ static bool warp_stripes(termole_vt *vt,int ch,bool erase_middle,const termole_f
            termole_vt_frame(vt,frame)==TERMOLE_CORE_OK && (*frame)->extended;
 }
 
+static bool desktop_fonts;
+
+static void check_desktop(HWND window,const uint32_t *expected,int w,int h)
+{
+    if (!desktop_fonts) return;
+    POINT origin={0};
+    HDC screen=GetDC(NULL),capture=CreateCompatibleDC(screen);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=w,.biHeight=-h,
+                                      .biPlanes=1,.biBitCount=32};
+    uint32_t *actual=NULL;
+    HBITMAP image=CreateDIBSection(capture,&info,DIB_RGB_COLORS,(void **)&actual,NULL,0);
+    HGDIOBJ old=image ? SelectObject(capture,image) : NULL;
+    int diff=w*h;
+    if (old && screen && ClientToScreen(window,&origin)) {
+        for (int i=0;i<50 && diff;i++) {
+            Sleep(20);
+            if (!BitBlt(capture,0,0,w,h,screen,origin.x,origin.y,SRCCOPY|CAPTUREBLT) || !GdiFlush()) break;
+            diff=0;
+            for (int j=0;j<w*h;j++) diff+=((actual[j]^expected[j])&0xffffff)!=0;
+        }
+    }
+    if (diff) fprintf(stderr,"desktop mismatches: %d of %d\n",diff,w*h);
+    check(!diff,"desktop RGB matches font frame");
+    if (old) SelectObject(capture,old);
+    if (image) DeleteObject(image);
+    if (capture) DeleteDC(capture);
+    if (screen) ReleaseDC(NULL,screen);
+}
+
+static void check_software_window(termole_gdi_renderer *r,const termole_frame *frame,
+                                  const uint32_t *expected,int w,int h)
+{
+    if (!desktop_fonts) return;
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,L"STATIC",L"Software fonts",WS_POPUP,
+                                40,160,w,h,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    if (!window) { check(0,"software font window"); return; }
+    ShowWindow(window,SW_SHOWNOACTIVATE);
+    UpdateWindow(window);
+    HDC dc=GetDC(window);
+    if (dc) {
+        termole_gdi_paint_client(r,dc,frame,1,w,h);
+        GdiFlush();
+        ReleaseDC(window,dc);
+        check_desktop(window,expected,w,h);
+    } else check(0,"software font window DC");
+    DestroyWindow(window);
+}
+
+static void weight_frames(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_vt *vt)
+{
+    unsigned coverage[2]={0};
+    for (int bold=0;bold<2;bold++) {
+        startup_config cfg={0};
+        char toml[128];
+        snprintf(toml,sizeof toml,"[main]\nfont='Consolas:pixelsize=32:weight=%s'\ngamma-correct-blending=true",bold?"bold":"regular");
+        if (!config_read_text(toml,&cfg)) { check(0,"weight TOML"); return; }
+        cfg.face_sizes.surface_depth=8;
+        termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",32,0,&cfg.face_sizes,(termole_zoom){0},96);
+        if (!r) { check(0,"weight renderer"); return; }
+        int cw=termole_gdi_cell_width(r),ch=termole_gdi_cell_height(r);
+        const char text[]="\033c\033[?25lH";
+        const termole_frame *frame=NULL;
+        check(matches_face(r,0,0,L"Consolas",bold?700:400,0,32),"configured normal face weight");
+        if (cw<=w && ch<=h && !termole_vt_resize_grid(vt,2,1,cw,ch) &&
+            !termole_vt_feed(vt,text,sizeof text-1) && !termole_vt_frame(vt,&frame)) {
+            termole_gdi_colors(r,0xffffff,0);
+            termole_gdi_paint_client(r,dc,frame,1,w,h);
+            GdiFlush();
+            check_software_window(r,frame,pixels,w,h);
+            for (int y=0;y<ch;y++) for (int x=0;x<cw;x++)
+                coverage[bold]+=(pixels[y*w+x]>>8)&255;
+            win_surface *s=termole_gdi_surface(r);
+            check(win_surface_draw(s,window,pixels,w,h,8,1,D3D_DRIVER_TYPE_WARP) &&
+                  read_surface_pixels(s,8,pixels),"weight WARP upload");
+            check_desktop(window,pixels,w,h);
+        } else check(0,"weight grid");
+        termole_gdi_destroy(r);
+    }
+    printf("H coverage regular=%u bold=%u\n",coverage[0],coverage[1]);
+    check(coverage[0] && coverage[1]>coverage[0],"bold weight increases ink");
+}
+
 static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_vt *vt,
                         uint32_t *software,uint32_t *original)
 {
@@ -303,6 +386,7 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
         }
         check(solid && !aliased && smooth,"mixed regular and bold smoothing");
         check(yellow[0]>=4 && yellow[1]>=4,"configured and fallback color emoji");
+        check_software_window(r,frame,software,w,h);
         win_surface *s=termole_gdi_surface(r);
         if (win_surface_draw(s,window,pixels,w,h,8,1,D3D_DRIVER_TYPE_WARP)) {
             IDXGISwapChain *chain=s->chain;
@@ -314,6 +398,7 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
             termole_gdi_colors(r,0xffffff,0);
             termole_gdi_present(r,window,dc,frame,1,w,h);
             check(s->chain==chain && read_surface_pixels(s,8,software),"mixed WARP pixels match software after background change");
+            check_desktop(window,software,w,h);
             const char hearts[]="\033[0m\033[2J\033[H❤\xef\xb8\x8f\033[1;4H❤\xef\xb8\x8e";
             if (termole_vt_feed(vt,hearts,sizeof hearts-1)==TERMOLE_CORE_OK &&
                 termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK) {
@@ -328,8 +413,10 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
                 }
                 check(reds>=4 && whites>=4 && (pixels[w*h-1]&0xffffff)==0xff,
                       "VS16 color heart and VS15 text heart on blue");
+                check_software_window(r,frame,pixels,w,h);
                 termole_gdi_present(r,window,dc,frame,1,w,h);
                 check(s->chain==chain && read_surface_pixels(s,8,pixels),"WARP and software hearts match");
+                check_desktop(window,pixels,w,h);
             } else check(0,"heart variation frame");
         } else check(0,"mixed WARP setup");
         termole_gdi_destroy(r);
@@ -489,7 +576,14 @@ static void warp_scene(unsigned requested)
         }
         check(exact,"middle stripe reveals selection only when erased");
     }
-    if (requested==8) mixed_faces(window,dc,pixels,w,h,shifted,base,before);
+    if (requested==8) {
+        if (desktop_fonts) {
+            SetWindowPos(window,HWND_TOPMOST,40,40,w,h,SWP_SHOWWINDOW|SWP_NOACTIVATE);
+            UpdateWindow(window);
+        }
+        weight_frames(window,dc,pixels,w,h,shifted);
+        mixed_faces(window,dc,pixels,w,h,shifted,base,before);
+    }
 done:
     if (shifted) termole_vt_free(shifted);
     if (vt) termole_vt_free(vt);
@@ -1062,6 +1156,24 @@ static void caption_families(void)
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"desktop-fonts")) {
+        HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
+        if (!input) {
+            fprintf(stderr,"input desktop unavailable: %lu\n",GetLastError());
+            return 77;
+        }
+        CloseDesktop(input);
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        wchar_t cls[80]={0};
+        GetClassNameW(WindowFromPoint((POINT){50,50}),cls,80);
+        if (!wcscmp(cls,L"LockScreenBackstopFrame")) {
+            fprintf(stderr,"lock screen covers font window\n");
+            return 77;
+        }
+        desktop_fonts=true;
+        warp_scene(8);
+        return failures!=0;
+    }
     caption_search_anchor();
     caption_families();
     variants();

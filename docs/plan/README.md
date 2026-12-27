@@ -177,6 +177,8 @@ Windows 无显式尺寸时按 80×24 初始化，保留显式像素尺寸和 TOM
 
   - 旧 Zig window.zig:5242 的字体组合已由 Windows gdi_render 连续三轮核对（build/history/rc22-font.log）。软件 DIB 与 WARP 8 位交换链对照黑底字形、红底切换与蓝底心形，gamma 开关仅改变平滑 H 的边缘，常规与粗体笑脸均有黄色内层。该回读不代替桌面合成截图。
 
+  - `windows_font_desktop` 覆盖真实 GDI 和 WARP 窗口。宿主初测黑屏失败，确认 LockScreenBackstopFrame 遮挡（rc23-font-host-first.log、rc23-font.log）。在断网 Windows Sandbox 可见桌面三轮各 12 帧，180×96 的 RGB 与软件参考逐像素一致。实测字重 400/700，H 覆盖增加，另测 gamma、表情和 VS15/16。见 build/history/rc23-final/out-d3454b70-fcde-441e-8a06-ec8bff362309/fonts1.log 至 fonts3.log。
+
 - [ ] 同机同 DPI 同配置及字符尺寸对照三版截图，覆盖 fastfetch、Clink、PowerShell、Starship、Oh My Posh、图标表、色卡、中文及 Emoji。核对 Cascadia Mono、微软雅黑和 Emoji 回退、8×8 边距、1px 竖线光标、选区、蓝色残块和窗口边缘。
   - Windows 120 DPI 实测见本地 build/history/desktop/explicit-icons/report.json 与 chart-{old,zig,current}.png。用 PowerShell 7 运行 scripts/compare-chart.ps1，传入 -Old、-Zig、-Current 三个 exe、-Config 实际 TOML 及 -OutputDirectory。旧 C 指定深色、Cascadia Mono 21 DIP、81×25 后实际 80×24，客户区 1245×762。Zig 和新版读取相同 TOML，实际 80×24、1300×764。三版子进程写出前的色卡 SHA256 均为 F021DE546244A5B3DF4C1B668F80E4FB91B4A7E59AA7D3811036C37DDD698C3D，未据此推断 ConPTY 转发字节完全一致。
   - Zig 和新版 16 色采样一致，中文分隔符对齐，Emoji 均彩色但形状有差异，旧 C 的 Emoji 为单色。配置字体不含 U+E0B0、U+F120，新版修复前误画符号和空白，见 desktop/comparison。修复后与 Zig 均显示缺字框，每格 188 个非背景像素。Windows 78/78 无跳过，见 build/history/fresh-icons.xml。真实图标另见下项。
