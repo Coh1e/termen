@@ -239,7 +239,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/session.zig:625 | input writer owns bytes, preserves order and cancels a stalled pipe | 通过 | windows_log_pipe、windows_queued_input | 二进制快照、空写、FIFO、16 MiB 在途满队列、读一字节后停读并在一秒内取消，独立窗口另经 ConPTY 验证键盘顺序及退出后拒收 |
 | src/session.zig:685 | ConPTY passes OSC 52 primary selection data to the VT queue | 通过 | session_contract | Windows ConPTY 和 Linux PTY 通过 |
 | src/session.zig:703 | ConPTY preserves OSC 52 target order and query terminators | 通过 | session_contract | Windows ConPTY 和 Linux PTY 通过 |
-| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 四种焦点、响铃及查询顺序通过，首条 DA 的能力声明仍未对齐 |
+| src/session.zig:747 | ConPTY initial focus report precedes DEC 1042 and BEL in the same session | 通过 | vt_adapter、control_keys | 内嵌版 windows_pty_contract 用原四组 cmd 输入逐字节比较首条 DA ?62;4;22;28c、初始焦点及 1042 应答，另核对 BEL。rc5-win.log 第 173 项通过 |
 | src/session.zig:768 | terminal identity is isolated from the outer console | 通过 | terminal_environment、pipe_job | 两端检查外层标识清理、TERM 保留、PWD、真彩色和重定向继承 |
 | src/session.zig:785 | concurrent sessions receive independent inherited Unicode environments | 通过 | terminal_environment | 两端独立 PTY 子进程核对中文、等号、空值、当前目录和宿主环境，Windows 另测大小写覆盖和 SystemRoot |
 | src/session.zig:834 | interactive ConPTY input, output and process status | 通过 | windows_interactive_conpty | 通过。C ABI 用运行中且退出码暂不可用对应 wait(0) 超时。CMD 80×24 拒绝 0×10，等待 number: 后调至 81×24，送入 123 和 CR，5 秒内退出 37，退出后仍有 56088 和 stderr diagnostic。 |
@@ -465,7 +465,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:9035 | XTGETTCAP capability classes | 通过 | terminal_modes | 逐字节检查布尔、数字、字符串、重复键和未知项，系统名按当前平台返回。 |
 | src/vt.zig:9049 | XTGETTCAP returns raw controls, bounds names and preserves session isolation | 通过 | terminal_modes | 验证 128 字节上限、双会话隔离、cup、cr、ind 和 Ms 原始模板。查询不执行剪贴板操作。 |
 | src/vt.zig:9067 | XTGETTCAP returns the session name, colors, RGB support and unknown entries | 通过 | terminal_modes | 取消、非法十六进制、跨段切换 Sixel、大小写、TN、Co、RGB、kcuu1 和未知项逐字节核对。 |
-| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes、sixel_frame | 双端通过输入模式、标题栈、响铃、IME 状态、文本、调色板及 Sixel 存储释放，未验 IME 事件 |
+| src/vt.zig:9081 | DECSTR resets input, title and Sixel state while preserving text and colors | 通过 | terminal_modes、sixel_frame | 双端通过输入模式、标题栈、响铃、IME 状态、文本、调色板及 Sixel 存储释放。windows_ime 用 ConPTY 关闭 737769，实际检查 HIMC 解除绑定及逐字节 DECSTR 后恢复同一 HIMC。现版由窗口读取模式同步，无独立 Zig 告警对象 |
 | src/vt.zig:9102 | DECSTR preserves a pending wrap and closes the active link | 通过 | terminal_modes | 双端通过待折行与旧链接保留、新输出无链接 |
 | src/vt.zig:9118 | DECSTR from alternate screen returns to normal and honors configured graphemes | 通过 | terminal_modes | 双端通过取消序列、主屏文本、指针、Kitty 键盘、边距、光标及配置字素默认值，2033 单独验证 |
 | src/vt.zig:9139 | DECRQSS reports margins, style, cursor and unsupported requests | 通过 | terminal_modes | 双端应答通过，待核对校验器 |
@@ -589,6 +589,6 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/window.zig:11744 | offscreen Direct2D confirmation prompts use the grid without changing terminal history | 通过 | software、windows_osc52、x11_osc52 | 56×12 软件渲染核对底行授权栏、居中预览边缘和文字、选中项换色、历史逐字节不变。Windows GDI 和 X11 实测授权栏像素，未复用旧 Direct2D 后端 |
 | src/window.zig:11807 | clipboard application commands and preview confirmations capture keyboard and mouse | 通过 | paste、control_keys、x11_osc52 | 验证默认拒绝、方向键后 Esc、Tab 回车、上下翻页和按下松开同一按钮。OSC 52 键盘授权、单行授权栏和调整大小时取消按下状态已验 |
 | src/window.zig:11854 | clipboard application commands delegate sanitized confirmations to independent TUI contexts | 通过 | confirmation、windows_regex、x11_regex | confirmation、tui 两端已验独立上下文、六类净化请求、显式退出、超时异常拒绝及示例交互。config_include、confirmation 已验 TOML 声明文件路径及脚本加载，windows_dialog、windows_dialog_app 已验 Windows 真实粘贴与父窗口关闭，x11_dialog 系列已验 Linux 实际粘贴、异常、回退和关闭，windows_osc52_dialog 和 x11_osc52_dialog 已验剪贴板及主选区读授权、失焦及延迟返回。links 已验原生展开命令逐字符预览与持久模式清理。control_keys 已验普通链接取消、启动器参数快照和子进程，x11_wheel_reload、x11_overlay_palette 已验原生和脚本的键盘及鼠标选择。windows_regex、x11_regex 验证命名命令预览、取消与允许，使用隔离探针接收首捕获参数。 |
-| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。链接专用确认仍待核对 |
+| src/window.zig:11911 | clipboard application commands size prompts by the widest display line | 通过 | paste | 共享布局对 short 和 10 个汉字验证 120×30 → 16×5 → 120×30，宽 24/16/24，行数 2/3/2。另用 links 直接验证链接确认。当前实现逐字节显示转义后的目标，120×30 可完整显示并允许 Enter，16×5 显示 URL too long. Esc 并拒绝 Enter，恢复尺寸后允许打开。与旧 Zig 按显示列宽换行不同 |
 | src/window.zig:11926 | clipboard application commands show safe preview controls and wrap narrow grids | 通过 | paste | 两端验证 7–89 列的中文、CRLF、CR、ESC、双向控制符、双格 emoji、按钮边界和 10×2 禁用确认 |
 | tests/clipboard.zig:1 | isolated delayed clipboard invalidates a pending grant during rendering | 通过（沙箱本地执行原探针） | windows_private_clipboard、windows_osc52、windows_osc52_dialog | 通过，禁用重定向的独立沙箱内原生窗口站及延迟渲染（station-ctest.xml） |

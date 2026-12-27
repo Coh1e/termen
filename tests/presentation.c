@@ -50,6 +50,15 @@ static bool pixel(scene *s,int x,int y,COLORREF expected)
         if (actual==expected) return true;
         if (s->desktop) Sleep(15);
     }
+    if (s->desktop) {
+        POINT pt={x,y};
+        if (ClientToScreen(s->window,&pt)) {
+            HWND owner=WindowFromPoint(pt);
+            wchar_t name[64]={0};
+            if (GetClassNameW(owner,name,64) && !wcscmp(name,L"LockScreenBackstopFrame"))
+                fprintf(stderr,"Windows lock screen covers the probe. Rerun on an unlocked desktop.\n");
+        }
+    }
     fprintf(stderr,"pixel (%d,%d) expected %06lx got %06lx\n",x,y,expected,actual);
     return false;
 }

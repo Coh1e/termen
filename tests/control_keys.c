@@ -397,6 +397,47 @@ static int child(void)
     return 0;
 }
 
+static int ime_child(void)
+{
+    HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
+    const char disable[]="\033[?737769l",reset[]="\033[!p";
+    DWORD n;
+    wchar_t key;
+    if (!SetConsoleMode(in,ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+        !SetConsoleMode(out,ENABLE_PROCESSED_OUTPUT|ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+        !WriteFile(out,disable,sizeof disable-1,&n,NULL) ||
+        !ReadConsoleW(in,&key,1,&n,NULL) || n!=1 || key!='r') return 246;
+    for (size_t i=0;i<sizeof reset-1;++i)
+        if (!WriteFile(out,reset+i,1,&n,NULL) || n!=1) return 247;
+    if (!ReadConsoleW(in,&key,1,&n,NULL) || n!=1 || key!='g') return 248;
+    return child();
+}
+
+static int ime_reset(termole_session *session,HWND hwnd)
+{
+    HIMC owned=ImmCreateContext();
+    if (!owned) return 0;
+    HIMC previous=ImmAssociateContext(hwnd,owned);
+    int ok=1;
+    for (int stage=0;stage<2 && ok;++stage) {
+        termole_modes modes={0};
+        for (int i=0;i<200;++i) {
+            if (termole_session_get_modes(session,&modes)==TERMOLE_STATUS_OK &&
+                modes.ime_disabled==!stage) break;
+            Sleep(10);
+        }
+        SendMessageW(hwnd,WM_TIMER,1,0);
+        HIMC current=ImmGetContext(hwnd);
+        ok=modes.ime_disabled==!stage && current==(stage ? owned : NULL);
+        if (current) ImmReleaseContext(hwnd,current);
+        if (!ok) fprintf(stderr,"IME reset stage %d disabled=%d restored=%d\n",stage,modes.ime_disabled,current==owned);
+        else ok=termole_session_write(session,stage ? "g" : "r",1)==TERMOLE_STATUS_OK;
+    }
+    ImmAssociateContext(hwnd,previous);
+    ImmDestroyContext(owned);
+    return ok;
+}
+
 static int osc_child(void)
 {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
@@ -457,6 +498,7 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     if (!delayed_owner) return 1;
     delayed_focus=hwnd;
     SetFocus(hwnd);
+    if (GetFocus()!=hwnd) { fprintf(stderr,"OSC52 probe did not acquire focus\n"); return 1; }
     cview_osc52_policy(v,OSC52_ENABLED);
     HDC dc=GetDC(hwnd),mem=CreateCompatibleDC(dc);
     RECT area;
@@ -875,6 +917,7 @@ int main(int argc, char **argv)
         CloseHandle(event);
         return 0;
     }
+    if (argc>1 && !strcmp(argv[1],"ime-child")) return ime_child();
     if (argc>1 && !strcmp(argv[1],"osc-child")) return osc_child();
     scripted_osc=argc>1 && !strcmp(argv[1],"--osc52-dialog");
     int test_osc=scripted_osc || (argc>1 && !strcmp(argv[1],"--osc52"));
@@ -882,10 +925,10 @@ int main(int argc, char **argv)
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     /* Physical modifiers must not alter the synthetic keyboard state. */
-    if ((argc == 1 || test_ime) && !isolate_test_desktop()) return 1;
+    if ((argc == 1 || test_ime || test_osc) && !isolate_test_desktop()) return 1;
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
-    const wchar_t *args[] = {test_wheel ? L"wheel-child" : test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : L"child"};
+    const wchar_t *args[] = {test_wheel ? L"wheel-child" : test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : test_ime ? L"ime-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
     o.arguments = args;
@@ -916,6 +959,7 @@ int main(int argc, char **argv)
     options.style.pad_y = 5;
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
+    if (test_ime && !ime_reset(s,hwnd)) return 1;
     if (test_wheel || test_touch || test_regex || test_hint) {
         int rc=test_wheel ? wheel_window(s,view) : test_touch ? touch_window(s,view) : test_hint ? hint_window(s,view,options) : regex_window(s,view,path,options);
         if (rc) fprintf(stderr,"Window step %d failed\n",rc);

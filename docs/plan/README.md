@@ -410,6 +410,12 @@ build/history/bench-rc4/rounds.log 三版轮换各 21 轮，63/63 均为 80×24 
 
 Windows ABI 3 多行粘贴。build/history/host-input4/triple-export/original.txt 保存旧 C 宿主未适配时从 Shift+Insert 开始的 13 条失败。适配版原断言通过后，host/input.log 仍显示确认后额外 0d0d。旧宿主向 TranslateMessage 投递无扫描码且松开标志为零的按键对，两条都生成 WM_CHAR。修复前 rc4-return/control.xml 取消时子进程报 203。修复后 windows_legacy_input 在离线 Sandbox 校验完整字节，fixed/ 下嵌入 104 条、独立 101 条、各 27 帧。进一步限定仅消费待处理的字符，rc4-return-both/control.xml 两种消息循环、Enter 与 Esc 取消及后续同键输入三轮通过。
 
+db7bdd1 从干净工作树构建。Ubuntu 120/120、解包后 6/6，Windows 独立包 8/8 及真实配置 4/4。build/history/rc5-win.xml 记录 Windows 首轮 168 通过、4 失败、1 跳过，含新增 windows_legacy_input 通过。两个 OSC52 探针移到私有桌面并检查焦点后各连续三轮通过，rc5-osc/control.xml。补验 DECSTR 前后输入法上下文和链接提示，见 rc5-ime、rc5-links。Windows 物理屏幕被 LockScreenBackstopFrame 覆盖，两个恢复测试失败，桌面合成返回 77。隐藏沙箱没有屏幕 DC，可见沙箱的 offscreen、WARP 及硬件恢复均返回 0，rc5-visible 和 rc5-anchor 保留退出码。对照图案避开系统浮层后测得沙箱模糊模式 backdrop=3、fine=0、broad=0，普通透明模式两项均 127。保留首轮失败记录。
+
+build/history/rc5-acrylic/ 使用可见沙箱同一远程桌面（SM_REMOTESESSION=1、协议 2、系统透明效果开启），按 db7bdd1 / 修复版交替各两次验证相同图案。基线两次模糊模式完全遮挡背景，退出 7。远程会话回退逐像素透明后两次退出 0，普通和请求模糊的半透明条纹对比度均为 127，不透明对照均为 0。仅调整测试窗口在被遮挡时的位置，保留像素判据。本机仍待解锁复验。
+
+build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc5-anchor 改为启动时固定到左上角并核实像素归属，三版 80×24 共 63/63 轮，1386 个帧样本。暖启动 / 按键 / 万行输出 P95（ms）旧 C 669.80 / 95.37 / 384.68，Zig 809.93 / 95.00 / 484.94，db7bdd1 为 375.88 / 94.90 / 591.89。远程沙箱前两项通过，万行输出超过 461.62 上限，慢样本集中在空闲一秒后的首批。保留该失败和原先本机结果。
+
 - [ ] 三版冷暖启动、CPU、内存、线程、句柄、吞吐、重绘、输入延迟、历史增长。测基线后确定门槛。持续输出、重复开关、多窗口、内存越界和泄漏检查。
 - [ ] 所有适用历史及新增回归通过，用户配置、fastfetch、Clink/PSReadLine/Readline 搜索通过，无未经确认退化。Windows/Linux 从候选提交干净构建，独立验收后正式发布，回下载验证。
 

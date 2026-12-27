@@ -98,6 +98,16 @@ static int contrast(HWND bg,int mode)
             if (GetAncestor(WindowFromPoint(p),GA_ROOT)!=root) ready=0;
         }
         if (ready) break;
+        /* A shell overlay may cover the centre of a virtual desktop. Move
+           both test windows together, then verify the original sample points. */
+        if (attempt==14) {
+            if (!SetWindowPos(bg,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOACTIVATE) ||
+                !SetWindowPos(root,HWND_TOPMOST,40,40,0,0,SWP_NOSIZE|SWP_NOACTIVATE)) return 0;
+            origin=(POINT){0};
+            if (!ClientToScreen(view,&origin)) return 0;
+            DwmFlush();
+            continue;
+        }
         UINT flags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE;
         if (!SetWindowPos(bg,HWND_TOPMOST,0,0,0,0,flags) ||
             !SetWindowPos(root,HWND_TOPMOST,0,0,0,0,flags)) return 0;

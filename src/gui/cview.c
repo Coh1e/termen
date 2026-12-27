@@ -1124,7 +1124,9 @@ static void compose_background(termole_cview *view,const termole_dynamic_colors 
            retain per-pixel composition without an acrylic backdrop. */
         /* Setting NONE after enabling per-pixel composition can make
            transparent surfaces opaque. Configure the backdrop first. */
-        bool acrylic=blur && effects;
+        /* Remote DWM may accept the acrylic attribute but substitute an
+           opaque fill. Preserve the configured background alpha there. */
+        bool acrylic=blur && effects && !GetSystemMetrics(SM_REMOTESESSION);
         if (!view->backdrop_initialized || acrylic!=view->backdrop_active) {
             DWORD backdrop=acrylic ? 3 : 1;
             if (SUCCEEDED(DwmSetWindowAttribute(root,38,&backdrop,sizeof backdrop))) {

@@ -164,7 +164,39 @@ static void toggle_detail(void)
     termole_vt_free(vt);
 }
 
+/* Replay the historical widest-line fixture through the link prompt itself.
+   The escaped target must fit in full before Enter can authorize opening. */
+static void confirmation_width(void)
+{
+    termole_alphabet a;
+    CHECK(termole_parse_alphabet("T1",&a));
+    const char *target="short\n中文中文中文中文中文";
+    const char *pair="\\xE4\\xB8\\xAD\\xE6\\x96\\x87";
+    char expected[160]="Open? Enter/Esc short\\x0A";
+    for (int i=0;i<5;++i) strcat(expected,pair);
+    const unsigned sizes[][2]={{120,30},{16,5},{120,30}};
+    for (int i=0;i<3;++i) {
+        termole_frame frame={.columns=sizes[i][0],.rows=sizes[i][1]};
+        termole_style style={0};
+        termole_vt *vt;
+        CHECK(termole_vt_create(frame.columns,frame.rows,&vt)==TERMOLE_CORE_OK);
+        feed(vt,"\033]8;;https://a.org\aalias\033]8;;\a");
+        link_mode m={.snapshot=termole_links_capture(vt,-1,&a,true),
+                     .action=ACTION_URL_LAUNCH,.target=target,.ready=true};
+        CHECK(m.snapshot && link_draw(&m,&style,&frame));
+        CHECK(m.ready==(i!=1));
+        const char *shown=i==1 ? "URL too long. Esc" : expected;
+        size_t start=(frame.columns*frame.rows-strlen(shown))/frame.columns*frame.columns;
+        for (size_t j=0;shown[j];++j)
+            CHECK(frame.cells[start+j].codepoints[0]==(unsigned char)shown[j]);
+        CHECK(link_press(&m,NULL,13,0,0,false,true)==(i==1 ? LINK_WAIT : LINK_OPEN));
+        link_close(&m);
+        termole_vt_free(vt);
+    }
+}
+
 int main(void) {
+    confirmation_width();
     toggle_detail();
     regex_links();
     plain_links();
