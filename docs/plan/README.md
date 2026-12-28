@@ -14,7 +14,14 @@
 
 ## Release 阻塞盘点
 
-GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。最近完整验收的本地候选为 31acfc7，未发布，尚未包含后续 POSIX 关窗修复。以下证据位于 build/history，旧候选记录保留。
+GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。本地候选 a408cbe 包含 POSIX 关窗和本机文件链接复制修复，未发布。制品位于 build/Termole-0.3.1-a408cbe，release 和 experimental-d3d11 各含独立的 SHA256SUMS.txt。以下证据位于 build/history。
+
+- rc547–553 核对 Git 归档 505/505，两个 Windows 包和 Linux 包在精简 PATH 下通过版本、许可、配置、依赖和管道退出 43 检查。rc554–555 本地替换和恢复通过，Windows 恢复 v0.2.9，Linux 恢复 v0.3.0 预发布，配置哈希不变。
+- rc556 Linux 128/128，rc557 解包 15/15，含独立和托管关窗、选区与正则。rc558–563 两份 Windows 包核对程序哈希，链接和正则各 4/4、解包交互各 19/19、旧 Zig 链接各 9/9，托管派生、取消重载后共享值、双窗口恢复及控制脚本通过。rc564–565 私有桌面软件 174/175、D3D11 176/177，仅 windows_recovery_offscreen 失败，分别在隐藏沙箱补验通过。编辑器各 6/6。
+- rc566-anchor 和 rc567-anchor 各三组 63 条，分组及合并较快旧版 P95 × 1.2 各 12/12。软件启动、按键、万行合并 387.127、94.803、319.773 ms，D3D11 包 691.819、94.797、310.954 ms。仅隐藏沙箱观察值，原生显示和硬件无回退仍待验，Linux GPU 保留 rc179 超限。
+- rc568 以实际配置和隔离 CMD 验证两包 Ctrl+R 搜索、取消、恢复和一次执行。rc569–570 的显式配置 fastfetch 首图黑边，偏移 9×38 与 rc571 实测非客户区一致，按偏移核对重叠区仅 Memory 行 216 像素变化，裁掉的区域不能判定。rc571 跨进程直接 WM_PRINTCLIENT 空白，舍弃该观察方式。rc572–574 以 PrintWindow 对照同窗 120 DPI 整窗、客户区、完整内容和重复捕获，默认版显式与自动发现各自逐像素一致，四边无杂色。实验 D3D11 包完整内容与整窗一致，但普通客户区对完整内容的 fastfetch 最大通道差 15、色卡 193，待区分截图和渲染路径，不能计为硬件像素一致。原异常截图和失败均保留。
+
+上一候选 31acfc7 的记录如下。
 
 - rc517–523 从 Git 导出的 504 个文件逐一核对，Windows 软件、实验 D3D11 与 Linux 构建、解包哈希和精简 PATH 下的版本、许可、配置和管道退出 43 验证通过。制品与校验清单在 build/Termole-0.3.1-31acfc7/{release,experimental-d3d11}。Linux 记录的依赖符号含 GLIBC_2.38、GLIBCXX_3.4.31。rc524–525 仅在本地演练两端替换和恢复，Linux 回退目标为预发布版。
 - rc526–527 Linux 主套件 128/128，解包 12/12。rc528–529 Windows 私有桌面软件 174/175、D3D11 176/177，均仅 windows_recovery_offscreen 失败，同版隐藏沙箱分别补验通过，编辑器各 6/6。rc530–533 两份解包程序交互各 19/19，链接各 9/9，旧 Zig 探针覆盖托管派生、主题重载、取消重载和双窗口恢复，控制脚本返回 shell 43、pipe 130、controller 130，Server 继续工作。
