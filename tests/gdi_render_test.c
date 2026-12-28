@@ -1409,6 +1409,17 @@ done:
 
 int main(int argc, char **argv)
 {
+    {
+        POINT client={99,262},dc={108,300};
+        RECT full={-9,-38,1803,788};
+        POINT origin=gdi_capture_origin(full,client,dc,1812,826);
+        check(origin.x==-9 && origin.y==-38,"redirected child capture includes parent frame");
+        origin=gdi_capture_origin(full,client,client,1812,826);
+        check(!origin.x && !origin.y,"preserve caller clip without DC displacement");
+        full.bottom--;
+        origin=gdi_capture_origin(full,client,dc,1812,826);
+        check(!origin.x && !origin.y,"preserve partial clip");
+    }
     if (argc==2 && !strcmp(argv[1],"desktop-fonts")) {
         HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
         if (!input) {

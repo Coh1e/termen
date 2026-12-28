@@ -13,6 +13,20 @@ extern "C" {
 
 typedef struct termole_gdi_renderer termole_gdi_renderer;
 
+/* A redirected child DC can include the parent's nonclient offset twice.
+   Only compensate when both axes agree with a translated full client clip. */
+static inline POINT gdi_capture_origin(RECT clip,POINT client,POINT dc,int width,int height)
+{
+    POINT origin={0,0};
+    if (clip.left<=0 && clip.top<=0 && clip.right==width+clip.left &&
+        clip.bottom==height+clip.top && (int64_t)dc.x+clip.left==client.x &&
+        (int64_t)dc.y+clip.top==client.y) {
+        origin.x=clip.left;
+        origin.y=clip.top;
+    }
+    return origin;
+}
+
 /* Theme 0 = dark, 1 = light. Returns NULL on allocation or GDI failure. */
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme);
 termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *family,double em,int theme,

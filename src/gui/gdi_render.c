@@ -915,7 +915,21 @@ static int replay_rows(const termole_gdi_renderer *r,HDC dc,int top,int bottom)
     info.bmiHeader.biHeight = -height;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
-    return SetDIBitsToDevice(dc, 0, top, width, height, 0, 0, 0, height,
+    POINT dest={0,top};
+    if (!top && height==r->height && (InSendMessageEx(NULL)&ISMEX_SEND)) {
+        RECT clip,client;
+        POINT screen={0},origin;
+        BITMAP bitmap;
+        HWND window=WindowFromDC(dc);
+        if (window && (GetWindowLongPtrW(window,GWL_STYLE)&WS_CHILD) &&
+            GetClipBox(dc,&clip)==SIMPLEREGION && (clip.left<0 || clip.top<0) &&
+            GetClientRect(window,&client) && client.right==width && client.bottom==height &&
+            GetObjectW(GetCurrentObject(dc,OBJ_BITMAP),sizeof bitmap,&bitmap)==sizeof bitmap &&
+            bitmap.bmWidth==width && bitmap.bmHeight==height &&
+            ClientToScreen(window,&screen) && GetDCOrgEx(dc,&origin))
+            dest=gdi_capture_origin(clip,screen,origin,width,height);
+    }
+    return SetDIBitsToDevice(dc, dest.x, dest.y, width, height, 0, 0, 0, height,
                              r->pixels+(size_t)top*width, &info, DIB_RGB_COLORS) != 0;
 }
 

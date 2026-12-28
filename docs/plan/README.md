@@ -14,8 +14,10 @@
 
 ## Release 阻塞盘点
 
-GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。当前候选 adbc640 已包含 D3D11 字形修复，未发布。build/Termole-0.3.1-adbc640/REVISION.txt 对应 Git 完整提交，release 和 experimental-d3d11 分别提供 SHA256SUMS.txt。以下证据位于 build/history。
+GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。上次打包的 adbc640 已包含 D3D11 字形修复，未包含后续 Windows 截图原点修复，未发布。build/Termole-0.3.1-adbc640/REVISION.txt 对应 Git 完整提交，release 和 experimental-d3d11 分别提供 SHA256SUMS.txt。以下证据位于 build/history。
 
+- rc620–624 调整纯色对照窗口的构建环境和最大宽度。rc625 独立 Win32 纯色子窗口无 Termole 代码，PrintWindow 标志 3 有 9/48 次右侧 29×950 全白，标志 1 的 48 次均正常。rc626 改变位置，超出屏幕 29、69、109 列时白边分别同宽，标志 3 各 2、5、3 次，标志 1 的 90 次均正常。保留 rc613 原失败，超出桌面的完整内容截图不能单独证明渲染错误。
+- rc627–632 对照确认首图偏移与白边分开处理。rc629 混用旧版坐标参数返回 2，rc630–631 仅用 -W 112x26，窗口未超出隔离桌面仍复现首图偏移。rc634/fetch-1.log 子窗口屏幕原点 (99,262)，重定向 DC 原点 (108,300)，裁剪框 (-9,-38,1803,788)。仅当整帧、子窗口、位图尺寸、裁剪范围和原点偏移相符时校正。rc636/fetch-3.log 记录实际命中，12 组首图和重复捕获哈希相同。rc637–638 默认 6/6、实验 8/8，rc639–640 无诊断代码的实际 TOML、120 DPI、112×26 窗口均在私有桌面范围内，软件显式、自动发现和 D3D11 三组各测 fastfetch 和色卡，24 份捕获组内 RGB 差与边缘杂色均为 0，末格 496 像素。仅验证隔离截图，原生显示仍待验。
 - rc588–594 归档文件与 Git 逐一核对 505/505，Windows 默认、D3D11 和 Linux 解包哈希、精简路径、许可、配置、管道退出 43 均通过。rc595–596 在临时目录替换并恢复 Linux v0.3.0 预发布和 Windows v0.2.9，配置未变。仍需正式发布后的回下载验证。
 - rc597 Linux 主套件 128/128，rc598 解包 15/15。rc601–604 Windows 两包交互各 19/19，旧 Zig 链接各 9/9，托管派生、重载取消和控制脚本通过。rc605–606 私有桌面软件 174/175、D3D11 176/177，仅 windows_recovery_offscreen 失败，隐藏沙箱同程序分别补验通过。两包编辑器各 6/6，D3D11 硬件回读通过。
 - rc608 缺 presentation_test，未启动采样。rc615 补建，rc607-anchor 软件和 rc616-anchor D3D11 各三组 63 条，按较快旧版 P95 × 1.2 分组及合并均 12/12。合并启动、按键、万行软件 378.851、94.775、312.132 ms，D3D11 674.976、94.727、296.877 ms。仅为隐藏沙箱观察，保留原生实机待验，Linux GPU rc179 超限仍未核销。
