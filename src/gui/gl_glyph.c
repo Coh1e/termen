@@ -19,7 +19,7 @@ struct gl_glyph {
     bool owns_display;
     PFNGLXCOPYSUBBUFFERMESAPROC copy_rect;
     draw_instance *previous;
-    size_t count,capacity,buffer_capacity;
+    size_t count,capacity,buffer_capacity,base;
     gl_upload_stats uploads;
     uint32_t canvas;
     bool retained;
@@ -277,7 +277,15 @@ static bool begin_timer(gl_glyph *g,uint64_t submitted)
 }
 #endif
 
-static bool render(gl_glyph *g,const draw_list *list,instance_delta delta)
+typedef struct { int left,top,right,bottom; } damage_rect;
+
+static bool intersects(const draw_instance *item,const damage_rect *r)
+{
+    int x=item->x,y=item->y;
+    return x<r->right && y<r->bottom && x+(int)item->width>r->left && y+(int)item->height>r->top;
+}
+
+static bool render(gl_glyph *g,const draw_list *list,instance_delta delta,const damage_rect *clip)
 {
     g->retained=false;
     TRACE_TIME(start);
@@ -321,11 +329,30 @@ static bool render(gl_glyph *g,const draw_list *list,instance_delta delta)
     uint32_t c=list->canvas;
     glClearColor(((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f,1.f-(c>>24)/255.f);
     glClear(GL_COLOR_BUFFER_BIT);
-    if (list->count) glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,list->count);
+    size_t first=0,end=list->count;
+    if (clip) {
+        // Include unchanged layers under and over the damaged cells, retaining
+        // painter order. Scissoring still clips the interior of the range.
+        while (first<end && !intersects(list->items+first,clip)) ++first;
+        while (end>first && !intersects(list->items+end-1,clip)) --end;
+    }
+    if (first<end) {
+        // GL 3.3 has no base-instance argument. Offset the bound attributes
+        // without repacking the persistent instance buffer.
+        if (g->base!=first) {
+            for (unsigned i=0;i<3;i++)
+                glVertexAttribIPointer(i,i==2 ? 1 : 4,GL_UNSIGNED_INT,sizeof(draw_instance),
+                    (void *)(uintptr_t)(first*sizeof(draw_instance)+i*4*sizeof(uint32_t)));
+            g->base=first;
+        }
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,end-first);
+    }
+    g->uploads.drawn_instances=end-first;
+    g->uploads.partial=clip!=NULL;
 #ifdef TERMOLE_RENDER_TRACE
     if (timing) glEndQuery(GL_TIME_ELAPSED);
 #endif
-    TRACE_SPAN("draw",submitted,render_ticks(),list->count);
+    TRACE_SPAN("draw",submitted,render_ticks(),end-first);
     if (glGetError()==GL_NO_ERROR) return true;
     g->buffer_capacity=g->count=0;
     g->side=g->uploaded=0;
@@ -338,7 +365,7 @@ bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
     if (!g) return false;
     g->uploads=(gl_upload_stats){0};
     if (!list->valid || glXGetCurrentContext()!=g->context) return false;
-    bool ok=render(g,list,changed_instances(g,list));
+    bool ok=render(g,list,changed_instances(g,list),NULL);
     *bytes=g->uploads.atlas_bytes;
     return ok;
 }
@@ -352,8 +379,6 @@ bool gl_glyph_swap(gl_glyph *g)
     TRACE_SPAN("glswap",start,render_ticks(),0);
     return glGetError()==GL_NO_ERROR;
 }
-
-typedef struct { int left,top,right,bottom; } damage_rect;
 
 static void extend_damage(const draw_instance *items,size_t first,size_t end,damage_rect *r)
 {
@@ -398,7 +423,7 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
         glEnable(GL_SCISSOR_TEST);
         glScissor(r.left,list->height-r.bottom,width,height);
     }
-    bool ok=render(g,list,delta);
+    bool ok=render(g,list,delta,partial ? &r : NULL);
     if (partial) glDisable(GL_SCISSOR_TEST);
     if (!ok) return false;
     if (partial) {
@@ -415,7 +440,7 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
         TRACE_SPAN("gl_check",flushed,checked,error);
         if (error!=GL_NO_ERROR) {
             g->copy_rect=NULL;
-            if (!render(g,list,changed_instances(g,list)) || !gl_glyph_swap(g)) return false;
+            if (!render(g,list,changed_instances(g,list),NULL) || !gl_glyph_swap(g)) return false;
         }
     } else if (!gl_glyph_swap(g)) return false;
     g->canvas=list->canvas;

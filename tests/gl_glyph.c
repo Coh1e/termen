@@ -127,8 +127,14 @@ int main(int argc,char **argv)
         }
         CHECK(gl_glyph_present(g,&list,step==0 || step==6 || step==8));
         gl_upload_stats uploads=gl_glyph_uploads(g);
-        printf("step=%d instance_bytes=%llu allocations=%u\n",step,
-               (unsigned long long)uploads.instance_bytes,uploads.buffer_allocations);
+        printf("step=%d instance_bytes=%llu allocations=%u drawn=%zu partial=%d\n",step,
+               (unsigned long long)uploads.instance_bytes,uploads.buffer_allocations,
+               uploads.drawn_instances,uploads.partial);
+        if (step==3) CHECK(!uploads.drawn_instances);
+        else if (!uploads.partial) CHECK(uploads.drawn_instances==list.count);
+        else if (step==1) CHECK(uploads.drawn_instances==2);
+        else if (step==2) CHECK(uploads.drawn_instances==1);
+        else if (step==4) CHECK(uploads.drawn_instances==1);
         CHECK(!uploads.atlas_bytes);
         CHECK(uploads.instance_bytes==changed*sizeof(draw_instance));
         CHECK(uploads.buffer_allocations==(unsigned)(step==9));

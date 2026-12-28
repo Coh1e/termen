@@ -8,6 +8,8 @@ typedef struct gl_glyph gl_glyph;
 typedef struct {
     uint64_t atlas_bytes,instance_bytes;
     unsigned buffer_allocations;
+    size_t drawn_instances;
+    bool partial;
 } gl_upload_stats;
 gl_upload_stats gl_glyph_uploads(const gl_glyph *g);
 gl_glyph *gl_glyph_open(Display *d, Window window);
