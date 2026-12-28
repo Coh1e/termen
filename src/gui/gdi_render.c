@@ -307,17 +307,20 @@ static void init_ink(termole_gdi_renderer *r)
     IDWriteFactory_Release(factory);
 }
 
-static void check_advances(font_family *family)
+static UINT32 digit_advance(font_family *family, bool warn)
 {
     IDWriteFontFace *face=NULL;
-    if (FAILED(IDWriteFont_CreateFontFace(family->coverage,&face))) return;
-    const UINT32 sample[]={'a','i','l','M','W'};
-    UINT16 ids[5];
-    DWRITE_GLYPH_METRICS metrics[5];
-    if (SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,sample,5,ids)) &&
-        SUCCEEDED(IDWriteFontFace_GetDesignGlyphMetrics(face,ids,5,metrics,FALSE))) {
+    if (FAILED(IDWriteFont_CreateFontFace(family->coverage,&face))) return 0;
+    const UINT32 sample[]={'0','a','i','l','M','W'};
+    UINT16 ids[ARRAYSIZE(sample)];
+    DWRITE_GLYPH_METRICS metrics[ARRAYSIZE(sample)];
+    const UINT32 count=warn ? ARRAYSIZE(sample) : 1;
+    UINT32 advance=0;
+    if (SUCCEEDED(IDWriteFontFace_GetGlyphIndices(face,sample,count,ids)) &&
+        SUCCEEDED(IDWriteFontFace_GetDesignGlyphMetrics(face,ids,count,metrics,FALSE))) {
+        if (ids[0]) advance=metrics[0].advanceWidth;
         int first=-1;
-        for (int i=0;i<5;++i) if (ids[i]) {
+        for (int i=1;i<(int)count;++i) if (ids[i]) {
             if (first<0) first=i;
             if (metrics[first].advanceWidth!=metrics[i].advanceWidth) {
                 char name[4*LF_FACESIZE]={0};
@@ -328,6 +331,7 @@ static void check_advances(font_family *family)
         }
     }
     IDWriteFontFace_Release(face);
+    return advance;
 }
 
 termole_gdi_renderer* termole_gdi_create(const wchar_t* font_family, double em, int theme)
@@ -368,6 +372,11 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
        Use the unrounded em and the primary face's design metrics for layout. */
     DWRITE_FONT_METRICS fm;
     IDWriteFont_GetMetrics(renderer->styles[0].families[0].coverage, &fm);
+    /* Keep the grid tied to the digit advance when fallback selects a
+       proportional face. Retain the GDI estimate for faces without zero. */
+    UINT32 advance=digit_advance(&renderer->styles[0].families[0],sizes && !sizes->suppress_width_warning);
+    if (advance && fm.designUnitsPerEm)
+        renderer->cell_width=(float)fmax(1,round(em*advance/fm.designUnitsPerEm));
     if (fm.designUnitsPerEm && (fm.ascent || fm.descent)) {
         double unit = em / fm.designUnitsPerEm;
         double height = ceil(unit * (fm.ascent + fm.descent + (fm.lineGap > 0 ? fm.lineGap : 0)));
@@ -412,7 +421,6 @@ termole_gdi_renderer* termole_gdi_create_sized(const wchar_t *font_family,double
     SetTextAlign(renderer->scratch, TA_BASELINE | TA_LEFT);
     SetTextColor(renderer->scratch, RGB(255,255,255));
     SetBkColor(renderer->scratch, 0);
-    if (sizes && !sizes->suppress_width_warning) check_advances(&renderer->styles[0].families[0]);
     renderer->depth=sizes ? sizes->surface_depth : 0;
     if (!renderer->depth && renderer->placement.gamma_correct) renderer->depth=16;
     init_ink(renderer);

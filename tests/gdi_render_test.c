@@ -1551,6 +1551,18 @@ int main(int argc, char **argv)
     check(ink > 20, "renderer paints non-background pixels");
 
     label_suffixes(memory);
+    /* With Cascadia absent the first usable family can be proportional.
+       The width of M would give YaHei a 26 px cell instead of 16 px. */
+    termole_gdi_renderer *proportional = termole_gdi_create(
+        L"TermoleMissingFont, Microsoft YaHei, Consolas",16.0*120/72,0);
+    check(proportional != NULL,"create proportional fallback chain");
+    if (proportional && !wcscmp(termole_gdi_family(proportional,'0',0),L"Microsoft YaHei"))
+        check(termole_gdi_cell_width(proportional)==16,"YaHei fallback uses digit advance");
+    termole_gdi_destroy(proportional);
+    termole_gdi_renderer *digits=termole_gdi_create(L"Arial",20,0);
+    check(digits && !wcscmp(termole_gdi_family(digits,'0',0),L"Arial") &&
+          termole_gdi_cell_width(digits)==11,"Arial uses digit advance rather than wide M");
+    termole_gdi_destroy(digits);
     termole_gdi_renderer *toml = termole_gdi_create(
         L"Cascadia Mono, Microsoft YaHei, Segoe UI Emoji", 16.0*120/72, 0);
     check(toml != NULL, "create 16pt fallback chain at 125 percent");
