@@ -577,7 +577,7 @@ int main(int argc, char **argv)
                     app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next),config_graphics(&next));
-                posix_set_light_theme(v,next.light);
+                if (update==SCRIPT_SETTINGS) posix_set_light_theme(v,next.light);
                 posix_allow_focused_notifications(v,next.allow_focused_notifications);
                 if (options.config.hide_when_typing && !next.hide_when_typing)
                     SEND(void, BOOL)(CLASS("NSCursor"),SEL_OF("setHiddenUntilMouseMoves:"),NO);
@@ -594,6 +594,8 @@ int main(int argc, char **argv)
                     }
                     script_bind(options.host,&options.config);
                     posix_reset_shell_events(v,options.host!=NULL);
+                    // Keep immediate replies to the theme report in the new event queue.
+                    posix_set_light_theme(v,next.light);
                     posix_emit(options.host,v,"reload",grid_cols,grid_rows);
                 }
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));

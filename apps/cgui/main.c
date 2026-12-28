@@ -888,7 +888,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             cview_background(g_view,next.effect);
             termole_tray_colors(g_session,config_colors(&next),config_graphics(&next));
-            termole_session_set_light_theme(g_session,next.light);
+            if (action!=ACTION_RELOAD || update==SCRIPT_SETTINGS)
+                termole_session_set_light_theme(g_session,next.light);
             termole_tray_allow_focused_notifications(g_session,next.allow_focused_notifications);
             if (action!=ACTION_RELOAD) {
                 current = next;
@@ -934,6 +935,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             }
             script_bind(host,&current);
             if (options->host) *options->host=host;
+            // A child can answer the theme report immediately with OSC 133.
+            // Publish only after installing the width policy and resetting the event queue.
+            termole_session_set_light_theme(g_session,next.light);
             termole_session_get_size(g_session,&cols,&rows);
             emit_window(host,"reload",cols,rows);
             if (remote) reload_done(&request,true);

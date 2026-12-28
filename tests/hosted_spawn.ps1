@@ -83,6 +83,17 @@ public static class SpawnWindow {
             Post(0x102,'!',1);
         }
     }
+    [DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr w,int n);
+    [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr w,[Out]int[] r);
+    [DllImport("user32.dll")]public static extern bool GetClientRect(IntPtr w,[Out]int[] r);
+    [DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr w,IntPtr a,int x,int y,int cx,int cy,int flags);
+    [DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr w,int index);
+    [DllImport("user32.dll")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+    public static void ContinueProbe(IntPtr w,uint owner) {
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        if (Owner(view)!=owner || owner==0 || !PostMessageW(view,258,'v',(IntPtr)1))
+            throw new Exception("resize probe input failed");
+    }
     public static void Button(IntPtr w,uint owner,uint message,uint button) {
         IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,message,button<<16,IntPtr.Zero))
@@ -129,6 +140,79 @@ try {
     $server=Start-SpawnProbe @('--server','--print-pid=1')
     $ready=$server.StandardOutput.ReadToEndAsync()
     if(!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)"){throw 'server unavailable'}
+    # The original resize probe replies to the theme report immediately with OSC 133.
+    # Its new commandEnd handler must see the new widths and the preceding rows.
+    $previousDpi=[SpawnWindow]::SetThreadDpiAwarenessContext(-4)
+    $p=$null
+    try {
+        $listener='let count = 0;
+       termole.bind("F9", () => { throw Error("staged shortcut"); });
+       termole.on("commandEnd", e => {
+         const rows = tag === "new" ? 4 : count + 1;
+         let marks = "";
+         for (let y = 0; y < rows; y++) {
+           const x = y >= 2 ? 4 : 2;
+           termole.select(x, y, x, y);
+           marks += termole.text("selected");
+         }
+         termole.select();
+         termole.send(tag + (++count) + ":" + e.exitCode + marks);
+       });'
+        $base="$lab/base.toml"
+        $theme="$lab/theme.toml"
+        $scriptPath="$lab/shell.js"
+        @("[main]","initial-color-theme='dark'","[key-bindings]","reload-config='F6'")|Set-Content $base
+        @("[main]","initial-color-theme='light'","[csd]","color='123456'","button-color='abcdef'","border-color='112233'","double-click-to-maximize=false")|Set-Content $theme
+        ('const tag="old";'+$listener)|Set-Content $scriptPath
+        $p=Start-SpawnProbe @('--client',"$($server.Id)",'-W','47x13','--script',$scriptPath,'-o',"main.include=['$base', '$theme']",'-o','key-bindings.color-theme-toggle=F8','--',$tool,'--resize-probe')
+        $err=$p.StandardError.ReadToEndAsync()
+        function Wait-Stage($name) {
+            for ($i=0;$i -lt 500;$i++) {
+                $hwnd=[SpawnWindow]::Find($name)
+                if ($hwnd -and [SpawnWindow]::Owner($hwnd) -eq $server.Id) { return $hwnd }
+                if ($p.HasExited) { throw ("$name exit={0:x8} {1}" -f $p.ExitCode,$err.Result) }
+                Start-Sleep -Milliseconds 20
+            }
+            throw "timeout $name"
+        }
+        $w=Wait-Stage visibility-ready
+
+        $orig=[int[]]::new(4)
+        $null=[SpawnWindow]::GetClientRect($w,$orig)
+        "initial $orig"
+        [SpawnWindow]::ContinueProbe($w,$server.Id)
+        $null=Wait-Stage visibility-minimize
+        $null=[SpawnWindow]::ShowWindowAsync($w,6)
+        $null=Wait-Stage visibility-restore
+        $null=[SpawnWindow]::ShowWindowAsync($w,9)
+        $null=Wait-Stage theme-reload-ready
+        $dark=@("[main]","initial-color-theme='dark'","[csd]","preferred='none'","[tweak]","grapheme-width-method='wcswidth'")
+        ('const tag="new";'+$listener)|Set-Content $scriptPath
+        ($dark+'unknown-key=true')|Set-Content $theme
+        $reload=Start-SpawnProbe @('reload',"$($server.Id)")
+        if(!$reload.WaitForExit(5000) -or $reload.ExitCode -ne 1){throw "reload not rejected"}
+        if(!([SpawnWindow]::GetWindowLongW($w,-16) -band 0xc00000)){throw "caption lost"}
+        [SpawnWindow]::ContinueProbe($w,$server.Id)
+        $null=Wait-Stage theme-retry-ready
+        $dark|Set-Content $theme
+        [SpawnWindow]::Key($w,$server.Id,117)
+        $null=Wait-Stage theme-toggle-ready
+        $r=[int[]]::new(4)
+        $null=[SpawnWindow]::GetWindowRect($w,$r)
+        "outer $r"
+        if($r[2]-$r[0] -ne $orig[2] -or $r[3]-$r[1] -ne $orig[3] -or ([SpawnWindow]::GetWindowLongW($w,-16) -band 0xc40000)){throw 'borderless mismatch'}
+        [SpawnWindow]::Key($w,$server.Id,119)
+        $null=Wait-Stage size-probe-ready
+        $null=[SpawnWindow]::SetWindowPos($w,0,0,0,($r[2]-$r[0]+129),($r[3]-$r[1]+85),22)
+        if(!$p.WaitForExit(10000) -or $p.ExitCode -ne 42){throw "resize status $($p.ExitCode)"}
+        "theme reload and resize exit=$($p.ExitCode)"
+    } finally {
+        if ($previousDpi) { $null=[SpawnWindow]::SetThreadDpiAwarenessContext($previousDpi) }
+        if ($p) {
+            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            $p.Dispose()
+        }
+    }
     $keys=Start-SpawnProbe @('--client',"$($server.Id)",'-o','text-bindings.a=Return',
         '-o','text-bindings.b=KP_Enter','-o','text-bindings.c=Left','-o','text-bindings.d=KP_Left',
         '-o','text-bindings.e=KP_7','-o','text-bindings.f=semicolon','-o','text-bindings.g=quoteleft',

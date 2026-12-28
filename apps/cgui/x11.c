@@ -1501,7 +1501,7 @@ static int window_entry(int argc, char **argv)
                     app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next),config_graphics(&next));
-                posix_set_light_theme(v,next.light);
+                if (settings) posix_set_light_theme(v,next.light);
                 posix_allow_focused_notifications(v,next.allow_focused_notifications);
                 if (pointer_hidden && !next.hide_when_typing) {
                     XDefineCursor(d,win,shown_pointer);
@@ -1526,6 +1526,8 @@ static int window_entry(int argc, char **argv)
                     }
                     script_bind(options.host,&options.config);
                     posix_reset_shell_events(v,options.host!=NULL);
+                    // Keep immediate replies to the theme report in the new event queue.
+                    posix_set_light_theme(v,next.light);
                     posix_emit(options.host,v,"reload",cols,rows);
                 }
                 XSetWindowBackground(d, win, cmap ? 0 : rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
