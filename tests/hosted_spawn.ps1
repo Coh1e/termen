@@ -89,6 +89,14 @@ public static class SpawnWindow {
     [DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr w,IntPtr a,int x,int y,int cx,int cy,int flags);
     [DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr w,int index);
     [DllImport("user32.dll")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr w,uint msg,
+        IntPtr wp,IntPtr lp,uint flags,uint timeout,out UIntPtr result);
+    public static void CheckDisabledDoubleClick(IntPtr w,uint owner) {
+        if (owner==0 || Owner(w)!=owner || IsZoomed(w) ||
+            SendMessageTimeoutW(w,0xa3,(IntPtr)2,IntPtr.Zero,2,1000,out _) == IntPtr.Zero ||
+            IsZoomed(w)) throw new Exception("disabled caption double-click maximized the window or timed out");
+    }
     public static void ContinueProbe(IntPtr w,uint owner) {
         IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
         if (Owner(view)!=owner || owner==0 || !PostMessageW(view,258,'v',(IntPtr)1))
@@ -179,7 +187,8 @@ try {
 
         $orig=[int[]]::new(4)
         $null=[SpawnWindow]::GetClientRect($w,$orig)
-        "initial $orig"
+        [SpawnWindow]::CheckDisabledDoubleClick($w,$server.Id)
+        "initial $orig, caption double-click disabled"
         [SpawnWindow]::ContinueProbe($w,$server.Id)
         $null=Wait-Stage visibility-minimize
         $null=[SpawnWindow]::ShowWindowAsync($w,6)

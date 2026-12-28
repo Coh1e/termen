@@ -459,7 +459,7 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
 
   - `session.zig:985` 退出组合已迁入 `tests/windows_pty_test.cpp`。使用退出码 42 的真实进程句柄和当前存活进程，在 `ResumeThread` 前检查仅 caller 退出、仅 client 退出、两者并存且分别退出，四次均返回 INVALID_STATE 且命令启动事件未触发。仅存活 client 的对照触发事件并返回 7。两种 ConPTY、无效缓存和真实 hosted_io 各连续三次通过，见 `build/history/rc10-owners/win.xml`。
 
-  - `hosted.zig` 的 concurrentInput 使用 `build.zig` 原脚本与旧 `--slow-input`、`--fast-input` 子进程。JS `main.locked-title` 已与 TOML 共用布尔解析，成功提交与失败回滚由 `config`、`timer_script`、`config_discovery` 双端三轮验证。`rc10-fixed-pressure.log` 能收到 input-queued，但运行时分离，快窗口等共享值 15 秒超时。`rc10-fixed-title-control.log` 仅将共享值同步改为驱动等待标题后启动快窗口，快窗口 32 轮返回 52，放行后慢窗口按序收到 1 MiB 返回 51。再次阻塞时正常 WM_CLOSE 在 5 秒内回收，返回 130，旧 Zig 期望 1。原例仍未通过。
+  - `hosted.zig` 的 concurrentInput 使用 `build.zig` 原脚本与旧 `--slow-input`、`--fast-input` 子进程。JS `main.locked-title` 已与 TOML 共用布尔解析，成功提交与失败回滚由 `config`、`timer_script`、`config_discovery` 双端三轮验证。`rc10-fixed-pressure.log` 能收到 input-queued，但运行时分离，快窗口等共享值 15 秒超时。`rc10-fixed-title-control.log` 仅将共享值同步改为驱动等待标题后启动快窗口，快窗口 32 轮返回 52，放行后慢窗口按序收到 1 MiB 返回 51。再次阻塞时正常 WM_CLOSE 在 5 秒内回收，返回 130，旧 Zig 期望 1。e38428e 的 rc483 使用未修改的 concurrent-input.js 和原探针，两个客户端连续启动，无标题同步替代。慢窗口未放行时快窗口完成 32 轮返回 52，慢窗口放行后验证 128×8192 字节并返回 51。再次阻塞时 5 秒内关闭，现版 130 通过，旧断言 1 仍不通过。
 
   - `timer_script` 增补 Zig script.zig:3283 的 TERM 回滚，失败和后续成功回调均保留原值，双端各三轮通过（rc25-timer-win.log、rc25-timer-linux.log）。独立 EXE 与 Linux 解包程序指定不存在的通知助手，复用 OSC 99 分片红色 PNG 上传，两个平台均在终端退出前观测到创建和删除同名图标（rc25-notice-failure/win.log、pair.txt）。
 
