@@ -15,7 +15,7 @@ struct gl_glyph {
     GLint size;
     unsigned side,epoch,uploaded;
     int width,height;
-    PFNGLXCOPYSUBBUFFERMESAPROC copy_band;
+    PFNGLXCOPYSUBBUFFERMESAPROC copy_rect;
     draw_instance *previous;
     size_t count,capacity;
     uint32_t canvas;
@@ -108,7 +108,7 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
     TRACE_SPAN("glcontext",visual_ready,current,0);
     const char *extensions=glXQueryExtensionsString(d,XScreenNumberOfScreen(a.screen));
     if (extensions && strstr(extensions,"GLX_MESA_copy_sub_buffer"))
-        g->copy_band=(PFNGLXCOPYSUBBUFFERMESAPROC)glXGetProcAddress((const GLubyte *)"glXCopySubBufferMESA");
+        g->copy_rect=(PFNGLXCOPYSUBBUFFERMESAPROC)glXGetProcAddress((const GLubyte *)"glXCopySubBufferMESA");
     GLint major=0,minor=0,ok=0;
     glGetIntegerv(GL_MAJOR_VERSION,&major);
     glGetIntegerv(GL_MINOR_VERSION,&minor);
@@ -139,7 +139,7 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
         glVertexAttribDivisor(i,1);
     }
     if (glGetError()==GL_NO_ERROR) {
-        TRACE_SPAN("glsetup",linked,render_ticks(),g->copy_band!=NULL);
+        TRACE_SPAN("glsetup",linked,render_ticks(),g->copy_rect!=NULL);
         return g;
     }
 fail:
@@ -199,12 +199,17 @@ bool gl_glyph_swap(gl_glyph *g)
     return glGetError()==GL_NO_ERROR;
 }
 
-static void extend_band(const draw_instance *items,size_t first,size_t end,int *top,int *bottom)
+typedef struct { int left,top,right,bottom; } damage_rect;
+
+static void extend_damage(const draw_instance *items,size_t first,size_t end,damage_rect *r)
 {
     for (size_t i=first;i<end;i++) {
-        int y=items[i].y,after=y+items[i].height;
-        if (y<*top) *top=y;
-        if (after>*bottom) *bottom=after;
+        int x=items[i].x,y=items[i].y;
+        int right=x+items[i].width,bottom=y+items[i].height;
+        if (x<r->left) r->left=x;
+        if (y<r->top) r->top=y;
+        if (right>r->right) r->right=right;
+        if (bottom>r->bottom) r->bottom=bottom;
     }
 }
 
@@ -214,7 +219,7 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
         g->retained=false;
         return false;
     }
-    int top=0,bottom=list->height;
+    damage_rect r={0,0,list->width,list->height};
     if (!exposed && g->retained && g->width==list->width && g->height==list->height &&
         g->canvas==list->canvas && g->source==list && g->epoch==list->epoch) {
         // Atlas coordinates are immutable during an epoch. Include old and
@@ -225,17 +230,17 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
         if (first==a && first==b) return true;
         while (a>first && b>first &&
                !memcmp(g->previous+a-1,list->items+b-1,sizeof(draw_instance))) { a--; b--; }
-        if (g->copy_band) {
-            top=list->height;
-            bottom=0;
-            extend_band(g->previous,first,a,&top,&bottom);
-            extend_band(list->items,first,b,&top,&bottom);
+        if (g->copy_rect) {
+            r=(damage_rect){list->width,list->height,0,0};
+            extend_damage(g->previous,first,a,&r);
+            extend_damage(list->items,first,b,&r);
         }
     }
-    bool partial=top>0 || bottom<list->height;
+    int width=r.right-r.left,height=r.bottom-r.top;
+    bool partial=width<list->width || height<list->height;
     if (partial) {
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0,list->height-bottom,list->width,bottom-top);
+        glScissor(r.left,list->height-r.bottom,width,height);
     }
     uint64_t bytes;
     bool ok=gl_glyph_render(g,list,&bytes);
@@ -243,11 +248,11 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
     if (!ok) return false;
     if (partial) {
         TRACE_TIME(begin);
-        g->copy_band(g->display,g->window,0,list->height-bottom,list->width,bottom-top);
+        g->copy_rect(g->display,g->window,r.left,list->height-r.bottom,width,height);
         glFlush();
-        TRACE_SPAN("glcopy",begin,render_ticks(),(uint64_t)(bottom-top)*list->width);
+        TRACE_SPAN("glcopy",begin,render_ticks(),(uint64_t)width*height);
         if (glGetError()!=GL_NO_ERROR) {
-            g->copy_band=NULL;
+            g->copy_rect=NULL;
             if (!gl_glyph_render(g,list,&bytes) || !gl_glyph_swap(g)) return false;
         }
     } else if (!gl_glyph_swap(g)) return false;

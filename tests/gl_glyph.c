@@ -1,5 +1,6 @@
 #include "gui/gl_glyph.h"
 #include <GL/gl.h>
+#include <X11/Xutil.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -67,6 +68,27 @@ int main(int argc,char **argv)
             }
         }
         CHECK(gl_glyph_swap(g));
+    }
+    // Exercise front-buffer preservation outside a narrow damage rectangle.
+    // Moving the last tile must erase its old bounds as well as draw the new ones.
+    for (int step=0;step<4;step++) {
+        if (step==1) list.items[list.count-1].x-=5;
+        if (step==2) list.count--;
+        CHECK(gl_glyph_present(g,&list,step==0));
+        glFinish();
+        draw_list_software(&list,expected);
+        XImage *front=XGetImage(d,window,0,0,list.width,list.height,AllPlanes,ZPixmap);
+        CHECK(front);
+        for (int y=0;y<list.height;y++) for (int x=0;x<list.width;x++) {
+            unsigned long pixel=XGetPixel(front,x,y);
+            if ((pixel^expected[y*list.width+x])&0xffffff) {
+                fprintf(stderr,"front step=%d pixel=%d,%d actual=%06lx expected=%08x\n",
+                        step,x,y,pixel,expected[y*list.width+x]);
+                XDestroyImage(front);
+                return 1;
+            }
+        }
+        XDestroyImage(front);
     }
     gl_glyph_close(g);
     draw_list_destroy(&list);
