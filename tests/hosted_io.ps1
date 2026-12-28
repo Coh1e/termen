@@ -137,6 +137,21 @@ fullscreen='F7'
     Assert-ReloadTitle "atomic-$target-a-1" $server.Id
     Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     Set-ReloadFile b 2
+    $originalWriter=[IO.File]::ReadAllBytes("$root/a.js")
+    foreach ($candidate in (Get-Content "$PSScriptRoot/hosted_rejections.txt" -Encoding utf8)) {
+        Set-Content "$root/a.js" $candidate -Encoding utf8
+        Assert-Reload @($target) 1 ReloadFailed
+        Assert-ReloadTitle "atomic-$target-a-1" $server.Id
+        Assert-ReloadTitle "atomic-$target-b-1" $server.Id
+    }
+    [IO.File]::WriteAllBytes("$root/a.js",$originalWriter)
+    $resumed=Start-HostedProbe @('--client',$target,'--script',"$PSScriptRoot/hosted_resume.js",'--','cmd.exe','/d','/q')
+    try {
+        if (!$resumed.WaitForExit(5000) -or $resumed.ExitCode -ne 48) { throw 'old script or shared data lost after rejection' }
+    } finally {
+        if (!$resumed.HasExited) { $resumed.Kill(); $resumed.WaitForExit() }
+        $resumed.Dispose()
+    }
     Assert-Reload @($target) 0
     Assert-ReloadTitle "atomic-$target-a-2" $server.Id
     Assert-ReloadTitle "atomic-$target-b-2" $server.Id

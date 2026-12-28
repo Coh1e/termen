@@ -800,6 +800,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Server JSON 共享、跨窗口命令与原子重载集成后，rc219soft / rc220gpu Release 关闭跟踪。私有桌面分别 174/175、176/177，编辑器各 6/6，唯一失败 windows_recovery_offscreen 同程序在隐藏 Sandbox 分别通过，累计 181/181、183/183。rc221 两份 make-asset 产物 SHA-256 对上构建程序，rc222 最小 PATH 干净目录两版各 19/19（14 项直接使用包内程序，另 5 项配套探针），含 hosted_io、Clink 和 fetch。未发布。
 
+  - rc223 Windows 软件版私有桌面及 rc224 Linux Xvfb 的 hosted_io 重放旧 Zig 四种脚本拒绝。连续拒绝后新客户端写入 42，旧回调应答 43，新客户端读回旧 JSON 与标记并退出 48，恢复原文件后进程级重载成功。rc225 两份 rc221 干净包各 19/19，已核对 hosted_io 实际引用包内程序及 SHA-256。原版逐字诊断仍未对齐。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

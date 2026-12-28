@@ -16,6 +16,8 @@ termole.on("ready", () => {
         termole.sharedSet(snapshotKey, {version:1});
         termole.sharedSet("old", true);
         setInterval(() => {
+            if (termole.sharedGet("challenge") === 42 && termole.sharedGet("answer") !== 43)
+                termole.sharedSet("answer", 43);
             if (termole.sharedGet("old") !== true) termole.set("main.title", "lost-on-failure");
         }, 10);
         const cycle = {};

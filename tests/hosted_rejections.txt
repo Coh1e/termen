@@ -1,0 +1,4 @@
+import './a.js\u0000.other';
+termole.set("main.title","bad candidate"); setTimeout(()=>termole.sharedSet("old",90),0); Promise.resolve().then(()=>{termole.sharedSet("old",91); throw Error("candidate changed shared data");});
+for(let i=0;i<1025;i++) termole.on("reload",()=>{});
+function again(){Promise.resolve().then(again);} again();

@@ -100,6 +100,18 @@ def check_reload(root, env, server):
         reload_pid(1, b"ReloadFailed")
         wait_titles(1)
         config("b", 2)
+        writer_path = root / "a.js"
+        original = writer_path.read_bytes()
+        cases = Path(__file__).with_name("hosted_rejections.txt").read_text(encoding="utf-8")
+        for candidate in cases.splitlines():
+            writer_path.write_text(candidate, encoding="utf-8")
+            reload_pid(1, b"ReloadFailed")
+            wait_titles(1)
+        writer_path.write_bytes(original)
+        resume = Path(__file__).with_name("hosted_resume.js").resolve()
+        result = sp.run([exe, "--client", pid, "--script", resume, "--", "/bin/sh"],
+                        cwd=root, env=env, timeout=5)
+        assert result.returncode == 48, result
         reload_pid(0)
         wait_titles(2)
         assert all(client.poll() is None for client in clients)
