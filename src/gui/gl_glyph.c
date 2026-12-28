@@ -4,6 +4,7 @@
 #include "gui/gpu_retry.h"
 #include "common/render_trace.h"
 #include <GL/glx.h>
+#include <X11/Xatom.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,7 @@ struct gl_glyph {
     GLint size;
     unsigned side,epoch,uploaded;
     int width,height;
+    bool owns_display;
     PFNGLXCOPYSUBBUFFERMESAPROC copy_rect;
     draw_instance *previous;
     size_t count,capacity;
@@ -73,6 +75,7 @@ void gl_glyph_close(gl_glyph *g)
         // Each window owns an unshared context and all its GL objects.
         glXDestroyContext(g->display,g->context);
     }
+    if (g->owns_display) XCloseDisplay(g->display);
     free(g->previous);
     free(g);
 }
@@ -146,6 +149,44 @@ fail:
     gl_glyph_close(g);
     return NULL;
 }
+
+// Keep driver initialization off the X connection used for input and software frames.
+gl_glyph *gl_glyph_prepare(Window window)
+{
+    Display *d=XOpenDisplay(NULL);
+    if (!d) return NULL;
+    gl_glyph *g=gl_glyph_open(d,window);
+    if (!g) {
+        XCloseDisplay(d);
+        return NULL;
+    }
+    g->owns_display=true;
+    if (!glXMakeCurrent(d,None,NULL)) {
+        gl_glyph_close(g);
+        return NULL;
+    }
+    return g;
+}
+
+bool gl_glyph_activate(gl_glyph *g)
+{
+    return g && glXMakeCurrent(g->display,g->window,g->context);
+}
+
+#ifdef TERMOLE_GL_PROBE
+// Dedicated benchmark builds only. Signal on the presentation connection
+// after the first swap completes, never on software frames.
+void gl_glyph_signal(gl_glyph *g)
+{
+    glXWaitGL();
+    const char *name=(const char *)glGetString(GL_RENDERER);
+    if (!name) return;
+    Atom prop=XInternAtom(g->display,"_TERMOLE_TEST_GL_RENDERER",False);
+    XChangeProperty(g->display,g->window,prop,XA_STRING,8,PropModeReplace,
+                    (const unsigned char *)name,(int)strlen(name));
+    XSync(g->display,False);
+}
+#endif
 
 bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
 {

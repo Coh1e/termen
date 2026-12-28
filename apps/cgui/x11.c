@@ -12,6 +12,8 @@
 #include "desktop.h"
 #include "gui/software.h"
 #ifdef TERMOLE_GPU_GLYPHS
+#include <pthread.h>
+#include <stdatomic.h>
 #include "gui/gl_glyph.h"
 #include "gui/gpu_retry.h"
 #endif
@@ -772,6 +774,31 @@ static bool owner_alive(bool pipe_io, pid_t caller)
     return hosted_mode ? hosted_mode->alive(hosted_mode->context) : !pipe_io || getppid() == caller;
 }
 
+#ifdef TERMOLE_GPU_GLYPHS
+typedef struct {
+    pthread_t thread;
+    Window window;
+    bool pending;
+    atomic_bool ready;
+} gl_startup;
+
+static void *prepare_gl(void *arg)
+{
+    gl_startup *job=arg;
+    gl_glyph *prepared=gl_glyph_prepare(job->window);
+    atomic_store(&job->ready,true);
+    return prepared;
+}
+
+static gl_glyph *finish_gl(gl_startup *job)
+{
+    void *result=NULL;
+    pthread_join(job->thread,&result);
+    job->pending=false;
+    return result;
+}
+#endif
+
 static int window_entry(int argc, char **argv)
 {
     const pid_t caller = getppid();
@@ -906,6 +933,8 @@ static int window_entry(int argc, char **argv)
     render_cache cache={0};
 #ifdef TERMOLE_GPU_GLYPHS
     gl_glyph *gpu=NULL;
+    gl_startup startup={.window=win};
+    bool first_software=false,first_gl=false;
     draw_list scene={0};
     gpu_retry retry={0};
 #endif
@@ -1551,6 +1580,25 @@ static int window_entry(int argc, char **argv)
                         (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
         if (cursor_update(&timer,&frame,&f.font.style,focused,
                           (uint64_t)tick.tv_sec*1000 + tick.tv_nsec/1000000)) dirty = true;
+#ifdef TERMOLE_GPU_GLYPHS
+        // A static prompt may never request another frame. Schedule one full
+        // repaint at each bounded retry deadline, even without new PTY data.
+        if (!rgb30 && !gpu && !startup.pending && retry.failures && gpu_ready(&retry,monotonic_ms()))
+            exposed=dirty=true;
+        if (startup.pending && atomic_load(&startup.ready)) {
+            gpu=finish_gl(&startup);
+            // Order the last software copy before presentation on the GL connection.
+            XSync(d,False);
+            if (gl_glyph_activate(gpu)) {
+                render_cache_reset(&cache);
+                exposed=dirty=true;
+            } else {
+                gl_glyph_close(gpu);
+                gpu=NULL;
+                gpu_lost(&retry,monotonic_ms());
+            }
+        }
+#endif
         if (dirty && frame.cells) {
             if (preedit_font && !ime_disabled)
                 update_input_spot(ic,&spot,f.font.style.pad_x+frame.cursor_column*f.font.width,
@@ -1594,9 +1642,8 @@ static int window_entry(int argc, char **argv)
             f.font.border=active_grid.border;
 #ifdef TERMOLE_GPU_GLYPHS
             f.font.scene=NULL;
-            if (!rgb30 && gpu_ready(&retry,monotonic_ms())) {
-                if (!gpu && !gpu_fault("create")) gpu=gl_glyph_open(d,win);
-                if (gpu && (scene.pixels || draw_list_init(&scene,2048))) f.font.scene=&scene;
+            if (!rgb30 && gpu) {
+                if (scene.pixels || draw_list_init(&scene,2048)) f.font.scene=&scene;
                 else {
                     gl_glyph_close(gpu);
                     gpu=NULL;
@@ -1626,6 +1673,14 @@ static int window_entry(int argc, char **argv)
 #ifdef TERMOLE_GPU_GLYPHS
             if (f.font.scene) {
                 if (gl_glyph_present(gpu,&scene,exposed)) {
+                    if (!first_gl) {
+                        first_gl=true;
+#ifdef TERMOLE_GL_PROBE
+                        gl_glyph_signal(gpu);
+#endif
+                        TRACE_TIME(presented);
+                        TRACE_SPAN("gl_first",presented,presented,0);
+                    }
                     gpu_presented(&retry);
                     bottom=top;
                 } else {
@@ -1641,6 +1696,11 @@ static int window_entry(int argc, char **argv)
             }
 #endif
             if (bottom>top) {
+#ifdef TERMOLE_GL_PROBE
+                if (first_gl) {
+                    XDeleteProperty(d,win,XInternAtom(d,"_TERMOLE_TEST_GL_RENDERER",False));
+                }
+#endif
                 TRACE_TIME(upload_start);
                 XPutImage(d,win,gc,image,0,top,0,top,w,bottom-top);
                 TRACE_TIME(upload_end);
@@ -1648,6 +1708,20 @@ static int window_entry(int argc, char **argv)
                 TRACE_SPAN("xput",upload_start,upload_end,(uint64_t)image->bytes_per_line*(bottom-top));
                 TRACE_SPAN("xflush",upload_end,render_ticks(),0);
             }
+#ifdef TERMOLE_GPU_GLYPHS
+            if (!rgb30 && !gpu && !startup.pending && bottom>top && gpu_ready(&retry,monotonic_ms())) {
+                if (!first_software) {
+                    XSync(d,False);
+                    first_software=true;
+                    TRACE_TIME(visible);
+                    TRACE_SPAN("soft_first",visible,visible,0);
+                }
+                atomic_store(&startup.ready,false);
+                startup.pending=!gpu_fault("create") &&
+                    pthread_create(&startup.thread,NULL,prepare_gl,&startup)==0;
+                if (!startup.pending) gpu_lost(&retry,monotonic_ms());
+            }
+#endif
             exposed=false;
             dirty = false;
         }
@@ -1697,6 +1771,7 @@ done:
     if (blank) XFreeCursor(d,blank);
     if (cmap) XFreeGC(d,gc);
 #ifdef TERMOLE_GPU_GLYPHS
+    if (startup.pending) gl_glyph_close(finish_gl(&startup));
     gl_glyph_close(gpu);
     draw_list_destroy(&scene);
 #endif

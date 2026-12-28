@@ -36,8 +36,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (*VERSIONS, "probe", "config", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument('--adapter', required=True, help='Expected hardware GL_RENDERER substring')
     args = parser.parse_args()
-    paths = {k: v.resolve(strict=True) for k, v in vars(args).items() if k != "out"}
+    if not args.adapter.strip():
+        parser.error('a hardware renderer is required')
+    paths = {k: v.resolve(strict=True) for k, v in vars(args).items() if k not in ("out", "adapter")}
     hashes = {k: digest(v) for k, v in paths.items()}
     if len({hashes[k] for k in VERSIONS}) != 3:
         parser.error("expected three distinct binaries")
@@ -46,7 +49,7 @@ def main():
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
     meta = {"sha256": hashes, "paths": {k: str(v) for k, v in paths.items()},
-            "display": os.environ["DISPLAY"], "grid": [80, 24]}
+            "adapter": args.adapter, "display": os.environ["DISPLAY"], "grid": [80, 24]}
     (out / "manifest.json").write_text(json.dumps(meta, indent=2))
     samples = {}
     failed = False
@@ -58,12 +61,19 @@ def main():
                 for step in range(3):
                     version = VERSIONS[(index + step) % 3]
                     path = out / f"{group}-{index}-{version}.log"
+                    mode = ["--hybrid-80x24", args.adapter] if version == "hardware" else ["--live-80x24"]
                     with path.open("wb") as log:
                         rc = subprocess.run([paths["probe"], paths[version], paths["config"],
-                                             "--live-80x24"], stdout=log, stderr=subprocess.STDOUT).returncode
+                                             *mode], stdout=log, stderr=subprocess.STDOUT).returncode
                     error = ""
                     try:
-                        values = parse(path.read_text(errors="replace"))
+                        raw = path.read_text(errors="replace")
+                        values = parse(raw)
+                        if version == "hardware":
+                            times = re.findall(r"^first_hardware_ms=([\d.]+) ready=1$", raw, re.M)
+                            if len(times) != 1 or re.search(r"^renderer=.*(llvmpipe|softpipe|swrast)", raw, re.I | re.M):
+                                raise ValueError("hardware")
+                            values["first_hardware"] = [float(times[0])]
                         if rc:
                             raise ValueError("exit")
                         if index:
@@ -81,6 +91,13 @@ def main():
         writer = csv.writer(f)
         writer.writerow(("group", "metric", "n", *VERSIONS, "limit", "pass"))
         for group in (1, 2, 3, "combined"):
+            first = sorted(samples.get((group, "hardware", "first_hardware"), []))
+            expected = 60 if group == "combined" else 20
+            complete = len(first) == expected
+            failed |= not complete
+            writer.writerow((group, "first_hardware", len(first), "", "",
+                             first[math.ceil(0.95*expected)-1] if complete else "", "",
+                             "reported" if complete else "incomplete"))
             for metric, size in METRICS.items():
                 n = (60 if group == "combined" else 20) * size
                 values = [sorted(samples.get((group, v, metric), [])) for v in VERSIONS]

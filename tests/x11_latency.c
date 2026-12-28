@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <signal.h>
 #include <stdio.h>
@@ -87,6 +88,26 @@ static int report_x_error(Display *d,XErrorEvent *e)
     return 0;
 }
 
+static int hardware_ready(Display *d,Window w,const char *adapter,int wait)
+{
+    Atom atom=XInternAtom(d,"_TERMOLE_TEST_GL_RENDERER",False);
+    double end=now()+5000;
+    do {
+        unsigned char *value=NULL;
+        Atom type;
+        int format;
+        unsigned long count,rest;
+        int rc=XGetWindowProperty(d,w,atom,0,256,False,XA_STRING,&type,&format,&count,&rest,&value);
+        int present=rc==Success && type==XA_STRING && format==8 && value && count && !rest;
+        int match=present && strstr((const char *)value,adapter);
+        if (present && wait) printf("renderer=%s\n",value);
+        if (value) XFree(value);
+        if (!wait || present || window_gone) return match;
+        nanosleep(&(struct timespec){0,2000000},NULL);
+    } while (now()<end);
+    return 0;
+}
+
 static int frame(Display *d,Window w,unsigned long rgb,double *read_ms)
 {
     double end=now()+5000;
@@ -132,7 +153,8 @@ int main(int argc,char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"--child")) return child(0);
     if (argc==2 && !strcmp(argv[1],"--grid-child")) return child(1);
-    int live=argc==4 && !strcmp(argv[3],"--live-80x24");
+    const char *adapter=argc==5 && !strcmp(argv[3],"--hybrid-80x24") && *argv[4] ? argv[4] : NULL;
+    int live=adapter || (argc==4 && !strcmp(argv[3],"--live-80x24"));
     if (!live && (argc!=3 || !getenv("TERMOLE_TEST_PRIVATE_XVFB"))) return 5;
     char title[100];
     snprintf(title,sizeof title,"main.title=Termole-T21-%ld-%lld",(long)getpid(),(long long)(now()*1000));
@@ -169,6 +191,10 @@ int main(int argc,char **argv)
     double observed=now();
     printf("startup_to_observed_frame_ms=%.3f ready=%d\n",observed-start,ok);
     RECORD_OBSERVATION(0,start,observed,ok);
+    if (ok && adapter) {
+        ok=hardware_ready(d,w,adapter,1) && frame(d,w,0x1e37dc,NULL);
+        printf("first_hardware_ms=%.3f ready=%d\n",now()-start,ok);
+    }
     double samples[20];
     for (int i=0;ok && i<20;++i) {
         double begin=now();
@@ -190,6 +216,7 @@ int main(int argc,char **argv)
                    i,observed-begin,read_ms,ok);
             RECORD_OBSERVATION(21+i,begin,observed,ok);
         }
+        if (ok && adapter) ok=hardware_ready(d,w,adapter,0);
         if (ok) ok=key(d,w,XK_q);
     }
     XCloseDisplay(d);
