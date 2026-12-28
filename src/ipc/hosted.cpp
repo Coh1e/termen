@@ -123,6 +123,7 @@ struct Channel {
 constexpr TextView client_base_tag=ARG("--client-base=");
 bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve)
 {
+    bool hold=false;
     auto path=[&](Text& value) {
         if (value.empty()) return false;
         if (resolve) value=std::filesystem::absolute(value).native();
@@ -130,8 +131,11 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
     };
     for (size_t i=1;i<args.size();++i) {
         const auto& arg=args[i];
-        if (arg==ARG("--pipe")) {
+        if (arg==ARG("--hold") || arg==ARG("-H")) {
             if (pipe) return false;
+            hold=true;
+        } else if (arg==ARG("--pipe")) {
+            if (pipe || hold) return false;
             pipe=true;
         } else if (arg==ARG("--stderr")) {
             if (errors) return false;
@@ -182,7 +186,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
             external_pipe=pipe;
             return (!errors || pipe) && (!pipe || !detach);
         }
-        else if (!detach && !forward && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
+        else if (!hold && !detach && !forward && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
                  (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
         else return false;
     }

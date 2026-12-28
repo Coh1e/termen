@@ -39,6 +39,7 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
             app_log(APP_WARNING,"termole: cannot set frame attribute %lu (0x%08lx)\n",attributes[i],(unsigned long)hr);
     }
 }
+enum { CLOSE_ON_EXIT, KEEP_FAILED, HOLD_OUTPUT };
 static _Thread_local bool closed_by_user;
 static _Thread_local HANDLE pipe_caller;
 
@@ -347,10 +348,13 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 DestroyWindow(window);
                 return 0;
             }
+            // Retain the timer for client disconnects and reload requests.
+            LONG_PTR retention=GetWindowLongPtrW(window,GWLP_USERDATA);
+            if (retention==HOLD_OUTPUT) return 0;
             int running = 1;
             if (termole_session_is_running(g_session, &running) == TERMOLE_STATUS_OK && !running) {
                 int32_t code = 0;
-                if (GetWindowLongPtrW(window, GWLP_USERDATA) &&
+                if (retention==KEEP_FAILED &&
                     termole_session_get_exit_code(g_session, &code) == TERMOLE_STATUS_OK && code)
                     KillTimer(window, 1);
                 else
@@ -557,7 +561,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (options->config.initial_mode==START_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
         else if (options->config.initial_mode==START_MAXIMIZED) ShowWindow(window,SW_MAXIMIZE);
     }
-    SetWindowLongPtrW(window, GWLP_USERDATA, options->keep_failed);
+    SetWindowLongPtrW(window,GWLP_USERDATA,options->hold ? HOLD_OUTPUT : options->keep_failed ? KEEP_FAILED : CLOSE_ON_EXIT);
     if (!SetTimer(window, 1, 50, NULL)) {
         termole_cview_destroy(g_view);
         g_view=NULL;
@@ -923,6 +927,7 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
     if (cli->config.has_directory) options.session.working_directory=cli->config.directory;
     options.borderless = cli->borderless;
     options.keep_failed = cli->keep_failed;
+    options.hold = cli->hold;
     options.path = cli->path;
     options.script = cli->script;
     options.directory = cli->directory;

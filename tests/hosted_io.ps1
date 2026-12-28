@@ -52,6 +52,43 @@ try {
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
     if ($GeometryOnly) {
+        foreach ($hosted in $false,$true) {
+            $base=@()
+            if ($hosted) { $base=@('--client',"$($server.Id)") }
+            foreach ($bad in @(@('-H','--pipe','--','cmd.exe'),@('--pipe','--hold','--','cmd.exe'),
+                              @('--hold','--js','missing.js'),@('-H','--check-config'))) {
+                $test=Start-HostedProbe ($base+$bad)
+                try {
+                    if (!$test.WaitForExit(3000) -or $test.ExitCode -ne 2) { throw "accepted hold conflict $bad" }
+                } finally {
+                    if (!$test.HasExited) { $test.Kill(); $test.WaitForExit() }
+                    $test.Dispose()
+                }
+            }
+            foreach ($status in 0,47) {
+                $flag=if ($status) {'-H'} else {'--hold'}
+                $test=Start-HostedProbe ($base+@($flag,'-o','locked-title=true',
+                    '-o','key-bindings.quit=F9','--script',"$PSScriptRoot/held_output.js",
+                    '--','cmd.exe','/d','/q','/c',"echo retained-output&exit $status"))
+                try {
+                    $owner=if ($hosted) { $server.Id } else { $test.Id }
+                    foreach ($phase in 'held','interactive') {
+                        $name="$phase-output"
+                        for ($i=0;$i -lt 150 -and !$test.HasExited -and [HostedProbe]::Owner($name) -ne $owner;++$i) {
+                            Start-Sleep -Milliseconds 20
+                        }
+                        if ([HostedProbe]::Owner($name) -ne $owner) { throw "missing $name hosted=$hosted exit=$($test.ExitCode)" }
+                        $key=if ($phase -eq 'held') {'F8'} else {'F9'}
+                        $null=& $WindowProbe --shortcut $owner $name $key
+                        if ($LASTEXITCODE) { throw "held shortcut $key failed" }
+                    }
+                    if (!$test.WaitForExit(3000) -or $test.ExitCode -ne $status) { throw "lost held status $status" }
+                } finally {
+                    if (!$test.HasExited) { $test.Kill(); $test.WaitForExit() }
+                    $test.Dispose()
+                }
+            }
+        }
         Set-Content "$root/geometry.toml" @'
 [main]
 initial-window-size-pixels='643x359'

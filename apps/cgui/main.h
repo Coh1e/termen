@@ -13,7 +13,7 @@ extern "C" {
 typedef struct termole_cgui_options {
     termole_session_options session;
     BOOL (WINAPI *notify_icon)(DWORD,PNOTIFYICONDATAW);
-    bool borderless, keep_failed;
+    bool borderless, keep_failed, hold;
     legacy_window legacy;
     bool profile_active;
     selection_plugins *plugins;

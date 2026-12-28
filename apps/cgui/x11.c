@@ -1781,7 +1781,7 @@ static int window_entry(int argc, char **argv)
         }
         if (!retained && !posix_running(v)) {
             code = posix_wait(v);
-            if (!options.keep_failed || !code) break;
+            if (!options.hold && (!options.keep_failed || !code)) break;
             retained = true;
         }
         if (XPending(d)) continue;

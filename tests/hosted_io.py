@@ -48,6 +48,37 @@ def titles():
     return names
 
 
+def check_hold(root, env, server):
+    probe = Path(sys.argv[2]).resolve()
+    script = Path(__file__).with_name("held_output.js").resolve()
+    for hosted in (False, True):
+        base = [exe, "--client", str(server.pid)] if hosted else [exe]
+        for bad in (["-H", "--pipe", "--", "/bin/true"], ["--pipe", "--hold", "--", "/bin/true"],
+                    ["--hold", "--js", "missing.js"], ["-H", "--check-config"]):
+            result = sp.run(base + bad, cwd=root, env=env, timeout=3, stderr=sp.PIPE)
+            assert result.returncode == 2, (bad, result)
+        for status in (0, 47):
+            args = base + ["-H" if status else "--hold", "-o", "locked-title=true",
+                           "-o", "key-bindings.quit=F9", "--script", script,
+                           "--", "/bin/sh", "-c", f"echo retained-output; exit {status}"]
+            child = sp.Popen(args, cwd=root, env=env)
+            try:
+                for phase, key in (("held", "F8"), ("interactive", "F9")):
+                    name = f"{phase}-output"
+                    for _ in range(150):
+                        if name.encode() in titles() or child.poll() is not None:
+                            break
+                        time.sleep(.02)
+                    assert name.encode() in titles(), (name, hosted, child.poll(), titles())
+                    sp.check_call([probe, "--shortcut", str(server.pid if hosted else child.pid), name, key],
+                                  env=env, timeout=3, stdout=sp.DEVNULL)
+                assert child.wait(timeout=3) == status
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+
+
 def check_reload(root, env, server):
     pid = str(server.pid)
 
@@ -236,6 +267,7 @@ with tempfile.TemporaryDirectory() as directory:
                        cwd=root, env=env, timeout=10)
         assert first.returncode == 19 and server.poll() is None
         check_reload(root, env, server)
+        check_hold(root, env, server)
         check_session_modes(root, env, server)
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"

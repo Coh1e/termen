@@ -32,7 +32,7 @@ typedef struct {
     bool grid_pixels;
     initial_window_mode mode_override;
     tui_options tui;
-    bool borderless, share, keep_failed;
+    bool borderless, share, keep_failed, hold;
     // A forwarded process may return any 32-bit status, including -1.
     bool launch_window;
     bool pipe_io;
@@ -145,7 +145,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     }
     if (argc > 1 && CLI_EQ(argv[1], "reload")) return reload_cli(argc-2,argv+2);
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termole [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [-H | --pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false, login_shell = false;
 #ifdef _WIN32
@@ -256,7 +256,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
             puts("       termole --server [--print-pid FILE|1|2]");
 #ifndef __APPLE__
-            puts("       termole --client PID [-N|--no-wait|--pipe [--stderr]] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
+            puts("       termole --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
             puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
 #endif
             puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
@@ -267,6 +267,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       -L, --login-shell            prefix argv[0] with '-' for terminal children");
             puts("       -o, --override [TABLE.]KEY=VALUE   override a setting after scripts (repeatable)");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");
+            puts("       -H, --hold                   keep terminal open after the child exits");
             puts("       --gui                        retain failed child output unless --close-on-exit");
             puts("       termole --version | --licenses");
             return 0;
@@ -335,6 +336,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             break;
         } else if (CLI_EQ(argv[i], "--borderless")) options->borderless = true;
         else if (CLI_EQ(argv[i], "--share")) options->share = true;
+        else if (CLI_EQ(argv[i], "-H") || CLI_EQ(argv[i], "--hold")) options->hold = true;
         else if (CLI_EQ(argv[i], "--pipe")) {
             if (options->pipe_io) goto invalid;
             options->pipe_io = true;
@@ -351,6 +353,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         }
         else break;
     }
+    if (options->hold && (options->pipe_io || options->tui.path || check_config || close_on_exit)) goto invalid;
     if ((options->pipe_error && !options->pipe_io) || (options->pipe_io && !options->tui.path && i == argc) ||
         (!options->tui.path && i < argc && !argv[i][0])) goto invalid;
     if (options->environment_count && (options->tui.path || check_config)) goto invalid;

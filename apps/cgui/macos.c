@@ -663,7 +663,7 @@ int main(int argc, char **argv)
         CALL(iteration, "drain");
         if (!retained && !posix_running(v)) {
             code = posix_wait(v);
-            if (!options.keep_failed || !code) break;
+            if (!options.hold && (!options.keep_failed || !code)) break;
             retained = true;
         }
     }
