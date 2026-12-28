@@ -14,9 +14,16 @@
 
 ## Release 阻塞盘点
 
-GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。D3D11 字形颜色差异已修复，尚未并入下方旧包。rc584 用 a408cbe 源码和新增的 win_glyph_hardware 测试，rc586-win.log 在 Radeon 780M 回读像素 (48,4) 为 639374，软件参考为 5f856c。白字黑底覆盖率推算忽略 DirectWrite 对实际配色的调整，也绕开原生彩色字形。改为复用最终配色字形，简单单元直接写入图集，越界笔画和非零高字节仍做局部合成。rc579-win.log 5/5，rc587-win.log 同款显卡逐像素对照独立软件绘制及回放，含改色、清行、反显。rc580–581 复测同一配置，fastfetch、色卡各截图路径和软件参考色卡最大通道差均为 0。rc582 误用链接筛选，rc583-audit-linux.log 的 software、draw_list 2/2。该证据限于硬件纹理回读和隔离截图，原生桌面呈现、性能及最终包仍待核验。
+GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。当前候选 adbc640 已包含 D3D11 字形修复，未发布。build/Termole-0.3.1-adbc640/REVISION.txt 对应 Git 完整提交，release 和 experimental-d3d11 分别提供 SHA256SUMS.txt。以下证据位于 build/history。
 
-本地候选 a408cbe 包含 POSIX 关窗和本机文件链接复制修复，未发布。制品位于 build/Termole-0.3.1-a408cbe，release 和 experimental-d3d11 各含独立的 SHA256SUMS.txt。以下证据位于 build/history。
+- rc588–594 归档文件与 Git 逐一核对 505/505，Windows 默认、D3D11 和 Linux 解包哈希、精简路径、许可、配置、管道退出 43 均通过。rc595–596 在临时目录替换并恢复 Linux v0.3.0 预发布和 Windows v0.2.9，配置未变。仍需正式发布后的回下载验证。
+- rc597 Linux 主套件 128/128，rc598 解包 15/15。rc601–604 Windows 两包交互各 19/19，旧 Zig 链接各 9/9，托管派生、重载取消和控制脚本通过。rc605–606 私有桌面软件 174/175、D3D11 176/177，仅 windows_recovery_offscreen 失败，隐藏沙箱同程序分别补验通过。两包编辑器各 6/6，D3D11 硬件回读通过。
+- rc608 缺 presentation_test，未启动采样。rc615 补建，rc607-anchor 软件和 rc616-anchor D3D11 各三组 63 条，按较快旧版 P95 × 1.2 分组及合并均 12/12。合并启动、按键、万行软件 378.851、94.775、312.132 ms，D3D11 674.976、94.727、296.877 ms。仅为隐藏沙箱观察，保留原生实机待验，Linux GPU rc179 超限仍未核销。
+- rc609 实际配置与隔离 CMD 下两包 Clink 搜索、取消、正常输入、召回一次通过。rc613–615 同窗 120 DPI，D3D11 色卡与 fastfetch 的客户区、整窗、完整内容及重复捕获 RGB 差为 0，三份普通色卡哈希同为 E884F878…ABE43。rc617 软件显式 fastfetch 首图偏移 9×38，重叠区与重复捕获完全一致，重复捕获和整窗相符。rc618 自动发现色卡的完整内容捕获右侧 29 列白色，另三种捕获相符。rc619 移动同一测试窗口使右侧超出 29、69 或 0 列，八次均未复现白边。保留两张异常图，无法仅凭超出屏幕断定原因，未核销真实显示验收。
+
+D3D11 字形颜色差异已修复。rc584 用 a408cbe 源码和新增的 win_glyph_hardware 测试，rc586-win.log 在 Radeon 780M 回读像素 (48,4) 为 639374，软件参考为 5f856c。白字黑底覆盖率推算忽略 DirectWrite 对实际配色的调整，也绕开原生彩色字形。改为复用最终配色字形，简单单元直接写入图集，越界笔画和非零高字节仍做局部合成。rc579-win.log 5/5，rc587-win.log 同款显卡逐像素对照独立软件绘制及回放，含改色、清行、反显。rc580–581 复测同一配置，fastfetch、色卡各截图路径和软件参考色卡最大通道差均为 0。rc582 误用链接筛选，rc583-audit-linux.log 的 software、draw_list 2/2。该证据限于硬件纹理回读和隔离截图，原生桌面呈现、性能及最终包仍待核验。
+
+此前候选 a408cbe 包含 POSIX 关窗和本机文件链接复制修复，未发布。制品位于 build/Termole-0.3.1-a408cbe，release 和 experimental-d3d11 各含独立的 SHA256SUMS.txt。以下证据位于 build/history。
 
 - rc547–553 核对 Git 归档 505/505，两个 Windows 包和 Linux 包在精简 PATH 下通过版本、许可、配置、依赖和管道退出 43 检查。rc554–555 本地替换和恢复通过，Windows 恢复 v0.2.9，Linux 恢复 v0.3.0 预发布，配置哈希不变。
 - rc556 Linux 128/128，rc557 解包 15/15，含独立和托管关窗、选区与正则。rc558–563 两份 Windows 包核对程序哈希，链接和正则各 4/4、解包交互各 19/19、旧 Zig 链接各 9/9，托管派生、取消重载后共享值、双窗口恢复及控制脚本通过。rc564–565 私有桌面软件 174/175、D3D11 176/177，仅 windows_recovery_offscreen 失败，分别在隐藏沙箱补验通过。编辑器各 6/6。
