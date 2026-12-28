@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 public static class SpawnWindow {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr prev,string cls,string title);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w,out uint pid);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w,out uint pid);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr w,uint msg,uint wp,IntPtr lp);
     public static IntPtr Find(string title) { return FindWindow("TermoleCGui",title); }
     public static uint Owner(IntPtr w) {
@@ -89,8 +89,8 @@ public static class SpawnWindow {
     [DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr w,IntPtr a,int x,int y,int cx,int cy,int flags);
     [DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr w,int index);
     [DllImport("user32.dll")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
-    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
-    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr w,uint msg,
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr w);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr w,uint msg,
         IntPtr wp,IntPtr lp,uint flags,uint timeout,out UIntPtr result);
     public static void CheckDisabledDoubleClick(IntPtr w,uint owner) {
         if (owner==0 || Owner(w)!=owner || IsZoomed(w) ||
@@ -140,6 +140,101 @@ function Wait-SpawnWindow([string]$Title) {
         Start-Sleep -Milliseconds 20
     }
     throw "missing window $Title"
+}
+function Test-HostedFrameReload {
+    $js="$lab/second.js"
+    $cfg="$lab/second.toml"
+    $font="$lab/font.toml"
+    $plugin="$lab/count.js"
+    $base=@'
+termole.set("main.locked-title", true);
+function count(event) {
+    const state = termole.sharedGet("test/windows") ?? {count: 0};
+    termole.sharedSet("test/windows", {count: ++state.count});
+    termole.set("main.title", event.type + "-" + state.count);
+}
+termole.on("ready", count);
+termole.on("reload", count);
+'@
+    $base|Set-Content $plugin
+    $base+';termole.bind("F8",()=>termole.set("main.title","resumed-"+termole.sharedGet("test/windows").count));'|Set-Content $js
+    @('[csd]',"preferred='none'")|Set-Content $cfg
+    ''|Set-Content $font
+    $prefix=@('--client',"$($server.Id)")
+    $cmd=@('--','cmd.exe','/d','/q')
+    function Get-Style($w){[SpawnWindow]::GetWindowLongW($w,-16)}
+    function Send-System($w,$code){
+        [UIntPtr]$result=0
+        if([SpawnWindow]::Owner($w) -ne $server.Id -or ![SpawnWindow]::SendMessageTimeoutW($w,0x112,$code,0,2,2000,[ref]$result)){throw 'system command timeout'}
+    }
+    function Wait-Style($w,$expect){
+        for($i=0;$i -lt 100;$i++){
+            if(((Get-Style $w) -band 0xcc0000) -eq $expect){return}
+            Start-Sleep -Milliseconds 20
+        }
+        throw ("style mismatch: {0:x8} expected {1:x8}" -f (Get-Style $w),$expect)
+    }
+    $first=$source=Start-SpawnProbe ($prefix+@('-o','csd.hide-when-maximized=true','--script',$plugin)+$cmd)
+    $framed=Wait-SpawnWindow ready-1
+    Send-System $framed 0xf030
+    if(![SpawnWindow]::IsZoomed($framed) -or ((Get-Style $framed) -band 0xc00000)){throw 'maximized caption'}
+    Send-System $framed 0xf120
+    if([SpawnWindow]::IsZoomed($framed) -or !((Get-Style $framed) -band 0xc00000)){throw 'restored caption'}
+    'maximized and restored'
+    $second=$source=Start-SpawnProbe ($prefix+@('-c',$cfg,'-o','key-bindings.fullscreen=F11','--script',$js)+$cmd)
+    $plain=Wait-SpawnWindow ready-2
+    $first.Kill();$first.WaitForExit()
+    $first.Dispose()
+    Wait-Style $plain 0x80000
+    [SpawnWindow]::Key($plain,$server.Id,122)
+    Wait-Style $plain 0
+    [SpawnWindow]::Key($plain,$server.Id,122)
+    Wait-Style $plain 0x80000
+    'borderless fullscreen restored'
+    # Keep validation busy across the coordinator's 200 ms disconnect check.
+    # Queue F8 while the window thread is evaluating the replacement.
+    $base+';const until=Date.now()+750;while(Date.now()<until){}'|Set-Content $js
+    [uint32]$owner=0
+    $tid=[SpawnWindow]::GetWindowThreadProcessId($plain,[ref]$owner)
+    function Read-WindowTime {
+        $server.Refresh()
+        ($server.Threads|Where-Object Id -eq $tid).TotalProcessorTime.TotalMilliseconds
+    }
+    $initial=Read-WindowTime
+    $abort=Start-SpawnProbe @('reload',"$($server.Id)")
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 10
+        $elapsed=(Read-WindowTime)-$initial
+    }while($elapsed -lt 100 -and $clock.ElapsedMilliseconds -lt 500)
+    if($elapsed -lt 100){throw 'window did not begin validation'}
+    "validation active, thread CPU delta $elapsed ms at $($clock.ElapsedMilliseconds) ms"
+    [SpawnWindow]::Key($plain,$server.Id,119)
+    if($abort.HasExited){throw "premature exit $($abort.ExitCode)"}
+    $abort.Kill();$abort.WaitForExit();$abort.Dispose()
+    "caller terminated before candidate finished"
+    if((Wait-SpawnWindow resumed-2) -ne $plain){throw 'lost realm'}
+    'aborted reload retained shared value and F8'
+    $third=$source=Start-SpawnProbe ($prefix+@('-c',$font,'--script',$plugin)+$cmd)
+    $thirdWindow=Wait-SpawnWindow ready-3
+    $base|Set-Content $js
+    @('[main]',"font='Consolas:pixelsize=23:fontfeatures=ss01:fontfeatures=cv01=1'")|Set-Content $font
+    @('[main]','unknown-key=true')|Set-Content $cfg
+    $reject=Start-SpawnProbe @('reload',"$($server.Id)")
+    if(!$reject.WaitForExit(5000) -or $reject.ExitCode -ne 1){throw 'rejection failed'}
+    Wait-Style $plain 0x80000
+    ''|Set-Content $cfg
+    $commit=Start-SpawnProbe @('reload',"$($server.Id)")
+    if(!$commit.WaitForExit(5000) -or $commit.ExitCode){throw "commit failed $($commit.StandardError.ReadToEnd())"}
+    $after=@((Wait-SpawnWindow reload-1),(Wait-SpawnWindow reload-2))
+    if($plain -notin $after -or $thirdWindow -notin $after){throw 'window identities changed'}
+    if(!((Get-Style $plain) -band 0xc00000)){throw 'missing caption after reload'}
+    'two windows preserved and caption restored'
+    foreach($w in $after){[SpawnWindow]::Close($w,$server.Id)}
+    foreach($p in $second,$third){
+        if(!$p.WaitForExit(5000) -or $p.ExitCode -ne 130){throw "close $($p.ExitCode)"}
+    }
+    foreach($p in $second,$third,$reject,$commit){$p.Dispose()}
 }
 $server=$null
 try {
@@ -390,6 +485,7 @@ termole.bind("F6", () => {
         }
     }
     if ($mismatches.Count) { throw ($mismatches -join [Environment]::NewLine) }
+    Test-HostedFrameReload
 } finally {
     if($server){
         if(!$server.HasExited){$server.Kill($true);$server.WaitForExit()}
