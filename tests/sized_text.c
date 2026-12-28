@@ -47,6 +47,30 @@ static void check_cell(int row,int col,const char *expected)
     CHECK(!strcmp(buf,expected));
 }
 
+static void reverse_after_reflow(void)
+{
+    CHECK(termole_vt_create(14,4,&vt)==TERMOLE_CORE_OK);
+    feed("123\033]66;w=5;组合\a!");
+    CHECK(termole_vt_resize(vt,6,4)==TERMOLE_CORE_OK);
+    check_cell(1,5,"!");
+    /* Dragging backwards inside the same span must not select its neighbour. */
+    for (int start=1;start<5;start++) {
+        for (int end=0;end<start;end++) {
+            CHECK(termole_vt_select(vt,1,start,1,end)==TERMOLE_CORE_OK);
+            char copy[32];
+            CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+            CHECK(!strcmp(copy,"组合"));
+            const termole_frame *frame=feed("");
+            for (int i=0;i<24;i++) CHECK(frame->cells[i].selected==(i>=6 && i<11));
+        }
+    }
+    CHECK(termole_vt_select(vt,1,5,1,1)==TERMOLE_CORE_OK);
+    char copy[32];
+    CHECK(termole_vt_selected_text(vt,copy,sizeof copy,NULL)==TERMOLE_CORE_OK);
+    CHECK(!strcmp(copy,"组合!"));
+    termole_vt_free(vt);
+}
+
 static void document_cells(void)
 {
     CHECK(termole_vt_create(14,4,&vt)==TERMOLE_CORE_OK);
@@ -489,6 +513,7 @@ int main(void)
     }
     rectangular_selection();
     document_cells();
+    reverse_after_reflow();
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
     replacements();
     blink_clusters();

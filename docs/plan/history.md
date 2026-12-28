@@ -379,7 +379,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/vt.zig:7243 | REP keeps a full-width composition at pending wrap and limits excessive repeats | 通过 | sized_text | 双端通过待折行、26 字符载荷、缺省与零次数、过大次数及 65535 上限 |
 | src/vt.zig:7259 | OSC 66 compresses Unicode into one grid cell and preserves text | 通过 | sized_text | 单列多字、长文本提取、实时及冻结帧第九码点通过，control_keys 和 x11_wheel_reload 验证真实字体边界，25/26 字节、肤色、ZWJ 家庭及组合音标逐字节切分通过 |
 | src/vt.zig:7283 | rectangular copy includes only the intersecting composition on each row | 通过 | sized_text | 逆向矩形跨显式五列组合、数字与双宽字，逐行复制和首行高亮边界 |
-| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 五列逐格选择、完整复制及整段重排通过。原坐标重排后反选不同，14 列缩为 6 列后第 2 行第 3 列至第 2 列得到“组合”，Zig 为“组合!”。见 build/history/osc66-reverse.c |
+| src/vt.zig:7302 | OSC 66 selection resolves a spacer to its intact span even across reflow | 通过 | sized_text | 五列逐格选择、完整复制及整段重排通过。原坐标重排后反选不同，14 列缩为 6 列后第 2 行第 3 列至第 2 列得到“组合”，Zig 为“组合!”。保留 build/history/osc66-reverse.c。foot 1.28.0 selection.c:1299–1303 反选终点回退至首格，起点只向后覆盖延续格。rc447-win.log、rc448-audit-linux.log 验证同段内十种反选的文本、逐格高亮和从感叹号起选的边界，按 foot 规则通过。 |
 | src/vt.zig:7326 | OSC 66 padding is transparent to selection and search across reflow | 通过 | sized_text | 双端通过，DEC 2027 两种模式下保留空格和 NBSP，重排后搜索忽略占位 |
 | src/vt.zig:7348 | OSC 66 soft wrap respects scroll margins and exact fits | 通过 | sized_text | 双端滚动区域、恰好填满和后续换行通过 |
 | src/vt.zig:7362 | OSC 66 reserves a whole span across soft wraps and bottom scroll | 通过 | sized_text | 双端整段换行、底部滚动及关闭自动换行通过 |
