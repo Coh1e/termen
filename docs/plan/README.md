@@ -737,6 +737,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc100 同线程 PrintWindow 进入 WM_PAINT 时 ISMEX_SEND 未置位，GetDC 同时被重定向，两个 T22 和嵌入 fzf 获得纯黑位图。缓存 WM_SIZE 时的窗口位图，仅在嵌入窗口重定向时回放软件帧。rc100f SDK 23 次 GPU 提交、1 次打印回放。rc101sdk 发现独立窗口 DWM 切换位图误判导致 case 7 为 127，限定后 rc102-win 10/10，case 7 恢复 85，backdrop=1。此次增量构建含并行工作区变动，须独立干净复测。
 
+  - rc105b 按确认补齐 maximize、minimize 键盘动作，默认不绑定。Windows 私有桌面和 Linux X11 各 7/7，含真实窗口状态及 Zig 配置冲突用例。rc103 软件版 126/127，组合键探针改为等待 raw-ready 再发键，保留字节断言，随后连续 10 轮通过。macOS 仅同步实现。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

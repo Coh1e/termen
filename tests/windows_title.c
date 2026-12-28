@@ -652,7 +652,8 @@ int main(int argc, char **argv)
     int custom=!strcmp(argv[3],"custom");
     int hidden=!strcmp(argv[3],"hidden"), undecorated=!strcmp(argv[3],"undecorated");
     int caption=!strcmp(argv[3],"caption");
-    int full=!strcmp(argv[3],"fullscreen"), maximized=hidden || undecorated || caption || !strcmp(argv[3],"maximized");
+    int keyboard_mode=!strcmp(argv[3],"keyboard_mode");
+    int full=!strcmp(argv[3],"fullscreen"), maximized=keyboard_mode || hidden || undecorated || caption || !strcmp(argv[3],"maximized");
     if (custom || fetch || sixel || mouse || pixels || edges || full || maximized) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     int grid = pixels || edges || large || !strcmp(argv[3], "grid");
     if (grid) swprintf(command,ARRAYSIZE(command),
@@ -762,7 +763,10 @@ int main(int argc, char **argv)
                         samples=-1;
                         break;
                     }
-                    if (!caption) PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+                    if (keyboard_mode) {
+                        PostMessageW(view,WM_KEYDOWN,VK_F7,1);
+                        PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
+                    } else if (!caption) PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
                 }
             } else if (samples>changed && !is_full && !IsZoomed(p.window) &&
                        !wcscmp(p.title,L"Mode 93x27") && check_edges(p.window,93,27,1,0,hidden ? 3 : 0)) {
@@ -772,6 +776,17 @@ int main(int argc, char **argv)
                         HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
                         PostMessageW(view,WM_KEYDOWN,VK_F9,1);
                         PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
+                    } else if (keyboard_mode) {
+                        HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                        PostMessageW(view,WM_KEYDOWN,VK_F8,1);
+                        PostMessageW(view,WM_KEYUP,VK_F8,1L<<30);
+                        for (int i=0;i<100 && !IsIconic(p.window);i++) Sleep(10);
+                        if (!IsIconic(p.window)) { samples=-1;break; }
+                        PostMessageW(p.window,WM_SYSCOMMAND,SC_RESTORE,0);
+                        for (int i=0;i<100 && IsIconic(p.window);i++) Sleep(10);
+                        if (IsIconic(p.window)) { samples=-1;break; }
+                        PostMessageW(view,WM_KEYDOWN,VK_F7,1);
+                        PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
                     } else PostMessageW(p.window,WM_SYSCOMMAND,SC_MAXIMIZE,0);
                 }
             }

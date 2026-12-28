@@ -65,10 +65,8 @@ static int wait_zle(const char *path, int prompt)
 
 // Readline emits PS1 with the tty in editing mode. Sending Ctrl+R while
 // Bash still owns a canonical tty can instead trigger the VREPRINT control.
-static int wait_readline(Display *d,Window win,int prompt)
+static int wait_title(Display *d,Window win,const char *title)
 {
-    char title[48];
-    snprintf(title,sizeof title,"readline-%d",prompt);
     for (int i=0;i<100;i++) {
         char *name=NULL;
         if (XFetchName(d,win,&name)) {
@@ -78,8 +76,15 @@ static int wait_readline(Display *d,Window win,int prompt)
         }
         delay();
     }
-    fprintf(stderr,"Readline prompt %d not ready\n",prompt);
+    fprintf(stderr,"Missing terminal title %s\n",title);
     return 0;
+}
+
+static int wait_readline(Display *d,Window win,int prompt)
+{
+    char title[48];
+    snprintf(title,sizeof title,"readline-%d",prompt);
+    return wait_title(d,win,title);
 }
 
 enum { bulk_size = 1024 * 1024 };
@@ -217,7 +222,7 @@ int main(int argc, char **argv)
         if (!display || mw!=(unsigned)DisplayWidth(display,DefaultScreen(display)) ||
             mh!=(unsigned)DisplayHeight(display,DefaultScreen(display))) return 64;
         XCloseDisplay(display);
-        static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l";
+        static const char query[] = "\033[?1h\033[H©︎©️👩🏽‍💻!\033[6n\033[?2027$p\033=\033[?1035l\033]2;raw-ready\a";
         if (write(1, query, sizeof query - 1) != sizeof query - 1) return 10;
         static const char expected[] =
             "\033[1;7R\033[?2027;1$y"
@@ -341,7 +346,7 @@ int main(int argc, char **argv)
         send_key(d, win, XK_a, 0);
         XFlush(d);
     } else if (win && raw) {
-        for (int i = 0; i < 15; ++i) delay();
+        prompts_ok &= wait_title(d,win,"raw-ready");
         for (int key = XK_a; key <= XK_z; ++key) {
             send_key(d, win, key, ControlMask);
             send_event(d, win, key, ControlMask, KeyRelease);

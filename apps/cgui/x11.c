@@ -1273,8 +1273,8 @@ static int window_entry(int argc, char **argv)
                     dirty=true;
                     continue;
                 }
-                if (action==MOUSE_MINIMIZE) { XIconifyWindow(d,win,screen); continue; }
-                if (action==ACTION_FULLSCREEN || action==MOUSE_MAXIMIZE) {
+                if (action==MOUSE_MINIMIZE || action==ACTION_MINIMIZE) { XIconifyWindow(d,win,screen); continue; }
+                if (action==ACTION_FULLSCREEN || action==MOUSE_MAXIMIZE || action==ACTION_MAXIMIZE) {
                     Atom a=action==ACTION_FULLSCREEN ? full : XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
                     Atom b=action==ACTION_FULLSCREEN ? None : XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False);
                     XEvent request_mode={0};

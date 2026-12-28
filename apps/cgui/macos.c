@@ -495,6 +495,11 @@ int main(int argc, char **argv)
                         if (action == ACTION_QUIT) break;
                         if (action==ACTION_FULLSCREEN) {
                             if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) SEND(void,id)(window,SEL_OF("toggleFullScreen:"),nil);
+                        } else if (action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE) {
+                            if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) {
+                                if (action==ACTION_MAXIMIZE) SEND(void,id)(window,SEL_OF("zoom:"),nil);
+                                else SEND(void,id)(window,SEL_OF("miniaturize:"),nil);
+                            }
                         } else if (action==ACTION_SPAWN_TERMINAL) {
                             if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
                         } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;

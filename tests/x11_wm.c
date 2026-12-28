@@ -106,12 +106,13 @@ int main(int argc,char **argv)
         !(hints.flags&PResizeInc) || !(hints.flags&PBaseSize) ||
         hints.width_inc<=0 || hints.height_inc<=0 || hints.base_width!=7 || hints.base_height!=11) return 5;
     int full=!strcmp(argv[1],"fullscreen");
+    int keyboard=!strcmp(argv[1],"keyboard");
     if (!wait_grid(d,win,full ? 1 : 2,&hints,argv[1])) return 6;
     for (int step=0;step<3;step++) {
         XEvent event={0};
-        if (full) {
+        if (full || keyboard) {
             event.xkey=(XKeyEvent){.type=KeyPress,.window=win,.display=d,.root=root,
-                .keycode=XKeysymToKeycode(d,XK_F9),.same_screen=True};
+                .keycode=XKeysymToKeycode(d,full ? XK_F9 : XK_F7),.same_screen=True};
             XSendEvent(d,win,False,KeyPressMask,&event);
             event.type=KeyRelease;
             XSendEvent(d,win,False,KeyReleaseMask,&event);
@@ -124,6 +125,22 @@ int main(int argc,char **argv)
         }
         XFlush(d);
         if (!wait_grid(d,win,step==1 ? (full ? 1 : 2) : 0,&hints,argv[1])) return 7;
+        if (keyboard && !step) {
+            event.type=KeyPress;
+            event.xkey.keycode=XKeysymToKeycode(d,XK_F8);
+            XSendEvent(d,win,False,KeyPressMask,&event);
+            event.type=KeyRelease;
+            XSendEvent(d,win,False,KeyReleaseMask,&event);
+            Atom state=XInternAtom(d,"WM_STATE",False);
+            for (int i=0;i<100;i++) {
+                if (property(d,win,"WM_STATE",state,0)==IconicState) break;
+                if (i==99) return 9;
+                nanosleep(&(struct timespec){0,10000000},NULL);
+            }
+            XMapRaised(d,win);
+            XFlush(d);
+            if (!wait_grid(d,win,0,&hints,argv[1])) return 10;
+        }
     }
     return 0;
 }

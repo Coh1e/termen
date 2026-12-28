@@ -463,6 +463,10 @@ static bool bind_shortcuts(termole_shortcuts *keys,unsigned action,const char *s
         if (!termole_target_action(action)) next.replaced|=action;
         for (int m=0;m<16;++m) for (int k=0;k<TERMOLE_SHORTCUT_COUNT;++k) {
             uint32_t *entry=&next.assigned[m][k];
+            if (*entry==ACTION_MAXIMIZE || *entry==ACTION_MINIMIZE) {
+                if (*entry==action) *entry=0;
+                continue;
+            }
             if (termole_regex_action(*entry)) continue;
             if (termole_pipe_action(*entry)) {
                 if (termole_pipe_action(action) && !termole_pipe_offset(action) &&
@@ -734,6 +738,7 @@ static unsigned named_action(const char *key)
         {"clipboard-copy",TERMOLE_SHORTCUT_COPY},{"clipboard-paste",TERMOLE_SHORTCUT_PASTE},
         {"primary-paste",TERMOLE_SHORTCUT_PRIMARY},{"color-theme-toggle",ACTION_THEME_TOGGLE},
         {"color-theme-switch-dark",ACTION_THEME_DARK},{"color-theme-switch-light",ACTION_THEME_LIGHT},
+        {"maximize",ACTION_MAXIMIZE},{"minimize",ACTION_MINIMIZE},
         {"fullscreen",ACTION_FULLSCREEN},{"spawn-terminal",ACTION_SPAWN_TERMINAL},{"unicode-input",ACTION_UNICODE_INPUT},
         {"show-urls-launch",ACTION_URL_LAUNCH},{"show-urls-copy",ACTION_URL_COPY},
         {"show-urls-persistent",ACTION_URL_PERSISTENT},{"search-start",ACTION_SEARCH_START},

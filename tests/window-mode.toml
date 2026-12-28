@@ -16,3 +16,5 @@ background = "282c34"
 
 [key-bindings]
 fullscreen = "F9"
+maximize = "F7"
+minimize = "F8"

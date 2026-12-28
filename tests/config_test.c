@@ -349,6 +349,28 @@ int main(int count,char **args)
     CHECK(!termole_shortcut(&cfg.shortcuts,'R',5));
     CHECK(!termole_mode_lookup(&cfg.shortcuts,0,13,0));
     CHECK(termole_mode_lookup(&cfg.shortcuts,0,120,0)==MODE_CURSOR_LEFT);
+    CHECK(config_read_text("",&cfg));
+    CHECK(!termole_shortcut(&cfg.shortcuts,120,0) && !termole_shortcut(&cfg.shortcuts,121,0));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='Shift+Shift+m'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='Super+Mod4+m'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='Alt+F25'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmissing='Alt+m'",&cfg));
+    CHECK(config_read_text("[key-bindings]\nmaximize='Mod4+Mod1+m'\nminimize='Alt+m'",&cfg));
+    CHECK(termole_shortcut(&cfg.shortcuts,'M',10)==ACTION_MAXIMIZE);
+    CHECK(termole_shortcut(&cfg.shortcuts,'M',2)==ACTION_MINIMIZE);
+    CHECK(!config_read_text("[key-bindings]\nmaximize='Mod4+Mod1+m'\n[text-bindings]\nx='Super+Alt+m'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='F9'\nminimize='F9'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='Control+Shift+R'",&cfg));
+    CHECK(!config_read_text("[key-bindings]\nmaximize='F9'\n[search-bindings]\ncursor-left='F9'\ncommit='F9'",&cfg));
+    CHECK(config_read_text("[key-bindings]\nmaximize='F9'\nminimize='F10'\nfullscreen='F8'\n"
+                           "[search-bindings]\ncursor-left='F9'\ncommit='none'",&cfg));
+    CHECK(termole_mode_lookup(&cfg.shortcuts,0,120,0)==MODE_CURSOR_LEFT);
+    CHECK(!termole_mode_lookup(&cfg.shortcuts,0,13,0));
+    CHECK(termole_shortcut(&cfg.shortcuts,120,0)==ACTION_MAXIMIZE);
+    CHECK(termole_shortcut(&cfg.shortcuts,121,0)==ACTION_MINIMIZE);
+    CHECK(config_assign(&cfg,"key-bindings","maximize","none"));
+    CHECK(!termole_shortcut(&cfg.shortcuts,120,0));
+    CHECK(termole_shortcut(&cfg.shortcuts,121,0)==ACTION_MINIMIZE);
     CHECK(!config_read_text("[search-bindings]\nunknown='F8'",&cfg));
     CHECK(!config_read_text("[url-bindings]\nfind-prev='F8'",&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'U',5)==ACTION_UNICODE_INPUT);

@@ -268,7 +268,10 @@ int termole_cview_paste_pending(const termole_cview *view)
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (action==ACTION_SEARCH_START) {
+    if (action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE) {
+        HWND root=GetAncestor(view->window,GA_ROOT);
+        ShowWindow(root,action==ACTION_MINIMIZE ? SW_MINIMIZE : IsZoomed(root) ? SW_RESTORE : SW_MAXIMIZE);
+    } else if (action==ACTION_SEARCH_START) {
         view->high_surrogate=0;
         find_event(view,FIND_BEGIN,NULL,0);
     } else if (link_action(action) || termole_regex_action(action)) {
@@ -1330,10 +1333,9 @@ static void local_mouse_action(termole_cview *view,unsigned action)
     termole_modes modes={0};
     if (termole_history_action(action) &&
         termole_session_get_modes(view->session,&modes)==TERMOLE_STATUS_OK && modes.alternate_screen) return;
-    if (action==MOUSE_MAXIMIZE || action==MOUSE_MINIMIZE) {
-        HWND root=GetAncestor(view->window,GA_ROOT);
-        ShowWindow(root,action==MOUSE_MINIMIZE ? SW_MINIMIZE : IsZoomed(root) ? SW_RESTORE : SW_MAXIMIZE);
-    } else if (action==MOUSE_UP || action==MOUSE_DOWN)
+    if (action==MOUSE_MAXIMIZE || action==MOUSE_MINIMIZE)
+        perform_shortcut(view,action==MOUSE_MAXIMIZE ? ACTION_MAXIMIZE : ACTION_MINIMIZE);
+    else if (action==MOUSE_UP || action==MOUSE_DOWN)
         perform_shortcut(view,action==MOUSE_UP ? ACTION_SCROLL_UP_LINE : ACTION_SCROLL_DOWN_LINE);
     else perform_shortcut(view,action);
 }

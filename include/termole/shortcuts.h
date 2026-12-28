@@ -20,7 +20,9 @@ enum config_action {
     ACTION_SPAWN_TERMINAL=4194304, ACTION_UNICODE_INPUT=8388608,
     ACTION_URL_LAUNCH=1u<<24, ACTION_URL_COPY=1u<<25, ACTION_URL_PERSISTENT=1u<<26,
     ACTION_SEARCH_START=1u<<27, ACTION_FULLSCREEN=1u<<28,
-    ACTION_PIPE_VISIBLE=1u<<29, ACTION_PIPE_SCROLLBACK, ACTION_PIPE_SELECTED, ACTION_PIPE_OUTPUT
+    ACTION_PIPE_VISIBLE=1u<<29, ACTION_PIPE_SCROLLBACK, ACTION_PIPE_SELECTED, ACTION_PIPE_OUTPUT,
+    /* Ordinal IDs, outside pipe/regex ranges. No default chords. */
+    ACTION_MAXIMIZE=0x30000000, ACTION_MINIMIZE
 };
 enum { TERMOLE_KEYPAD_BASE=256, TERMOLE_COMMAND_BASE=304, TERMOLE_SHORTCUT_COUNT=357,
        TERMOLE_COMMAND_COPY=TERMOLE_COMMAND_BASE+36, TERMOLE_COMMAND_PASTE=TERMOLE_COMMAND_BASE+38 };
@@ -157,7 +159,8 @@ static inline unsigned termole_regex_index(unsigned action) { return (action-TER
 static inline int termole_regex_launch(unsigned action) { return action&1u; }
 static inline int termole_target_action(unsigned action)
 {
-    return termole_pipe_action(action) || termole_regex_action(action);
+    return termole_pipe_action(action) || termole_regex_action(action) ||
+           action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE;
 }
 
 static inline unsigned termole_pipe_source(unsigned action) { return action&3u; }

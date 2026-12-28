@@ -132,7 +132,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1384 | named regex bindings resolve after the tables have loaded | 通过 | regex_config | 先绑定后声明、缺少命令、未知规则、Alt+左键和清除绑定 |
 | src/config.zig:1403 | environment preserves empty values, embedded equals and explicit TERM | 通过 | config、child_directory | 空值、中文等号、TERM、非法键和值及子进程覆盖顺序双端通过 |
 | src/config.zig:1415 | URL shortcuts and search overrides are independent of normal keys | 通过 | config、links | 双端通过独立覆盖、保留默认值和冲突检测 |
-| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 通过 | config | 双端通过模式隔离、禁用与冲突检测，普通动作使用 search-start，未覆盖 maximize |
+| src/config.zig:1431 | search shortcuts are scoped and validate after overrides | 通过 | config | 双端通过模式隔离、禁用与冲突检测，覆盖普通动作 maximize 与搜索快捷键共用按键 |
 | src/config.zig:1444 | mouse keys and pipe commands stay independent of keyboard bindings | 通过 | config、config_include、windows_reload、x11_wheel_reload | 键鼠命令隔离、非法键盘动作、脚本和 CLI 覆盖及真实窗口侧键分派通过 |
 | src/config.zig:1461 | cursor and jump color pairs are scoped to the active theme | 通过 | config、control_keys、x11_wheel_reload | 搜索框配色用于码点输入，跳转标签主题解析、离屏及两端窗口像素通过 |
 | src/config.zig:1479 | zoom adjustment units and validation are shared by configuration setters | 通过 | config、window.js | TOML 和 QuickJS 步长单位、非法输入和回滚通过 |
@@ -146,7 +146,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/config.zig:1585 | history capacity accepts only unsigned whole line counts | 通过 | config | 双端通过 |
 | src/config.zig:1596 | include limits apply across siblings but repeated imports are not cycles | 通过 | config_include | 同一文件两次加载生效，根加 127 个同级导入成功，再加一个失败。16 层成功，17 层拒绝，后续独立加载正常 |
 | src/config.zig:1622 | nested TOML imports merge in order before local settings, scripts and CLI | 通过 | config_include | 嵌套和同级导入、局部颜色、脚本重载和错误回滚、700×500 像素被 CLI 44×12 字符覆盖、循环导入后保持原值及恢复。核对环境变量完整有序列表 |
-| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，最大化等窗口操作待补 |
+| src/config.zig:1663 | bindings validate after script overrides and preserve active keys on failed reload | 通过 | config | 剪贴板 TOML 与脚本交换、失败保留、主题和重载冲突通过，文本绑定跨表冲突及脚本解除冲突通过，已验证 maximize 和 minimize 绑定 |
 | src/config.zig:1700 | initial dimensions reject ambiguous or malformed sizes and permit layered overrides | 通过 | config、windows_client_size、x11_client_size | 尺寸格式、同文件冲突、脚本和 CLI 覆盖及 PTY 初始网格，config 核对启动模式、无效值和重绑，windows_fullscreen、windows_maximized、x11_fullscreen、x11_maximized 验证模式或请求，x11_window_manager 验证 Fluxbox 实际切换、还原和 PTY 尺寸 |
 | src/config.zig:1720 | working directory resolves after TOML, JavaScript and CLI overrides | 通过 | config_include、child_directory、invalid_directory | 双端覆盖优先级、Unicode 目录及普通文件拒绝通过 |
 | src/config.zig:1748 | offscreen Direct2D fontfeatures validate tags, values and reload differences | 通过 | config | 双端标签、覆盖、16 项限制、重读差异和非法值保持原配置通过 |

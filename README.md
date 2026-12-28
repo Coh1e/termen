@@ -212,6 +212,8 @@ clipboard-paste = "Control+Shift+v Shift+Insert"
 primary-paste = "F9"
 ```
 
+在 `[key-bindings]` 中可设置 `maximize = "F7"` 切换最大化与还原，或设置 `minimize = "F8"` 最小化窗口。两项默认均未绑定，搜索模式使用独立的快捷键。
+
 在 `[key-bindings]` 中设置 `pipe-visible = '[my-filter] Control+F7'`，按 Ctrl+F7 会启动你指定的程序，把当前可见文本以 UTF-8 写入它的标准输入。将 `my-filter` 换成实际命令。Windows 直接启动程序，使用重定向时需显式调用 `cmd.exe /d /c`。Linux 通过 `/bin/sh -c` 执行。接收程序的输出不会写回终端。
 
 同一动作可以按快捷键选择不同的接收程序。以下示例使用两个自备的命令。请只绑定可信程序。
