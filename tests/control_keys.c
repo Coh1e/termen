@@ -562,7 +562,7 @@ static int child(void)
     const wchar_t *reports = L"\033[I\033[<0;1;1M\033[<32;1;1M\033[<0;1;1m"
         L"\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<0;1;1m\033[<34;1;1M\033[<2;1;1m"
         L"\033[<0;1;1M\033[<2;1;1M\033[<32;1;1M\033[<2;1;1m\033[<32;1;1M\033[<0;1;1m"
-        L"\033[<1;1;1M\033[<128;1;1M\033[<64;1;1M#";
+        L"\033[<1;1;1M\033[<128;1;1M\033[<1;1;1m\033[<128;1;1m\033[<64;1;1M#";
     const wchar_t *start_reports=reports;
     for (; *reports; ++reports) {
         wchar_t ch = 0;
@@ -1867,6 +1867,8 @@ int main(int argc, char **argv)
     SendMessageW(hwnd,WM_MBUTTONDOWN,0,0);
     SendMessageW(hwnd,WM_XBUTTONDOWN,MAKEWPARAM(0,XBUTTON1),0);
     if (GetCapture()!=hwnd || !ReleaseCapture()) valid=0;
+    SendMessageW(hwnd,WM_MBUTTONUP,0,0);
+    SendMessageW(hwnd,WM_XBUTTONUP,MAKEWPARAM(0,XBUTTON1),0);
     SendMessageW(hwnd,WM_MOUSEMOVE,0,0);
     POINT origin = {0};
     ClientToScreen(hwnd,&origin);

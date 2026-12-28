@@ -23,13 +23,15 @@ public static class SpawnWindow {
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc,int x,int y);
+    public static string Pixels;
     public static bool Sixel(IntPtr w,uint owner) {
         IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
         if (owner==0 || Owner(view)!=owner) return false;
         IntPtr dc=GetDC(view), target=CreateCompatibleDC(dc);
         IntPtr bitmap=CreateCompatibleBitmap(dc,128,64), old=SelectObject(target,bitmap);
         try {
-            if (!PrintWindow(view,target,3)) return false;
+            if (!PrintWindow(view,target,3)) { Pixels="PrintWindow failed"; return false; }
+            Pixels=String.Format("{0:X6}/{1:X6}/{2:X6}",GetPixel(target,40,3),GetPixel(target,90,3),GetPixel(target,124,3));
             for (int y=0;y<64;y++) {
                 if (GetPixel(target,40,y)==0xff0000 && GetPixel(target,90,y)==0x0000ff)
                     return GetPixel(target,124,y)==0x00ff00;
@@ -40,6 +42,45 @@ public static class SpawnWindow {
             DeleteObject(bitmap);
             DeleteDC(target);
             ReleaseDC(view,dc);
+        }
+    }
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr view,ref Point point);
+    struct Point { public int x,y; }
+    public static void Input(IntPtr w,uint owner,int phase) {
+        IntPtr v=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        void Post(uint m,uint k=0,uint l=0) {
+            if (owner==0 || Owner(v)!=owner || !PostMessageW(v,m,k,(IntPtr)unchecked((int)l)))
+                throw new Exception("probe input delivery failed");
+        }
+        Point p=new Point{x=1,y=1};
+        if (!ClientToScreen(v,ref p)) throw new Exception("missing view");
+        void Wheel(int delta,char mark) {
+            Post(0x20a,(uint)delta<<16,((uint)p.y<<16)|(ushort)p.x);
+            Post(0x102,mark,1);
+        }
+        if (phase==0) { Wheel(39,'a'); Wheel(1,'b'); Wheel(-40,'c'); }
+        else if (phase<=2) { Wheel(40,'d'); Wheel(-40,'e'); }
+        else if (phase==3) {
+            foreach(char c in "ghi") Wheel(40,c);
+            void KeyPair(uint vk,uint scan) {
+                uint bits=(scan<<16)|1;
+                Post(256,vk,bits); Post(257,vk,bits|0xc0000000);
+            }
+            KeyPair(13,0x1c); KeyPair(13,0x11c); KeyPair(37,0x14b); KeyPair(37,0x4b);
+            KeyPair(0x67,0x47); KeyPair(0xba,0x27); KeyPair(0xc0,0x29); KeyPair(0xde,0x28);
+            KeyPair(0x84,0x6d); KeyPair(0x61,0x4f); KeyPair(0x79,0x44); KeyPair(0x7a,0x57);
+            KeyPair(0x7c,0x64); KeyPair(0x7e,0x66); KeyPair(0x87,0x76);
+            foreach(uint flags in new uint[]{65536,65540,131072,131076}) {
+                Post(0x20b,flags); Post(0x20c,flags);
+            }
+            Post(0x201); Post(0x204); Post(0x1f); Post(0x102,'!',1);
+            Post(0x202); Post(0x205); Post(0x106,'x',0x20000001);
+        } else {
+            Post(0x10d); Post(257,16,0xc0360001); Post(257,17,0xc01d0001); Post(0x10e);
+            Post(256,32,0x00390001); Post(256,32,0x40390001); Post(257,32,0xc0390001);
+            Post(257,0x5d,0xc15d0001); Post(257,0xb0,0xc1190001);
+            Post(256,0x87,0x00760001); Post(256,0x87,0x40760001); Post(257,0x87,0xc0760001);
+            Post(0x102,'!',1);
         }
     }
     public static void Button(IntPtr w,uint owner,uint message,uint button) {
@@ -88,6 +129,25 @@ try {
     $server=Start-SpawnProbe @('--server','--print-pid=1')
     $ready=$server.StandardOutput.ReadToEndAsync()
     if(!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)"){throw 'server unavailable'}
+    $keys=Start-SpawnProbe @('--client',"$($server.Id)",'-o','text-bindings.a=Return',
+        '-o','text-bindings.b=KP_Enter','-o','text-bindings.c=Left','-o','text-bindings.d=KP_Left',
+        '-o','text-bindings.e=KP_7','-o','text-bindings.f=semicolon','-o','text-bindings.g=quoteleft',
+        '-o','text-bindings.h=quoteright','-o','text-bindings.i=R1','-o','text-bindings.中文\x00\x1b[A=F10 L1',
+        '-o','mouse-bindings.noop=BTN_SIDE BTN_EXTRA','--',$tool,'--keypad-probe')
+    try {
+        $phase=0
+        foreach ($title in 'wheel-probe-ready','wheel-disabled','wheel-application','keypad-probe-ready','kitty-probe-ready') {
+            $view=Wait-SpawnWindow $title
+            Write-Output "phase $phase $title"
+            [SpawnWindow]::Input($view,$server.Id,$phase++)
+        }
+        if (!$keys.WaitForExit(10000) -or $keys.ExitCode -ne 43) { throw 'keypad mismatch' }
+        Write-Output "keypad status $($keys.ExitCode)"
+    } finally {
+        if (!$keys.HasExited) { $keys.Kill(); $keys.WaitForExit() }
+        if ($keys.ExitCode -ne 43) { Write-Output ("exit={0:X8} {1}" -f $keys.ExitCode,$keys.StandardError.ReadToEnd()) }
+        $keys.Dispose()
+    }
     foreach($hosted in $false,$true){
         $options=@()
         $report='-'
@@ -145,7 +205,7 @@ pipe-visible=['''$first BTN_EXTRA''','''$second BTN_EXTRA-2''']
         for ($i=0;$i -lt 100 -and ![SpawnWindow]::Sixel($window,$server.Id);$i++) {
             Start-Sleep -Milliseconds 20
         }
-        if ($i -eq 100) { throw 'missing Sixel or wrong DEC 5 background' }
+        if ($i -eq 100) { Write-Output ([SpawnWindow]::Pixels); throw 'missing Sixel or wrong DEC 5 background' }
         Write-Output 'held Sixel blue/red and green DEC 5 background passed'
         foreach ($step in 'F7','F9','extra','double') {
             if ($step -eq 'F9') {

@@ -104,7 +104,8 @@ static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen,int
 static const struct { const char *send,*expect; } phases[]={
     {"\033[?1002;1006;2004h\033]2;Mouse1\a",
      "\033[<0;4;3M\033[<32;7;3M\033[<0;7;3m\033[<64;4;3M\033[<65;4;3M"},
-    {"\033[?1002l\033[?1000h\033]2;Mouse2\a","\033[<0;4;3M\033[<0;7;3m"},
+    {"\033[?1002l\033[?1000h\033]2;Mouse2\a",
+     "\033[<0;4;3M\033[<0;7;3m\033[<0;4;3M\033[<2;7;3M\033[<0;7;3m\033[<2;7;3m!"},
     {"\033[?1000l\033[?1003h\033]2;Mouse3\a","\033[<35;4;3M"},
     {"\033[?1003;1006;2004l\033[?1h\033]2;Mouse4\a","\033OA"},
     {"\033[?1l\033]2;Mouse5\a","\033[B\t"},
@@ -300,6 +301,16 @@ static int send_mouse_phase(HWND window,int phase)
         SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,from);
         SendMessageW(view,WM_MOUSEMOVE,MK_LBUTTON,to);
         SendMessageW(view,WM_LBUTTONUP,0,to);
+        if (phase==2) {
+            // Losing capture releases both buttons at the last client point.
+            // The physical ups must not report them a second time.
+            SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,from);
+            SendMessageW(view,WM_RBUTTONDOWN,MK_LBUTTON|MK_RBUTTON,to);
+            SendMessageW(view,WM_CANCELMODE,0,0);
+            SendMessageW(view,WM_LBUTTONUP,0,from);
+            SendMessageW(view,WM_RBUTTONUP,0,from);
+            SendMessageW(view,WM_CHAR,'!',1);
+        }
         if (phase==1) {
             if (!ClientToScreen(view,&pt)) return 0;
             LPARAM screen=MAKELPARAM(pt.x,pt.y);

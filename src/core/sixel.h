@@ -25,6 +25,7 @@ typedef struct {
     sixel_config sixel;
     float alpha;
     bool has_alpha;
+    uint16_t initial_cell_width, initial_cell_height;
 } vt_graphics_config;
 
 void vt_configure_graphics(termole_vt *vt,vt_graphics_config config,uint32_t background);

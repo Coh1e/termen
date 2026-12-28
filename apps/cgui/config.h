@@ -129,7 +129,7 @@ static inline sixel_config config_sixel(const startup_config *cfg)
 
 static inline vt_graphics_config config_graphics(const startup_config *cfg)
 {
-    return (vt_graphics_config){config_sixel(cfg),cfg->effect.alpha,cfg->effect.specified};
+    return (vt_graphics_config){config_sixel(cfg),cfg->effect.alpha,cfg->effect.specified,0,0};
 }
 
 static inline termole_color_defaults config_colors(const startup_config *cfg)

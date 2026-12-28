@@ -484,15 +484,19 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
     termole_gdi_renderer *prepared=NULL;
-    if (use_grid || options->config.client_width) {
+    {
         const startup_config *cfg=&options->config;
         UINT dpi=GetDpiForWindow(window);
-        bool pixels=cfg->client_width!=0;
         double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
         UINT font_dpi=termole_gdi_font_dpi(window,dpi,&cfg->face_sizes);
         prepared=termole_gdi_create_sized(view_options.font_family,
             termole_font_pixels(cfg->zoom,base,font_dpi),view_options.theme,&faces,cfg->zoom,font_dpi);
         if (!prepared) { DestroyWindow(window); return 1; }
+    }
+    if (use_grid || options->config.client_width) {
+        const startup_config *cfg=&options->config;
+        UINT dpi=GetDpiForWindow(window);
+        bool pixels=cfg->client_width!=0;
         RECT area;
         grid_layout layout;
         if (!grid_scale(cfg->layout,dpi,&layout) ||
@@ -523,7 +527,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         DestroyWindow(window);
         return 1;
     }
-    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,config_graphics(&options->config),hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
+    /* The child may emit Sixel before the view's first WM_SIZE. */
+    vt_graphics_config graphics=config_graphics(&options->config);
+    graphics.initial_cell_width=(uint16_t)termole_gdi_cell_width(prepared);
+    graphics.initial_cell_height=(uint16_t)termole_gdi_cell_height(prepared);
+    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,graphics,hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
         app_log(APP_ERROR,"termole: %s\n", termole_last_error());
         DestroyWindow(window);

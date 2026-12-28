@@ -83,6 +83,8 @@ struct termole_cview {
     int last_button;
     unsigned last_mods;
     mouse_capture held;
+    LPARAM held_point;
+    WPARAM held_flags;
     int tui;
     int shift_down;
     unsigned sent_modifiers, sent_pipe_key;
@@ -385,8 +387,13 @@ static void link_key(termole_cview *view,const MSG *msg,unsigned mods)
 int termole_cview_filter_key(termole_cview *view, const MSG *msg)
 {
     int up = msg->message == WM_KEYUP || msg->message == WM_SYSKEYUP;
-    if (!view || msg->hwnd != view->window || view->composing ||
+    if (!view || msg->hwnd != view->window ||
         (!up && msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return 0;
+    /* IME owns composed text, but a modifier pressed before composition
+       must still reach applications requesting Kitty release events. */
+    if (view->composing && (!up || (msg->wParam!=VK_SHIFT && msg->wParam!=VK_CONTROL &&
+        msg->wParam!=VK_MENU && msg->wParam!=VK_LWIN && msg->wParam!=VK_RWIN))) return 0;
+    if (up && msg->wParam==VK_SHIFT) view->shift_down=0;
     unsigned identity=shortcut_key(msg->wParam,msg->lParam);
     if (identity && view->local_keys[identity]) {
         if (up || !(msg->lParam & (1L << 30))) view->local_keys[identity] = 0;
@@ -1411,6 +1418,15 @@ void cview_touch_delay(termole_cview *view,uint32_t ms)
     if (view) view->touch_delay=ms;
 }
 
+static void release_reported_buttons(termole_cview *view)
+{
+    /* Detach first. Cancel mode can also trigger WM_CAPTURECHANGED. */
+    mouse_capture held=view->held;
+    view->held.count=0;
+    for (unsigned i=0;i<held.count;i++)
+        send_mouse(view,held.buttons[i],TERMOLE_MOUSE_RELEASE,view->held_flags,view->held_point);
+}
+
 static void cancel_touch(termole_cview *view)
 {
     bool drag=view->touch.mode==TOUCH_DRAG;
@@ -1794,14 +1810,17 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view && view->touch.id==GET_POINTERID_WPARAM(wparam)) cancel_touch(view);
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_CANCELMODE:
-        if (view) cancel_touch(view);
+        if (view) {
+            cancel_touch(view);
+            release_reported_buttons(view);
+        }
         return DefWindowProcW(window,message,wparam,lparam);
     case WM_CAPTURECHANGED:
         if (view) {
             view->touch=(touch_state){0};
             view->paste.pressed=0;
             view->menu_pending=false;
-            view->held.count = 0;
+            release_reported_buttons(view);
             stop_edge_scroll(view);
             view->selection_drag = 0;
         }
@@ -1811,6 +1830,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (!view) return 0;
         bool down=message==WM_LBUTTONDOWN || message==WM_RBUTTONDOWN ||
                   message==WM_MBUTTONDOWN || message==WM_XBUTTONDOWN;
+        view->held_point=lparam;
+        view->held_flags=wparam;
         int b=mouse_button(message,wparam);
         unsigned flag=b==0 ? MK_LBUTTON : b==1 ? MK_MBUTTON : b==2 ? MK_RBUTTON :
                       b==128 ? MK_XBUTTON1 : MK_XBUTTON2;
@@ -1913,6 +1934,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view) {
             if (view->selection_drag) sync_document(view);
             if (!view->selection_drag && (view->held.count || !mouse_bypass(&view->mouse,mouse_modifiers(view,wparam)))) {
+                view->held_point=lparam;
+                view->held_flags=wparam;
                 send_mouse(view,mouse_first(&view->held),TERMOLE_MOUSE_MOTION,wparam,lparam);
             } else if (view->selection_drag && (wparam & view->selection_drag) != 0) {
                 view->edge_point=lparam;

@@ -138,6 +138,10 @@ Result<std::shared_ptr<NativeSession>> NativeSession::create(const SessionOption
         return std::unexpected(win::system_error("CreateEventW", ::GetLastError()));
     }
     if (!session->vt_) return std::unexpected(make_error(TERMOLE_STATUS_OUT_OF_MEMORY, "VT creation failed"));
+    if (options.graphics.initial_cell_width && options.graphics.initial_cell_height &&
+        termole_vt_resize_grid(session->vt_,columns,rows,options.graphics.initial_cell_width,
+                               options.graphics.initial_cell_height)!=TERMOLE_CORE_OK)
+        return std::unexpected(make_error(TERMOLE_STATUS_INVALID_ARGUMENT,"invalid initial cell size"));
     termole_vt_set_width(session->vt_, options.width_policy);
     for (const auto& entry : options.environment)
         if (entry.starts_with(L"TERM="))
