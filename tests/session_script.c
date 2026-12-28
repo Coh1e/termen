@@ -54,6 +54,56 @@ static bool select_cells(void *vt,const int *coords,bool block)
     return termole_vt_select_range(vt,coords[1],coords[0],coords[3],coords[2],block)==TERMOLE_CORE_OK;
 }
 
+static int registry_test(void)
+{
+    startup_config cfg={0};
+    script_host *host=NULL;
+#ifdef _WIN32
+    CHECK(script_load(L"session-registry.js",&cfg,&host));
+#else
+    CHECK(script_load("session-registry.js",&cfg,&host));
+#endif
+    script_window current={0},remote={.pipe=true},solo={0};
+    script_io local={.send=capture,.info=alternate_metadata,.cols=20,.rows=2,
+                     .hosted=true,.window=&current};
+    script_io peer={.info=metadata,.cols=10,.rows=2,.hosted=true,.window=&remote};
+    script_io independent={.send=capture,.info=metadata,.cols=20,.rows=2,.window=&solo};
+    used=0;
+    script_tick(NULL,&local);
+    script_tick(NULL,&peer);
+    initial_window_mode mode;
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&local);
+    CHECK(used==1 && sent[0]=='1');
+    CHECK(script_window_take(&current,&mode) && mode==START_MAXIMIZED);
+    CHECK(!script_window_take(&current,&mode));
+    for (unsigned i=0;i<SCRIPT_MODE_LIMIT;i++) {
+        CHECK(script_window_take(&remote,&mode));
+        CHECK(mode==(i%2 ? START_WINDOWED : START_FULLSCREEN));
+    }
+    CHECK(!script_window_take(&remote,&mode));
+    peer.info=unavailable;
+    script_tick(NULL,&peer);
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&local);
+    CHECK(script_window_take(&remote,&mode) && mode==START_MAXIMIZED);
+    script_window_close(&remote);
+    peer.info=metadata;
+    script_tick(NULL,&peer);
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&local);
+    CHECK(script_queue(host,"ready",20,2));
+    script_tick(host,&independent);
+    CHECK(used==4 && !memcmp(sent,"1234",4));
+    CHECK(script_window_take(&solo,&mode) && mode==START_WINDOWED);
+    CHECK(!script_window_take(&remote,&mode) && !script_window_take(&current,&mode));
+    script_window_close(&solo);
+    script_window_close(&remote);
+    script_window_close(&current);
+    script_close(host);
+    return 0;
+}
+
 int main(void)
 {
     startup_config cfg={0};
@@ -165,5 +215,5 @@ int main(void)
         for (size_t i=0;i<used;++i) fprintf(stderr,"%02x ",(unsigned char)sent[i]);
         return 1;
     }
-    return 0;
+    return registry_test();
 }

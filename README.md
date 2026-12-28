@@ -301,7 +301,9 @@ termole.set("colors.background", "101820");
 
 在启动脚本中用 `termole.on(name, callback)` 监听 `ready`、`reload`、`focus`、`blur` 或 `resize`。用 `termole.off(id)` 注销返回的监听器编号。回调参数有 `type`、`cols`、`rows`。成功重载后，新脚本接收 `reload`。会话读写要放在回调里。
 
-- `termole.sessionInfo()` 在回调中返回当前会话的 `id`、`cols`、`rows`、`visible`、`alternateScreen`、`title` 和 `directoryUri`。没有标题或目录时对应值为 `null`。目前 ID 只在当前会话内有效，不能跨窗口查询。
+- `termole.sessions()` 在回调中列出会话，每项包含 `id`、`current` 和 `pipe`。独立窗口只能看到自身，托管窗口可以看到同一 Server 中的其他会话。ID 只在所属进程内有效，窗口关闭后失效。
+- `termole.sessionInfo()` 返回当前会话的 `id`、`cols`、`rows`、`visible`、`alternateScreen`、`title` 和 `directoryUri`。没有标题或目录时对应值为 `null`。`termole.sessionInfo(id)` 可以读取目标窗口最近一次发布的快照。
+- `termole.setWindowMode(mode, id?)` 请求目标窗口切换到 `"windowed"`、`"maximized"` 或 `"fullscreen"`，省略 ID 时操作当前窗口。请求由目标窗口异步处理，返回时窗口管理器可能尚未完成切换。每个窗口最多排队 16 个请求。无效模式、过期 ID、队列满或在回调外调用都会抛出异常。
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
 - `termole.httpGet(url, callback)` 异步请求 HTTP 或 HTTPS 地址，返回请求编号。回调收到 `{status, error, body}`，其中 `body` 是 ArrayBuffer。HTTP 404 等有效响应保留状态码和正文。传输失败或正文超过 4 MiB 时，`status` 为 0，`error` 给出原因，正文为空。地址中不能携带用户名或密码。每个脚本最多同时等待 16 个请求。

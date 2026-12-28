@@ -52,7 +52,7 @@ static void open_terminal(posix_view *v,bell_state *bell,const cli_options *opti
 }
 
 typedef void (*notice_handler)(void *,const termole_shell_batch *,int);
-static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bell_state *bell,
+static unsigned posix_tick(script_host *host,script_window *endpoint,posix_view *v,int cols,int rows,bell_state *bell,
                            const startup_config *cfg,bool focused,bool visible,uint64_t now,
                            notice_handler handle,void *desktop,unsigned *pointer_shape)
 {
@@ -65,7 +65,7 @@ static unsigned posix_tick(script_host *host,posix_view *v,int cols,int rows,bel
     bell_dispatch(bell,cfg,effects);
     script_shell_events(host,&batch,cols,rows);
     const script_io io={v,script_snapshot,free,script_input,script_select,hosted_mode!=NULL,
-                        script_metadata,cols,rows,visible};
+                        script_metadata,cols,rows,visible,endpoint};
     script_tick(host,&io);
     return effects;
 }

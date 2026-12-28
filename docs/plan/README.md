@@ -794,6 +794,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Windows 打包副本与 rc173/174 各三组二进制同哈希。rc195 临时目录精简 PATH 经 termole_check 与 windows_input_batch，默认及 GPU 各 19/19（14 项经 EXE 或 TERMOLE_HISTORY_EXE 检查打包程序，另 5 项为宿主配套）。含两类 fastfetch、Ctrl+R、网格边缘和 hosted_io。rc188–193 的超时保留，私有桌面缺常驻批次窗口时原版与安装版完整脚本分别用 90.236/89.763 秒，rc194 恢复批次入口后同目录原 35 秒限制内 14.05/15.96 秒。rc187b/196 工作区 D 盘运行仍失败，rc197 在私有桌面交叉更换工作目录和相同哈希程序的所在目录，纯控制台均成功，D 盘工作区的最小 USER32 程序在 main 前和 Termole 同报 0xc0000142，C 盘临时目录程序均成功。尚不能断言所有 D 盘路径或原生桌面都受影响。
 
+  - 按用户批准补齐 sessions()、sessionInfo(id) 和 setWindowMode(mode,id?)。仅同一 Server 的托管窗口共享会话目录，窗口发布快照，16 项有界 FIFO 由目标窗口线程处理。rc201 新测试结束后未移除测试进程引用，导致后续断连断言误判，已修复夹具。rc202 Windows 私有桌面、rc203 Linux 独立 Xvfb 的 session_script、hosted_io 各三轮通过，旧 Zig src/script.zig:2742 的队列拒绝和过期 ID 另有单测。macOS 保留接入、暂免验证。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

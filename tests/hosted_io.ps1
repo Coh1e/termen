@@ -11,6 +11,10 @@ using System.Runtime.InteropServices;
 public static class HostedProbe {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
+    public static bool Maximized(string title) {
+        return IsZoomed(FindWindow("TermoleCGui", title));
+    }
     public static uint Owner(string title) {
         uint pid=0;
         GetWindowThreadProcessId(FindWindow("TermoleCGui",title),out pid);
@@ -86,6 +90,27 @@ fullscreen='F7'
         if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
         return
     }
+    $peerTitle = "peer-$PID-$($server.Id)"
+    $peer = Start-HostedProbe @('--client',"$($server.Id)",'-T',$peerTitle,'-o','locked-title=true',
+        '--','powershell.exe','-NoProfile','-NonInteractive','-Command',
+        'while (!(Test-Path release-peer)) { Start-Sleep -Milliseconds 30 }; exit 39')
+    $clients += $peer
+    for ($n=0; $n -lt 200 -and [HostedProbe]::Owner($peerTitle) -ne $server.Id; ++$n) { Start-Sleep -Milliseconds 20 }
+    if ([HostedProbe]::Owner($peerTitle) -ne $server.Id -or [HostedProbe]::Maximized($peerTitle)) {
+        throw 'expected normal hosted peer'
+    }
+    Copy-Item "$PSScriptRoot/hosted_sessions.js" "$root/sessions.js"
+    $controller = Start-HostedProbe @('--client',"$($server.Id)",'--script','sessions.js','--','cmd.exe','/d','/q')
+    $clients += $controller
+    for ($n=0; $n -lt 200 -and ![HostedProbe]::Maximized($peerTitle); ++$n) { Start-Sleep -Milliseconds 20 }
+    if (![HostedProbe]::Maximized($peerTitle)) { throw 'hosted peer did not maximize' }
+    Set-Content "$root/release-peer" ok
+    if (!$peer.WaitForExit(5000) -or $peer.ExitCode -ne 39 -or
+        !$controller.WaitForExit(5000) -or $controller.ExitCode -ne 38) { throw 'stale hosted session' }
+    # Later disconnect checks index only their long-running clients.
+    $clients = @($clients | Where-Object { $_ -ne $peer -and $_ -ne $controller })
+    $peer.Dispose()
+    $controller.Dispose()
     & $WindowProbe --pid-file $Exe "$root/重定向 ready.pid"
     if ($LASTEXITCODE) { throw "PID redirect still open or invalid: $LASTEXITCODE" }
     $announcer = Start-HostedProbe @('--server','--print-pid=2')

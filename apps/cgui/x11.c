@@ -938,6 +938,7 @@ static int window_entry(int argc, char **argv)
     draw_list scene={0};
     gpu_retry retry={0};
 #endif
+    script_window endpoint={.pipe=options.pipe_io};
     bool exposed=true;
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win,.children=&bell,
@@ -965,8 +966,25 @@ static int window_entry(int argc, char **argv)
         desktop.rows=rows;
         desktop.now=monotonic_ms();
         unsigned shape;
-        unsigned effects=posix_tick(options.host,v,cols,rows,&bell,&options.config,focused,mapped,
+        unsigned effects=posix_tick(options.host,&endpoint,v,cols,rows,&bell,&options.config,focused,mapped,
                                     desktop.now,desktop_update,&desktop,&shape);
+        initial_window_mode mode;
+        if (script_window_take(&endpoint,&mode)) {
+            Atom horizontal=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
+            Atom vertical=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False);
+            // Remove incompatible states first. ADD/REMOVE are idempotent,
+            // even if the WM has not acknowledged the previous command.
+            for (int i=0;i<2;i++) {
+                bool fs=mode==START_FULLSCREEN ? i==1 : i==0;
+                long enable=fs ? mode==START_FULLSCREEN : mode==START_MAXIMIZED;
+                XEvent req={0};
+                req.xclient=(XClientMessageEvent){.type=ClientMessage,.display=d,.window=win,
+                    .message_type=state,.format=32,.data.l={enable,(long)(fs ? full : horizontal),
+                        (long)(fs ? None : vertical),1,0}};
+                XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&req);
+            }
+            XFlush(d);
+        }
         char id[sizeof options.config.app_id];
         if (posix_take_app_id(v,id)) {
             app_override=*id!=0;
@@ -1762,6 +1780,7 @@ static int window_entry(int argc, char **argv)
         }
     }
 done:
+    script_window_close(&endpoint);
     x11_confirmation_close(d,win,&dialog);
     link_close(&links);
     desktop_close(&desktop);

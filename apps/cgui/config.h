@@ -35,7 +35,6 @@ typedef struct {
     background_effect effect;
 } theme_colors;
 
-typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
 
 typedef struct {
     /* Borrowed from this window's argv, also used on reload and spawn. */

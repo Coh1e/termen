@@ -576,6 +576,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     cview_url_handler(g_view,open_url,current.url_launch);
     bool app_override=false;
+    script_window endpoint={.pipe=options->session.stdin_handle ||
+        (options->session.tui && options->session.tui->pipe_io)};
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
@@ -602,7 +604,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (IsWindow(window) &&
             !(service_messages && PeekMessageW(&message,NULL,0,0,PM_NOREMOVE))) {
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select,hosted_mode!=NULL,
-                                .info=script_metadata,.visible=IsWindowVisible(window) && !IsIconic(window)};
+                                .info=script_metadata,.visible=IsWindowVisible(window) && !IsIconic(window),.window=&endpoint};
             termole_shell_batch batch;
             cview_osc52_pump(g_view);
             termole_session_take_shell_events(g_session,&batch);
@@ -631,6 +633,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (effects&BELL_REDRAW) termole_cview_set_flash(g_view,bell.flash_until ? config_flash(&current) : 0);
             script_shell_events(host,&batch,cols,rows);
             script_tick(host,&io);
+            initial_window_mode mode;
+            if (script_window_take(&endpoint,&mode)) {
+                if (IsIconic(window)) ShowWindow(window,SW_RESTORE);
+                if (fullscreen.active!=(mode==START_FULLSCREEN)) toggle_fullscreen(window,&fullscreen);
+                if (mode!=START_FULLSCREEN && !!IsZoomed(window)!=(mode==START_MAXIMIZED))
+                    ShowWindow(window,mode==START_MAXIMIZED ? SW_MAXIMIZE : SW_RESTORE);
+            }
             update=script_take(host,&next);
         }
         service_messages=update!=SCRIPT_NONE;
@@ -854,6 +863,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    script_window_close(&endpoint);
     if (render_timer) CloseHandle(render_timer);
     tray_clear(&tray,false);
     bell_close(&bell);

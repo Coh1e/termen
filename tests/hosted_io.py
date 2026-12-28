@@ -48,6 +48,58 @@ def titles():
     return names
 
 
+def check_session_modes(root, env, server):
+    # With no WM in Xvfb, observe the EWMH request sent to the root.
+    class Message(ct.Structure):
+        _fields_ = [("type", ct.c_int), ("serial", xid), ("send", ct.c_int),
+                    ("display", ptr), ("window", xid), ("atom", xid),
+                    ("format", ct.c_int), ("data", ct.c_long * 5)]
+
+    x.XSelectInput.argtypes = [ptr, xid, ct.c_long]
+    x.XInternAtom.argtypes = [ptr, ct.c_char_p, ct.c_int]
+    x.XInternAtom.restype = xid
+    x.XCheckTypedEvent.argtypes = [ptr, ct.c_int, ptr]
+    root_window = x.XDefaultRootWindow(display)
+    x.XSelectInput(display, root_window, 1 << 19)  # SubstructureNotifyMask
+    state, horizontal, vertical = [x.XInternAtom(display, name, 0) for name in (
+        b"_NET_WM_STATE", b"_NET_WM_STATE_MAXIMIZED_HORZ", b"_NET_WM_STATE_MAXIMIZED_VERT")]
+    script = Path(__file__).with_name("hosted_sessions.js").resolve()
+    base = [exe, "--client", str(server.pid)]
+    peer = sp.Popen(base + ["-T", "peer-check", "-o", "locked-title=true", "--", "/bin/sh", "-c",
+                            "while [ ! -f release-peer ]; do sleep .05; done; exit 39"], cwd=root, env=env)
+    controller = None
+    try:
+        controller = sp.Popen(base + ["--script", script, "--", "/bin/sh"], cwd=root, env=env)
+        buf = (ct.c_long * 24)()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if not x.XCheckTypedEvent(display, 33, ct.byref(buf)):  # ClientMessage
+                time.sleep(.01)
+                continue
+            msg = Message.from_buffer(buf)
+            if msg.atom != state or msg.format != 32 or msg.data[0] != 1:
+                continue
+            assert list(msg.data[1:3]) == [horizontal, vertical]
+            name = ct.c_char_p()
+            assert x.XFetchName(display, msg.window, ct.byref(name))
+            try:
+                assert name.value == b"peer-check", name.value
+            finally:
+                x.XFree(name)
+            break
+        else:
+            raise AssertionError("no maximize request for hosted peer")
+        (root / "release-peer").touch()
+        assert peer.wait(timeout=5) == 39
+        assert controller.wait(timeout=5) == 38
+    finally:
+        x.XSelectInput(display, root_window, 0)
+        for process in (controller, peer):
+            if process and process.poll() is None:
+                process.kill()
+                process.wait()
+
+
 exe = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
@@ -62,6 +114,7 @@ with tempfile.TemporaryDirectory() as directory:
         first = sp.run([exe, "--client", str(server.pid), "--", "/bin/sh", "-c", "exit 19"],
                        cwd=root, env=env, timeout=10)
         assert first.returncode == 19 and server.poll() is None
+        check_session_modes(root, env, server)
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"
         profile.parent.mkdir()

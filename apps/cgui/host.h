@@ -16,6 +16,19 @@ typedef struct {
     bool alternate,visible;
     char title[2049],directory[TERMOLE_DIRECTORY_URI_CAPACITY];
 } script_info;
+typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
+enum { SCRIPT_MODE_LIMIT=16 };
+typedef struct script_window {
+    struct script_window *next;
+    uint32_t id;
+    bool hosted,pipe,valid;
+    script_info snapshot;
+    initial_window_mode modes[SCRIPT_MODE_LIMIT];
+    unsigned count;
+} script_window;
+void script_window_close(script_window *window);
+bool script_window_take(script_window *window,initial_window_mode *mode);
+
 typedef struct script_io {
     void *view;
     char *(*read)(void *view, enum script_text source, size_t *length);
@@ -26,6 +39,7 @@ typedef struct script_io {
     bool (*info)(void *view,script_info *out);
     int cols,rows;
     bool visible;
+    script_window *window;
 } script_io;
 
 enum { SCRIPT_HTTP_LIMIT=16, SCRIPT_PROCESS_LIMIT=16 };

@@ -325,6 +325,7 @@ int main(int argc, char **argv)
     bool focused = false, visible = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
+    script_window endpoint={.pipe=options.pipe_io};
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
@@ -332,9 +333,16 @@ int main(int argc, char **argv)
         unsigned shape;
         bool shown=!SEND(BOOL)(window,SEL_OF("isMiniaturized"));
         if (visible!=shown) posix_visibility(v,visible=shown);
-        unsigned effects=posix_tick(options.host,v,grid_cols,grid_rows,&bell,&options.config,focused,
+        unsigned effects=posix_tick(options.host,&endpoint,v,grid_cols,grid_rows,&bell,&options.config,focused,
                                     visible,
                                     (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL,&shape);
+        initial_window_mode mode;
+        if (script_window_take(&endpoint,&mode)) {
+            bool full=(SEND(unsigned long)(window,SEL_OF("styleMask")) & (1UL << 14))!=0;
+            if (full!=(mode==START_FULLSCREEN)) SEND(void,id)(window,SEL_OF("toggleFullScreen:"),nil);
+            if (mode!=START_FULLSCREEN && !!SEND(BOOL)(window,SEL_OF("isZoomed"))!=(mode==START_MAXIMIZED))
+                SEND(void,id)(window,SEL_OF("zoom:"),nil);
+        }
         if (effects&BELL_SOUND) { extern void NSBeep(void); NSBeep(); }
         if (effects&BELL_URGENT) SEND(long,long)(app,SEL_OF("requestUserAttention:"),10L);
         double wait=script_wait(options.host,16)/1000.0;
@@ -655,6 +663,7 @@ cleanup:
     release_font(&font);
     if (rgb) CGColorSpaceRelease(rgb);
     CALL(pool, "drain");
+    script_window_close(&endpoint);
     share_stop();
     posix_close(v);
     return code;

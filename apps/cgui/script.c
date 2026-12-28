@@ -11,6 +11,7 @@
 #include <windows.h>
 #else
 #include <time.h>
+#include <pthread.h>
 #endif
 
 /* Runtime limits and evaluation lifetime follow the v0.1.1 C script host. */
@@ -534,20 +535,182 @@ static bool session_field(JSContext *ctx,JSValueConst obj,const char *name,JSVal
     return !JS_IsException(value) && JS_DefinePropertyValueStr(ctx,obj,name,value,JS_PROP_C_W_E)>0;
 }
 
+// One server per process. Only hosted windows join the shared list.
+// Never expose a view or QuickJS value to a different window thread.
+#ifdef _WIN32
+static SRWLOCK registry_lock=SRWLOCK_INIT;
+static void lock_windows(void) { AcquireSRWLockExclusive(&registry_lock); }
+static void unlock_windows(void) { ReleaseSRWLockExclusive(&registry_lock); }
+#else
+static pthread_mutex_t registry_lock=PTHREAD_MUTEX_INITIALIZER;
+static void lock_windows(void) { pthread_mutex_lock(&registry_lock); }
+static void unlock_windows(void) { pthread_mutex_unlock(&registry_lock); }
+#endif
+static script_window *windows;
+static uint32_t next_window=1;
+
+static bool read_info(const script_io *io,script_info *out)
+{
+    *out=(script_info){.cols=io->cols,.rows=io->rows,.visible=io->visible};
+    return io->info && io->info(io->view,out);
+}
+
+static void publish_window(const script_io *io)
+{
+    script_window *w=io->window;
+    if (!io->hosted) {
+        w->id=1;
+        return;
+    }
+    script_info snapshot;
+    bool valid=read_info(io,&snapshot);
+    lock_windows();
+    if (!w->id && next_window) {
+        w->id=next_window++;
+        w->hosted=true;
+        w->next=windows;
+        windows=w;
+    }
+    w->valid=valid;
+    w->snapshot=snapshot;
+    unlock_windows();
+}
+
+void script_window_close(script_window *w)
+{
+    if (w->hosted) {
+        lock_windows();
+        script_window **p=&windows;
+        while (*p && *p!=w) p=&(*p)->next;
+        if (*p) *p=w->next;
+        unlock_windows();
+    }
+    *w=(script_window){0};
+}
+
+bool script_window_take(script_window *w,initial_window_mode *mode)
+{
+    if (!w->id) return false;
+    if (w->hosted) lock_windows();
+    bool pending=w->count!=0;
+    if (pending) {
+        *mode=w->modes[0];
+        --w->count;
+        memmove(w->modes,w->modes+1,w->count*sizeof(*mode));
+    }
+    if (w->hosted) unlock_windows();
+    return pending;
+}
+
+static script_window *lookup_window(script_window *current,uint32_t id)
+{
+    if (current->id==id) return current;
+    if (current->hosted)
+        for (script_window *p=windows;p;p=p->next)
+            if (p->id==id) return p;
+    return NULL;
+}
+
+static uint32_t session_id(JSContext *ctx,JSValueConst arg)
+{
+    double id;
+    if (!JS_IsNumber(arg) || JS_ToFloat64(ctx,&id,arg)<0 ||
+        !(id>=1 && id<=UINT32_MAX) || id!=(uint32_t)id) return 0;
+    return (uint32_t)id;
+}
+
+static JSValue list_sessions(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self; (void)argv;
+    const script_io *io=((script_host *)JS_GetContextOpaque(ctx))->io;
+    if (!io || !io->window || !io->window->id) return JS_ThrowTypeError(ctx,"session not active");
+    if (argc) return JS_ThrowTypeError(ctx,"expected no arguments");
+    typedef struct { uint32_t id; bool pipe; } entry;
+    script_window *w=io->window;
+    entry local={w->id,w->pipe},*entries=&local;
+    size_t count=1;
+    if (w->hosted) {
+        lock_windows();
+        count=0;
+        for (script_window *p=windows;p;p=p->next) ++count;
+        entries=calloc(count,sizeof(*entries));
+        size_t i=0;
+        if (entries)
+            for (script_window *p=windows;p;p=p->next)
+                entries[i++]=(entry){p->id,p->pipe};
+        unlock_windows();
+        if (!entries) return JS_ThrowOutOfMemory(ctx);
+    }
+    JSValue result=JS_NewArray(ctx);
+    if (!JS_IsException(result)) for (size_t i=0;i<count;i++) {
+        JSValue item=JS_NewObject(ctx);
+        if (JS_IsException(item) ||
+            !session_field(ctx,item,"id",JS_NewUint32(ctx,entries[i].id)) ||
+            !session_field(ctx,item,"current",JS_NewBool(ctx,entries[i].id==w->id)) ||
+            !session_field(ctx,item,"pipe",JS_NewBool(ctx,entries[i].pipe))) {
+            JS_FreeValue(ctx,item);
+        } else if (JS_DefinePropertyValueUint32(ctx,result,(uint32_t)i,item,JS_PROP_C_W_E)>0) continue;
+        JS_FreeValue(ctx,result);
+        result=JS_EXCEPTION;
+        break;
+    }
+    if (entries!=&local) free(entries);
+    return result;
+}
+
+static JSValue set_window_mode(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    const script_io *io=((script_host *)JS_GetContextOpaque(ctx))->io;
+    if (!io || !io->window || !io->window->id) return JS_ThrowTypeError(ctx,"session not active");
+    if ((argc!=1 && argc!=2) || !JS_IsString(argv[0]))
+        return JS_ThrowTypeError(ctx,"expected mode and optional session id");
+    size_t length;
+    const char *name=JS_ToCStringLen(ctx,&length,argv[0]);
+    if (!name) return JS_EXCEPTION;
+    int mode=-1;
+    if (length==8 && !memcmp(name,"windowed",8)) mode=START_WINDOWED;
+    if (length==9 && !memcmp(name,"maximized",9)) mode=START_MAXIMIZED;
+    if (length==10 && !memcmp(name,"fullscreen",10)) mode=START_FULLSCREEN;
+    JS_FreeCString(ctx,name);
+    if (mode<0) return JS_ThrowRangeError(ctx,"unknown window mode");
+    uint32_t id=argc==2 ? session_id(ctx,argv[1]) : io->window->id;
+    lock_windows();
+    script_window *target=lookup_window(io->window,id);
+    bool found=target!=NULL;
+    bool full=found && target->count==SCRIPT_MODE_LIMIT;
+    if (found && !full) target->modes[target->count++]=(initial_window_mode)mode;
+    unlock_windows();
+    if (!found) return JS_ThrowTypeError(ctx,"expected an active session id");
+    if (full) return JS_ThrowInternalError(ctx,"window command queue full");
+    return JS_UNDEFINED;
+}
+
 static JSValue session_info(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
 {
     (void)self;
     script_host *host=JS_GetContextOpaque(ctx);
     const script_io *io=host->io;
     if (!io || !io->info) return JS_ThrowTypeError(ctx,"session not active");
-    double id=1;
-    if (argc && (argc!=1 || !JS_IsNumber(argv[0]) || JS_ToFloat64(ctx,&id,argv[0])<0 || id!=1))
-        return JS_ThrowTypeError(ctx,"expected an active session id");
-    script_info data={.cols=io->cols,.rows=io->rows,.visible=io->visible};
-    if (!io->info(io->view,&data)) return JS_ThrowInternalError(ctx,"session query failed");
+    uint32_t current=io->window ? io->window->id : 1;
+    uint32_t id=argc ? session_id(ctx,argv[0]) : current;
+    if (!id || argc>1) return JS_ThrowTypeError(ctx,"expected an active session id");
+    script_info data;
+    bool valid;
+    if (id==current) valid=read_info(io,&data);
+    else {
+        lock_windows();
+        script_window *target=io->window ? lookup_window(io->window,id) : NULL;
+        bool found=target!=NULL;
+        valid=found && target->valid;
+        if (valid) data=target->snapshot;
+        unlock_windows();
+        if (!found) return JS_ThrowTypeError(ctx,"expected an active session id");
+    }
+    if (!valid) return JS_ThrowInternalError(ctx,"session query failed");
     JSValue obj=JS_NewObject(ctx);
     if (JS_IsException(obj)) return obj;
-    if (!session_field(ctx,obj,"id",JS_NewInt32(ctx,1)) ||
+    if (!session_field(ctx,obj,"id",JS_NewUint32(ctx,id)) ||
         !session_field(ctx,obj,"cols",JS_NewInt32(ctx,data.cols)) ||
         !session_field(ctx,obj,"rows",JS_NewInt32(ctx,data.rows)) ||
         !session_field(ctx,obj,"visible",JS_NewBool(ctx,data.visible)) ||
@@ -1119,6 +1282,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"writeFile",JS_NewCFunction(ctx,write_file,"writeFile",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"readTextFile",JS_NewCFunctionMagic(ctx,read_file,"readTextFile",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"sessions",JS_NewCFunction(ctx,list_sessions,"sessions",0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"setWindowMode",JS_NewCFunction(ctx,set_window_mode,"setWindowMode",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"sessionInfo",JS_NewCFunction(ctx,session_info,"sessionInfo",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
@@ -1354,6 +1519,7 @@ static bool dispatch_task(script_host *host,const script_io *io)
 
 void script_tick(script_host *host,const script_io *io)
 {
+    if (io && io->window) publish_window(io);
     if (!host || host->pending || host->reload) return;
     uint64_t now=now_ms();
     script_timer *timer=host->timers;
