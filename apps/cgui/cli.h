@@ -457,24 +457,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         text[n] = 0;
         if (!config_assign(&options->config, "main", options->grid_pixels ? "initial-window-size-pixels" : "initial-window-size-chars", text)) goto invalid;
     }
-    if (app_id) {
-#ifdef _WIN32
-        char id[sizeof options->config.app_id];
-        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, app_id, -1, id, sizeof id, NULL, NULL)) goto invalid;
-#else
-        const char *id=app_id;
-#endif
-        if (!config_assign(&options->config,"main","app-id",id)) goto invalid;
-    }
-    if (title) {
-#ifdef _WIN32
-        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, title, -1, options->config.title,
-                                 sizeof(options->config.title), NULL, NULL)) goto invalid;
-        options->config.has_title = true;
-#else
-        if (!config_assign(&options->config, "main", "title", title)) goto invalid;
-#endif
-    }
+    if (!config_window_identity(&options->config,title,app_id)) goto invalid;
     if (check_config) {
         app_log(APP_INFO,"termole: configuration valid\n");
         return 0;

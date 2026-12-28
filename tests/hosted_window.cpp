@@ -410,7 +410,7 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
 // failed reload and a timed-out shortcut never replaced the window.
 static int shortcut(uint32_t pid,const char *title,std::string_view key)
 {
-    if (key!="F6" && key!="F7" && key!="F8" && key!="F9" && key!="id") return 4;
+    if (key!="F6" && key!="F7" && key!="F8" && key!="F9" && key!="id" && key!="identity") return 4;
 #ifdef _WIN32
     HWND window=FindWindowA("TermoleCGui",title);
     DWORD owner=0;
@@ -418,7 +418,9 @@ static int shortcut(uint32_t pid,const char *title,std::string_view key)
     if (!thread || owner!=pid) return 5;
     HWND view=FindWindowExW(window,nullptr,L"TermoleViewWindow",nullptr);
     if (!view) return 6;
-    if (key!="id") {
+    if (key=="identity") {
+        if (!geometry_app_id(window)) return 9;
+    } else if (key!="id") {
         UINT vk=VK_F6+(key[1]-'6');
         UINT scan=MapVirtualKeyExW(vk,MAPVK_VK_TO_VSC,GetKeyboardLayout(thread));
         LPARAM bits=1|((scan&255)<<16);
@@ -430,7 +432,15 @@ static int shortcut(uint32_t pid,const char *title,std::string_view key)
     (void)pid;
     if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
     Window window=named_window(title);
-    bool ok=window && (key=="id" || send_key(window,XK_F6+(key[1]-'6')));
+    bool ok=false;
+    if (window && key=="identity") {
+        XClassHint hint{};
+        if (XGetClassHint(display,window,&hint)) {
+            ok=hint.res_class && std::string_view(hint.res_class)=="Termole.Geometry";
+            XFree(hint.res_name);
+            XFree(hint.res_class);
+        }
+    } else ok=window && (key=="id" || send_key(window,XK_F6+(key[1]-'6')));
     XCloseDisplay(display);
     if (!ok) return 7;
     std::printf("%lu\n",window);

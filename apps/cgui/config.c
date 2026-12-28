@@ -1993,6 +1993,31 @@ static bool apply_override(startup_config *cfg,char *item)
     return ok;
 }
 
+bool config_window_identity(startup_config *cfg,const config_char *title,const config_char *app_id)
+{
+    if (app_id) {
+#ifdef _WIN32
+        char id[sizeof cfg->app_id];
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, app_id, -1, id, sizeof id, NULL, NULL)) return false;
+#else
+        const char *id=app_id;
+#endif
+        if (!config_assign(cfg,"main","app-id",id)) return false;
+    }
+    if (title) {
+#ifdef _WIN32
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, title, -1, cfg->title,
+                                 sizeof(cfg->title), NULL, NULL)) return false;
+        cfg->has_title = true;
+#else
+        if (!config_assign(cfg, "main", "title", title)) return false;
+#endif
+    }
+    cfg->cli_title=title;
+    cfg->cli_app_id=app_id;
+    return true;
+}
+
 static bool override_item(startup_config *cfg,const config_char *arg)
 {
 #ifdef _WIN32
@@ -2052,7 +2077,8 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
         memcpy(candidate.directory,directory,(len+1)*sizeof *directory);
         candidate.has_directory=true;
     }
-    if (!config_resolve_directory(&candidate) || !config_valid_settings(&candidate)) {
+    if ((previous && !config_window_identity(&candidate,previous->cli_title,previous->cli_app_id)) ||
+        !config_resolve_directory(&candidate) || !config_valid_settings(&candidate)) {
         script_close(loaded);
         return false;
     }

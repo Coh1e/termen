@@ -366,6 +366,23 @@ minimize='F9'
         if (!$discovery.HasExited) { $discovery.Kill(); $discovery.WaitForExit() }
         $discovery.Dispose()
     }
+    $fixedTitle="identity-$PID"
+    $fixed=Start-HostedProbe @('--client',$target,'-T',$fixedTitle,'--class','Termole.Geometry',
+                               '-o','locked-title=true','-o','key-bindings.quit=F9','--','cmd.exe','/d','/q')
+    try {
+        Assert-ReloadTitle $fixedTitle $server.Id
+        $before=& $WindowProbe --shortcut $target $fixedTitle identity
+        if ($LASTEXITCODE -or !$before) { throw 'missing initial CLI identity' }
+        Set-Content "$root/termole/termole.toml" "[main]`ntitle='from-file'`napp-id='Termole.FromFile'"
+        Assert-Reload @($target) 0
+        $after=& $WindowProbe --shortcut $target $fixedTitle identity
+        if ($LASTEXITCODE -or $before -ne $after) { throw 'lost CLI identity on reload' }
+        & $WindowProbe --shortcut $target $fixedTitle F9
+        if ($LASTEXITCODE -or !$fixed.WaitForExit(5000) -or $fixed.ExitCode -ne 130) { throw 'identity close failed' }
+    } finally {
+        if (!$fixed.HasExited) { $fixed.Kill(); $fixed.WaitForExit() }
+        $fixed.Dispose()
+    }
     Remove-Item -LiteralPath "$root/termole/termole.toml"
     Copy-Item "$PSScriptRoot/hosted_gate.js" "$root/gate.js"
     [IO.File]::WriteAllText("$root/release","wait")

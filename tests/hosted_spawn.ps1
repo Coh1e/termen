@@ -14,6 +14,39 @@ public static class SpawnWindow {
         uint pid;
         return GetWindowThreadProcessId(w,out pid)==0 ? 0 : pid;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr dc);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr w,IntPtr dc,uint flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc,int width,int height);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc,IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc,int x,int y);
+    public static bool Sixel(IntPtr w,uint owner) {
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        if (owner==0 || Owner(view)!=owner) return false;
+        IntPtr dc=GetDC(view), target=CreateCompatibleDC(dc);
+        IntPtr bitmap=CreateCompatibleBitmap(dc,128,64), old=SelectObject(target,bitmap);
+        try {
+            if (!PrintWindow(view,target,3)) return false;
+            for (int y=0;y<64;y++) {
+                if (GetPixel(target,40,y)==0xff0000 && GetPixel(target,90,y)==0x0000ff)
+                    return GetPixel(target,124,y)==0x00ff00;
+            }
+            return false;
+        } finally {
+            SelectObject(target,old);
+            DeleteObject(bitmap);
+            DeleteDC(target);
+            ReleaseDC(view,dc);
+        }
+    }
+    public static void Button(IntPtr w,uint owner,uint message,uint button) {
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        if (owner==0 || Owner(view)!=owner || !PostMessageW(view,message,button<<16,IntPtr.Zero))
+            throw new Exception("mouse delivery failed");
+    }
     public static void Key(IntPtr w,uint owner,uint vk) {
         IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,256,vk,(IntPtr)1) ||
@@ -84,6 +117,69 @@ try {
             if(!$source.HasExited){$source.Kill($true);$source.WaitForExit()}
             $source.Dispose()
         }
+    }
+    # v0.2.9 hosted.zig --sixel-probe and --pipe-sink. Keep the original
+    # snapshot, DEC 5 background and child exit-code checks across reload.
+    $first='["'+$tool+'" --pipe-sink "'+$lab+'\first"]'
+    $second='["'+$tool+'" --pipe-sink "'+$lab+'\second"]'
+    Set-Content "$lab/pipes.toml" @"
+[colors]
+foreground="00ff00"
+background="000000"
+[key-bindings]
+pipe-visible=['''$second F7''','''$first F8 F9''']
+[mouse-bindings]
+pipe-visible=['''$first BTN_EXTRA''','''$second BTN_EXTRA-2''']
+"@
+    $override="key-bindings.pipe-visible=['''$first F7''','''$second F8 F9''']"
+    $held=Start-SpawnProbe @('--client',"$($server.Id)",'--hold','-T','held terminal',
+        '-o','mouse-bindings.quit=BTN_SIDE','-o','locked-title=yes','-c','pipes.toml',
+        '-o',$override,'-D','src','-e',$tool,'--sixel-probe',"$lab/tests".Replace('\','/'))
+    try {
+        $window=Wait-SpawnWindow 'held terminal'
+        if ($held.WaitForExit(500)) { throw 'premature held exit' }
+        for ($i=0;$i -lt 100 -and ![SpawnWindow]::Sixel($window,$server.Id);$i++) {
+            Start-Sleep -Milliseconds 20
+        }
+        if ($i -eq 100) { throw 'missing Sixel or wrong DEC 5 background' }
+        Write-Output 'held Sixel blue/red and green DEC 5 background passed'
+        foreach ($step in 'F7','F9','extra','double') {
+            if ($step -eq 'F9') {
+                $reload=Start-SpawnProbe @('reload',"$($server.Id)")
+                try {
+                    if (!$reload.WaitForExit(10000)) { throw 'held reload timeout' }
+                    if ($reload.ExitCode) {
+                        $reason=$held.StandardError.ReadLineAsync()
+                        if ($reason.Wait(1000)) { Write-Output $reason.Result }
+                        throw "held reload failed $($reload.ExitCode) $($reload.StandardError.ReadToEnd())"
+                    }
+                    if ([SpawnWindow]::Owner($window) -ne $server.Id -or
+                        ![SpawnWindow]::Sixel($window,$server.Id)) { throw 'held window or Sixel lost on reload' }
+                    if ([SpawnWindow]::Find('held terminal') -ne $window) { throw 'held title lost on reload' }
+                } finally { $reload.Dispose() }
+            }
+            $path=if ($step -in 'F7','extra') { "$lab/first" } else { "$lab/second" }
+            [IO.File]::WriteAllText($path,'')
+            $diagnostic=$held.StandardError.ReadLineAsync()
+            switch ($step) {
+                F7 { [SpawnWindow]::Key($window,$server.Id,0x76) }
+                F9 { [SpawnWindow]::Key($window,$server.Id,0x78) }
+                extra { [SpawnWindow]::Button($window,$server.Id,0x20b,2) }
+                double { [SpawnWindow]::Button($window,$server.Id,0x20d,2) }
+            }
+            if (!$diagnostic.Wait(5000)) { throw "$step diagnostic timeout" }
+            $snapshot=[IO.File]::ReadAllText($path)
+            Write-Output "$step snapshot=[$snapshot] diagnostic=[$($diagnostic.Result)]"
+            if ($snapshot -cne 'tests|END' -or $diagnostic.Result -cne 'termole: pipe process exited (23)') {
+                throw "$step pipe mismatch"
+            }
+        }
+        [SpawnWindow]::Button($window,$server.Id,0x20b,1)
+        if (!$held.WaitForExit(10000) -or $held.ExitCode -ne 57) { throw 'lost held status 57' }
+        Write-Output 'held terminal closed with status 57'
+    } finally {
+        if (!$held.HasExited) { $held.Kill(); $held.WaitForExit() }
+        $held.Dispose()
     }
 } finally {
     if($server){

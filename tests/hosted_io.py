@@ -428,6 +428,12 @@ sys.exit(12 if input() == 'exit' else 13)
                     session = sp.Popen(args, cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE)
                     clients.append(session)
                     sp.run([probe, "--geometry", title, mode], env=env, check=True, timeout=5)
+                    if mode == "normal" and not pipe:
+                        owner = str(server.pid if hosted else session.pid)
+                        query = [probe, "--shortcut", owner, title, "identity"]
+                        before = sp.check_output(query, env=env, timeout=3)
+                        sp.run([exe, "reload", owner], cwd=root, env=env, check=True, timeout=10)
+                        assert before and sp.check_output(query, env=env, timeout=3) == before
                     (root / title).touch()
                     assert session.wait(timeout=5) == 37
                     clients.remove(session)

@@ -39,6 +39,7 @@ typedef struct {
 typedef struct {
     /* Borrowed from this window's argv, also used on reload and spawn. */
     const config_char *const *overrides;
+    const config_char *cli_title, *cli_app_id;
     size_t override_count;
     initial_window_mode initial_mode;
     uint32_t render_lower_ns,render_upper_ns;
@@ -161,6 +162,7 @@ bool config_path_absolute(const config_char *path);
 bool config_load(const config_char *path, startup_config *out);
 bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods);
 unsigned config_key(const char *name,unsigned *mods);
+bool config_window_identity(startup_config *cfg,const config_char *title,const config_char *app_id);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
 bool script_load_candidate(script_host *peer,const config_char *path,startup_config *out,script_host **keep,

@@ -523,7 +523,7 @@ void pipe_jobs_reap(pipe_job **jobs,bool closing)
         uint32_t status;
         if (pipe_job_poll(job,&status,&written)) {
             if (!written) app_log(APP_WARNING,"termole: incomplete pipe write\n");
-            if (status) app_log(APP_WARNING,"termole: pipe receiver exited with status %u\n",status);
+            if (status) app_log(APP_WARNING,"termole: pipe process exited (%u)\n",status);
         } else if (closing) {
             // The application is exiting. Close stdin but leave the tool independent.
             pipe_job_cancel(job);
