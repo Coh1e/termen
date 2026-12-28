@@ -195,13 +195,39 @@ public:
 #endif
                     pty_.child = -1;
                     if (waited > 0 && WIFEXITED(status)) exit_code_ = WEXITSTATUS(status);
-                    if (waited > 0 && WIFSIGNALED(status)) exit_code_ = 128 + WTERMSIG(status);
+                    if (waited > 0 && WIFSIGNALED(status)) exit_code_ = (hanging_up_ ? 0 : 128) + WTERMSIG(status);
                     return exit_code_;
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
+    // Interactive window close only. Keep the reader draining output while
+    // the foreground application saves its state. Generic teardown stays
+    // immediate for broken pipes, startup failures and disconnected callers.
+    void hangup() override
+    {
+        using namespace std::chrono;
+        std::unique_lock lock(child_mutex_);
+        if (pty_.child <= 0 || stop_remaining_group()) return;
+        hanging_up_ = true;
+        for (int sig : {SIGHUP, SIGTERM}) {
+            const pid_t foreground = ::tcgetpgrp(pty_.master);
+            if (foreground > 0 && foreground != pty_.child)
+                (void)::kill(-foreground, sig);
+            (void)::kill(-pty_.child, sig);
+            const auto deadline = steady_clock::now() + seconds(30);
+            while (!stop_remaining_group()) {
+                if (steady_clock::now() >= deadline) break;
+                lock.unlock();
+                std::this_thread::sleep_for(milliseconds(10));
+                lock.lock();
+            }
+            if (pty_.child <= 0 || stop_remaining_group()) return;
+        }
+        // close() performs the final SIGKILL under the same PID guard.
+    }
+
     void close() override
     {
         if (closed_.exchange(true)) return;
@@ -239,6 +265,7 @@ private:
     }
     int root_fd_ = -1;
     bool guarded_ = false;
+    bool hanging_up_ = false; // protected by child_mutex_
     bool root_exited_ = false; // reader only
     PosixPty pty_{-1, -1};
     int cancel_[2]{ -1, -1 };

@@ -98,6 +98,7 @@ public:
     void set_width(termole_width_policy policy);
     bool running() const;
     int wait();
+    int hangup();
     int output_fd();
     void configure_render(uint32_t lower,uint32_t upper);
     uint64_t render_wait() const;

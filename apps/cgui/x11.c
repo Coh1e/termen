@@ -848,7 +848,7 @@ static int window_entry(int argc, char **argv)
     Display *d = XOpenDisplay(NULL);
     if (!d) { free(options.owned_environment); script_close(options.host); app_log(APP_ERROR,"termole: cannot open X display\n"); return 1; }
     int screen = DefaultScreen(d), code = 1;
-    bool retained = false;
+    bool retained = false, user_close = false;
     Visual *visual = DefaultVisual(d, screen);
     typeface f = {0};
     bool rgb30=DefaultDepth(d,screen)==30 && visual->red_mask==0x3ff00000 &&
@@ -926,6 +926,7 @@ static int window_entry(int argc, char **argv)
     grid_hints(d, win, active_grid, &f.font);
     XSelectInput(d, win, PropertyChangeMask | ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask | FocusChangeMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask);
+    Atom protocols = XInternAtom(d, "WM_PROTOCOLS", False);
     Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, win, &close, 1);
     XIM im = XOpenIM(d, NULL, NULL, NULL);
@@ -1024,6 +1025,7 @@ static int window_entry(int argc, char **argv)
                                     desktop.now,desktop_update,&desktop,&shape);
         initial_window_mode mode;
         if (script_window_closing(&endpoint)) {
+            user_close=true;
             if (!retained) code=posix_running(v) ? 130 : posix_wait(v);
             goto done;
         }
@@ -1110,7 +1112,12 @@ static int window_entry(int argc, char **argv)
                     sync_input_context(ic, focused, &ime_disabled, block);
                     if (!block && XFilterEvent(&e,None)) continue;
                 }
-                if (e.type == ClientMessage && (Atom)e.xclient.data.l[0] == close) goto done;
+                if (e.type == ClientMessage && e.xclient.window == win &&
+                    e.xclient.message_type == protocols && e.xclient.format == 32 &&
+                    (Atom)e.xclient.data.l[0] == close) {
+                    user_close=true;
+                    goto done;
+                }
                 if (e.type == PropertyNotify && e.xproperty.window == win && e.xproperty.atom == state) {
                     bool was_maximized=maximized;
                     grid_state(d, win, state, &fullscreen, &maximized);
@@ -1397,7 +1404,7 @@ static int window_entry(int argc, char **argv)
                     XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&request_mode);
                     continue;
                 }
-                if (action==ACTION_QUIT) goto done;
+                if (action==ACTION_QUIT) { user_close=true; goto done; }
                 if (termole_pipe_action(action)) {
                     pipe_snapshot(v,&bell,&options.config,action);
                     continue;
@@ -1882,6 +1889,11 @@ done:
     selection_cancel(d, &request);
     paste_clear(&paste);
     if (!hosted_mode) share_stop();
+    if (user_close && !retained && !options.pipe_io && !options.tui.path) {
+        XUnmapWindow(d,win);
+        XFlush(d);
+        code=posix_hangup(v);
+    }
     posix_close(v);
     render_cache_reset(&cache);
     free(xrgb);

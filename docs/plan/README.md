@@ -14,7 +14,7 @@
 
 ## Release 阻塞盘点
 
-GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。当前本地候选为 31acfc7，未发布。以下证据位于 build/history，旧候选记录保留。
+GitHub 只读核对确认 v0.2.9 为最新稳定版，仅提供 Windows；v0.3.0 为预发布，保留原资产。新候选改用 0.3.1 区分同名版本。rc511-win.log 和 rc512-audit-linux.log 的 version、terminal_modes 各 2/2。最近完整验收的本地候选为 31acfc7，未发布，尚未包含后续 POSIX 关窗修复。以下证据位于 build/history，旧候选记录保留。
 
 - rc517–523 从 Git 导出的 504 个文件逐一核对，Windows 软件、实验 D3D11 与 Linux 构建、解包哈希和精简 PATH 下的版本、许可、配置和管道退出 43 验证通过。制品与校验清单在 build/Termole-0.3.1-31acfc7/{release,experimental-d3d11}。Linux 记录的依赖符号含 GLIBC_2.38、GLIBCXX_3.4.31。rc524–525 仅在本地演练两端替换和恢复，Linux 回退目标为预发布版。
 - rc526–527 Linux 主套件 128/128，解包 12/12。rc528–529 Windows 私有桌面软件 174/175、D3D11 176/177，均仅 windows_recovery_offscreen 失败，同版隐藏沙箱分别补验通过，编辑器各 6/6。rc530–533 两份解包程序交互各 19/19，链接各 9/9，旧 Zig 探针覆盖托管派生、主题重载、取消重载和双窗口恢复，控制脚本返回 shell 43、pipe 130、controller 130，Server 继续工作。
@@ -74,7 +74,8 @@ rc442-anchor、rc443-anchor 的 p95.csv 三组和合并各 12/12，软件与 D3D
 - [x] `input.c:234`、`terminal.c:4512` 按主屏缓冲区的最早有效行至末行导出，备用屏幕不截获。原 tests/pipe_probe.h 只期待第 3、4 行，rc379 的独立与托管各少了当前屏幕，6/8。改为第 3–28 行，rc380 Windows 1/1、rc382 X11 3/3，rc381 原 Zig 来源与接收程序逐字节 8/8。仅历史查询 API 不变。
 - [x] `render.c:715–810` 选区和反显背景保持不透明。修复 matching 同色和 all 反显，rc383、rc384 两端 software、draw_list 各 2/2。保留 Zig 5733 的差异。
 - [x] `config.c:3382`、`terminal.c:3816`、`server.c:393` 核对 Ctrl+Shift+N、独立与托管派生，rc381 核对 PID 和工作目录。最大化与最小化默认无绑定。搜索由窗口内呈现，未将搜索词写入标题。保留 rc365–368 证据。
-- [ ] `url-mode.c:287` 标签匹配直接调用启动器，Termole 的外部命令授权另见设计约束，保留原取消和确认测试。关窗时 foot 返回实际子进程退出码或终止信号值（terminal.c:2030），Termole 主动关窗 130 是跨平台约定。脚本权限、原子重载、Windows 参数、ABI、IPC 版本和性能门槛无一一对应的 foot 契约。
+- [x] foot terminal.c:1745–1769、2030–2033 的 POSIX 普通窗口关窗顺序和状态。原 X11 按键和窗口管理器关窗沿用初值 1，脚本关窗固定 130，PTY 直接强杀。rc539 构建目标名错误，修正后 rc540 5/5、rc541 8/8。独立与托管窗口分别验证 F9、WM_DELETE_WINDOW、挂断信号 1、自行退出 0、47、129 以及已退出保留窗口 0、47。rc542.log 忽略挂断后 30.093 秒捕获 SIGTERM 返回 67，忽略两者后 60.122 秒强制终止返回 9。管道和 TUI 关闭路径不变，macOS 仅同步实现。
+- [ ] `url-mode.c:287` 标签匹配直接调用启动器，Termole 的外部命令授权另见设计约束，保留原取消和确认测试。Windows 主动关窗仍返回 130，ConPTY 没有对应的 POSIX 信号机制。脚本权限、原子重载、Windows 参数、ABI、IPC 版本和性能门槛无一一对应的 foot 契约。
 
 ## 分阶段验收
 

@@ -35,6 +35,9 @@ public:
     virtual ssize_t write(const void* data, size_t size) = 0;
     virtual bool resize(unsigned short columns, unsigned short rows, std::string& error) = 0;
     virtual int wait() = 0;
+#ifndef _WIN32
+    virtual void hangup() = 0;
+#endif
     virtual void close() = 0;
 
 protected:

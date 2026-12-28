@@ -54,6 +54,7 @@ void posix_configure_render(posix_view *view,uint32_t lower_ns,uint32_t upper_ns
 uint64_t posix_render_wait(posix_view *view);
 bool posix_running(posix_view *view);
 int posix_wait(posix_view *view);
+int posix_hangup(posix_view *view);
 void posix_window_pixels(posix_view *v, termole_window_pixels pixels);
 void posix_visibility(posix_view *view, bool visible);
 void posix_focus(posix_view *view, bool gained);

@@ -103,6 +103,31 @@ def check_hold(root, env, server):
                     ["--hold", "--js", "missing.js"], ["-H", "--check-config"]):
             result = sp.run(base + bad, cwd=root, env=env, timeout=3, stderr=sp.PIPE)
             assert result.returncode == 2, (bad, result)
+        # The ready file establishes that the child has installed its handler.
+        # Explicit exit 129 must remain distinguishable from death by SIGHUP.
+        for result in (1, 47, 129, 0):
+            name = f"hangup-{hosted}-{result}"
+            ready = root / name
+            handler = "signal.SIG_DFL" if result == 1 else f"lambda *_: sys.exit({result})"
+            program = (f"import signal, sys; signal.signal(signal.SIGHUP, {handler}); "
+                       f"open('{name}', 'w').close(); signal.pause()")
+            args = base + ["-T", name, "-o", "locked-title=true", "-o", "key-bindings.quit=F9",
+                           "--", sys.executable, "-c", program]
+            child = sp.Popen(args, cwd=root, env=env)
+            try:
+                for _ in range(150):
+                    if ready.exists() and name.encode() in titles():
+                        break
+                    time.sleep(.02)
+                assert ready.exists(), (hosted, name, child.poll())
+                sp.check_call([probe, "--shortcut", str(server.pid if hosted else child.pid), name,
+                               "close" if result in (0, 129) else "F9"],
+                              env=env, timeout=3, stdout=sp.DEVNULL)
+                assert child.wait(timeout=3) == result, (name, child.returncode)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
         for status in (0, 47):
             args = base + ["-H" if status else "--hold", "-o", "locked-title=true",
                            "-o", "key-bindings.quit=F9", "--script", script,

@@ -500,6 +500,13 @@ int PosixSession::wait()
     return exit_code_;
 }
 
+int PosixSession::hangup()
+{
+    if (pty_) pty_->hangup();
+    stop();
+    return wait();
+}
+
 void PosixSession::stop()
 {
     cancel_writes();
@@ -800,6 +807,7 @@ uint64_t posix_render_wait(posix_view *v) { return v->session ? v->session->rend
 int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd() : -1; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }
+int posix_hangup(posix_view *v) { return v->session->hangup(); }
 int posix_wait(posix_view *v) { return v->app ? v->code : v->session->wait(); }
 void posix_window_pixels(posix_view *v, termole_window_pixels pixels)
 try {

@@ -53,7 +53,9 @@ printf 'hello\n' | ./build/native/termole --pipe -e cat
 
 在 Linux 上，开启这一选项后，配置的 `shell` 按直接执行的命令和参数解析，支持引号和反斜杠转义。需要变量展开或管道时请显式调用 Shell，例如 `shell = "bash -c 'echo $HOME'"`。
 
-给普通终端加 `-H` 或 `--hold`，例如 `termole --hold -- cmd.exe /d /c dir`，子进程结束后窗口继续显示输出，仍可搜索和使用快捷键。关闭窗口后返回子进程退出码。Server 托管窗口也支持这个选项。不能与 `--pipe`、`--js`、`--check-config` 或 `--close-on-exit` 同用。
+给普通终端加 `-H` 或 `--hold`，例如 `termole --hold -- cmd.exe /d /c dir`，子进程结束后窗口继续显示输出，仍可搜索和使用快捷键。关闭窗口后返回子进程退出码。Server 托管窗口也支持这个选项。
+
+Linux 普通终端在程序仍运行时关窗，会先向前台任务和终端进程组发送 `SIGHUP`，30 秒后仍未退出则发送 `SIGTERM`，再等 30 秒后强制结束。关窗时程序自行退出就返回其退出码，被信号终止则返回信号编号。Windows 主动关闭仍在运行的普通终端返回 130。`--hold` 不能与 `--pipe`、`--js`、`--check-config` 或 `--close-on-exit` 同用。
 
 `--pipe` 要求提供命令。子进程的标准输入和输出连接调用方，标准错误默认在窗口中显示。添加 `--stderr` 可将标准错误也交给调用方。Windows 下，关闭标准输入后仍可通过窗口交互。启动 `--pipe` 的调用进程退出时，Termole 会结束对应任务。Linux 需要可用的 X11 显示器。
 

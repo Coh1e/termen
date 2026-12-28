@@ -284,7 +284,7 @@ int main(int argc, char **argv)
     script_window endpoint={.pipe=options.pipe_io};
     mac_font font = {0};
     int code = 1;
-    bool retained = false;
+    bool retained = false, completed = false;
     bell_state bell={0};
     if (!rgb || !load_font(&font, rgb, &options.config)) goto cleanup;
     CGRect rect = CGRectMake(0, 0, options.config.columns * font.font.width + grid_horizontal(options.config.layout),
@@ -675,9 +675,14 @@ int main(int argc, char **argv)
         CALL(iteration, "drain");
         if (!retained && !posix_running(v)) {
             code = posix_wait(v);
+            completed = true;
             if (!options.hold && (!options.keep_failed || !code)) break;
             retained = true;
         }
+    }
+    if (!completed && !options.pipe_io && !options.tui.path) {
+        SEND(void, id)(window, SEL_OF("orderOut:"), (id)0);
+        code=posix_hangup(v);
     }
     link_close(&links);
     CALL(view, "release");
