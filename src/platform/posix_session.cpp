@@ -6,6 +6,7 @@
 #include "core/notification_policy.h"
 #include "core/terminfo.h"
 
+#include <algorithm>
 #include <utility>
 #include <cstdlib>
 #ifdef __linux__
@@ -90,23 +91,40 @@ void PosixSession::notify_output()
 
 void PosixSession::read_loop()
 {
+#ifdef __linux__
+    auto& buffer = read_buffer_;
+#else
     char buffer[4096];
+#endif
     for (;;) {
         TRACE_TIME(read_start);
         const ssize_t read = pty_ ? pty_->read(buffer, sizeof(buffer)) : 0;
         TRACE_TIME(read_end);
         if (read <= 0) break;
-        std::lock_guard lock(mutex_);
-        TRACE_TIME(parse_start);
-        if (vt_) (void)termole_vt_feed(vt_, buffer, static_cast<size_t>(read));
-        ++revision_;
-        TRACE_TIME(parsed);
-        TRACE_BIND(this,revision_);
-        TRACE_SPAN("read_including_idle",read_start,read_end,static_cast<size_t>(read));
-        TRACE_SPAN("reader_lock",read_end,parse_start,0);
-        TRACE_SPAN("vt",parse_start,parsed,static_cast<size_t>(read));
-        if (batch_.lower && batch_.upper) render_extend(&batch_,render_ticks());
-        notify_output();
+        // Preserve one wakeup for cheap bursts. For expensive output, publish
+        // progress and release the session lock at the first slice boundary
+        // after 1 ms so input and resize need not wait for the full read.
+        const size_t total = static_cast<size_t>(read);
+        size_t offset = 0;
+        while (offset < total) {
+            TRACE_TIME(request);
+            std::lock_guard lock(mutex_);
+            const size_t begin = offset;
+            const uint64_t parse_start = render_ticks();
+            do {
+                const size_t chunk = std::min<size_t>(total-offset, 32*1024);
+                if (vt_) (void)termole_vt_feed(vt_, buffer+offset, chunk);
+                offset += chunk;
+            } while (offset < total && render_ticks()-parse_start < 10000);
+            ++revision_;
+            const uint64_t parsed = render_ticks();
+            TRACE_BIND(this,revision_);
+            if (!begin) TRACE_SPAN("read_including_idle",read_start,read_end,total);
+            TRACE_SPAN("reader_lock",request,parse_start,0);
+            TRACE_SPAN("vt",parse_start,parsed,offset-begin);
+            if (batch_.lower && batch_.upper) render_extend(&batch_,parsed);
+            notify_output();
+        }
     }
     cancel_writes();
     const int code = pty_ ? pty_->wait() : -1;

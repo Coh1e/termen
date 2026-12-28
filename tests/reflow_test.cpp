@@ -3,6 +3,22 @@
 #include "gui/mouse.h"
 #include <termole/core.h>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
+
+// Count allocation requests only inside resize(). In the failure sweep
+// throw once, then allow inspection of the same terminal and its metadata.
+static thread_local int fail_after = -1;
+static thread_local size_t *allocated;
+void *operator new(std::size_t n)
+{
+    if (fail_after >= 0 && fail_after-- == 0) throw std::bad_alloc();
+    if (allocated) *allocated += n;
+    if (auto *p = std::malloc(n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void *p) noexcept { std::free(p); }
+void operator delete(void *p, std::size_t) noexcept { std::free(p); }
 
 using namespace termole;
 static int failures;
@@ -29,6 +45,58 @@ static void validate(const Snapshot& s)
 
 int main()
 {
+    {
+        Terminal t(64,3,4096);
+        const std::string row = std::string(64,'x') + "\r\n";
+        for (int i=0;i<1024;++i) feed(t,row);
+        const auto before = t.text(-1);
+        size_t bytes = 0;
+        int tracked = 500;
+        allocated = &bytes;
+        t.resize(32,3,&tracked);
+        allocated = nullptr;
+        // Allow for deque nodes and allocator differences while ruling out
+        // even a single complete expansion of the ASCII history.
+        check(bytes && bytes < 1024u*64*sizeof(Cell)/2,"compact history during reflow");
+        check(tracked==1000 && t.document_wrap(1000)==32 && !t.document_wrap(1001) &&
+              t.text(-1)==before,"packed history splits without losing row anchors");
+        t.resize(64,3,&tracked);
+        check(tracked==500 && t.text(-1)==before,"packed history rejoins");
+    }
+    for (bool alternate : {false,true}) {
+        bool completed = false;
+        for (int i=0;i<256 && !completed;++i) {
+            Terminal t(20,4,20);
+            feed(t,"first\r\n\033]133;A\aabcdefghijklmnopqrst\r\nthird\r\nfourth\r\nfifth");
+            const auto primary = t.text(-1);
+            if (alternate) feed(t,"\033[?1049hA\r\nB\r\nC\r\nD\r\nE");
+            const auto before = t.text(-1);
+            const auto generation = t.screen_generation();
+            int tracked = 2;
+            fail_after = i;
+            try {
+                t.resize(18,2,&tracked);
+                completed = true;
+            } catch (const std::bad_alloc&) {}
+            fail_after = -1;
+            if (completed) {
+                check(i>0 && tracked==3,"resize remaps row only after allocations succeed");
+                if (alternate) {
+                    check(t.text()=="B\nC","rotated alternate grid survives shrink");
+                    feed(t,"\033[?1049l");
+                }
+                check(t.text(-1)==primary,"successful resize after allocation sweep");
+                break;
+            }
+            check(t.screen_generation()==generation && tracked==2 && t.text(-1)==before &&
+                  t.snapshot().rows==4,"failed resize leaves original screen intact");
+            if (alternate) feed(t,"\033[?1049l");
+            check(t.text(-1)==primary,"failed resize preserves primary history");
+            feed(t,"\r\nsixth");
+            check(t.prompt_offset(0,-1)==1,"failed resize preserves prompt after scroll");
+        }
+        check(completed,"resize allocation sweep reached success");
+    }
     {
         Terminal t(12,3);
         const std::string value="跨列组合文本-abcdefghijklmnopqrstuvwxyz";

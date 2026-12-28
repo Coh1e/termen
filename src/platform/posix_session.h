@@ -112,6 +112,10 @@ private:
     void stop();
 
     std::unique_ptr<Pty> pty_;
+#ifdef __linux__
+    // Keep the burst buffer off the reader thread's stack.
+    char read_buffer_[128 * 1024];
+#endif
     termole_vt* vt_ = nullptr;
     mutable std::mutex mutex_;
     std::thread reader_, writer_;

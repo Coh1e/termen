@@ -79,7 +79,7 @@ public:
     void assign(std::u32string_view s,std::weak_ptr<const std::u32string> *slot);
 };
 
-struct Cell {
+struct CellText {
     char32_t character = 0; // An untouched cell differs from a printed space.
     uint32_t foreground = kColorDefault;
     uint32_t background = kColorDefault;
@@ -89,9 +89,13 @@ struct Cell {
     bool protected_cell = false;
     bool sized = false;
     uint32_t underline_color = kColorDefault;
+};
+
+struct Cell : CellText {
     std::shared_ptr<const Hyperlink> link;
     CellSuffix combining;
     std::shared_ptr<const SixelTile> tile;
+    bool has_extras() const { return link || tile || !combining.empty(); }
 };
 
 struct Snapshot {
@@ -324,6 +328,9 @@ private:
     uint64_t clipboard_epoch_ = 0;
     bool clipboard_started_ = false;
     bool osc_overflow_ = false;
+    enum class OscKind { Other, Sized, Directory, Link, Notice, Shell, Clipboard, AppId };
+    OscKind osc_kind_ = OscKind::Other;
+    size_t osc_limit() const;
     void reset_modes();
     void reset_tabs();
     void move_tabs(int direction,int count,bool fallback);
@@ -379,6 +386,11 @@ private:
         std::vector<Cell> cells;
         uint16_t wrapped = 0;
         bool prompt = false;
+        // Default ASCII needs one byte per column, including untouched NULs.
+        // Styled rows and non-ASCII glyphs keep the complete Cell representation.
+        std::string ascii;
+        size_t size() const { return ascii.empty() ? cells.size() : ascii.size(); }
+        const Cell& operator[](size_t index) const;
     };
     size_t history_limit_;
     std::deque<HistoryRow> scrollback_;

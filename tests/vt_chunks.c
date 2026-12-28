@@ -252,8 +252,58 @@ static void check_printable_splits(void)
     termole_vt_free(scalar);
 }
 
+static void check_repeat_scroll(void)
+{
+    // Compare REP against explicit characters across wraps, wide glyphs,
+    // styled blanks, and repeated reuse of a two-row history.
+    const char *prefixes[] = {
+        "\033[31;44m中a", "\033[0m\r\033[2Kx", "\033[4h\rX",
+        "\033[4l\033[H中文\033[Ha", "\033[?7l\033[9Gz", "\033[?7h\r\nA",
+        "\033]8;;https://example.org\aQ", "\033]8;;\a\r\nZ"
+    };
+    termole_vt *ref=NULL,*vt=NULL;
+    CHECK(!termole_vt_create_with_history(9,3,2,&ref));
+    CHECK(!termole_vt_create_with_history(9,3,2,&vt));
+    for (size_t i=0;i<sizeof prefixes/sizeof *prefixes;++i) {
+        const char *s=prefixes[i];
+        size_t len=strlen(s);
+        for (split=0;split<len;++split) feed(ref,s+split,1);
+        feed(vt,s,len);
+        for (int j=0;j<23;++j) feed(ref,s+len-1,1);
+        feed(vt,"\033[23b",5);
+        compare(ref,vt);
+    }
+    termole_vt_free(ref);
+    termole_vt_free(vt);
+}
+
+static void check_ascii_history(void)
+{
+    termole_vt *vt=NULL;
+    CHECK(!termole_vt_create_with_history(12,2,16,&vt));
+    const char *data="abcdefghi\r\nA\033[5GB\r\n\033[31mRED\033[0m\r\nlast";
+    feed(vt,data,strlen(data));
+    char text[256];
+    const char *expected="abcdefghi\nA   B\nRED\nlast";
+    const int widths[]={12,5,16};
+    for (size_t i=0;i<3;++i) {
+        if (i) CHECK(!termole_vt_resize(vt,widths[i],2));
+        CHECK(!termole_vt_text_at(vt,-1,text,sizeof text,NULL));
+        CHECK(!strcmp(text,expected));
+    }
+    termole_vt_free(vt);
+    CHECK(!termole_vt_create_with_history(8,2,2,&vt));
+    const char *lines="AAA\r\nBBB\r\nCCC\r\nDDD\r\nEEE\r\nFFF";
+    feed(vt,lines,strlen(lines));
+    CHECK(!termole_vt_history_text(vt,text,sizeof text,NULL));
+    CHECK(!strcmp(text,"CCC\nDDD"));
+    termole_vt_free(vt);
+}
+
 int main(void)
 {
+    check_ascii_history();
+    check_repeat_scroll();
     check_printable_splits();
     compare_ascii_runs();
     const char printable[]="0123456789abcdefghijklmn\r\n\033[1;32mINFO\033[0m 中文é🙂\r\n"

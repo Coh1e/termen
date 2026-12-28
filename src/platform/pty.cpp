@@ -138,6 +138,19 @@ public:
             if (!sources[1].revents) continue;
             const auto bytes = ::read(pty_.master, buffer, capacity);
             if (bytes < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+#ifdef __linux__
+            // Drain an already queued burst without waiting for more input.
+            // Bound the work before polling cancellation and child exit again.
+            if (bytes >= 4095) {
+                size_t used = static_cast<size_t>(bytes);
+                for (unsigned i = 1; i < 32 && used < capacity && !closed_.load(); ++i) {
+                    const auto more = ::read(pty_.master, static_cast<char*>(buffer) + used, capacity - used);
+                    if (more <= 0) break;
+                    used += static_cast<size_t>(more);
+                }
+                return static_cast<ssize_t>(used);
+            }
+#endif
             return bytes < 0 && errno == EIO ? 0 : bytes;
         }
         return 0;

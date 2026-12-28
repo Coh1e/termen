@@ -29,7 +29,8 @@ uint32_t rgb_color(int red, int green, int blue)
         static_cast<uint32_t>(std::clamp(blue, 0, 255));
 }
 
-std::string line_text(const Cell* cells, size_t count, bool trim = true)
+template<class Row>
+std::string line_text(const Row& cells, size_t count, bool trim = true)
 {
     std::string line;
     line.reserve(count);
@@ -208,17 +209,21 @@ void Terminal::reset()
     last_printed_ = U' ';
 }
 
+static bool pack_ascii(const Cell *cells, size_t count, char *out);
+
 void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
 {
     if (columns == 0 || rows == 0 || (columns == columns_ && rows == rows_)) return;
     tabs_.reserve(columns);
-    render_deadline_ = {};
 
-    linearize_rows();
     // Repack the primary screen and its history as one stream of logical
     // lines. The alternate screen stays a fixed grid for full-screen apps.
     const auto& source = alternate_ ? primary_cells_ : cells_;
-    auto& marks = alternate_ ? primary_prompts_ : prompts_;
+    // Only the active grid rotates. Leave it untouched until all allocations succeed.
+    auto primary_offset = [&](int row) {
+        return alternate_ ? static_cast<size_t>(row) * columns_ : row_offset(row);
+    };
+    const auto& marks = alternate_ ? primary_prompts_ : prompts_;
     const auto& breaks = alternate_ ? primary_wraps_ : wraps_;
     auto& cx = alternate_ ? primary_cursor_column_ : cursor_column_;
     auto& cy = alternate_ ? primary_cursor_row_ : cursor_row_;
@@ -229,7 +234,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     };
     int last = rows_ - 1;
     while (last > cy && !breaks[last-1] && !marks[last]) {
-        auto start = source.begin() + static_cast<size_t>(last) * columns_;
+        auto start = source.begin() + primary_offset(last);
         if (std::any_of(start, start + columns_, occupied)) break;
         --last;
     }
@@ -243,9 +248,19 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     int input_row = 0, mapped_row = -1, mapped_column = 0, tracked = -1;
     int history_end = 0;
     auto finish = [&](bool soft) {
-        if (soft) current.wrapped = static_cast<uint16_t>(current.cells.size());
-        output.push_back(std::move(current));
-        current = {};
+        // Keep only one expanded ASCII row during reflow. Reuse the scratch
+        // vector for the next row, including when its glyphs need full cells.
+        char packed[kMaxColumns];
+        const size_t count = current.cells.size();
+        current.wrapped = soft ? static_cast<uint16_t>(count) : 0;
+        if (count && count <= sizeof packed && pack_ascii(current.cells.data(), count, packed)) {
+            output.push_back({{}, current.wrapped, current.prompt, std::string(packed, count)});
+            current.cells.clear();
+            current.prompt = false;
+        } else {
+            output.push_back(std::move(current));
+            current = {};
+        }
         if (output.size() > history_limit_ + rows) {
             output.pop_front();
             if (history_end) --history_end;
@@ -254,7 +269,7 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
             if (tracked > 0) --tracked;
         }
     };
-    auto append = [&](const Cell* src, int length, int wrap, bool cursor, bool prompt) {
+    auto append = [&](const auto& src, int length, int wrap, bool cursor, bool prompt) {
         const bool track = tracked_row && input_row == *tracked_row;
         const int boundary = input_row++ == command.row ? command.column : -1;
         if (wrap) length = wrap;
@@ -306,53 +321,61 @@ void Terminal::resize(uint16_t columns, uint16_t rows, int* tracked_row)
     };
     for (const auto& line : scrollback_)
     {
-        append(line.cells.data(), static_cast<int>(line.cells.size()), line.wrapped, false, line.prompt);
+        append(line, static_cast<int>(line.size()), line.wrapped, false, line.prompt);
         // Keep complete history lines above the live grid on growth. A soft
         // line spanning the boundary still reflows with the first live row.
         if (!line.wrapped) history_end = static_cast<int>(output.size());
     }
     for (int row = 0; row <= last; ++row)
-        append(source.data() + static_cast<size_t>(row) * columns_, columns_, breaks[row], row == cy, marks[row]);
+        append(source.data() + primary_offset(row), columns_, breaks[row], row == cy, marks[row]);
     if (!current.cells.empty()) finish(false);
 
     std::vector<Cell> replacement(static_cast<size_t>(columns) * rows);
-    marks.assign(rows,0);
-    if (alternate_) prompts_.resize(rows);
+    std::vector<uint8_t> new_marks(rows);
     std::vector<uint16_t> new_wraps(rows);
     const int floor = rows > rows_ ? std::min<int>(history_end, history_limit_) : 0;
     const int first = std::max(floor, static_cast<int>(output.size()) - rows);
     for (size_t i = first; i < output.size(); ++i) {
         auto& line = output[i];
-        marks[i-first] = line.prompt;
+        new_marks[i-first] = line.prompt;
         new_wraps[i-first] = line.wrapped;
-        std::move(line.cells.begin(), line.cells.end(), replacement.begin() + (i-first)*columns);
+        auto dest = replacement.begin() + (i-first)*columns;
+        if (line.ascii.empty()) std::move(line.cells.begin(), line.cells.end(), dest);
+        else for (unsigned char ch : line.ascii) (dest++)->character = ch;
     }
     output.resize(first);
     if (alternate_) {
         std::vector<Cell> grid(static_cast<size_t>(columns)*rows);
         std::vector<uint16_t> alt_wraps(rows);
+        std::vector<uint8_t> alt_marks(rows);
+        std::copy_n(prompts_.begin(), std::min(rows, rows_), alt_marks.begin());
         for (int row = 0; row < std::min(rows, rows_); ++row) {
             auto dest = grid.begin() + static_cast<size_t>(row)*columns;
-            std::copy_n(cells_.begin() + static_cast<size_t>(row)*columns_, std::min(columns,columns_), dest);
+            std::copy_n(cells_.begin() + row_offset(row), std::min(columns,columns_), dest);
             int edge=columns-1;
             while (edge && dest[edge].continuation) --edge;
             if (edge+dest[edge].width>columns) std::fill(dest+edge,dest+columns,Cell{});
             if (columns_ == columns && row+1 < rows) alt_wraps[row] = wraps_[row];
         }
         cells_ = std::move(grid);
+        prompts_ = std::move(alt_marks);
         wraps_ = std::move(alt_wraps);
         primary_cells_ = std::move(replacement);
+        primary_prompts_ = std::move(new_marks);
         primary_wraps_ = std::move(new_wraps);
         wrap_pending_ = false;
     } else {
         cells_ = std::move(replacement);
+        prompts_ = std::move(new_marks);
         wraps_ = std::move(new_wraps);
     }
+    first_row_ = 0;
+    render_deadline_ = {};
     if (tracked_row) *tracked_row = std::clamp(tracked, 0, first);
     command.row = mapped_row;
     command.column = mapped_column;
     if (commands_[1].row >= rows || commands_[1].column > columns) commands_[1].row = -1;
-    scrollback_ = std::move(output);
+    scrollback_.swap(output);
     ++generation_;
     cx = static_cast<uint16_t>(cursor_x);
     cy = static_cast<uint16_t>(std::max(0, cursor_line - first));
@@ -1323,6 +1346,7 @@ void Terminal::change_title(std::wstring title)
 
 void Terminal::reset_osc()
 {
+    osc_kind_ = OscKind::Other;
     clipboard_started_ = clipboard_policy_ != ClipboardPolicy::Disabled;
     osc_overflow_ = false;
     // Drop extended hyperlink storage at BEL, ST or cancellation.
@@ -1331,23 +1355,43 @@ void Terminal::reset_osc()
     else osc_payload_.clear();
 }
 
+size_t Terminal::osc_limit() const
+{
+    switch (osc_kind_) {
+    case OscKind::Sized: return 4096;
+    case OscKind::Directory: return 4098;
+    case OscKind::Link: return 1024u * 1024;
+    case OscKind::Notice: return 8192u + 11;
+    case OscKind::Shell: return 16384;
+    case OscKind::Clipboard: return clipboard_started_ ? 1398104u + 512 : 512;
+    default: return 512;
+    }
+}
+
 void Terminal::append_osc(char32_t cp)
 {
-    const bool sized = osc_payload_.starts_with(U"66;");
-    const bool directory = osc_payload_.starts_with(U"7;");
-    const bool link = osc_payload_.starts_with(U"8;");
-    const bool notice = osc_payload_.starts_with(U"99;") || osc_payload_.starts_with(U"9;") || osc_payload_.starts_with(U"777;notify;");
     if ((cp < 32 || (cp >= 127 && cp < 160)) &&
-        !(notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
+        !(osc_kind_ == OscKind::Notice && (cp == U'\n' || cp == U'\r' || cp == U'\t'))) {
         clipboard_started_ = false;
-        if (sized || link || notice || directory || osc_payload_.starts_with(U"176;")) osc_overflow_ = true;
+        if (osc_kind_ == OscKind::Sized || osc_kind_ == OscKind::Link ||
+            osc_kind_ == OscKind::Notice || osc_kind_ == OscKind::Directory ||
+            osc_kind_ == OscKind::AppId) osc_overflow_ = true;
         return;
     }
-    const size_t limit = clipboard_started_ && osc_payload_.starts_with(U"52;") ? 1398104u + 512 :
-                         sized ? 4096 : directory ? 4098 : link ? 1024u * 1024 : notice ? 8192u + 11 :
-                         osc_payload_.starts_with(U"133;") ? 16384u : 512u;
-    if (osc_payload_.size() < limit) osc_payload_.push_back(cp);
-    else osc_overflow_ = true;
+    if (osc_payload_.size() >= osc_limit()) {
+        osc_overflow_ = true;
+        return;
+    }
+    osc_payload_.push_back(cp);
+    if (cp != U';' || osc_payload_.size() > 11) return;
+    if (osc_payload_ == U"66;") osc_kind_ = OscKind::Sized;
+    else if (osc_payload_ == U"7;") osc_kind_ = OscKind::Directory;
+    else if (osc_payload_ == U"8;") osc_kind_ = OscKind::Link;
+    else if (osc_payload_ == U"9;" || osc_payload_ == U"99;" || osc_payload_ == U"777;notify;")
+        osc_kind_ = OscKind::Notice;
+    else if (osc_payload_ == U"133;") osc_kind_ = OscKind::Shell;
+    else if (osc_payload_ == U"52;") osc_kind_ = OscKind::Clipboard;
+    else if (osc_payload_ == U"176;") osc_kind_ = OscKind::AppId;
 }
 
 void Terminal::set_colors(termole_color_defaults colors)
@@ -1904,7 +1948,7 @@ void Terminal::edit_rectangle(char32_t op)
             auto& cell = at(x + j, row);
             if (copy) cell = std::move(line[j]);
             else if (fill) {
-                cell = Cell{static_cast<char32_t>(param(0, 0)), foreground_, background_, attributes_};
+                cell = Cell{{static_cast<char32_t>(param(0, 0)), foreground_, background_, attributes_}};
                 cell.underline_color = underline_color_;
                 cell.link = link_;
                 cell.protected_cell = protected_;
@@ -2059,6 +2103,22 @@ void Terminal::print(char32_t codepoint)
         return;
     }
 
+    // Overwriting plain columns away from the margin needs no reflow or
+    // composition storage. Leave overlapping wide glyphs to place().
+    if (!wrap_pending_ && !insert_mode_ && cursor_column_ + width < line_limit()) {
+        Cell *dst = &at(cursor_column_, cursor_row_);
+        if (dst->width == 1 && !dst->continuation &&
+            (width == 1 || (width == 2 && dst[1].width == 1 && !dst[1].continuation))) {
+            write_head(*dst, codepoint, static_cast<uint8_t>(width), false);
+            if (width == 2) {
+                write_head(dst[1], 0, 1, false);
+                dst[1].continuation = true;
+            }
+            cursor_column_ += width;
+            last_printed_ = codepoint;
+            return;
+        }
+    }
     place(codepoint,width);
 }
 
@@ -2079,7 +2139,24 @@ void Terminal::repeat_character(int requested)
             return;
         }
     }
-    for (int i=0;i<count;++i) print(last_printed_);
+    int remaining = count;
+    while (remaining) {
+        if (last_printed_ >= 32 && last_printed_ < 127 && !wrap_pending_ &&
+            !insert_mode_ && !join_next_) {
+            const int run = std::min(remaining, line_limit() - cursor_column_ - 1);
+            Cell *dst = &at(cursor_column_, cursor_row_);
+            int n = 0;
+            while (n < run && dst[n].width == 1 && !dst[n].continuation) {
+                write_head(dst[n], last_printed_, 1, false);
+                ++n;
+            }
+            cursor_column_ += n;
+            remaining -= n;
+            if (!remaining) break;
+        }
+        print(last_printed_);
+        --remaining;
+    }
 }
 
 // Keep reference-count updates off the common path through a plain row.
@@ -2106,6 +2183,43 @@ inline void Terminal::write_head(Cell& cell, char32_t cp, uint8_t width, bool si
 
 size_t Terminal::input_ascii(std::string_view bytes,const char *&printable_end)
 {
+    if (state_ == State::CsiParam ||
+        (state_ == State::Escape && !bytes.empty() && bytes.front() == '[')) {
+        size_t n = 0;
+        if (state_ == State::Escape) {
+            start_csi();
+            ++n;
+        }
+        // Keep control bytes, cancellation and non-ASCII input on the decoder path.
+        while (n < bytes.size() && state_ == State::CsiParam) {
+            const unsigned char ch = bytes[n];
+            if (ch < 32 || ch >= 127) break;
+            handle_csi(ch);
+            ++n;
+        }
+        return n;
+    }
+    if (state_ == State::OscString || state_ == State::IgnoreString) {
+        // Keep command recognition and DCS validation at their scalar boundaries.
+        if (state_ == State::OscString && osc_payload_.size() < 11) return 0;
+        if (state_ == State::IgnoreString && dcs_ &&
+            (request_.empty() || request_.size() == 4096 || request_.size() == 4u*1024*1024)) return 0;
+        static const ascii_scan scan = ascii_scanner(SIMD_AUTO);
+        const size_t n = scan(bytes.data(), bytes.size());
+        if (state_ == State::IgnoreString) {
+            if (!dcs_) return n;
+            const size_t end = request_.size() < 4096 ? 4096 : 4u*1024*1024;
+            const size_t count = std::min(n, end - request_.size());
+            request_.append(bytes.data(), count);
+            return count;
+        }
+        const size_t limit = osc_limit();
+        const size_t room = limit - std::min(limit, osc_payload_.size());
+        const size_t count = std::min(n, room);
+        if (count) osc_payload_.append(bytes.data(), bytes.data() + count);
+        if (count < n) osc_overflow_ = true;
+        return n;
+    }
     // Leave margin handling, shift sequences and overlapping glyphs to input().
     if (state_!=State::Ground || wrap_pending_ || insert_mode_ || join_next_ ||
         charsets_.single || charsets_.sets[charsets_.active]!=U'B') return 0;
@@ -2130,9 +2244,19 @@ size_t Terminal::input_ascii(std::string_view bytes,const char *&printable_end)
     }
     if (bytes.data()<printable_end) {
         limit=std::min(limit,static_cast<size_t>(printable_end-bytes.data()));
+        // A scanned run has a single rendition. Reuse its text layer while
+        // retaining per-cell Sixel tiles and replacing any stale links.
+        CellText head{};
+        head.foreground=foreground_;
+        head.background=background_;
+        head.attributes=attributes_;
+        head.underline_color=underline_color_;
+        head.protected_cell=protected_;
         while (n<limit) {
             if (row[n].continuation || row[n].width!=1) break;
-            write_head(row[n],bytes[n],1,false);
+            head.character=bytes[n];
+            static_cast<CellText&>(row[n])=head;
+            if (row[n].link!=link_ || !row[n].combining.empty()) replace_extras(row[n],link_);
             ++n;
         }
     }
@@ -2299,6 +2423,39 @@ void Terminal::scroll_columns(int first, int lines, bool down)
     }
 }
 
+static void blank_cells(Cell *dst, size_t count, const Cell& empty)
+{
+    for (size_t i = 0; i < count; ++i) {
+        if (dst[i].has_extras()) dst[i] = empty;
+        else static_cast<CellText&>(dst[i]) = empty;
+    }
+}
+
+const Cell& Terminal::HistoryRow::operator[](size_t index) const
+{
+    if (ascii.empty()) return cells[index];
+    // Stable references for selection, search and reflow, without expanding a row.
+    static const auto plain = [] {
+        std::array<Cell,128> table{};
+        for (size_t i=0; i<table.size(); ++i) table[i].character = i;
+        return table;
+    }();
+    return plain[static_cast<unsigned char>(ascii[index])];
+}
+
+static bool pack_ascii(const Cell *cells, size_t count, char *out)
+{
+    for (size_t i=0; i<count; ++i) {
+        const Cell& c = cells[i];
+        if (c.character > 127 || c.width != 1 || c.continuation || c.sized ||
+            c.foreground != kColorDefault || c.background != kColorDefault ||
+            c.underline_color != kColorDefault || c.attributes || c.protected_cell ||
+            c.has_extras()) return false;
+        out[i] = static_cast<char>(c.character);
+    }
+    return true;
+}
+
 void Terminal::scroll_up(int lines)
 {
     if (lines <= 0) return;
@@ -2313,6 +2470,7 @@ void Terminal::scroll_up(int lines)
     if (!full_region) linearize_rows();
     const int previous_start = commands_[0].row;
     const auto previous_evicted = evicted_;
+    bool packed_single_row = false;
     if (full_region && !alternate_) {
         if (!history_limit_) evicted_ += lines;
         for (int row = 0; history_limit_ && row < lines; ++row) {
@@ -2330,12 +2488,29 @@ void Terminal::scroll_up(int lines)
             }
             // Only reuse equal lengths: short lines should not keep wide buffers.
             // Grow the deque before transferring any live cell contents.
-            if (scrollback_.size() == history_limit_ &&
-                scrollback_.front().cells.size() == static_cast<size_t>(end - first)) {
+            const size_t count = static_cast<size_t>(end - first);
+            char packed[kMaxColumns];
+            if (count && count <= sizeof packed && pack_ascii(&*first, count, packed)) {
+                packed_single_row = lines == 1;
+                if (scrollback_.size() == history_limit_ && scrollback_.front().ascii.size() == count) {
+                    auto& line = scrollback_.emplace_back();
+                    line.ascii.swap(scrollback_.front().ascii);
+                    std::copy_n(packed, count, line.ascii.begin());
+                } else {
+                    scrollback_.push_back({{}, 0, false, std::string(packed, count)});
+                }
+                scrollback_.back().wrapped = wraps_[row];
+                scrollback_.back().prompt = prompts_[row] != 0;
+            } else if (scrollback_.size() == history_limit_ &&
+                scrollback_.front().cells.size() == count) {
                 auto& line = scrollback_.emplace_back();
                 line.cells.swap(scrollback_.front().cells);
                 // Moving a suffix now releases the old shared contents.
-                std::move(first,end,line.cells.begin());
+                auto dst = line.cells.begin();
+                for (auto src = first; src != end; ++src, ++dst) {
+                    if (src->has_extras() || dst->has_extras()) *dst = std::move(*src);
+                    else static_cast<CellText&>(*dst) = *src;
+                }
                 line.wrapped = wraps_[row];
                 line.prompt = prompts_[row] != 0;
             } else {
@@ -2358,9 +2533,13 @@ void Terminal::scroll_up(int lines)
         const auto empty = blank();
         for (int row = 0; row < lines; ++row) {
             const size_t begin = row_offset(row);
-            for (size_t col = 0; col < stride; ++col) {
-                auto& cell = cells_[begin + col];
-                cell = empty;
+            // Both the packed prefix and the trimmed suffix have already
+            // been checked for links, tiles and combining marks.
+            if (packed_single_row) {
+                Cell *dst = cells_.data() + begin;
+                for (size_t i=0; i<stride; ++i) static_cast<CellText&>(dst[i]) = empty;
+            } else {
+                blank_cells(cells_.data() + begin, stride, empty);
             }
         }
         first_row_ = static_cast<uint16_t>((first_row_ + lines) % rows_);
@@ -2850,7 +3029,7 @@ const Cell& Terminal::document_cell(int row, int column) const
     int history = static_cast<int>(scrollback_line_count());
     if (row < 0 || column < 0 || column >= columns_ || row >= history + rows_) return empty;
     if (row < history) {
-        const auto& line = scrollback_[row].cells;
+        const auto& line = scrollback_[row];
         return static_cast<size_t>(column) < line.size() ? line[column] : empty;
     }
     return cells_[row_offset(row - history) + column];
@@ -2950,10 +3129,9 @@ std::string Terminal::text(int offset) const
     for (uint16_t row = 0; row < rows_; ++row) {
         const int absolute = top + row;
         const auto wrap = document_wrap(absolute);
-        const auto* cells = absolute < history ? scrollback_[absolute].cells.data() :
-            cells_.data() + row_offset(absolute - history);
-        const size_t count = absolute < history ? scrollback_[absolute].cells.size() : columns_;
-        std::string line = line_text(cells, wrap ? wrap : count, !wrap);
+        std::string line = absolute < history
+            ? line_text(scrollback_[absolute], wrap ? wrap : scrollback_[absolute].size(), !wrap)
+            : line_text(cells_.data() + row_offset(absolute - history), wrap ? wrap : columns_, !wrap);
         if (!line.empty()) last_content_row = static_cast<int>(row);
         rows.push_back(std::move(line));
     }
@@ -2974,7 +3152,7 @@ std::string Terminal::scrollback_text() const
     for (size_t index = 0; index < scrollback_line_count(); ++index) {
         if (index && !scrollback_[index - 1].wrapped) result.push_back('\n');
         const auto& row = scrollback_[index];
-        result += line_text(row.cells.data(), row.wrapped ? row.wrapped : row.cells.size(), !row.wrapped);
+        result += line_text(row, row.wrapped ? row.wrapped : row.size(), !row.wrapped);
     }
     return result;
 }

@@ -62,4 +62,19 @@ int main()
     char buf[256];
     CHECK(!termole_vt_text(vt,buf,sizeof buf,nullptr) && lower+lower+upper==buf);
     termole_vt_free(vt);
+
+    // Compare single-byte decoding with SIMD runs split around both limits.
+    const std::string data(8192,'x');
+    const std::string stream =
+        "\033]6;" + data + "\aA\033]6;" + data + "\033\\B" +
+        "\033]6;" + data + "\030C\033]6;" + data + "\032D" +
+        "\033_" + data + "\033\\E\033P$" + data + "\033\\F" +
+        "\033]6;" + data + "\xc2\x9c" "G\033]66;w=1;H\a";
+    for (size_t chunk : {1u, 11u, 31u, 511u, 512u, 513u, 4095u, 4096u, 4097u, 65536u}) {
+        CHECK(!termole_vt_create(80,3,&vt));
+        for (size_t pos=0; pos<stream.size(); pos+=chunk)
+            CHECK(!feed(std::string_view(stream).substr(pos,chunk)));
+        CHECK(!termole_vt_text(vt,buf,sizeof buf,nullptr) && std::string_view(buf)=="ABCDEFGH");
+        termole_vt_free(vt);
+    }
 }

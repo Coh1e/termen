@@ -14,6 +14,26 @@ public:
     bool pending() const { return state_.remaining != 0; }
     bool next(const char*& data, size_t& size, uint32_t& cp)
     {
+        // Whole ASCII and ordinary three-byte BMP sequences are common in
+        // terminal output. Keep split input and validation edges in the decoder.
+        if (size && !pending()) {
+            const auto *s = reinterpret_cast<const unsigned char*>(data);
+            if (s[0] < 0x80) {
+                cp = s[0];
+                ++data;
+                --size;
+                state_.malformed = false;
+                return true;
+            }
+            if (size >= 3 && s[0] >= 0xe1 && s[0] <= 0xec &&
+                (s[1] & 0xc0) == 0x80 && (s[2] & 0xc0) == 0x80) {
+                cp = ((s[0] & 15) << 12) | ((s[1] & 63) << 6) | (s[2] & 63);
+                data += 3;
+                size -= 3;
+                state_.malformed = false;
+                return true;
+            }
+        }
         return termole_utf8_next(&state_, &data, &size, &cp);
     }
 
