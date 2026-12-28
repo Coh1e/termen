@@ -95,8 +95,15 @@ fullscreen='F7'
         try {
             if (!$proc.WaitForExit(12000)) { throw 'reload timeout' }
             $err=$proc.StandardError.ReadToEnd()
-            if ($proc.ExitCode -ne $Code -or !$err.Contains($Reason)) { throw "reload $Items returned $($proc.ExitCode) $err" }
+            if ($proc.ExitCode -ne $Code -or ($Reason -and $err -cne "termole: $Reason`n") -or (!$Code -and $err)) {
+                throw "reload $Items returned $($proc.ExitCode) stderr=$([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($err)))"
+            }
         } finally { $proc.Dispose() }
+    }
+    function Assert-LiveDiagnostic($Client,[string]$Reason) {
+        $line=$Client.StandardError.ReadLineAsync()
+        if (!$line.Wait(3000)) { throw "missing live diagnostic $Reason" }
+        if ($line.Result -cne "termole: reload failed ($Reason)") { throw "expected $Reason, got $($line.Result)" }
     }
     function Assert-ReloadTitle([string]$Title,[int]$Owner) {
         for ($i=0;$i -lt 150 -and [HostedProbe]::Owner($Title) -ne $Owner;++$i) { Start-Sleep -Milliseconds 20 }
@@ -129,18 +136,31 @@ fullscreen='F7'
         Set-ReloadFile b 2
         Set-Content "$root/$key.toml" '[main'
         Assert-Reload @($target) 1 ReloadFailed
+        $line=$clients[$(if ($key -eq 'a') {1} else {2})].StandardError.ReadLineAsync()
+        if (!$line.Wait(3000) -or $line.Result -cnotlike 'termole: TOML:*') { throw 'missing syntax diagnostic' }
         Assert-ReloadTitle "atomic-$target-a-1" $server.Id
         Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     }
+    Set-Content "$root/b.toml" "[main]`nunknown-key=true"
+    Assert-Reload @($target) 1 ReloadFailed
+    Assert-LiveDiagnostic $clients[2] UnknownSetting
+    Set-Content "$root/b.toml" "[url]`nlaunch='invalid.exe'"
+    Assert-Reload @($target) 1 ReloadFailed
+    Assert-LiveDiagnostic $clients[2] InvalidCommand
+    Assert-ReloadTitle "atomic-$target-a-1" $server.Id
+    Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     Set-Content "$root/b.toml" "[main]`nletter-spacing=32767"
     Assert-Reload @($target) 1 ReloadFailed
+    Assert-LiveDiagnostic $clients[2] FontMetrics
     Assert-ReloadTitle "atomic-$target-a-1" $server.Id
     Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     Set-ReloadFile b 2
     $originalWriter=[IO.File]::ReadAllBytes("$root/a.js")
-    foreach ($candidate in (Get-Content "$PSScriptRoot/hosted_rejections.txt" -Encoding utf8)) {
+    foreach ($case in (Get-Content "$PSScriptRoot/hosted_rejections.txt" -Encoding utf8)) {
+        $reason,$candidate=$case -split '\|',2
         Set-Content "$root/a.js" $candidate -Encoding utf8
         Assert-Reload @($target) 1 ReloadFailed
+        Assert-LiveDiagnostic $clients[1] $reason
         Assert-ReloadTitle "atomic-$target-a-1" $server.Id
         Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     }
@@ -757,5 +777,12 @@ exit 21
             $p.Dispose()
         }
     }
-    [IO.Directory]::Delete($root,$true)
+    # A canceled client can exit before its ConPTY child releases the cwd.
+    for ($attempt=0; ; ++$attempt) {
+        try { [IO.Directory]::Delete($root,$true); break }
+        catch [IO.IOException] {
+            if ($attempt -ge 40) { throw }
+            Start-Sleep -Milliseconds 50
+        }
+    }
 }

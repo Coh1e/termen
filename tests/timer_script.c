@@ -59,7 +59,8 @@ int main(void)
         if (i==1) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation\n"));
         if (i==2) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: detached callback\n"));
         if (i==3) CHECK(!*diagnostic);
-        if (i==3) app_log_route(NULL,NULL);
+        if (i==4 || i==5) CHECK(!strcmp(diagnostic,"termole: script callback failed (ScriptTimeout)\n"));
+        if (i==5) app_log_route(NULL,NULL);
         enum script_update update=script_take(host,&next);
         CHECK(!sends);
         if (changes[i]) {

@@ -814,7 +814,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 script_close(replacement);
                 if (change_id) set_window_app_id(window,current.app_id);
                 if (remote) reload_done(&request,false);
-                if (!rejected) app_log(APP_ERROR,"termole: could not reload font\n");
+                if (!rejected) app_log(APP_ERROR,"termole: reload failed (FontMetrics)\n");
                 continue;
             }
             if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)

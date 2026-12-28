@@ -1,4 +1,5 @@
 #include "ipc/share.h"
+#include "common/diagnostic.h"
 #include "ipc/local_transport.h"
 #include "ipc/session_protocol.h"
 #include <array>
@@ -313,7 +314,7 @@ try {
         close_local(handle);
     }
     if (reply==success) return 0;
-    std::fprintf(stderr,"termole: %s\n",reply==missing ? "WindowNotFound" :
-                 reply==no_source ? "NoConfigSource" : "ReloadFailed");
+    app_log(APP_ERROR,"termole: %s\n",reply==missing ? "WindowNotFound" :
+            reply==no_source ? "NoConfigSource" : "ReloadFailed");
     return 1;
 } catch (...) { return 1; }

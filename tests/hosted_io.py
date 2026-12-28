@@ -53,7 +53,17 @@ def check_reload(root, env, server):
 
     def reload_pid(code, message=b""):
         result = sp.run([exe, "reload", pid], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
-        assert result.returncode == code and message in result.stderr, result
+        expected = b"termole: " + message + b"\n" if message else b""
+        assert result.returncode == code and result.stderr == expected, result
+
+    def diagnostic(index, expected):
+        stream = clients[index].stderr
+        assert select.select([stream], [], [], 3)[0], expected
+        line = stream.readline()
+        if expected == "TOML":
+            assert line.startswith(b"termole: TOML:"), line
+        else:
+            assert line == f"termole: reload failed ({expected})\n".encode(), (expected, line)
 
     def config(key, version):
         label = "awaiting-peer" if key == "b" else f"atomic-{key}-{version}"
@@ -82,7 +92,7 @@ def check_reload(root, env, server):
                 args += ["-c", key + ".toml", "--script", key + ".js"]
             clients.append(sp.Popen(args + ["--", "/bin/sh", "-c",
                 "touch reload-ready; while [ ! -f end-reload ]; do sleep .05; done; exit 47"],
-                cwd=root, env=env))
+                cwd=root, env=env, stderr=sp.PIPE))
             if not key:
                 for _ in range(200):
                     if (root / "reload-ready").exists():
@@ -95,17 +105,28 @@ def check_reload(root, env, server):
             config("b", 2)
             (root / (bad + ".toml")).write_text("[main")
             reload_pid(1, b"ReloadFailed")
+            diagnostic(1 if bad == "a" else 2, "TOML")
             wait_titles(1)
+        (root / "b.toml").write_text("[main]\nunknown-key=true")
+        reload_pid(1, b"ReloadFailed")
+        diagnostic(2, "UnknownSetting")
+        (root / "b.toml").write_text("[url]\nlaunch='invalid.exe'")
+        reload_pid(1, b"ReloadFailed")
+        diagnostic(2, "InvalidCommand")
+        wait_titles(1)
         (root / "b.toml").write_text("[main]\nletter-spacing=32767")
         reload_pid(1, b"ReloadFailed")
+        diagnostic(2, "FontMetrics")
         wait_titles(1)
         config("b", 2)
         writer_path = root / "a.js"
         original = writer_path.read_bytes()
         cases = Path(__file__).with_name("hosted_rejections.txt").read_text(encoding="utf-8")
-        for candidate in cases.splitlines():
+        for case in cases.splitlines():
+            reason, candidate = case.split("|", 1)
             writer_path.write_text(candidate, encoding="utf-8")
             reload_pid(1, b"ReloadFailed")
+            diagnostic(1, reason)
             wait_titles(1)
         writer_path.write_bytes(original)
         resume = Path(__file__).with_name("hosted_resume.js").resolve()

@@ -1397,7 +1397,9 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
     if (!JS_IsException(result)) {
         while ((pending = termole_context_job(ctx,0)) > 0) {
             if (interrupt_eval(rt, JS_GetRuntimeOpaque(rt))) {
-                app_log(APP_ERROR,"termole: startup script timed out\n");
+                script_host *host=JS_GetContextOpaque(ctx);
+                app_log(APP_ERROR,host->evaluating_reload ? "termole: reload failed (ScriptTimeout)\n" :
+                                                           "termole: startup script timed out\n");
                 JS_FreeValue(ctx, result);
                 return false;
             }
@@ -1407,7 +1409,11 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_PromiseState(ctx, result) == JS_PROMISE_REJECTED) {
         JSValue exception = pending < 0 ? JS_GetException(ctx) :
             JS_IsException(result) ? JS_GetException(ctx) : JS_PromiseResult(ctx, result);
-        report_error(ctx,exception);
+        script_host *host=JS_GetContextOpaque(ctx);
+        if (host->evaluating_reload && interrupt_eval(rt,JS_GetRuntimeOpaque(rt))) {
+            JS_FreeValue(ctx,exception);
+            app_log(APP_ERROR,"termole: reload failed (ScriptTimeout)\n");
+        } else report_error(ctx,exception);
         ok = false;
     } else if (JS_PromiseState(ctx, result) == JS_PROMISE_PENDING) {
         app_log(APP_ERROR,"termole: unresolved startup promise\n");
@@ -1540,7 +1546,11 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
         JS_FreeValue(ctx,arg);
     }
     bool ok=!JS_IsException(result);
-    if (!ok) report_error(ctx,JS_GetException(ctx));
+    if (!ok) {
+        JSValue error=JS_GetException(ctx);
+        if (now_ms()>=host->runtime->deadline) JS_FreeValue(ctx,error);
+        else report_error(ctx,error);
+    }
     JS_FreeValue(ctx,result);
     while (now_ms()<host->runtime->deadline) {
         int pending=termole_context_job(ctx,0);
@@ -1552,7 +1562,7 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     }
     if (now_ms()>=host->runtime->deadline) {
         discard_jobs(ctx);
-        app_log(APP_ERROR,"termole: script callback timed out\n");
+        app_log(APP_ERROR,"termole: script callback failed (ScriptTimeout)\n");
         ok=false;
     }
     if (!check_rejections(host,ok)) ok=false;

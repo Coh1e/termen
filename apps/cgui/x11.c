@@ -1386,7 +1386,7 @@ static int window_entry(int argc, char **argv)
                     script_close(replacement);
                     release_font(&candidate);
                     if (remote) reload_done(&transaction,false);
-                    if (!valid) app_log(APP_ERROR,"termole: could not reload font\n");
+                    if (!valid) app_log(APP_ERROR,"termole: reload failed (FontMetrics)\n");
                     continue;
                 }
                 grid_layout next_grid=grid_active(next.layout,fullscreen,maximized);

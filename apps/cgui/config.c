@@ -1412,6 +1412,7 @@ typedef struct {
     char *sources[MAX_FILES];
     size_t count, files, bytes;
     const char *theme;
+    bool reloading;
 } config_loader;
 
 static bool load_file(config_loader *loader, FILE *file, const config_char *path, unsigned depth);
@@ -1556,7 +1557,7 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
 }
 
 /* The loader and override path both own an unpublished candidate. */
-static bool apply_table(toml_datum_t root, startup_config *next,const char *source)
+static bool apply_table(toml_datum_t root, startup_config *next,const char *source,bool reloading)
 {
     bool ok = true;
     for (int i = 0; ok && i < root.u.tab.size; ++i) {
@@ -1728,7 +1729,13 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
             if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
                 strlen(val.u.s) != (size_t)val.u.str.len ||
                 !config_assign(next, section, key, val.u.s)) {
-                app_log(APP_ERROR,"termole: invalid or unsupported option %s.%s\n", section, key);
+                // Boolean options have no value parser. A boolean that no
+                // handler accepts is not a supported switch for this section.
+                if (reloading && val.type==TOML_BOOLEAN)
+                    app_log(APP_ERROR,"termole: reload failed (UnknownSetting)\n");
+                else if (reloading && !strcmp(section,"url") && !strcmp(key,"launch"))
+                    app_log(APP_ERROR,"termole: reload failed (InvalidCommand)\n");
+                else app_log(APP_ERROR,"termole: invalid or unsupported option %s.%s\n", section, key);
                 ok = false;
                 break;
             }
@@ -1743,7 +1750,7 @@ static bool finish_load(config_loader *loader, bool ok, const startup_config *ba
     if (next) *next=*base;
     else ok=false;
     for (size_t i = 0; i < loader->count; ++i) {
-        if (ok) ok = apply_table(loader->layers[i].toptab, next,loader->sources[i]);
+        if (ok) ok = apply_table(loader->layers[i].toptab, next,loader->sources[i],loader->reloading);
         free(loader->sources[i]);
         toml_free(loader->layers[i]);
     }
@@ -1775,26 +1782,27 @@ bool config_import_paths(startup_config *out,const char *const *paths,size_t cou
     return finish_load(loader, ok, out, out,false);
 }
 
-static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out)
+static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out,bool reloading)
 {
     config_loader *loader = calloc(1, sizeof(*loader));
     if (!loader) return false;
     loader->theme = "colors-dark";
+    loader->reloading=reloading;
     bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
     return finish_load(loader, ok, &defaults, out,path==NULL);
 }
 
 bool config_read(FILE *file, startup_config *out)
 {
-    return read_config(file,NULL,NULL,out);
+    return read_config(file,NULL,NULL,out,false);
 }
 
 bool config_read_text(const char *text, startup_config *out)
 {
-    return read_config(NULL,NULL,text,out);
+    return read_config(NULL,NULL,text,out,false);
 }
 
-static int read_path(const config_char *path, bool optional, startup_config *out)
+static int read_path(const config_char *path, bool optional, startup_config *out,bool reloading)
 {
 #ifdef _WIN32
     FILE *file = _wfopen(path, L"rb");
@@ -1806,13 +1814,13 @@ static int read_path(const config_char *path, bool optional, startup_config *out
         perror("termole: configuration");
         return -1;
     }
-    bool ok = read_config(file, path, NULL, out);
+    bool ok = read_config(file, path, NULL, out,reloading);
     if (ok) out->file_loaded = true;
     fclose(file);
     return ok ? 1 : -1;
 }
 
-static int read_default(const config_char *base, const config_char *suffix, startup_config *out)
+static int read_default(const config_char *base, const config_char *suffix, startup_config *out,bool reloading)
 {
     if (!config_path_absolute(base)) return 0;
     size_t n = path_len(base), m = path_len(suffix) + 1;
@@ -1820,14 +1828,14 @@ static int read_default(const config_char *base, const config_char *suffix, star
     if (!path) return -1;
     memcpy(path, base, n * sizeof(*path));
     memcpy(path + n, suffix, m * sizeof(*path));
-    int result = read_path(path, true, out);
+    int result = read_path(path, true, out,reloading);
     free(path);
     return result;
 }
 
-bool config_load(const config_char *path, startup_config *out)
+static bool load_settings(const config_char *path, startup_config *out,bool reloading)
 {
-    if (path) return read_path(path, false, out) == 1;
+    if (path) return read_path(path, false, out,reloading) == 1;
     const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
     const config_char *suffix = PATH_TEXT("/termole/termole.toml");
     if (!config_path_absolute(root)) {
@@ -1835,12 +1843,17 @@ bool config_load(const config_char *path, startup_config *out)
         if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
         suffix = PATH_TEXT("/.config/termole/termole.toml");
     }
-    int result = read_default(root, suffix, out);
+    int result = read_default(root, suffix, out,reloading);
 #ifdef _WIN32
-    if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termole/termole.toml", out);
+    if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termole/termole.toml", out,reloading);
 #endif
     if (!result) *out = defaults;
     return result >= 0;
+}
+
+bool config_load(const config_char *path, startup_config *out)
+{
+    return load_settings(path,out,false);
 }
 
 bool config_prepare(const config_char *path, const config_char *script,
@@ -1973,7 +1986,7 @@ static bool apply_override(startup_config *cfg,char *item)
         int len=snprintf(text,sizeof text,"%s.%s=%s",table_name,key,literal);
         if (len<=0 || len>=(int)sizeof text) return false;
         toml_result_t parsed=toml_parse(text,len);
-        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL);
+        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL,false);
         toml_free(parsed);
     }
     config_set_theme(cfg,light);
@@ -2000,7 +2013,7 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
                          const config_char *const *items, size_t count)
 {
     startup_config candidate;
-    if (!config_load(path, &candidate)) return false;
+    if (!load_settings(path,&candidate,previous!=NULL)) return false;
     if (previous && previous->file_loaded && !candidate.file_loaded) {
         app_log(APP_ERROR,"termole: configuration disappeared, keeping previous settings\n");
         return false;
