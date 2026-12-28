@@ -45,6 +45,8 @@ Linux rc404 在进入控制脚本前等待 cat 管道退出超过 5 秒，原因
 
 9af3eb5 干净导出 rc425-check.log 504 个文件一致。rc426soft-win.log 主套件 173/175，含 WSL、Clink、PowerShell 历史和 fastfetch 两种输出。rc426soft-editors.log 6/6。离屏恢复在私有桌面失败，同一程序在隐藏 Sandbox 的 rc426soft-desktop 通过。另一项 t25_pipe_e2e 使用旧 C 档案 [pipe.scrollback]，误收历史及屏幕共 30 行，预期仅前 20 行。已按旧档案与现代绑定分流，保留两套原断言。修复工作区 rc427.log 3/3，rc428.log 旧 Zig 独立与托管八份快照逐字节通过。9af3eb5 不能作为最终候选。
 
+a91a770 干净导出 rc429-check.log 504 个文件一致。Linux rc430.log 127/128，rc431 解包 12/12，包 SHA256 为 302478d81b84e52b53581348c8bf10bab6d274e50e5ed9a59f350861690b9b27。rc438 复现 x11_modified_compose 的 BadWindow。rc439-orig.log 证实独立 Xvfb 未映射 F13–F24，第 103 字节不符导致子进程先退出。组合键夹具改用与 x11_keys 相同的私有键位映射，全部字节断言保留。rc440.log 在同一候选程序上两种模式各过 5 轮。保留原失败及定向补验结果。
+
 ### 本轮选择复核
 
 以本地 foot 1.28.0 源码核对可对应行为，只参考设计。保留原测试和失败记录，优先级不改变隔离、授权与发布门槛。

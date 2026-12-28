@@ -298,7 +298,7 @@ int main(int argc, char **argv)
     /* Xvfb's default evdev map assigns media keys to the physical F13–F24
        slots. Give the private server a real extended keyboard before startup. */
     Display *keymap=NULL;
-    if (raw && !layout && !compose) {
+    if (raw && !layout) {
         if (!getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(keymap=XOpenDisplay(NULL))) return 65;
         KeySym extended[12];
         for (int i=0;i<12;++i) extended[i]=XK_F13+i;
