@@ -731,6 +731,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc98 GL 按图集世代和实例差异计算新旧覆盖行，局部裁剪并使用 GLX_MESA_copy_sub_buffer。rc98b 局部哨兵保留后，首个差异在 (2,2) 的 24 位图像填充字节，测试改为恢复原始 4 字节并保留全图 memcmp。Readline 初次失败时 Bash 输出含 echo done，原测试再跑 20 次未复现。改按提示符编号同步，保留 Ctrl+R、取消、历史顺序和退出码断言。rc98c 14/14，rc98e 局部更新与 Ctrl+R 各 20/20。WSLg rc98hw-1329 透明及 fastfetch 两项通过，rc98lat-1823 23 次外部观测，24 次局部提交、6 次整窗交换，无软件回放。Windows rc98-editor 临时目录隔离后 6/6。
 
+  - rc98full 127/129，配置重载时 GLX 窗口已缩小，ConfigureNotify 尚未送达，按旧高度做局部提交引发 MIT-SHM BadValue。请求调整及收到尺寸变化时强制整窗更新。rc99a 16/16、rc99glfull 实验版 129/129。Windows 实验版 rc97full 171 直接通过，11 失败、2 跳过。旧输入 223.41 秒通过。rc99hw 隔离桌面 AMD vGPU 正常窗口 27 次成功提交，无 GDI，创建、图集和提交故障分别回放 2/8/8 帧再成功提交 26/18/18 帧。字体、WARP 和硬件恢复通过，合成第一轮 case 3 失败后两轮通过，backdrop=1。两套 T22 及 fzf 嵌入捕获仍失败。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

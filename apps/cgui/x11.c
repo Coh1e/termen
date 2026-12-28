@@ -1340,6 +1340,9 @@ static int window_entry(int argc, char **argv)
                     int width=cols*candidate.font.width+grid_horizontal(next.layout);
                     int height=rows*candidate.font.height+grid_vertical(next.layout);
                     if (width<=65535 && height<=65535) {
+                        // A GLX drawable can resize before ConfigureNotify.
+                        // Never copy a band using the previous drawable height.
+                        exposed=true;
                         XResizeWindow(d,win,width,height);
                         c=cols;
                         r=rows;
@@ -1466,6 +1469,7 @@ static int window_entry(int argc, char **argv)
             if (e.type == Expose && e.xexpose.window==win) exposed=dirty=true;
             if (e.type == ConfigureNotify) {
                 if (w != e.xconfigure.width || h != e.xconfigure.height) {
+                    exposed=true;
                     paste.pressed=paste.button=0;
                     paste.accept=false;
                     uint32_t delay = fullscreen || maximized ? 0 : options.config.layout.delay_ms;
