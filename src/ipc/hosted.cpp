@@ -374,16 +374,21 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
 
 int launch(int argc,share_char **argv,bool local=false)
 {
-    if (argc<2) return 2;
+    // Report only local argument errors. A launched child may also exit with 2.
+    auto invalid=[local]() {
+        if (!local) std::fputs("Usage: termole --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [OPTIONS] -- PROGRAM [ARGS...]\n",stderr);
+        return 2;
+    };
+    if (argc<2) return invalid();
     uint32_t pid=0;
     for (auto c:Text(argv[0])) {
-        if (c<'0' || c>'9' || pid>(UINT32_MAX-(c-'0'))/10) return 2;
+        if (c<'0' || c>'9' || pid>(UINT32_MAX-(c-'0'))/10) return invalid();
         pid=pid*10+c-'0';
     }
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,local)) return 2;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,local)) return invalid();
     Text payload;
     if (forward) {
         payload.push_back(0);

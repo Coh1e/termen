@@ -677,10 +677,17 @@ TERMOLE_VALUE='中文=a=b'
         throw "detached process lost, server exited=$($server.HasExited), children=$($children.Name), files=$((Get-ChildItem $work).Name)"
     }
     foreach ($bad in @(@('--no-wait','--','missing-termole-18b77.exe'),
-                       @('-N','--pipe','--','cmd.exe','/d','/c','exit 0'))) {
+                       @('-e'), @('-N','--pipe','--','cmd.exe','/d','/c','exit 0'))) {
         $probe = Start-HostedProbe (@('--client',"$($server.Id)") + $bad)
         $clients += $probe
         if (!$probe.WaitForExit(3000) -or !$probe.ExitCode) { throw "accepted $bad" }
+        if ($bad[0] -ne '--no-wait' -and ($probe.ExitCode -ne 2 -or $probe.StandardOutput.ReadToEnd() -or
+            !$probe.StandardError.ReadToEnd().StartsWith('Usage: termole --client PID '))) { throw "missing client usage for $bad" }
+    }
+    $two = Start-HostedProbe @('--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 2')
+    $clients += $two
+    if (!$two.WaitForExit(5000) -or $two.ExitCode -ne 2 -or $two.StandardError.ReadToEnd()) {
+        throw 'child status 2 misreported as client usage'
     }
     $wire = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--stderr','-E',
         '--','powershell.exe','-NoProfile','-NonInteractive','-Command',

@@ -651,10 +651,17 @@ sys.exit(12 if input() == 'exit' else 13)
         else:
             raise AssertionError("detached process lost")
         for bad in (["-N", "--", "missing-termole-18b77"],
-                    ["--pipe", "--pipe", "/bin/true"],
+                    ["-e"], ["--pipe", "--pipe", "/bin/true"],
                     ["--pipe", "--stderr", "--stderr", "/bin/true"],
                     ["--pipe", "-N", "--", "/bin/true"]):
-            assert sp.run(prefix + bad, cwd=root, env=env, timeout=3).returncode != 0
+            rejected = sp.run(prefix + bad, cwd=root, env=env, timeout=3, capture_output=True)
+            assert rejected.returncode != 0
+            if bad[0] != "-N":
+                assert rejected.returncode == 2 and not rejected.stdout
+                assert rejected.stderr.startswith(b"Usage: termole --client PID ")
+        two = sp.run(prefix + ["--", "/bin/sh", "-c", "exit 2"], cwd=root, env=env,
+                     timeout=5, capture_output=True)
+        assert two.returncode == 2 and not two.stderr
         wire = sp.Popen(prefix + ["--pipe", "--stderr", "-E", "--", sys.executable, "-c",
                         "import os,sys; os.write(1,b'\\xff'); "
                         "sys.stdout.buffer.write(sys.stdin.buffer.read()); "
