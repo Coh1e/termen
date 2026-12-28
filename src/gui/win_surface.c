@@ -91,6 +91,21 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
         NULL,0,D3D11_SDK_VERSION,&desc,&s->chain,&s->device,NULL,&s->context);
     if (FAILED(hr)) return hr;
     s->driver=driver;
+#ifdef TERMOLE_RENDER_TRACE
+    IDXGIDevice *dxgi=NULL;
+    IDXGIAdapter *adapter=NULL;
+    DXGI_ADAPTER_DESC info;
+    if (SUCCEEDED(ID3D11Device_QueryInterface(s->device,&IID_IDXGIDevice,(void **)&dxgi))) {
+        if (SUCCEEDED(IDXGIDevice_GetAdapter(dxgi,&adapter))) {
+            if (SUCCEEDED(IDXGIAdapter_GetDesc(adapter,&info))) {
+                TRACE_TIME(id);
+                TRACE_SPAN("dxgi_adapter",id,id,((uint64_t)info.VendorId<<32)|info.DeviceId);
+            }
+            IDXGIAdapter_Release(adapter);
+        }
+        IDXGIDevice_Release(dxgi);
+    }
+#endif
     IDXGISwapChain_QueryInterface(s->chain,&IID_IDXGISwapChain1,(void **)&s->partial);
     IDXGIFactory *factory=NULL;
     hr=IDXGISwapChain_GetParent(s->chain,&IID_IDXGIFactory,(void **)&factory);

@@ -1,5 +1,6 @@
 #include "common/diagnostic.h"
 #include "common/render_batch.h"
+#include "common/render_trace.h"
 #include "common/win_pipe_caller.h"
 #include "session/view_notify.h"
 #include "main.h"
@@ -645,6 +646,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 DWORD wait=MsgWaitForMultipleObjectsEx(count+requests,handles,
                                                        (DWORD)script_wait(host,INT32_MAX),QS_ALLINPUT,MWMO_INPUTAVAILABLE);
                 if (waiting && wait==WAIT_OBJECT_0) {
+                    TRACE_TIME(wake);
+                    TRACE_SPAN("batch_wake",wake,wake,0);
                     waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));
                     if (!waiting && IsWindow(canvas)) {
 #ifdef TERMOLE_GPU_GLYPHS
@@ -665,6 +668,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             } else if (GetMessageW(&message,NULL,0,0)<=0) break;
         }
         if (message.hwnd==canvas && message.message==TERMOLE_VIEW_OUTPUT) {
+            TRACE_TIME(output);
+            TRACE_SPAN("output_notice",output,output,0);
             waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));
             if (waiting) continue;
         }

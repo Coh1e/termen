@@ -2004,6 +2004,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_CHAR:
         if (view) {
+            TRACE_TIME(received);
+            TRACE_SPAN("char_dispatch",received,received,0);
             if (view->sent_pipe_key && (InSendMessageEx(NULL)&ISMEX_SEND)) {
                 unsigned key=view->sent_pipe_key;
                 view->sent_pipe_key=0;

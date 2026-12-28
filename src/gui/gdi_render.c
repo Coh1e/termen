@@ -814,7 +814,12 @@ static const uint32_t *draw_text(termole_gdi_renderer *renderer, const termole_c
     unsigned style = bold | (italic << 1);
     font_family *family = select_family(renderer, points, count, style);
     if (count==1 && !font_control(points[0])) {
-        const uint32_t *ink=natural_glyph(renderer,family,points[0],0xffffff,0);
+        // A coverage mask is the same natural run drawn white on black.
+        // Reuse it across cells and color changes instead of synchronizing
+        // the Direct2D DC for every occurrence of a glyph.
+        const uint32_t *ink=cell->codepoint_count==1 && cell->codepoints[0]==points[0] && points[0]<0x1f000
+            ? opaque_glyph(renderer,cell,0xffffff,0)
+            : natural_glyph(renderer,family,points[0],0xffffff,0);
         if (ink) return ink;
     }
     HFONT font = family->handle;
