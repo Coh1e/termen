@@ -82,6 +82,12 @@ static int registry_test(void)
         CHECK(mode==(i%2 ? START_WINDOWED : START_FULLSCREEN));
     }
     CHECK(!script_window_take(&remote,&mode));
+    peer.send=capture;
+    CHECK(script_queue(host,"reload",10,2));
+    script_tick(host,&peer);
+    CHECK(used==3 && !memcmp(sent,"1ok",3));
+    used=1;
+    script_clear_server(remote.id);
     peer.info=unavailable;
     script_tick(NULL,&peer);
     CHECK(script_queue(host,"ready",20,2));
@@ -97,6 +103,7 @@ static int registry_test(void)
     CHECK(used==4 && !memcmp(sent,"1234",4));
     CHECK(script_window_take(&solo,&mode) && mode==START_WINDOWED);
     CHECK(!script_window_take(&remote,&mode) && !script_window_take(&current,&mode));
+    script_clear_server(0);
     script_window_close(&solo);
     script_window_close(&remote);
     script_window_close(&current);

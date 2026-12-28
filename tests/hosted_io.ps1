@@ -113,11 +113,15 @@ fullscreen='F7'
     for ($i=0;$i -lt 200 -and !(Test-Path "$root/reload-ready");++$i) { Start-Sleep -Milliseconds 20 }
     Assert-Reload @($target) 1 NoConfigSource
     function Set-ReloadFile($key,$version) {
-        Set-Content "$root/$key.toml" "[main]`nfont='Consolas:pixelsize=$(14 + $version * 2)'`nlocked-title=true`ntitle='atomic-$target-$key-$version'"
+        $label=if ($key -eq 'b') {'awaiting-peer'} else {"atomic-$target-$key-$version"}
+        Set-Content "$root/$key.toml" "[main]`nfont='Consolas:pixelsize=$(14 + $version * 2)'`nlocked-title=true`ntitle='$label'"
     }
+    $sharedScript=Get-Content "$PSScriptRoot/hosted_shared.js" -Raw -Encoding utf8
     foreach ($key in 'a','b') {
+        $writer=if ($key -eq 'a') {'true'} else {'false'}
+        Set-Content "$root/$key.js" "const writer=$writer, prefix='atomic-$target-b-';`n$sharedScript" -Encoding utf8
         Set-ReloadFile $key 1
-        $clients+=Start-HostedProbe (@('--client',$target,'-c',"$key.toml")+$hold)
+        $clients+=Start-HostedProbe (@('--client',$target,'-c',"$key.toml",'--script',"$key.js")+$hold)
         Assert-ReloadTitle "atomic-$target-$key-1" $server.Id
     }
     foreach ($key in 'a','b') {

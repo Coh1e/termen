@@ -578,6 +578,10 @@ int main(int argc, char **argv)
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);
+                    if (hosted_mode) {
+                        if (remote) reload_clear_once(script_clear_server);
+                        else if (endpoint.id) script_clear_server(endpoint.id);
+                    }
                     script_bind(options.host,&options.config);
                     posix_reset_shell_events(v,options.host!=NULL);
                     posix_emit(options.host,v,"reload",grid_cols,grid_rows);

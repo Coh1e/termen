@@ -120,6 +120,8 @@ void script_clear_shared(script_host *host)
     host->runtime->shared=JS_UNDEFINED;
 }
 
+static JSValue server_value(JSContext *,JSValueConst *,uint32_t,bool);
+
 static JSValue shared_value(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv,int write)
 {
     (void)self;
@@ -128,6 +130,8 @@ static JSValue shared_value(JSContext *ctx,JSValueConst self,int argc,JSValueCon
     if (argc!=(write ? 2 : 1) || !JS_IsString(argv[0]))
         return JS_ThrowTypeError(ctx,"expected a string key");
     script_runtime *runtime=host->runtime;
+    if (host->io->hosted && host->io->window && host->io->window->id)
+        return server_value(ctx,argv,host->io->window->id,write);
     if (!write && JS_IsUndefined(runtime->shared)) return JS_UNDEFINED;
     JSAtom key=JS_ValueToAtom(ctx,argv[0]);
     if (!key) return JS_EXCEPTION;
@@ -546,6 +550,93 @@ static pthread_mutex_t registry_lock=PTHREAD_MUTEX_INITIALIZER;
 static void lock_windows(void) { pthread_mutex_lock(&registry_lock); }
 static void unlock_windows(void) { pthread_mutex_unlock(&registry_lock); }
 #endif
+// Only byte snapshots cross runtime boundaries. No QuickJS calls (including
+// toJSON, which may re-enter sharedSet) are made while holding the lock.
+typedef struct shared_entry {
+    struct shared_entry *next;
+    uint32_t owner;
+    size_t key_size, size;
+    char bytes[];
+} shared_entry;
+
+enum { SHARED_BUCKETS=256, SHARED_LIMIT=16*1024*1024 };
+static shared_entry *shared_table[SHARED_BUCKETS];
+static size_t shared_used;
+
+void script_clear_server(uint32_t owner)
+{
+    lock_windows();
+    for (unsigned i=0;i<SHARED_BUCKETS;++i) {
+        shared_entry **slot=&shared_table[i];
+        while (*slot) {
+            shared_entry *item=*slot;
+            if (owner && item->owner!=owner) { slot=&item->next; continue; }
+            *slot=item->next;
+            shared_used-=item->size;
+            free(item);
+        }
+    }
+    unlock_windows();
+}
+
+static JSValue server_value(JSContext *ctx,JSValueConst *argv,uint32_t owner,bool write)
+{
+    size_t n=0,len=0;
+    JSValue json=JS_UNDEFINED;
+    if (write) {
+        json=JS_JSONStringify(ctx,argv[1],JS_UNDEFINED,JS_UNDEFINED);
+        if (JS_IsException(json)) return JS_EXCEPTION;
+        if (!JS_IsString(json)) {
+            JS_FreeValue(ctx,json);
+            return JS_ThrowTypeError(ctx,"expected a JSON value");
+        }
+    }
+    const char *key=JS_ToCStringLen2(ctx,&n,argv[0],1);
+    const char *value=key && write ? JS_ToCStringLen(ctx,&len,json) : NULL;
+    JS_FreeValue(ctx,json);
+    JSValue result=JS_UNDEFINED;
+    if (!key || (write && !value)) result=JS_EXCEPTION;
+    else {
+        uint32_t hash=2166136261u;
+        for (size_t i=0;i<n;++i) hash=(hash^(unsigned char)key[i])*16777619u;
+        shared_entry **slot=&shared_table[hash%SHARED_BUCKETS];
+        char *copy=NULL;
+        bool failed=false;
+        lock_windows();
+        while (*slot && ((*slot)->key_size!=n || memcmp((*slot)->bytes,key,n)))
+            slot=&(*slot)->next;
+        shared_entry *old=*slot;
+        if (write) {
+            size_t base=shared_used-(old ? old->size : 0);
+            size_t size=sizeof(shared_entry)+n+len+1;
+            shared_entry *item=size<=SHARED_LIMIT-base ? malloc(size) : NULL;
+            if (!item) failed=true;
+            else {
+                *item=(shared_entry){old ? old->next : NULL,owner,n,size};
+                memcpy(item->bytes,key,n);
+                memcpy(item->bytes+n,value,len+1);
+                *slot=item;
+                shared_used=base+size;
+                free(old);
+            }
+        } else if (old) {
+            len=old->size-sizeof(*old)-n-1;
+            copy=malloc(len+1);
+            if (copy) memcpy(copy,old->bytes+n,len+1);
+            else failed=true;
+        }
+        unlock_windows();
+        if (failed) result=JS_ThrowOutOfMemory(ctx);
+        else if (copy) {
+            result=JS_ParseJSON(ctx,copy,len,"<shared>");
+            free(copy);
+        }
+    }
+    if (value) JS_FreeCString(ctx,value);
+    if (key) JS_FreeCString(ctx,key);
+    return result;
+}
+
 static script_window *windows;
 static uint32_t next_window=1;
 

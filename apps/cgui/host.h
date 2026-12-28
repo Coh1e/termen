@@ -51,6 +51,7 @@ unsigned script_http_handles(script_host *host,void **handles);
 #endif
 int script_wait(script_host *host,int maximum);
 void script_tick(script_host *host,const script_io *io);
+void script_clear_server(uint32_t owner);
 void script_clear_shared(script_host *host);
 void script_close(script_host *host);
 bool script_notification_click(script_host *host,const termole_notification *notice,int cols,int rows);

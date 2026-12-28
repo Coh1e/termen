@@ -49,6 +49,7 @@ void reload_detach(reload_window *window);
 // after committing or releasing its rejected candidate on the UI thread.
 bool reload_take(reload_window *window);
 bool reload_vote(reload_window *window,bool valid);
+void reload_clear_once(void (*clear)(uint32_t));
 bool reload_grid_ready(bool valid);
 void reload_done(reload_window *window,bool applied);
 int reload_client(uint32_t pid);

@@ -1,6 +1,7 @@
 // The other hosted window has no script. It must still publish metadata,
 // process delegated commands on its own UI thread, and retire its ID.
 termole.on("ready", () => {
+    if (termole.sharedGet("seen") !== 2) throw Error("departed writer lost");
     const me = termole.sessionInfo().id;
     let target;
     const timer = setInterval(() => {

@@ -862,6 +862,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             host=replacement;
             termole_session_reset_shell_events(g_session,host!=NULL);
             script_clear_shared(host);
+            if (hosted_mode) {
+                if (remote) reload_clear_once(script_clear_server);
+                else if (endpoint.id) script_clear_server(endpoint.id);
+            }
             script_bind(host,&current);
             if (options->host) *options->host=host;
             termole_session_get_size(g_session,&cols,&rows);

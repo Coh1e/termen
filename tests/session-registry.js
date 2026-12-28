@@ -8,6 +8,12 @@ function rejects(fn) {
 rejects(() => termole.sessions());
 rejects(() => termole.setWindowMode("fullscreen"));
 let previous, step = 0;
+termole.on("reload", () => {
+    check(termole.sharedGet("retained") === 41);
+    termole.sharedSet("removed", 2);
+    termole.sharedSet("overwritten", 3);
+    termole.send("ok");
+});
 termole.on("ready", () => {
     const local = termole.sessionInfo();
     let entries;
@@ -19,6 +25,8 @@ termole.on("ready", () => {
     check(current.length === 1 && current[0].id === local.id && !current[0].pipe);
     rejects(() => termole.sessions(1));
     if (step === 0) {
+        termole.sharedSet("retained", 41);
+        termole.sharedSet("overwritten", 1);
         check(entries.length === 2);
         const peer = entries.find(s => !s.current);
         check(peer.pipe && peer.id !== local.id);
@@ -35,13 +43,19 @@ termole.on("ready", () => {
         rejects(() => termole.setWindowMode("maximized", peer.id));
     } else if (step === 1) {
         rejects(() => termole.sessionInfo(previous));
+        check(termole.sharedGet("retained") === 41);
+        check(termole.sharedGet("removed") === undefined);
+        check(termole.sharedGet("overwritten") === undefined);
         termole.setWindowMode("maximized",previous);
     } else {
         check(entries.length === (step === 2 ? 2 : 1));
         rejects(() => termole.sessionInfo(previous));
         rejects(() => termole.setWindowMode("fullscreen", previous));
         if (step === 2) check(entries.some(s => !s.current && s.id !== previous));
-        else termole.setWindowMode("windowed",local.id);
+        else {
+            check(termole.sharedGet("retained") === undefined);
+            termole.setWindowMode("windowed",local.id);
+        }
     }
     termole.send(String(++step));
 });

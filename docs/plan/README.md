@@ -374,7 +374,7 @@ v0.2.9 的 `zig build test-tui --summary all` 默认缓存通过 53/53 构建步
 
 定时器和脚本主动重载已接入窗口循环。Windows 39/39、Linux 43/43（`build/theme-{win,linux}.xml`）。`timer_script` 验证无效编号、嵌套定时器、同步死循环与 Promise 循环超时后清理、异常配置回滚、已处理和未处理的拒绝、重载合并。用抛出的对象检查错误报告不调用其自定义 toString。双端窗口测试 `windows_script_timer`、`x11_script_timer` 观察标题从 Timer active 变为 Timer reloaded，分别由自取消的间隔定时器和异步请求重载后的新脚本设置。
 
-共享数据按 QuickJS 运行时保存 JSON 快照，成功重载后、新脚本收到 reload 前清空。Windows 40/40、Linux 44/44（`build/theme-{win,linux}.xml`）。`shared_script` 在同一运行时创建两个上下文，验证初始化全局对象隔离、含 NUL 的键、`__proto__`、循环引用拒绝、销毁写入方后读取、失败候选与排队任务隔离。`timer_script` 验证超时前的共享写入保留，异步任务不会跨上下文执行。两端窗口定时器测试验证重载清空。未验证 Server 多窗口共享。
+独立窗口按 QuickJS 运行时保存 JSON 快照，成功重载后、新脚本收到 reload 前清空。Windows 40/40、Linux 44/44（`build/theme-{win,linux}.xml`）。`shared_script` 在同一运行时创建两个上下文，验证初始化全局对象隔离、含 NUL 的键、`__proto__`、循环引用拒绝、销毁写入方后读取、失败候选与排队任务隔离。`timer_script` 验证超时前的共享写入保留，异步任务不会跨上下文执行。两端窗口定时器测试验证重载清空。用户确认同一 Server 的托管窗口跨运行时共享 JSON，按最后写入者记录键所属窗口。单窗口成功重载只清该窗口所写项，进程重载清空一次，失败和写入窗口退出均保留。rc217 Windows session_script、hosted_io 连续三轮通过，rc218 Linux 127/127。含 NUL 键、跨窗口读取、覆盖所有权、循环引用写入失败、读副本、独立窗口隔离和写入方退出后新开窗口读取均有断言。
 
 - 脚本命令和按键回归通过。Windows 41/41、WSL Linux 45/45，日志见 `build/theme-win.log`、`build/theme-linux.log`。`command_script` 覆盖命令隔离、异步返回、注销重复按键、回调失败保留文本绑定、1024 个回调整组入队、队满合并尺寸及候选脚本失败后的队列归属。`windows_reload` 和 `x11_wheel_reload` 在窗口发送 Ctrl+Shift+J 后验证子进程收到 J。
 
@@ -797,6 +797,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
   - 按用户批准补齐 sessions()、sessionInfo(id) 和 setWindowMode(mode,id?)。仅同一 Server 的托管窗口共享会话目录，窗口发布快照，16 项有界 FIFO 由目标窗口线程处理。rc201 新测试结束后未移除测试进程引用，导致后续断连断言误判，已修复夹具。rc204 Linux 软件版 127/127。rc205soft Windows 软件版 174/175，另六个编辑器通过，私有桌面失败的 windows_recovery_offscreen 在隐藏 Sandbox 补过，累计 181/181。rc202 Windows 私有桌面、rc203 Linux 独立 Xvfb 的 session_script、hosted_io 各三轮通过，旧 Zig src/script.zig:2742 的队列拒绝和过期 ID 另有单测。macOS 保留接入、暂免验证。
 
   - 按确认补齐 `reload PID`。同用户本地通道核实目标 PID，窗口线程各自校验配置、QuickJS 和字体，X11 另同步 PTY 网格结果。rc209 Windows 定向三轮，rc211 Linux 127/127，rc212gpu Windows 私有桌面 176/177、编辑器 6/6、原失败 windows_recovery_offscreen 隐藏 Sandbox 通过，累计 183/183。rc213/214 两端补测 letter-spacing=32767 失败、逐一损坏两份 TOML、恢复后共同提交，混合无源窗口保留。未模拟操作系统拒绝恢复旧 PTY 尺寸。
+
+  - Server JSON 共享、跨窗口命令与原子重载集成后，rc219soft / rc220gpu Release 关闭跟踪。私有桌面分别 174/175、176/177，编辑器各 6/6，唯一失败 windows_recovery_offscreen 同程序在隐藏 Sandbox 分别通过，累计 181/181、183/183。rc221 两份 make-asset 产物 SHA-256 对上构建程序，rc222 最小 PATH 干净目录两版各 19/19（14 项直接使用包内程序，另 5 项配套探针），含 hosted_io、Clink 和 fetch。未发布。
 
 ---
 

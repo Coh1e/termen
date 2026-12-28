@@ -192,7 +192,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | src/script.zig:1864 | trusted scripts replace files in long entry-relative directories | 通过 | script_files | 两端 13 级子目录、回调替换与临时文件清理通过，Windows 锁定替换失败保留原文 |
 | src/script.zig:1920 | trusted files resolve against the entry across callbacks and preserve binary views | 通过 | script_files | 两端脚本环境、二进制子视图、大小限制、非法输入、回调读取及 7 字节含 NUL 文本通过。Windows 包复用旧 JS 启动段 |
 | src/script.zig:1957 | QuickJS evaluates modules in isolated contexts and rejects invalid updates | 通过 | shared_script | 双端独立全局对象、语法错误、无效配置回滚通过 |
-| src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过 |
+| src/script.zig:1980 | shared plugin data survives realm disposal, rejects failed candidates and resets | 通过 | shared_script、windows_script_timer、x11_script_timer | 双端 JSON 快照、上下文释放、失败候选及重载清空通过。session_script、hosted_io 另验 Server 跨窗口读写、写入者退出、单窗口按最后写入者清理和进程重载清空 |
 | src/script.zig:2025 | app id and notification templates outlive repeated callback arena replacements | 通过 | session_script | 双端三轮回调配置独立副本通过 |
 | src/script.zig:2065 | include arrays share ordering and rollback across script callbacks and CLI overrides | 通过 | config_include | 两端脚本顺序、四类无效数组回滚、环境变量和滚动倍率保持、命令行反序覆盖通过 |
 | src/script.zig:2105 | multi-target regex bindings validate every rule and replace atomically | 通过 | regex_config | 多目标回调引用缺失规则保留原设置，重复按键和鼠标拒绝，none 清空 |

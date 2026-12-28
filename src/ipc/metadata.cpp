@@ -137,7 +137,7 @@ struct Reload {
     std::condition_variable changed;
     reload_window *windows=nullptr;
     unsigned votes=0, pending=0, grids=0;
-    bool rejected=false;
+    bool rejected=false, cleared=false;
     std::atomic_bool stopping{false};
     std::thread thread;
 
@@ -154,6 +154,7 @@ struct Reload {
         std::unique_lock lock(mutex);
         if (!windows) return missing;
         if (pending) return failed;
+        cleared=false;
         grids=0;
         rejected=false;
         for (auto *p=windows;p;p=p->next)
@@ -269,6 +270,16 @@ bool reload_grid_ready(bool valid)
         c.changed.wait(lock,[&]{return c.rejected || !c.grids;});
     }
     return !c.rejected;
+}
+
+// Called after validation, before dispatching any new realm's reload event.
+void reload_clear_once(void (*clear)(uint32_t))
+{
+    std::lock_guard lock(coordinator.mutex);
+    if (!coordinator.cleared) {
+        clear(0);
+        coordinator.cleared=true;
+    }
 }
 
 void reload_done(reload_window *w,bool applied)

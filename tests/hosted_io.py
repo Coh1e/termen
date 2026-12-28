@@ -56,8 +56,9 @@ def check_reload(root, env, server):
         assert result.returncode == code and message in result.stderr, result
 
     def config(key, version):
+        label = "awaiting-peer" if key == "b" else f"atomic-{key}-{version}"
         (root / (key + ".toml")).write_text(
-            f"[main]\nfont='monospace:pixelsize={14 + version * 2}'\nlocked-title=true\ntitle='atomic-{key}-{version}'")
+            f"[main]\nfont='monospace:pixelsize={14 + version * 2}'\nlocked-title=true\ntitle='{label}'")
 
     def wait_titles(version):
         wanted = {f"atomic-{key}-{version}".encode() for key in "ab"}
@@ -74,7 +75,11 @@ def check_reload(root, env, server):
             args = [exe, "--client", pid]
             if key:
                 config(key, 1)
-                args += ["-c", key + ".toml"]
+                script = Path(__file__).with_name("hosted_shared.js").read_text(encoding="utf-8")
+                writer = "true" if key == "a" else "false"
+                (root / (key + ".js")).write_text(
+                    f"const writer={writer}, prefix='atomic-b-';\n" + script, encoding="utf-8")
+                args += ["-c", key + ".toml", "--script", key + ".js"]
             clients.append(sp.Popen(args + ["--", "/bin/sh", "-c",
                 "touch reload-ready; while [ ! -f end-reload ]; do sleep .05; done; exit 47"],
                 cwd=root, env=env))
