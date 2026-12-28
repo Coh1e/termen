@@ -46,6 +46,20 @@ static void validate(const Snapshot& s)
 int main()
 {
     {
+        Terminal t(8,4);
+        feed(t,"\033[2;1H\033[44m\033[2K\033[0m\033[H");
+        const auto blue=t.snapshot().cells[8].background;
+        check(blue!=kColorDefault,"erase uses active background");
+        for (int cols : {4,8,12}) {
+            t.resize(cols,4);
+            const auto s=t.snapshot();
+            for (int i=0;i<8;++i)
+                check(!s.cells[cols+i].character && s.cells[cols+i].background==blue,
+                      "reflow preserves erased colored cells below cursor");
+            check(s.cells[cols+8].background==kColorDefault,"reflow leaves padding uncolored");
+        }
+    }
+    {
         Terminal t(64,3,4096);
         const std::string row = std::string(64,'x') + "\r\n";
         for (int i=0;i<1024;++i) feed(t,row);
