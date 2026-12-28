@@ -1,5 +1,5 @@
 #requires -Version 7.2
-# Run on a Windows desktop with test builds and a trusted TOML file.
+# Run through termole_check with test builds and a trusted TOML file.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Old,
@@ -13,11 +13,32 @@ param(
     [int]$OldRows=25
 )
 $ErrorActionPreference='Stop'
+& "$PSScriptRoot/../tests/require_schedule.ps1"
 Add-Type -AssemblyName System.Drawing
 if (!('Local.ChartWin' -as [type])) {
     Add-Type -Name ChartWin -Namespace Local -MemberDefinition '
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent,IntPtr after,string cls,string title);
     [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h,out int id);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visit,IntPtr data);
+    delegate bool Visitor(IntPtr h,IntPtr data);
+    public static IntPtr ChartWindow(int pid) {
+        // MainWindowHandle can select a visible input indicator on a private desktop.
+        IntPtr best=IntPtr.Zero;
+        long area=0;
+        EnumWindows((h,data)=>{
+            int owner;
+            GetWindowThreadProcessId(h,out owner);
+            if(owner!=pid || !IsWindowVisible(h)) return true;
+            int[] r=new int[4];
+            if(GetClientRect(h,r) && r[2]>=320 && r[3]>=240 && (long)r[2]*r[3]>area) {
+                area=(long)r[2]*r[3];
+                best=h;
+            }
+            return true;
+        },IntPtr.Zero);
+        return best;
+    }
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,int f);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h,[Out] int[] r);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
@@ -63,9 +84,10 @@ $report=foreach ($v in $variants.Keys) {
             $p.Refresh()
             if ($p.HasExited) { throw "$v exited before capture" }
             if (([DateTime]::UtcNow-$start).TotalSeconds -gt 12) { throw "$v startup timeout" }
-        } until ($p.MainWindowHandle -and [IO.File]::GetLastWriteTimeUtc("$base.grid") -ge $start)
+        } until ([Local.ChartWin]::ChartWindow($p.Id) -and [IO.File]::GetLastWriteTimeUtc("$base.grid") -ge $start)
         Start-Sleep -Milliseconds 900
-        $h=$p.MainWindowHandle
+        $h=[Local.ChartWin]::ChartWindow($p.Id)
+        if (!$h -or $p.HasExited) { throw "$v lost its chart window" }
         $prev=[Local.ChartWin]::SetThreadDpiAwarenessContext(-4)
         try {
             # The DXGI parent can return an empty image even on success.
