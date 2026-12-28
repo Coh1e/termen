@@ -265,8 +265,10 @@ def check_session_modes(root, env, server):
     base = [exe, "--client", str(server.pid)]
     peer = sp.Popen(base + ["-T", "peer-check", "-o", "locked-title=true", "--", "/bin/sh", "-c",
                             "while [ ! -f release-peer ]; do sleep .05; done; exit 39"], cwd=root, env=env)
-    controller = None
+    controller = stream = None
     try:
+        stream = sp.Popen(base + ["--pipe", "--", "/bin/sh", "-c", "cat; exit 37"],
+                          cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE)
         controller = sp.Popen(base + ["--script", script, "--", "/bin/sh"], cwd=root, env=env)
         buf = (ct.c_long * 24)()
         deadline = time.monotonic() + 5
@@ -287,12 +289,15 @@ def check_session_modes(root, env, server):
             break
         else:
             raise AssertionError("no maximize request for hosted peer")
+        assert stream.communicate(b"finish\n", timeout=5)[0] == b"finish\n"
+        assert stream.returncode == 37 and peer.poll() is None and controller.poll() is None
         (root / "release-peer").touch()
         assert peer.wait(timeout=5) == 39
         assert controller.wait(timeout=5) == 38
+        print("controller verified shell and pipe snapshots, pipe 37, shell 39, retired IDs rejected")
     finally:
         x.XSelectInput(display, root_window, 0)
-        for process in (controller, peer):
+        for process in (controller, peer, stream):
             if process and process.poll() is None:
                 process.kill()
                 process.wait()

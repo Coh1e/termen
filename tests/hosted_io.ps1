@@ -24,6 +24,13 @@ public static class HostedProbe {
             SendMessageW(w,0x7f,IntPtr.Zero,IntPtr.Zero)!=IntPtr.Zero &&
             SendMessageW(w,0x7f,new IntPtr(1),IntPtr.Zero)!=IntPtr.Zero;
     }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    public static bool Ready(string title,uint owner) {
+        IntPtr w=FindWindow("TermoleCGui",title);
+        uint pid;
+        return w!=IntPtr.Zero && GetWindowThreadProcessId(w,out pid)!=0 && pid==owner &&
+            IsWindowVisible(w) && IsWindowVisible(FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null));
+    }
     public static bool Maximized(string title) {
         return IsZoomed(FindWindow("TermoleCGui", title));
     }
@@ -308,16 +315,28 @@ minimize='F9'
     if ([HostedProbe]::Owner($peerTitle) -ne $server.Id -or [HostedProbe]::Maximized($peerTitle)) {
         throw 'expected normal hosted peer'
     }
+    $pipePeer = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--',
+        'cmd.exe','/d','/q','/c','echo ready&set /p token=&exit /b 37')
+    $clients += $pipePeer
+    $readyLine = $pipePeer.StandardOutput.ReadLineAsync()
+    if (!$readyLine.Wait(5000) -or $readyLine.Result -cne 'ready') { throw 'missing hosted pipe peer' }
     Copy-Item "$PSScriptRoot/hosted_sessions.js" "$root/sessions.js"
     $controller = Start-HostedProbe @('--client',"$($server.Id)",'--script','sessions.js','--','cmd.exe','/d','/q')
     $clients += $controller
     for ($n=0; $n -lt 200 -and ![HostedProbe]::Maximized($peerTitle); ++$n) { Start-Sleep -Milliseconds 20 }
     if (![HostedProbe]::Maximized($peerTitle)) { throw 'hosted peer did not maximize' }
+    $pipePeer.StandardInput.WriteLine('finish')
+    $pipePeer.StandardInput.Close()
+    if (!$pipePeer.WaitForExit(5000) -or $pipePeer.ExitCode -ne 37 -or $peer.HasExited -or $controller.HasExited) {
+        throw 'pipe exit affected another hosted session'
+    }
     Set-Content "$root/release-peer" ok
     if (!$peer.WaitForExit(5000) -or $peer.ExitCode -ne 39 -or
         !$controller.WaitForExit(5000) -or $controller.ExitCode -ne 38) { throw 'stale hosted session' }
     # Later disconnect checks index only their long-running clients.
-    $clients = @($clients | Where-Object { $_ -ne $peer -and $_ -ne $controller })
+    $clients = @($clients | Where-Object { $_ -ne $peer -and $_ -ne $controller -and $_ -ne $pipePeer })
+    Write-Output 'controller verified shell and pipe snapshots, pipe 37, shell 39, retired IDs rejected'
+    $pipePeer.Dispose()
     $peer.Dispose()
     $controller.Dispose()
     & $WindowProbe --pid-file $Exe "$root/重定向 ready.pid"
@@ -347,10 +366,17 @@ minimize='F9'
         '-NoProfile','-NonInteractive','-Command',
         'if ($env:XDG_CONFIG_HOME -ne (Join-Path $pwd client)) { exit 51 }; while (!(Test-Path discovered)) { Start-Sleep -Milliseconds 30 }; exit 37') -ProfileRoot (Join-Path $root client)
     try {
-        for ($n=0; $n -lt 200 -and [HostedProbe]::Owner($title) -ne $server.Id; ++$n) { Start-Sleep -Milliseconds 20 }
-        if ([HostedProbe]::Owner($title) -ne $server.Id) { throw 'server profile not applied' }
+        # CreateWindow receives the configured title before the terminal view exists.
+        $earlyTitle = $false
+        for ($n=0; $n -lt 200 -and ![HostedProbe]::Ready($title,$server.Id); ++$n) {
+            if ($discovery.HasExited) { throw "discovery exited early $($discovery.ExitCode)" }
+            if ([HostedProbe]::Owner($title) -eq $server.Id) { $earlyTitle = $true }
+            Start-Sleep -Milliseconds 20
+        }
+        if (![HostedProbe]::Ready($title,$server.Id)) { throw 'server profile or discovery view missing' }
         $original = & $WindowProbe --shortcut $target $title id
-        if ($LASTEXITCODE -or !$original) { throw 'missing discovery window handle' }
+        if ($LASTEXITCODE -or !$original) { throw "missing discovery window handle rc=$LASTEXITCODE" }
+        Write-Output "discovery title before visible view=$earlyTitle hwnd=$original"
         Remove-Item -LiteralPath "$root/termole/termole.toml"
         Assert-Reload @($target) 1 ReloadFailed
         $retained = & $WindowProbe --shortcut $target $title id
