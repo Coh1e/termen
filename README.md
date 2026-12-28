@@ -35,7 +35,7 @@ Windows 上，旧 C 的启动命令可用 `termole.exe --c-gui --config=window.t
 
 Windows 可用 `termole.exe --gui --columns 40 --rows 12 --center --opacity 80 --borderless -- cmd.exe` 启动居中的无边框窗口。透明度参数表示不透明度百分比，范围为 10 至 100。`--icon FILE.ico` 设置窗口图标。`--x 90 --y 120` 用屏幕像素指定窗口左上角，可只指定一个坐标，支持负值，不能与 `--center` 同用。
 
-Windows 旧版档案可用 `termole.exe --gui --config profiles.toml --profile work`。从根表继承设置后读取 `[profiles.work]`，支持 `columns`、`rows`、`font_size`、`font`、`theme`、`title`、`program`、`args` 和 `env`。只加载可信文件，档案可以启动程序。`--columns`、`--rows`、`--env` 和 `-- PROGRAM ARG...` 优先。全局 `[pipe.visible]`、`[pipe.selected]`、`[pipe.scrollback]` 用 `key` 和 `command` 绑定快捷键。旧配置错误会报告路径和行号并回退到默认值。`--gui --no-config` 跳过配置。旧档案暂不支持热重载、启动脚本、`-o` 和工作目录选项。
+Windows 旧版档案可用 `termole.exe --gui --config profiles.toml --profile work`。从根表继承设置后读取 `[profiles.work]`，支持 `columns`、`rows`、`font_size`、`font`、`theme`、`title`、`program`、`args` 和 `env`。只加载可信文件，档案可以启动程序。`--columns`、`--rows`、`--env` 和 `-- PROGRAM ARG...` 优先。全局 `[pipe.visible]`、`[pipe.selected]`、`[pipe.scrollback]` 用 `key` 和 `command` 绑定快捷键。旧档案的 `[pipe.scrollback]` 只导出已滚出的历史。现代配置的 `pipe-scrollback` 同时导出历史和当前屏幕。旧配置错误会报告路径和行号并回退到默认值。`--gui --no-config` 跳过配置。旧档案暂不支持热重载、启动脚本、`-o` 和工作目录选项。
 
 不带参数启动默认 Shell。可直接传入命令，也可以用 `-e` 或 `--` 标明命令起点。子进程结束后窗口关闭，Termole 返回子进程退出码。
 

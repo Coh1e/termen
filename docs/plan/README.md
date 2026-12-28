@@ -43,6 +43,8 @@ rc399-audit-linux.log、rc400.log 的 hosted_io 均通过。控制脚本检查�
 
 Linux rc404 在进入控制脚本前等待 cat 管道退出超过 5 秒，原因未定。rc405 单独运行控制脚本通过，后续模式检查缺少前序共享数据，rc406 单独调试缺私有 Xvfb 标记，均未计入验收。按统一入口正常套件顺序 rc409、414、422 的 session_script 与 hosted_io 各 2/2，末两轮也要求控制脚本无错误输出。核对跨窗口选区、派生环境和目录、二进制输入、失效 ID 以及 shell 43、管道 130。rc423-audit-linux.log 控制两个线程的启动顺序，复现一个足以导致同类超时的缺陷。先打开管道会话的 PTY，再让另一个窗口先执行其程序。前者子进程已退出 37，后者却继承了前者的从端，500 毫秒内未收到挂断。Linux 改为打开两端时原子设置 O_CLOEXEC。rc424-audit-linux.log 相同顺序下 posix_pty_c 0.07 秒通过，另一窗口仍能正常输入并退出。含 hosted_io、pipe_stream、三项 POSIX 契约和四个应用共 10/10。原 rc404 缺少当时的描述符记录，不能唯一归因。
 
+9af3eb5 干净导出 rc425-check.log 504 个文件一致。rc426soft-win.log 主套件 173/175，含 WSL、Clink、PowerShell 历史和 fastfetch 两种输出。rc426soft-editors.log 6/6。离屏恢复在私有桌面失败，同一程序在隐藏 Sandbox 的 rc426soft-desktop 通过。另一项 t25_pipe_e2e 使用旧 C 档案 [pipe.scrollback]，误收历史及屏幕共 30 行，预期仅前 20 行。已按旧档案与现代绑定分流，保留两套原断言。修复工作区 rc427.log 3/3，rc428.log 旧 Zig 独立与托管八份快照逐字节通过。9af3eb5 不能作为最终候选。
+
 ### 本轮选择复核
 
 以本地 foot 1.28.0 源码核对可对应行为，只参考设计。保留原测试和失败记录，优先级不改变隔离、授权与发布门槛。

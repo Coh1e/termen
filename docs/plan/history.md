@@ -12,7 +12,7 @@ Windows 条件分支中重复的 Helix 注册分别保留，延迟参数按两�
 | spikes/native-view/CMakeLists.txt:21 | native_primitives | 缺 MSVC | cview_test、t22_sdk_consumer、windows_recovery_hardware | 子窗口销毁重建、独立宿主与硬件绘制通过。MinGW 资源适配后原探针通过 WIC 快照及 620×220 断言，见 build/history/spike-compat/evidence2/native.png |
 | spikes/picker/CMakeLists.txt:25 | picker_channels | 缺 MSVC | t06_fzf、visual_fzf_interaction、visual_fzf_standalone | 实际 fzf 交互通过。MinGW 资源适配后原探针 8/8。Workspace 路径包含就绪词 space，初跑 nul 提前发送回车失败。更换路径后通过，见 build/history/spike-compat/picker2.log |
 | tests/CMakeLists.txt:58 | t25_pipe_runner | 通过 | pipe_job | Windows 显式通过 cmd /c call 启动，双端逐字节检查 UTF-8、CRLF、NUL、无末尾换行、空输入和 EOF。Windows 缺失接收程序返回启动诊断。 |
-| tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | t25_pipe_e2e、windows_reload、x11_wheel_reload、pipe_job | 原版源码链接当前实现通过，原 v0.1.1 测试二进制对 Windows 发布包也通过（build/history/t25-pack.log）。可见区 149、选区 809、历史 299 字节，输入仅 Z。 |
+| tests/CMakeLists.txt:65 | t25_pipe_e2e | 通过 | t25_pipe_e2e、windows_reload、x11_wheel_reload、pipe_job | 原版源码链接当前实现通过，原 v0.1.1 测试二进制对 Windows 发布包也通过（build/history/t25-pack.log）。rc426soft-win.log 发现旧档案误用现代全屏快照，已恢复仅历史，rc427 原 C 断言与 rc428 原 Zig 现代绑定同时通过。可见区 149、选区 809、历史 299 字节，输入仅 Z。 |
 | tests/CMakeLists.txt:92 | release_preview_residue_control | 通过 | release_preview_residue_control | 原脚本及四张历史裁图重放通过，识别 1379 个残留像素及遮挡、合帧等不确定情况。当前窗口另测 visual_preview_redraw。 |
 | tests/CMakeLists.txt:100 | t01_host_api | 通过 | host_api_test、cview_test | 旧源码链接当前库通过，已安装 pwsh，跳过 PATH 模拟分支 |
 | tests/CMakeLists.txt:106 | t02_host_args | 通过 | t02_host_args | Windows 两个并发会话的 argv、cwd、环境隔离、控制台句柄、尾帧和无效参数通过 |

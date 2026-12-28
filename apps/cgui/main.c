@@ -804,7 +804,10 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 size_t size=0;
                 char *data=NULL;
                 unsigned source=termole_pipe_source(action);
-                if (options->profile_active && source==SCRIPT_SELECTED)
+                /* v0.1.1 [pipe.scrollback] excludes the live screen. */
+                if (options->profile_active && source==SCRIPT_SCROLLBACK)
+                    termole_session_get_scrollback_text(g_session,&data,&size);
+                else if (options->profile_active && source==SCRIPT_SELECTED)
                     cview_legacy_selection(g_view,&data,&size);
                 else data=script_snapshot(g_view,(enum script_text)source,&size);
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
