@@ -2,13 +2,13 @@
 #include <wchar.h>
 
 // Keep the private desktop's text services alive across serial CTest probes.
-// Only probes calling isolate_test_desktop join it. CTest stays on its own desktop.
+// Also put CTest and non-cooperating children on the private desktop.
 int main(void)
 {
-    HDESK original=GetThreadDesktop(GetCurrentThreadId());
-    wchar_t original_name[256];
-    DWORD size;
-    if (!GetUserObjectInformationW(original,UOI_NAME,original_name,sizeof original_name,&size)) return 1;
+    if (!GetEnvironmentVariableW(L"TERMOLE_CHECK_LEASE",NULL,0)) {
+        fprintf(stderr,"Run termole_check instead of windows_input_batch directly\n");
+        return 1;
+    }
     SetEnvironmentVariableW(L"TERMOLE_TEST_DESKTOP",NULL);
     if (!isolate_test_desktop()) return 1;
     HWND anchor=CreateWindowW(L"STATIC",desktop_name,WS_POPUP,0,0,1,1,NULL,NULL,NULL,NULL);
@@ -26,7 +26,7 @@ int main(void)
     static wchar_t command[32768];
     int n=swprintf(command,ARRAYSIZE(command),L"ctest%ls -j1",args);
     if (n<0 || n>=(int)ARRAYSIZE(command)) return 1;
-    STARTUPINFOW si={.cb=sizeof si,.lpDesktop=original_name};
+    STARTUPINFOW si={.cb=sizeof si,.lpDesktop=desktop_name};
     PROCESS_INFORMATION pi={0};
     DWORD code=1;
     if (CreateProcessW(TERMOLE_CTEST_PATH,command,NULL,NULL,TRUE,0,NULL,NULL,&si,&pi)) {

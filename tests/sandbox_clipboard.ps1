@@ -1,8 +1,13 @@
-# Run the native clipboard or keyboard layout probe as the ordinary sandbox user.
+# Run clipboard, layout or visible desktop probes as the ordinary sandbox user.
 # No clipboard redirection, host profiles or writable host folders.
-param([Parameter(Mandatory)][string]$Probe, [switch]$Layout)
-$name = if ($Layout) { 'keyboard layout' } else { 'clipboard' }
+param(
+    [Parameter(Mandatory)][string]$Probe, [switch]$Layout,
+    [ValidateSet('desktop','desktop-fonts','hardware','warp')][string]$Visual,
+    [string]$App, [string]$WindowConfig
+)
+$name = if ($Visual) { $Visual } elseif ($Layout) { 'keyboard layout' } else { 'clipboard' }
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require_schedule.ps1"
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
 $stage = [IO.Directory]::CreateTempSubdirectory('termole-clipboard-').FullName
@@ -10,6 +15,13 @@ $config = '<Configuration><Networking>Disable</Networking><ClipboardRedirection>
 $started = $false
 try {
     Copy-Item -LiteralPath $Probe -Destination "$stage/probe.exe"
+    if ($Visual) {
+        $config = $config.Replace('<Configuration>', '<Configuration><VGpu>Enable</VGpu>')
+        if ($Visual -eq 'desktop') {
+            Copy-Item -LiteralPath $App -Destination "$stage/termole.exe"
+            Copy-Item -LiteralPath $WindowConfig -Destination "$stage/window.toml"
+        }
+    }
     & $cli start --id $id --config $config --raw
     if ($LASTEXITCODE) { throw 'Could not start Windows Sandbox' }
     $started = $true
@@ -27,6 +39,22 @@ try {
     # Execute from local storage, not the restricted mapped folder.
     $command = 'cmd.exe /d /c copy /y C:\TermoleTests\probe.exe C:\Windows\Temp\probe.exe && C:\Windows\Temp\probe.exe'
     if ($Layout) { $command += ' --layout' }
+    if ($Visual) {
+        # Dismiss the guest shell overlay only inside the new VM.
+        & $cli exec --id $id -r ExistingLogin -c 'powershell.exe -NoProfile -NonInteractive -Command "(New-Object -ComObject WScript.Shell).SendKeys(''{ESC}'')"' --raw
+        if ($LASTEXITCODE) { throw 'Guest desktop unavailable' }
+        $arguments = if ($Visual -eq 'desktop') { 'termole.exe window.toml desktop' } else { $Visual }
+        $timeout = if ($Visual -eq 'desktop') { 25000 } else { 30000 }
+        $guest = @"
+Set-Location C:\Windows\Temp
+Copy-Item C:\TermoleTests\* .
+`$p = Start-Process .\probe.exe -ArgumentList '$arguments' -PassThru -NoNewWindow
+if (-not `$p.WaitForExit($timeout)) { exit 124 }
+exit `$p.ExitCode
+"@
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($guest))
+        $command = "powershell.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
+    }
     $output = & $cli exec --id $id -r ExistingLogin -c $command --raw
     if ($LASTEXITCODE) { throw "Guest command failed: $output" }
     $result = $output | ConvertFrom-Json
@@ -41,5 +69,8 @@ try {
         if ($LASTEXITCODE) { throw "Unable to close test sandbox $id" }
     }
     Remove-Item -LiteralPath "$stage/probe.exe" -ErrorAction SilentlyContinue
+    if ($Visual -eq 'desktop') {
+        Remove-Item -LiteralPath "$stage/termole.exe","$stage/window.toml" -ErrorAction SilentlyContinue
+    }
     Remove-Item -LiteralPath $stage
 }

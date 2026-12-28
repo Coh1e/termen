@@ -8,19 +8,22 @@ Termole 是一个使用原生窗口的终端模拟器。当前实现以 C 为主
 
 ## 构建与测试
 
-使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType、Fontconfig 和 HarfBuzz 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev libcurl4-openssl-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。另装 `xvfb xauth x11-xkb-utils` 可运行窗口像素和键盘布局测试。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
+使用 CMake、C17 编译器和支持 C++23 的工具链。Windows x64 使用 MinGW-w64 和 Ninja，Linux 使用 X11、libxkbcommon、FreeType、Fontconfig 和 HarfBuzz 开发包。Ubuntu 可安装 `build-essential cmake ninja-build pkg-config libx11-dev libxkbcommon-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev libcurl4-openssl-dev`。可选安装 `libxrandr-dev`，在支持 RandR 1.5 的 X11 服务上按窗口与显示器的重叠面积选择显示器，否则使用整个 X11 屏幕的尺寸。Linux 统一构建和测试入口需要 `xvfb xauth`，键盘布局测试还需 `x11-xkb-utils`。安装 `fluxbox` 后重新配置 CMake 可启用 `x11_window_manager`，在独立的 Xvfb 会话中验证全屏、最大化及还原后的窗口尺寸、PTY 行列数与首格像素位置。Linux 通知集成测试 `x11_notification` 还需 `dbus-daemon libsystemd0 python3-dbus python3-gi`，配置 CMake 时检查系统 Python 的模块。测试使用独立的会话总线和模拟通知服务。
 
 ~~~sh
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/native
-ctest --test-dir build/native --output-on-failure
+cmake --build build/native --target termole_check --parallel 1
+build/native/termole_check --build
+build/native/termole_check
 ~~~
 
-Windows x64 和 Linux x86-64 完成 Release 构建后，用 `cmake --build build/native --config Release --target release_artifact` 在 `build/native/dist` 生成本机制品和同名 `.sha256` 文件。Windows 生成 `termole.exe`，用 `Get-FileHash .\termole.exe` 对照校验值。Linux 生成仅含 `termole` 的压缩包，在制品目录运行 `sha256sum -c termole-linux-x86_64.tar.gz.sha256`，通过后用 `tar -xzf termole-linux-x86_64.tar.gz` 解压。该目标只生成本地文件。
+以上命令适用于 Windows 和 Linux。Windows 可使用 `build\native\termole_check.exe`。入口串行调度同一工作区的任务，在 Windows 私有桌面或 Linux 独立 Xvfb 运行。需要剪贴板和可见桌面的测试见[本地验证](docs/agents/testing.md)。
+
+Windows x64 和 Linux x86-64 完成 Release 构建后，用 `build/native/termole_check --build --config Release --target release_artifact` 在 `build/native/dist` 生成本机制品和同名 `.sha256` 文件。Windows 生成 `termole.exe`，用 `Get-FileHash .\termole.exe` 对照校验值。Linux 生成仅含 `termole` 的压缩包，在制品目录运行 `sha256sum -c termole-linux-x86_64.tar.gz.sha256`，通过后用 `tar -xzf termole-linux-x86_64.tar.gz` 解压。该目标只生成本地文件。
 
 Windows 和 Linux 配置时，CMake 为找到的 `nvim`、`hx`、`lazygit` 分别注册直接启动和 shell 启动测试。可通过 `-DTERMOLE_EDITOR_nvim=路径`、`-DTERMOLE_EDITOR_helix=路径`、`-DTERMOLE_EDITOR_lazygit=路径` 指定可执行文件。lazygit 测试还需要 Git，会在临时目录创建仓库。
 
-Linux 配置时，CMake 为找到的 `tmux`、`fzf`、`htop` 和 `btop` 分别注册真实 PTY 测试。可用 `ctest --test-dir build/native -L application --output-on-failure` 单独运行。若程序放在独立目录，配置时追加 `-DCMAKE_PROGRAM_PATH=/path/to/bin`。缺少的程序不会注册测试，验收时请核对测试名称。Windows 找到 `fzf.exe` 后会注册 Session、嵌入窗口和独立窗口三项测试。
+Linux 配置时，CMake 为找到的 `tmux`、`fzf`、`htop` 和 `btop` 分别注册真实 PTY 测试。可用 `build/native/termole_check -L application` 单独运行。若程序放在独立目录，配置时追加 `-DCMAKE_PROGRAM_PATH=/path/to/bin`。缺少的程序不会注册测试，验收时请核对测试名称。Windows 找到 `fzf.exe` 后会注册 Session、嵌入窗口和独立窗口三项测试。
 
 macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，尚未实机验证。在不同系统上使用不同构建目录。Linux 已有 Make 时可以省略 `-G Ninja`。构建不需要额外脚本。Windows 生成 `build/native/termole.exe`，Linux 生成 `build/native/termole`。
 

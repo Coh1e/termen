@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Capture
 )
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require_schedule.ps1"
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
 $results = (New-Item -ItemType Directory -Path "legacy-input-$id").FullName

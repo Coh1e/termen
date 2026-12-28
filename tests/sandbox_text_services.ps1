@@ -8,6 +8,7 @@ param(
     [string]$Package
 )
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require_schedule.ps1"
 $Build = (Resolve-Path -LiteralPath $Build).Path
 $names = @(
     'windows_osc52','windows_osc52_dialog','windows_ime','windows_dialog',
