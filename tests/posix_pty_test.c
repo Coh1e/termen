@@ -18,6 +18,77 @@ static int reap(PosixPty pty)
     return ok;
 }
 
+#ifdef __linux__
+#include <poll.h>
+#include <pthread.h>
+
+/* Stop the pipe session between opening its PTY and forking. A second
+   session must not hold its slave open while waiting for user input. */
+static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
+static _Thread_local int pause_fork;
+static int opened,resume;
+static PosixPty short_lived;
+
+static void before_fork(void)
+{
+    if (!pause_fork) return;
+    pthread_mutex_lock(&gate);
+    opened=1;
+    pthread_cond_broadcast(&changed);
+    while (!resume) pthread_cond_wait(&changed,&gate);
+    pthread_mutex_unlock(&gate);
+}
+
+static void *start_short(void *unused)
+{
+    (void)unused;
+    char *args[]={"/bin/sh","-c","exit 37",NULL};
+    PosixPtyOptions options={.argv=args,.columns=80,.rows=24,.confirm_exec=true,.pipe_io=true};
+    pause_fork=1;
+    if (!spawn_posix_pty(&options,&short_lived)) {
+        pthread_mutex_lock(&gate);
+        opened=-1;
+        pthread_cond_broadcast(&changed);
+        pthread_mutex_unlock(&gate);
+    }
+    return NULL;
+}
+
+static int overlap(void)
+{
+    pthread_t worker;
+    if (pthread_atfork(before_fork,NULL,NULL) || pthread_create(&worker,NULL,start_short,NULL)) return 15;
+    pthread_mutex_lock(&gate);
+    while (!opened) pthread_cond_wait(&changed,&gate);
+    pthread_mutex_unlock(&gate);
+
+    char *args[]={"/bin/sh","-c","read -r line && test \"$line\" = finish",NULL};
+    PosixPtyOptions options={.argv=args,.columns=80,.rows=24,.confirm_exec=true};
+    PosixPty peer;
+    int live=spawn_posix_pty(&options,&peer);
+    pthread_mutex_lock(&gate);
+    resume=1;
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&gate);
+    pthread_join(worker,NULL);
+    int rc=0,status;
+    if (opened!=1) rc=16;
+    else {
+        if (waitpid(short_lived.child,&status,0)!=short_lived.child ||
+            !WIFEXITED(status) || WEXITSTATUS(status)!=37) rc=17;
+        struct pollfd p={.fd=short_lived.master,.events=POLLIN};
+        if (poll(&p,1,500)!=1 || !(p.revents&POLLHUP)) {
+            fprintf(stderr,"pipe child exited but PTY hangup missing while peer alive (events=%d)\n",p.revents);
+            rc=18;
+        }
+        close(short_lived.master);
+    }
+    if (!live || write(peer.master,"finish\n",7)!=7 || !reap(peer)) return 19;
+    return rc;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc == 2) {
@@ -76,5 +147,9 @@ int main(int argc, char **argv)
         read(output[0],reply,sizeof reply) != 0) return 13;
     close(output[0]);
     if (waitpid(-1, NULL, WNOHANG) != -1 || errno != ECHILD) return 7;
+#ifdef __linux__
+    return overlap();
+#else
     return 0;
+#endif
 }

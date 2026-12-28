@@ -6,6 +6,7 @@
 #include "platform/posix_pty.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <stdlib.h>
 #ifdef __APPLE__
 #include <util.h>
 #else
@@ -86,6 +87,49 @@ static int guard_group(pid_t owner)
 }
 #endif
 
+/* A hosted server can fork another window at any point. Both PTY ends
+   must be close-on-exec before a concurrent child can inherit them. */
+static bool open_pair(int *master,int *slave,struct winsize *size)
+{
+#ifdef __linux__
+    *master=posix_openpt(O_RDWR|O_NOCTTY|O_CLOEXEC);
+    if (*master<0) return false;
+    *slave=-1;
+    if (grantpt(*master)<0 || unlockpt(*master)<0) goto fail;
+#ifdef TIOCGPTPEER
+    *slave=ioctl(*master,TIOCGPTPEER,O_RDWR|O_NOCTTY|O_CLOEXEC);
+    if (*slave<0 && errno!=EINVAL && errno!=ENOTTY && errno!=ENOSYS) goto fail;
+#endif
+    if (*slave<0) {
+        char path[128];
+        int error=ptsname_r(*master,path,sizeof path);
+        if (error) { errno=error; goto fail; }
+        *slave=open(path,O_RDWR|O_NOCTTY|O_CLOEXEC);
+        if (*slave<0) goto fail;
+    }
+    if (ioctl(*slave,TIOCSWINSZ,size)<0) goto fail;
+#else
+    if (openpty(master,slave,NULL,NULL,size)!=0) return false;
+    if (fcntl(*master,F_SETFD,FD_CLOEXEC)<0 || fcntl(*slave,F_SETFD,FD_CLOEXEC)<0) goto fail;
+#endif
+    /* dup2(fd,fd) would leave FD_CLOEXEC set. Keep the source out of
+       the standard streams even if the launcher closed one of them. */
+    if (*slave<=STDERR_FILENO) {
+        int moved=fcntl(*slave,F_DUPFD_CLOEXEC,3);
+        if (moved<0) goto fail;
+        close(*slave);
+        *slave=moved;
+    }
+    return true;
+fail: {
+        int saved=errno;
+        if (*slave>=0) close(*slave);
+        close(*master);
+        errno=saved;
+        return false;
+    }
+}
+
 bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
 {
     if (!options || !pty || !options->argv || !options->argv[0] || !*options->argv[0]) {
@@ -94,7 +138,7 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
     }
     int master, slave;
     struct winsize size = {.ws_col = options->columns, .ws_row = options->rows};
-    if (openpty(&master, &slave, NULL, NULL, &size) != 0) return false;
+    if (!open_pair(&master,&slave,&size)) return false;
 
     int report[2] = {-1, -1};
     if (options->confirm_exec) {
@@ -107,8 +151,6 @@ bool spawn_posix_pty(const PosixPtyOptions *options, PosixPty *pty)
 #endif
     }
 
-    /* Other sessions must not keep this terminal open across exec. */
-    if (fcntl(master, F_SETFD, FD_CLOEXEC) < 0) goto fail;
 #ifdef __linux__
     const pid_t owner=getpid();
 #endif
