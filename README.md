@@ -167,7 +167,7 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 Windows 和 Linux X11 可以在 `[url]` 中用 `launch = 'firefox --new-tab ${url}'` 指定打开地址的程序。含空格的程序路径用双引号括起。模板最多 4095 个 UTF-8 字节，`${url}` 必须独占一个参数，不能放在程序名中。Termole 在确认后直接启动程序，把完整地址作为一个参数传入。未配置时沿用系统默认处理方式。
 
-按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址，Enter 打开，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
+按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址。默认选中取消，按 Tab 切换，或用左右方向键选择取消和打开。Enter 确认当前选择，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
 
 Windows 和 Linux X11 可以按命名正则给终端文本加标签。例如，在已有的 TOML 表中合并以下设置，按 F6 或 F7 选择工单号，按 F8 选择提交哈希。对于 `id:AB-42 rev:deadbeef`，两类标签分别复制 `AB-42` 和 `deadbeef`。
 
@@ -187,7 +187,7 @@ regex = 'rev:([0-9a-f]+)'
 
 每次匹配取第一捕获组，跳过空结果，按整个匹配的结束位置继续搜索。可在 `[url]` 设置 `regex` 替换普通网址检测。显式 OSC 8 链接优先，普通网址的打开操作限 HTTP(S)。
 
-要从标签启动程序，在规则表中设置 `launch = 'viewer.exe "${match}"'`，再在 `[key-bindings]` 绑定 `regex-launch = '[issue] F9'`。将 `viewer.exe` 换成本机程序。`${match}` 必须独占一个参数。网址启动器在 `[url]` 使用 `launch` 和 `${url}`。原生确认栏展示展开后的命令，Enter 执行，Esc 取消。
+要从标签启动程序，在规则表中设置 `launch = 'viewer.exe "${match}"'`，再在 `[key-bindings]` 绑定 `regex-launch = '[issue] F9'`。将 `viewer.exe` 换成本机程序。`${match}` 必须独占一个参数。网址启动器在 `[url]` 使用 `launch` 和 `${url}`。原生确认栏展示展开后的命令，默认选中取消。按 Tab 或右方向键选中执行，再按 Enter。Esc 取消。
 
 `[tui]` 的 `paste`、`url`、`launcher`、`command`、`clipboard` 和 `primary` 可分别指定确认脚本。相对路径以声明它的 TOML 所在目录为准。脚本可参考 [paste.js](examples/tui/paste.js)。只配置可信脚本，脚本正常调用 `exit(0)` 即可授权。剪贴板和主选区读取请求的预览始终为空。
 

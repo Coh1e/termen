@@ -75,6 +75,7 @@ struct termole_cview {
     cview_menu_fn menu;
     void *menu_context;
     cview_launch_fn launch;
+    void *launch_context;
     const char *launch_pattern;
     const wchar_t *url_program,*launcher_program,*command_program;
     const regex_rules *rules;
@@ -346,7 +347,7 @@ static void launch_link(termole_cview *view)
 {
     link_mode *mode=&view->links;
     if (mode->launcher.line) {
-        if (view->launch) view->launch(&mode->launcher);
+        if (view->launch) view->launch(view->launch_context,&mode->launcher);
         return;
     }
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,mode->target,-1,NULL,0);
@@ -978,9 +979,10 @@ void cview_url_programs(termole_cview *view,const wchar_t *url,const wchar_t *la
     view->launcher_program=launcher;
 }
 
-void cview_url_handler(termole_cview *view,cview_launch_fn fn,const char *pattern)
+void cview_url_handler(termole_cview *view,cview_launch_fn fn,void *context,const char *pattern)
 {
     view->launch=fn;
+    view->launch_context=context;
     view->launch_pattern=pattern;
 }
 

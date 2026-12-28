@@ -48,9 +48,9 @@ static bool pipe_caller_gone(void)
     return pipe_caller && WaitForSingleObject(pipe_caller, 0) != WAIT_TIMEOUT;
 }
 
-static bool open_url(const launch_command *cmd)
+static bool open_url(void *context,const launch_command *cmd)
 {
-    bool ok=launch_prepared(NULL,cmd);
+    bool ok=launch_prepared(context,cmd);
     if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
     return ok;
 }
@@ -583,7 +583,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         cview_paste_program(g_view,current.confirmations[CONFIRM_PASTE]);
         cview_osc52_programs(g_view,current.confirmations[CONFIRM_CLIPBOARD],current.confirmations[CONFIRM_PRIMARY]);
     }
-    cview_url_handler(g_view,open_url,current.url_launch);
+    bell_state bell={0};
+    cview_url_handler(g_view,open_url,&bell,current.url_launch);
     bool app_override=false;
     script_window endpoint={.pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
@@ -602,7 +603,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     MSG message;
     tray_state tray={.config=&current,.window=window,.session=g_session,
                      .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
-    bell_state bell={0};
     ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
     HANDLE render_timer=CreateWaitableTimerExW(NULL,NULL,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if (!render_timer) render_timer=CreateWaitableTimerW(NULL,FALSE,NULL);

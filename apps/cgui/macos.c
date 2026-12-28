@@ -427,6 +427,7 @@ int main(int argc, char **argv)
                     uint32_t scalar=SEND(unsigned long)(chars,SEL_OF("length"))==1 ?
                         SEND(unsigned short,unsigned long)(chars,SEL_OF("characterAtIndex:"),0) : 0;
                     unsigned key=code==53 ? 27 : code==51 ? 8 : code==36 || code==76 ? 13 :
+                        code==48 ? 9 : code==123 ? 37 : code==124 ? 39 :
                         scalar>='a' && scalar<='z' ? scalar-32 : scalar;
                     enum link_result result=link_press(&links,&options.config.shortcuts,key,mods,scalar,false,options.config.style.insert_uppercase);
                     if (result==LINK_OPEN || result==LINK_COPY || result==LINK_INSERT) {

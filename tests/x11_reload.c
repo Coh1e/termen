@@ -210,8 +210,9 @@ static int launcher_decision(Display *d,Window win,int scripted,unsigned jump,in
         if (parent!=win) { fprintf(stderr,"no launcher popup, focus=%lu owner=%lu\n",input,win); return 0; }
     } else if (!wait_box(d,win,jump)) return 0;
     if (!access("url.result",F_OK)) return 0;
-    if (scripted && accept && !send_chord(d,input,XK_Tab,0)) return 0;
-    if (!send_chord(d,input,accept?XK_Return:XK_Escape,0)) return 0;
+    if (accept && !send_chord(d,input,XK_Tab,0)) return 0;
+    // Enter alone must decline the built-in keyboard preview.
+    if (!send_chord(d,input,(accept || (keyboard && !scripted)) ? XK_Return : XK_Escape,0)) return 0;
     for (int j=0;j<100;j++) {
         nanosleep(&(struct timespec){0,10000000},NULL);
         if (scripted) {

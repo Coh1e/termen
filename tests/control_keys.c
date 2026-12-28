@@ -807,8 +807,9 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     return !ok;
 }
 
-static bool open_test_url(const launch_command *cmd)
+static bool open_test_url(void *context,const launch_command *cmd)
 {
+    (void)context;
     return launch_prepared(NULL,cmd);
 }
 
@@ -1120,7 +1121,7 @@ static int regex_window(termole_session *session,termole_cview *view,const wchar
     if (!config_read_text(toml,&cfg)) return 2;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
     cview_regex_rules(view,&cfg.rules,L"regex-command.js");
-    cview_url_handler(view,open_test_url,NULL);
+    cview_url_handler(view,open_test_url,NULL,NULL);
     HWND hwnd=termole_cview_hwnd(view);
     SetFocus(hwnd);
     int visible=1;
@@ -1450,7 +1451,7 @@ int main(int argc, char **argv)
     HANDLE launched=CreateEventA(NULL,TRUE,FALSE,event_name);
     if (!launched || !WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
     snprintf(pattern,sizeof pattern,"\"%s\" --url-probe %s ${url}",exe,event_name);
-    cview_url_handler(view,open_test_url,pattern);
+    cview_url_handler(view,open_test_url,NULL,pattern);
     MSG confirm_link={hwnd,WM_KEYDOWN,VK_ESCAPE,1};
     if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
     confirm_link.message=WM_KEYUP;
@@ -1477,7 +1478,7 @@ int main(int argc, char **argv)
     if (!launch_url(NULL,pattern,"中文 \" --extra \\") ||
         WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) valid=0;
     CloseHandle(launched);
-    cview_url_handler(view,NULL,NULL);
+    cview_url_handler(view,NULL,NULL,NULL);
     cview_url_programs(view,L"osc-decision.js",NULL);
     SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
     SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);

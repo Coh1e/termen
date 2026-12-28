@@ -180,7 +180,7 @@ static void confirmation_width(void)
     CHECK(termole_parse_alphabet("T1",&a));
     const char *target="short\n中文中文中文中文中文";
     const char *pair="\\xE4\\xB8\\xAD\\xE6\\x96\\x87";
-    char expected[160]="Open? Enter/Esc short\\x0A";
+    char expected[192]="Open? [Cancel] Open  Tab/Enter short\\x0A";
     for (int i=0;i<5;++i) strcat(expected,pair);
     const unsigned sizes[][2]={{120,30},{16,5},{120,30}};
     for (int i=0;i<3;++i) {
@@ -197,6 +197,10 @@ static void confirmation_width(void)
         size_t start=(frame.columns*frame.rows-strlen(shown))/frame.columns*frame.columns;
         for (size_t j=0;shown[j];++j)
             CHECK(frame.cells[start+j].codepoints[0]==(unsigned char)shown[j]);
+        CHECK(link_press(&m,NULL,13,0,0,false,true)==(i==1 ? LINK_WAIT : LINK_CANCEL));
+        CHECK(link_press(&m,NULL,39,0,0,false,true)==LINK_WAIT && m.approve==(i!=1));
+        CHECK(link_press(&m,NULL,37,0,0,false,true)==LINK_WAIT && !m.approve);
+        CHECK(link_press(&m,NULL,9,0,0,false,true)==LINK_WAIT);
         CHECK(link_press(&m,NULL,13,0,0,false,true)==(i==1 ? LINK_WAIT : LINK_OPEN));
         link_close(&m);
         termole_vt_free(vt);
@@ -308,9 +312,10 @@ int main(void) {
     CHECK(link_press(&mode,NULL,'9',0,'9',false,true)==LINK_WAIT && mode.target);
     CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_WAIT);
     CHECK(link_draw(&mode,&style,&frame) && mode.ready);
+    CHECK(link_press(&mode,NULL,39,0,0,false,true)==LINK_WAIT && mode.approve);
     CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_OPEN);
     link_finish(&mode,LINK_OPEN);
-    CHECK(!mode.target && termole_links_suffix(mode.snapshot,2));
+    CHECK(!mode.target && !mode.approve && termole_links_suffix(mode.snapshot,2));
     CHECK(link_press(&mode,NULL,'0',0,'0',false,true)==LINK_WAIT);
     CHECK(link_press(&mode,NULL,'9',0,'9',false,true)==LINK_WAIT && mode.target);
     char pattern[]="viewer --open ${url}";
@@ -318,10 +323,13 @@ int main(void) {
     pattern[0]='X';
     CHECK(!strcmp(mode.launcher.argv[0],"viewer") && mode.launcher.argv[2]==mode.target);
     CHECK(link_draw(&mode,&style,&frame) && mode.ready);
-    start=((size_t)frame.columns*frame.rows-strlen("Run? Enter/Esc ")-strlen(mode.launcher.line))/frame.columns*frame.columns;
+    start=((size_t)frame.columns*frame.rows-strlen("Run? [Cancel] Run  Tab/Enter ")-strlen(mode.launcher.line))/frame.columns*frame.columns;
     CHECK(frame.cells[start].codepoints[0]=='R');
     for (size_t i=0;mode.launcher.line[i];i++)
-        CHECK(frame.cells[start+strlen("Run? Enter/Esc ")+i].codepoints[0]==(unsigned char)mode.launcher.line[i]);
+        CHECK(frame.cells[start+strlen("Run? [Cancel] Run  Tab/Enter ")+i].codepoints[0]==(unsigned char)mode.launcher.line[i]);
+    CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_CANCEL);
+    CHECK(link_press(&mode,NULL,9,0,0,false,true)==LINK_WAIT && mode.approve);
+    CHECK(link_press(&mode,NULL,13,0,0,false,true)==LINK_OPEN);
     link_finish(&mode,LINK_OPEN);
     CHECK(!mode.target && !mode.launcher.argv && !mode.launcher.line);
     CHECK(link_press(&mode,NULL,'G',KM_CTRL,0,false,true)==LINK_CANCEL);

@@ -114,8 +114,31 @@ static bool launch(bell_state *state,const char *command)
     return gui_spawn_hidden(command,NULL,NULL,NULL,NULL);
 }
 
-void bell_reap(bell_state *state) { (void)state; }
-void bell_close(bell_state *state) { pipe_jobs_reap(&state->pipes,true); }
+static void reap_launchers(bell_state *state,bool closing)
+{
+    struct bell_child **slot=&state->children;
+    while (*slot) {
+        struct bell_child *child=*slot;
+        DWORD wait=WaitForSingleObject(child->process,0),code;
+        if (wait==WAIT_TIMEOUT && !closing) {
+            slot=&child->next;
+            continue;
+        }
+        if (wait==WAIT_OBJECT_0 && GetExitCodeProcess(child->process,&code) && code)
+            app_log(APP_WARNING,"termole: pipe process exited (%lu)\n",(unsigned long)code);
+        *slot=child->next;
+        CloseHandle(child->process);
+        free(child);
+    }
+}
+
+void bell_reap(bell_state *state) { reap_launchers(state,false); }
+void bell_close(bell_state *state)
+{
+    pipe_jobs_reap(&state->pipes,true);
+    // A browser may outlive the terminal. Only release the tracking handle.
+    reap_launchers(state,true);
+}
 #else
 #include <errno.h>
 #include <fcntl.h>
@@ -133,6 +156,7 @@ extern char **environ;
 
 struct bell_child {
     pid_t pid;
+    bool report_exit;
     struct bell_child *next;
 };
 
@@ -141,7 +165,10 @@ void bell_reap(bell_state *state)
     struct bell_child **slot=&state->children;
     while (*slot) {
         struct bell_child *child=*slot;
-        pid_t result=waitpid(child->pid,NULL,WNOHANG);
+        int status=0;
+        pid_t result=waitpid(child->pid,&status,WNOHANG);
+        if (result==child->pid && child->report_exit && WIFEXITED(status) && WEXITSTATUS(status))
+            app_log(APP_WARNING,"termole: pipe process exited (%d)\n",WEXITSTATUS(status));
         if (result==child->pid || (result<0 && errno==ECHILD)) {
             *slot=child->next;
             free(child);
@@ -225,11 +252,18 @@ bool gui_spawn_redirected(pid_t *pid,const char *program,char *const *args,int i
 
 bool gui_spawn_process(bell_state *state,const char *program,char *const *args)
 {
-    struct bell_child *child=malloc(sizeof *child);
+    struct bell_child *child=calloc(1,sizeof *child);
     if (!child) return false;
     if (!gui_spawn_redirected(&child->pid,program,args,-1,NULL,NULL)) { free(child); return false; }
     child->next=state->children;
     state->children=child;
+    return true;
+}
+
+bool gui_spawn_launcher(bell_state *state,const char *program,char *const *args)
+{
+    if (!gui_spawn_process(state,program,args)) return false;
+    state->children->report_exit=true;
     return true;
 }
 
@@ -323,7 +357,7 @@ void notice_stop(notice_helper *h,bell_state *children,const startup_config *cfg
 #ifdef _WIN32
     gui_spawn_hidden(cmd.line,NULL,NULL,cfg,cwd);
 #else
-    struct bell_child *child=malloc(sizeof *child);
+    struct bell_child *child=calloc(1,sizeof *child);
     if (child && gui_spawn_redirected(&child->pid,cmd.argv[0],cmd.argv,-1,cfg,cwd)) {
         child->next=children->children;
         children->children=child;

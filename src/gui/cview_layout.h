@@ -32,8 +32,8 @@ termole_status cview_scale_layout(termole_cview *view, const termole_cview_optio
     const grid_layout *layout, const termole_face_sizes *sizes, termole_zoom zoom, int keep_grid);
 void cview_regex_rules(termole_cview *,const regex_rules *,const wchar_t *command);
 void cview_url_programs(termole_cview *,const wchar_t *url,const wchar_t *launcher);
-typedef bool (*cview_launch_fn)(const launch_command *);
-void cview_url_handler(termole_cview *,cview_launch_fn,const char *);
+typedef bool (*cview_launch_fn)(void *,const launch_command *);
+void cview_url_handler(termole_cview *,cview_launch_fn,void *,const char *);
 typedef void (*cview_menu_fn)(void *,HWND,POINT,const char *,size_t);
 void cview_selection_menu(termole_cview *view,cview_menu_fn fn,void *context);
 bool cview_write_clipboard(HWND window,const char *text,size_t size);
