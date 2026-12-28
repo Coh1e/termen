@@ -80,6 +80,22 @@ static const draw_tile *intern(draw_list *l,const draw_item *item,uint32_t style
     return t;
 }
 
+// Append saved instances from the same atlas epoch, excluding overlays.
+void draw_list_append(draw_list *l,const draw_instance *items,size_t count)
+{
+    if (!l->valid || !count) return;
+    if (count>max_items-l->count) { l->valid=false; return; }
+    size_t n=l->count+count;
+    if (n>l->capacity) {
+        draw_instance *p=realloc(l->items,n*sizeof *p);
+        if (!p) { l->valid=false; return; }
+        l->items=p;
+        l->capacity=n;
+    }
+    memcpy(l->items+l->count,items,count*sizeof *items);
+    l->count=n;
+}
+
 // Reuse atlas coordinates from the preceding full row in this same frame.
 // The caller has checked cell equality, cursor exclusion and extended data.
 void draw_list_repeat_row(draw_list *l,size_t first,int height)

@@ -36,11 +36,18 @@ typedef struct {
     bool center_coverage;
     size_t tile_offset;
     draw_list *scene;
+    // X11 can reconstruct pixels from the complete list on presentation failure.
+    bool defer_pixels;
 } termole_font;
 
 typedef struct {
     termole_cell *cells;
     struct tile_cache *tiles;
+    draw_list *recorded;
+    bool *dirty_rows;
+    draw_instance *suffix;
+    size_t suffix_capacity,cell_count;
+    unsigned epoch;
     termole_style style;
     int width,height,top,bottom;
     uint32_t fg,bg;

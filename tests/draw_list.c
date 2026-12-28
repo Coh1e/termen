@@ -52,6 +52,44 @@ int main(void)
                                 .foreground=0x01fe87,.background=0x143658};
     uint32_t ref[w*h],output[w*h],replay[w*h];
     termole_find find={.query="term",.length=4};
+    render_cache cache={0};
+    termole_font deferred=font;
+    deferred.defer_pixels=true;
+    deferred.scene=&list;
+    for (int i=0;i<16;i++) {
+        if (i==1) cells[12].codepoints[0]='x';
+        if (i==3) cells[11].codepoints[0]='f'; // right spill
+        if (i==4) cells[12].codepoint_count=0;
+        if (i==5) cells[12].background=0x998877;
+        if (i==6) cells[11].codepoints[0]='K';
+        if (i==7) { f.cursor_visible=1; f.cursor_row=3; f.cursor_column=5; }
+        if (i==8) f.cursor_row=1;
+        if (i==9) list.reset=true;
+        if (i==10) f.find=&find;
+        if (i==11) f.find=NULL;
+        if (i==12) deferred.argb=true;
+        if (i==13) deferred.border.width=1;
+        if (i==14) cells[31].attributes=TERMOLE_CELL_UNDERLINE;
+        if (i==15) cells[32].selected=1;
+        termole_font reference=deferred;
+        reference.scene=NULL;
+        CHECK(termole_render(ref,w,h,&reference,&f,true));
+        memset(output,0xa5,sizeof output);
+        loads=0;
+        CHECK(render_cached(&cache,output,w,h,&deferred,&f,true));
+        CHECK(list.valid);
+        if (i<3) for (int j=0;j<w*h;j++) CHECK(output[j]==0xa5a5a5a5u);
+        if (i==1) CHECK(loads==10 && cache.top==3+ch && cache.bottom==3+2*ch);
+        if (i==2) CHECK(!loads && !cache.bottom);
+        if (i==8) CHECK(loads<=20 && !cache.dirty_rows[2]);
+        draw_list_software(&list,replay);
+        CHECK(!memcmp(ref,replay,sizeof ref));
+    }
+    render_cache_reset(&cache);
+    draw_list_destroy(&list);
+    CHECK(draw_list_init(&list,512));
+    f.cursor_visible=0;
+    for (int i=0;i<40;i++) cells[i]=cells[i%10];
     for (int step=0;step<14;++step) {
         if (step==9) {
             font.border.width=2;

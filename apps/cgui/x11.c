@@ -1642,6 +1642,7 @@ static int window_entry(int argc, char **argv)
             f.font.border=active_grid.border;
 #ifdef TERMOLE_GPU_GLYPHS
             f.font.scene=NULL;
+            f.font.defer_pixels=true;
             if (!rgb30 && gpu) {
                 if (scene.pixels || draw_list_init(&scene,2048)) f.font.scene=&scene;
                 else {
@@ -1659,8 +1660,10 @@ static int window_entry(int argc, char **argv)
             TRACE_TIME(composed);
             TRACE_SPAN("compose",compose_start,composed,shown.serial);
             TRACE_SPAN("mask_loads",composed,composed,f.mask_loads);
-            if (paste.text && shown.cells != frame.cells) free(shown.cells);
-            if (!rendered) goto done;
+            if (!rendered) {
+                if (paste.text && shown.cells != frame.cells) free(shown.cells);
+                goto done;
+            }
             if (rgb30 && cache.bottom>cache.top) {
                 size_t offset=(size_t)cache.top*w;
                 surface_convert(xrgb+offset,(uint32_t *)image->data+offset,w,cache.bottom-cache.top,
@@ -1672,6 +1675,7 @@ static int window_entry(int argc, char **argv)
             int bottom=exposed ? h : cache.bottom;
 #ifdef TERMOLE_GPU_GLYPHS
             if (f.font.scene) {
+                f.font.scene=NULL;
                 if (gl_glyph_present(gpu,&scene,exposed)) {
                     if (!first_gl) {
                         first_gl=true;
@@ -1689,12 +1693,17 @@ static int window_entry(int argc, char **argv)
                         gpu=NULL;
                         gpu_lost(&retry,monotonic_ms());
                     }
+                    // The image is scratch between hardware frames. Restore
+                    // every pixel from this exact snapshot, including paste UI.
+                    render_cache_reset(&cache);
+                    rendered=termole_render((uint32_t *)image->data,w,h,&f.font,&shown,focused);
                     top=0;
                     bottom=h;
                 }
-                f.font.scene=NULL;
             }
 #endif
+            if (paste.text && shown.cells != frame.cells) free(shown.cells);
+            if (!rendered) goto done;
             if (bottom>top) {
 #ifdef TERMOLE_GL_PROBE
                 if (first_gl) {

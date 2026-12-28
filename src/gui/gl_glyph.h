@@ -3,6 +3,13 @@
 #include <X11/Xlib.h>
 
 typedef struct gl_glyph gl_glyph;
+/* Payload sent to GL in the last render or present call. Null storage
+   allocations carry no payload. A retained frame reports zero throughout. */
+typedef struct {
+    uint64_t atlas_bytes,instance_bytes;
+    unsigned buffer_allocations;
+} gl_upload_stats;
+gl_upload_stats gl_glyph_uploads(const gl_glyph *g);
 gl_glyph *gl_glyph_open(Display *d, Window window);
 gl_glyph *gl_glyph_prepare(Window window);
 bool gl_glyph_activate(gl_glyph *g);

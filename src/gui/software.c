@@ -504,8 +504,21 @@ static void timer_label(uint32_t *pixels,int width,int height,const termole_font
     }
 }
 
-bool termole_render(uint32_t *pixels, int width, int height, const termole_font *font,
-                    const termole_frame *frame, bool focused)
+// Grid instances are in row order. Decorations outside the grid are rebuilt
+// after the saved suffix, so they never participate in this search.
+static size_t row_start(const draw_list *scene,size_t count,unsigned y)
+{
+    size_t lo=0;
+    while (lo<count) {
+        size_t mid=lo+(count-lo)/2;
+        if (scene->items[mid].y<y) lo=mid+1;
+        else count=mid;
+    }
+    return lo;
+}
+
+static bool compose(uint32_t *pixels,int width,int height,const termole_font *font,
+                    const termole_frame *frame,bool focused,render_cache *record,int first,int end)
 {
     if (!pixels || !frame || !frame->cells || !font || !font->glyph ||
         width <= 0 || height <= 0 || font->width <= 0 || font->height <= 0 ||
@@ -572,11 +585,30 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     uint32_t canvas=alpha==255 ? font->background :
         ((255u-alpha)<<24) | blend(0,font->background,alpha);
     const pixel_ops *ops=pixel_ops_native();
-    ops->fill(pixels,count,canvas);
+    if (!record) ops->fill(pixels,count,canvas);
     draw_item overlays[2]={0};
     draw_list *scene=font->scene;
+    size_t prefix=0,tail=0,saved=0;
     if (scene) {
+        if (record && record->recorded) {
+            prefix=row_start(scene,record->cell_count,top+first*ch);
+            size_t after=row_start(scene,record->cell_count,top+end*ch);
+            tail=record->cell_count-after;
+            // A cursor jump can dirty two distant rows. Preserve the gap
+            // before recording either row, since their lengths may change.
+            saved=tail;
+            for (int row=first+1;row<end-1;row++)
+                if (!record->dirty_rows[row]) { saved=record->cell_count-prefix; break; }
+            if (saved>record->suffix_capacity) {
+                draw_instance *p=realloc(record->suffix,saved*sizeof *p);
+                if (!p) { scene->valid=false; return true; }
+                record->suffix=p;
+                record->suffix_capacity=saved;
+            }
+            if (saved) memcpy(record->suffix,scene->items+(record->cell_count-saved),saved*sizeof *scene->items);
+        }
         draw_list_begin(scene,width,height,canvas);
+        scene->count=prefix;
         scene->argb=font->argb;
         if (font->row_slice || timer || frame->flash_argb)
             scene->valid=false;
@@ -587,11 +619,19 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     pixels += (size_t)top * stride + left;
     bool painted=false;
     size_t previous_row=0;
-    for (int row = 0; row < frame->rows && row * ch < height; ++row) {
+    for (int row = first; row < end && row * ch < height; ++row) {
+        if (record && record->recorded && !record->dirty_rows[row]) {
+            draw_list old={.items=record->suffix};
+            size_t start=row_start(&old,saved,top+row*ch);
+            size_t limit=row_start(&old,saved,top+(row+1)*ch);
+            previous_row=scene->count;
+            if (limit>start) draw_list_append(scene,old.items+start,limit-start);
+            continue;
+        }
         // Identical adjacent rows share glyphs and decorations. The cursor
         // and extended frame data (tiles, long clusters) live outside cells.
         const termole_cell *line_cells=frame->cells+(size_t)row*frame->columns;
-        if (row && (!scene || height-row*ch>=ch) && !frame->extended &&
+        if (row>first && (!scene || height-row*ch>=ch) && !frame->extended &&
             (!frame->cursor_visible || (frame->cursor_row!=row && frame->cursor_row!=row-1)) &&
             !memcmp(line_cells,line_cells-frame->columns,(size_t)frame->columns*sizeof *line_cells)) {
             if (scene) {
@@ -599,7 +639,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
                 draw_list_repeat_row(scene,previous_row,ch);
                 previous_row=start;
             }
-            if (painted) {
+            if (painted && !record) {
                 int lines=height-row*ch;
                 if (lines>ch) lines=ch;
                 uint32_t *dst=surface+(size_t)(top+row*ch)*stride;
@@ -734,6 +774,26 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             if (extent>clipped) extent=clipped;
             draw_item item={left+col*cw,top+row*ch,extent,rows,fg,bg,
                             font->rgb_coverage ? DRAW_LCD : DRAW_GRAY,mask,2*cw};
+            // No software shadow for ordinary masks or paper. A glyph whose
+            // right half contains ink still needs local pixels for its neighbour.
+            bool paper_only=!under && !draw && !attrs && !box && !tiles[0] && !cursor && columns==1;
+            if (record && (plain || paper_only)) {
+                bool ink_right=false;
+                if (plain && spill) {
+                    for (int y=0;y<rows && !ink_right;y++)
+                        for (int x=cw;x<extent;x++)
+                            if (mask[(size_t)y*2*cw+x]) { ink_right=true; break; }
+                }
+                if (!ink_right) {
+                    item.width=span<clipped ? span : clipped;
+                    if (paper_only) item.kind=DRAW_PAPER;
+                    draw_list_add(scene,&item,attrs);
+                    spill_col=-1;
+                    overhang=false;
+                    free(scaled);
+                    continue;
+                }
+            }
             if (plain) draw_item_software(surface,stride,&item);
             else for (int y = 0; y < rows; ++y) {
                 uint32_t *dst = pixels + (size_t)(row * ch + y) * stride + col * cw;
@@ -802,6 +862,12 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             free(scaled);
         }
     }
+    if (record) {
+        if (tail) draw_list_append(scene,record->suffix+(saved-tail),tail);
+        record->cell_count=scene->count;
+        record->recorded=scene;
+        record->epoch=scene->epoch;
+    }
     indicator(pixels, stride, width, height, font, frame,&overlays[0]);
     if (frame->unicode_input.active) input_box(pixels,stride,width,height,font,frame,&overlays[1]);
 overlay:
@@ -837,7 +903,7 @@ overlay:
         flash_job job={surface,(size_t)stride,frame->flash_argb};
         render_rows(flash_rows,&job,count/stride,count/65536,font->placement.workers);
     }
-    if (font->argb) for (size_t i=0;i<count;++i) surface[i]^=0xff000000u;
+    if (!record && font->argb) for (size_t i=0;i<count;++i) surface[i]^=0xff000000u;
     int b=font->border.width;
     if (b) {
         uint32_t color=font->border.color ? font->border.color : font->foreground;
@@ -860,7 +926,7 @@ overlay:
                 draw_list_add(scene,&edge,0);
             }
         }
-        for (int y=0;y<rows;y++) {
+        if (!record) for (int y=0;y<rows;y++) {
             uint32_t *line=surface+(size_t)y*stride;
             if ((!font->row_slice && ((y<b && !font->border.open_top) || y>=rows-b)) || 2*b>=stride) {
                 for (int x=0;x<stride;x++) line[x]=color;
@@ -872,8 +938,16 @@ overlay:
     return true;
 }
 
+bool termole_render(uint32_t *pixels,int width,int height,const termole_font *font,
+                    const termole_frame *frame,bool focused)
+{
+    return compose(pixels,width,height,font,frame,focused,NULL,0,frame ? frame->rows : 0);
+}
+
 void render_cache_reset(render_cache *cache)
 {
+    free(cache->dirty_rows);
+    free(cache->suffix);
     free(cache->cells);
     tile_cache_free(cache->tiles);
     *cache=(render_cache){0};
@@ -886,7 +960,9 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
 {
     int pad=font->style.pad_y, ch=font->height;
     size_t row_bytes=(size_t)frame->columns*sizeof(termole_cell);
-    if (font->scene || frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
+    bool deferred=font->scene && font->defer_pixels && !frame->extended && !font->row_slice &&
+                  width>2*font->style.pad_x;
+    if ((font->scene && !deferred) || frame->colors.has_alpha || font->placement.damage_whole_window || font->placement.render_timer ||
         !pixels || !frame->cells || !row_bytes || !frame->rows || ch<=0 ||
         ch>(height-2*pad-(font->border.open_top ? font->border.width : 0))/frame->rows || row_bytes>16777216u/frame->rows ||
         frame->scroll_offset || frame->unicode_input.active ||
@@ -895,7 +971,9 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         cache->bottom=height;
         return termole_render(pixels,width,height,font,frame,focused);
     }
-    bool reuse=cache->cells && cache->argb==font->argb &&
+    bool reuse=cache->cells && cache->recorded==font->scene &&
+        (!deferred || (font->scene->valid && !font->scene->reset && cache->epoch==font->scene->epoch &&
+                       cache->cell_count<=font->scene->count)) && cache->argb==font->argb &&
         (!font->argb || (cache->effect.mode==font->effect.mode &&
          background_opacity(cache->effect,NULL)==background_opacity(font->effect,NULL))) &&
         cache->border.open_top==font->border.open_top && cache->border.width==font->border.width && cache->border.color==font->border.color &&
@@ -916,9 +994,11 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
             cache->code!=frame->cursor_code || cache->x!=frame->cursor_column || cache->y!=frame->cursor_row;
         for (int row=0;row<frame->rows;++row) {
             size_t index=(size_t)row*frame->columns;
-            if ((moved && ((cache->visible && row==cache->y) ||
+            bool changed=(moved && ((cache->visible && row==cache->y) ||
                            (frame->cursor_visible && row==frame->cursor_row))) ||
-                memcmp(cache->cells+index,frame->cells+index,row_bytes)) {
+                memcmp(cache->cells+index,frame->cells+index,row_bytes);
+            if (deferred) cache->dirty_rows[row]=changed;
+            if (changed) {
                 if (row<first) first=row;
                 if (row>=end) end=row+1;
             }
@@ -929,21 +1009,26 @@ bool render_cached(render_cache *cache,uint32_t *pixels,int width,int height,
         }
         cache->top=pad+first*ch;
         cache->bottom=pad+end*ch;
-        termole_frame slice=*frame;
-        slice.cells+=(size_t)first*frame->columns;
-        slice.rows=end-first;
-        if (slice.cursor_row<first || slice.cursor_row>=end) slice.cursor_visible=0;
-        else slice.cursor_row-=first;
-        termole_font local=*font;
-        local.style.pad_y=0;
-        local.row_slice=true;
-        local.tile_offset=(size_t)first*frame->columns;
-        ok=termole_render(pixels+(size_t)cache->top*width,width,(end-first)*ch,&local,&slice,focused);
+        if (deferred) {
+            ok=compose(pixels,width,height,font,frame,focused,cache,first,end);
+        } else {
+            termole_frame slice=*frame;
+            slice.cells+=(size_t)first*frame->columns;
+            slice.rows=end-first;
+            if (slice.cursor_row<first || slice.cursor_row>=end) slice.cursor_visible=0;
+            else slice.cursor_row-=first;
+            termole_font local=*font;
+            local.style.pad_y=0;
+            local.row_slice=true;
+            local.tile_offset=(size_t)first*frame->columns;
+            ok=termole_render(pixels+(size_t)cache->top*width,width,(end-first)*ch,&local,&slice,focused);
+        }
     } else {
         cache->bottom=height;
-        ok=termole_render(pixels,width,height,font,frame,focused);
+        ok=compose(pixels,width,height,font,frame,focused,deferred ? cache : NULL,0,frame->rows);
         if (ok) cache->cells=malloc(row_bytes*frame->rows);
-        if (!cache->cells) {
+        if (ok && deferred) cache->dirty_rows=malloc(frame->rows*sizeof(bool));
+        if (!cache->cells || (deferred && !cache->dirty_rows)) {
             render_cache_reset(cache);
             cache->bottom=height;
             return ok;

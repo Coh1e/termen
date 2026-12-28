@@ -55,8 +55,14 @@ int main(int argc,char **argv)
             CHECK(g && strstr((const char *)glGetString(GL_RENDERER),argv[1]));
         }
         CHECK(gl_glyph_render(g,&list,&bytes));
-        printf("frame=%d atlas_bytes=%llu\n",iteration,(unsigned long long)bytes);
+        gl_upload_stats uploads=gl_glyph_uploads(g);
+        printf("frame=%d atlas_bytes=%llu instance_bytes=%llu allocations=%u\n",iteration,
+               (unsigned long long)bytes,(unsigned long long)uploads.instance_bytes,
+               uploads.buffer_allocations);
         CHECK(bytes==((!iteration || lost || iteration==3) ? 3072 : 0));
+        CHECK(uploads.atlas_bytes==bytes);
+        CHECK(uploads.instance_bytes==list.count*sizeof(draw_instance));
+        CHECK(uploads.buffer_allocations==(unsigned)(!iteration || lost || iteration==3));
         glReadBuffer(GL_BACK);
         glReadPixels(0,0,width,180,GL_BGRA,GL_UNSIGNED_BYTE,actual);
         CHECK(glGetError()==GL_NO_ERROR);
@@ -71,10 +77,61 @@ int main(int argc,char **argv)
     }
     // Exercise front-buffer preservation outside a narrow damage rectangle.
     // Moving the last tile must erase its old bounds as well as draw the new ones.
-    for (int step=0;step<4;step++) {
-        if (step==1) list.items[list.count-1].x-=5;
-        if (step==2) list.count--;
-        CHECK(gl_glyph_present(g,&list,step==0));
+    size_t initial_capacity=list.capacity;
+    for (int step=0;step<13;step++) {
+        size_t changed=0;
+        if (step==1) {
+            list.items[list.count-1].x-=5;
+            changed=1;
+        } else if (step==2) {
+            list.count--;
+        } else if (step==4) {
+            list.items[9].ink^=0xffffff;
+            changed=1;
+        } else if (step==5) {
+            // Inserting before a common suffix shifts its slots. Force a
+            // full redraw next to reveal any stale slots outside damage.
+            CHECK(list.count<list.capacity);
+            memmove(list.items+10,list.items+9,(list.count-9)*sizeof(draw_instance));
+            list.items[9]=(draw_instance){.x=275,.y=110,.width=4,.height=4,
+                                          .paper=0xddeeff,.kind=DRAW_PAPER};
+            ++list.count;
+            changed=list.count-9;
+        } else if (step==7) {
+            --list.count;
+            changed=list.count-9;
+            memmove(list.items+9,list.items+10,changed*sizeof(draw_instance));
+        } else if (step==9) {
+            draw_item p={.width=1,.height=1,.kind=DRAW_PAPER,.paper=0xabcdef};
+            while (list.count<=initial_capacity) {
+                p.x=(int)(list.count%list.width);
+                p.y=120+(int)(list.count/list.width);
+                draw_list_add(&list,&p,0);
+                CHECK(list.valid);
+            }
+            changed=list.count;
+        } else if (step==10) {
+            list.count=0;
+        } else if (step==11) {
+            draw_item p={.x=14,.y=20,.width=19,.height=5,.kind=DRAW_PAPER,.paper=0xff2200};
+            draw_list_add(&list,&p,0);
+            CHECK(list.valid);
+            changed=1;
+        } else if (step==12) {
+            list.valid=false;
+            CHECK(!gl_glyph_present(g,&list,false));
+            CHECK(!gl_glyph_uploads(g).instance_bytes && !gl_glyph_uploads(g).atlas_bytes);
+            XClearWindow(d,window);
+            XSync(d,False);
+            list.valid=true;
+        }
+        CHECK(gl_glyph_present(g,&list,step==0 || step==6 || step==8));
+        gl_upload_stats uploads=gl_glyph_uploads(g);
+        printf("step=%d instance_bytes=%llu allocations=%u\n",step,
+               (unsigned long long)uploads.instance_bytes,uploads.buffer_allocations);
+        CHECK(!uploads.atlas_bytes);
+        CHECK(uploads.instance_bytes==changed*sizeof(draw_instance));
+        CHECK(uploads.buffer_allocations==(unsigned)(step==9));
         glFinish();
         draw_list_software(&list,expected);
         XImage *front=XGetImage(d,window,0,0,list.width,list.height,AllPlanes,ZPixmap);

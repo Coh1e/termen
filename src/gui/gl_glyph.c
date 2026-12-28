@@ -19,11 +19,22 @@ struct gl_glyph {
     bool owns_display;
     PFNGLXCOPYSUBBUFFERMESAPROC copy_rect;
     draw_instance *previous;
-    size_t count,capacity;
+    size_t count,capacity,buffer_capacity;
+    gl_upload_stats uploads;
     uint32_t canvas;
     bool retained;
     const draw_list *source;
+#ifdef TERMOLE_RENDER_TRACE
+    GLuint queries[4];
+    uint64_t submitted[4];
+    unsigned next_query;
+#endif
 };
+
+gl_upload_stats gl_glyph_uploads(const gl_glyph *g)
+{
+    return g->uploads;
+}
 
 static const char vertex[]=
     "#version 330 core\n"
@@ -135,6 +146,11 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
     glBindVertexArray(g->vao);
     glGenBuffers(1,&g->instances);
     glBindBuffer(GL_ARRAY_BUFFER,g->instances);
+#ifdef TERMOLE_RENDER_TRACE
+    GLint bits=0;
+    glGetQueryiv(GL_TIME_ELAPSED,GL_QUERY_COUNTER_BITS,&bits);
+    if (bits>0) glGenQueries(4,g->queries);
+#endif
     for (unsigned i=0;i<3;i++) {
         glEnableVertexAttribArray(i);
         glVertexAttribIPointer(i,i==2 ? 1 : 4,GL_UNSIGNED_INT,sizeof(draw_instance),
@@ -170,7 +186,10 @@ gl_glyph *gl_glyph_prepare(Window window)
 
 bool gl_glyph_activate(gl_glyph *g)
 {
-    return g && glXMakeCurrent(g->display,g->window,g->context);
+    TRACE_TIME(start);
+    bool current=g && glXMakeCurrent(g->display,g->window,g->context);
+    TRACE_SPAN("glactivate",start,render_ticks(),current);
+    return current;
 }
 
 #ifdef TERMOLE_GL_PROBE
@@ -178,19 +197,89 @@ bool gl_glyph_activate(gl_glyph *g)
 // after the first swap completes, never on software frames.
 void gl_glyph_signal(gl_glyph *g)
 {
+    TRACE_TIME(start);
     glXWaitGL();
+    TRACE_TIME(ready);
+    TRACE_SPAN("glwait",start,ready,0);
     const char *name=(const char *)glGetString(GL_RENDERER);
     if (!name) return;
     Atom prop=XInternAtom(g->display,"_TERMOLE_TEST_GL_RENDERER",False);
     XChangeProperty(g->display,g->window,prop,XA_STRING,8,PropModeReplace,
                     (const unsigned char *)name,(int)strlen(name));
     XSync(g->display,False);
+    TRACE_SPAN("glsignal",ready,render_ticks(),0);
 }
 #endif
 
-bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
+typedef struct { size_t first,old_end,new_end; } instance_delta;
+
+static instance_delta changed_instances(const gl_glyph *g,const draw_list *list)
 {
-    if (!g || !list->valid || glXGetCurrentContext()!=g->context) return false;
+    size_t first=0,a=g->count,b=list->count;
+    while (first<a && first<b &&
+           !memcmp(g->previous+first,list->items+first,sizeof(draw_instance))) first++;
+    while (a>first && b>first &&
+           !memcmp(g->previous+a-1,list->items+b-1,sizeof(draw_instance))) { a--; b--; }
+    return (instance_delta){first,a,b};
+}
+
+static void update_instances(gl_glyph *g,const draw_list *list,instance_delta delta)
+{
+    size_t first=delta.first;
+    // A shifted suffix can be omitted from screen damage, but its instance
+    // slots have changed. Truncating just the tail needs no buffer writes.
+    size_t end=g->count==list->count ? delta.new_end : list->count;
+    if (list->count>g->buffer_capacity) {
+        g->buffer_capacity=list->capacity;
+        glBufferData(GL_ARRAY_BUFFER,g->buffer_capacity*sizeof(draw_instance),NULL,GL_DYNAMIC_DRAW);
+        ++g->uploads.buffer_allocations;
+        first=0;
+        end=list->count;
+    }
+    if (list->count>g->capacity) {
+        draw_instance *p=realloc(g->previous,list->capacity*sizeof(*p));
+        if (p) {
+            g->previous=p;
+            g->capacity=list->capacity;
+        }
+    }
+    bool cache=list->count<=g->capacity;
+    if (first<end) {
+        size_t size=(end-first)*sizeof(draw_instance);
+        glBufferSubData(GL_ARRAY_BUFFER,first*sizeof(draw_instance),size,list->items+first);
+        g->uploads.instance_bytes+=size;
+        if (cache) memcpy(g->previous+first,list->items+first,size);
+    }
+    // On allocation failure the current draw is still valid. Disallow
+    // retention until a complete CPU mirror can be kept again.
+    g->count=cache ? list->count : 0;
+}
+
+#ifdef TERMOLE_RENDER_TRACE
+static bool begin_timer(gl_glyph *g,uint64_t submitted)
+{
+    unsigned i=g->next_query;
+    if (!g->queries[i]) return false;
+    if (g->submitted[i]) {
+        GLint available=0;
+        glGetQueryObjectiv(g->queries[i],GL_QUERY_RESULT_AVAILABLE,&available);
+        if (!available) return false; // Drop this sample rather than wait.
+        GLuint64 ns=0;
+        glGetQueryObjectui64v(g->queries[i],GL_QUERY_RESULT,&ns);
+        // This is a delayed result. Join to the original draw by start_100ns,
+        // not by the revision that happened to collect the query.
+        TRACE_SPAN("gl_gpu_ns",g->submitted[i],g->submitted[i],ns);
+    }
+    glBeginQuery(GL_TIME_ELAPSED,g->queries[i]);
+    g->submitted[i]=submitted;
+    g->next_query=(i+1)%4;
+    return true;
+}
+#endif
+
+static bool render(gl_glyph *g,const draw_list *list,instance_delta delta)
+{
+    g->retained=false;
     TRACE_TIME(start);
     if (g->width && (g->width!=list->width || g->height!=list->height) && gpu_fault("resize")) return false;
     g->width=list->width;
@@ -206,28 +295,52 @@ bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
         g->epoch=list->epoch;
         g->uploaded=0;
     }
-    *bytes=0;
+    uint64_t bytes=0;
     glPixelStorei(GL_UNPACK_ROW_LENGTH,list->side);
     for (;g->uploaded<list->used;g->uploaded++) {
         const draw_tile *t=list->tiles+g->uploaded;
         glTexSubImage2D(GL_TEXTURE_2D,0,t->u,t->v,t->width,t->height,GL_RED_INTEGER,GL_UNSIGNED_INT,
                         list->pixels+(size_t)t->v*list->side+t->u);
-        *bytes+=(uint64_t)t->width*t->height*4;
+        bytes+=(uint64_t)t->width*t->height*4;
     }
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
     TRACE_TIME(uploaded);
-    TRACE_SPAN("atlas",start,uploaded,*bytes);
+    g->uploads.atlas_bytes+=bytes;
+    TRACE_SPAN("atlas",start,uploaded,bytes);
+#ifdef TERMOLE_RENDER_TRACE
+    uint64_t previous_bytes=g->uploads.instance_bytes;
+#endif
+    update_instances(g,list,delta);
+    TRACE_TIME(submitted);
+    TRACE_SPAN("glinstances",uploaded,submitted,g->uploads.instance_bytes-previous_bytes);
+#ifdef TERMOLE_RENDER_TRACE
+    bool timing=begin_timer(g,submitted);
+#endif
     glViewport(0,0,list->width,list->height);
     glUniform2f(g->size,list->width,list->height);
     uint32_t c=list->canvas;
     glClearColor(((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f,1.f-(c>>24)/255.f);
     glClear(GL_COLOR_BUFFER_BIT);
-    if (list->count) {
-        glBufferData(GL_ARRAY_BUFFER,list->count*sizeof(draw_instance),list->items,GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,list->count);
-    }
-    TRACE_SPAN("draw",uploaded,render_ticks(),list->count);
-    return glGetError()==GL_NO_ERROR;
+    if (list->count) glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,list->count);
+#ifdef TERMOLE_RENDER_TRACE
+    if (timing) glEndQuery(GL_TIME_ELAPSED);
+#endif
+    TRACE_SPAN("draw",submitted,render_ticks(),list->count);
+    if (glGetError()==GL_NO_ERROR) return true;
+    g->buffer_capacity=g->count=0;
+    g->side=g->uploaded=0;
+    return false;
+}
+
+bool gl_glyph_render(gl_glyph *g,const draw_list *list,uint64_t *bytes)
+{
+    *bytes=0;
+    if (!g) return false;
+    g->uploads=(gl_upload_stats){0};
+    if (!list->valid || glXGetCurrentContext()!=g->context) return false;
+    bool ok=render(g,list,changed_instances(g,list));
+    *bytes=g->uploads.atlas_bytes;
+    return ok;
 }
 
 bool gl_glyph_swap(gl_glyph *g)
@@ -256,25 +369,27 @@ static void extend_damage(const draw_instance *items,size_t first,size_t end,dam
 
 bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
 {
-    if (!list->valid) {
+    if (!g) return false;
+    g->uploads=(gl_upload_stats){0};
+    if (!list->valid || glXGetCurrentContext()!=g->context) {
         g->retained=false;
         return false;
     }
+    instance_delta delta=changed_instances(g,list);
     damage_rect r={0,0,list->width,list->height};
     if (!exposed && g->retained && g->width==list->width && g->height==list->height &&
         g->canvas==list->canvas && g->source==list && g->epoch==list->epoch) {
         // Atlas coordinates are immutable during an epoch. Include old and
         // new bounds, even when cells disappear or a cursor moves rows.
-        size_t first=0,a=g->count,b=list->count;
-        while (first<a && first<b &&
-               !memcmp(g->previous+first,list->items+first,sizeof(draw_instance))) first++;
-        if (first==a && first==b) return true;
-        while (a>first && b>first &&
-               !memcmp(g->previous+a-1,list->items+b-1,sizeof(draw_instance))) { a--; b--; }
+        if (delta.first==g->count && delta.first==list->count) {
+            TRACE_TIME(reused);
+            TRACE_SPAN("glretained",reused,reused,0);
+            return true;
+        }
         if (g->copy_rect) {
             r=(damage_rect){list->width,list->height,0,0};
-            extend_damage(g->previous,first,a,&r);
-            extend_damage(list->items,first,b,&r);
+            extend_damage(g->previous,delta.first,delta.old_end,&r);
+            extend_damage(list->items,delta.first,delta.new_end,&r);
         }
     }
     int width=r.right-r.left,height=r.bottom-r.top;
@@ -283,30 +398,27 @@ bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
         glEnable(GL_SCISSOR_TEST);
         glScissor(r.left,list->height-r.bottom,width,height);
     }
-    uint64_t bytes;
-    bool ok=gl_glyph_render(g,list,&bytes);
+    bool ok=render(g,list,delta);
     if (partial) glDisable(GL_SCISSOR_TEST);
     if (!ok) return false;
     if (partial) {
         TRACE_TIME(begin);
         g->copy_rect(g->display,g->window,r.left,list->height-r.bottom,width,height);
+        TRACE_TIME(copied);
         glFlush();
-        TRACE_SPAN("glcopy",begin,render_ticks(),(uint64_t)width*height);
-        if (glGetError()!=GL_NO_ERROR) {
+        TRACE_TIME(flushed);
+        GLenum error=glGetError();
+        TRACE_TIME(checked);
+        TRACE_SPAN("glcopy",begin,flushed,(uint64_t)width*height);
+        TRACE_SPAN("glx_copy",begin,copied,(uint64_t)width*height);
+        TRACE_SPAN("gl_flush",copied,flushed,0);
+        TRACE_SPAN("gl_check",flushed,checked,error);
+        if (error!=GL_NO_ERROR) {
             g->copy_rect=NULL;
-            if (!gl_glyph_render(g,list,&bytes) || !gl_glyph_swap(g)) return false;
+            if (!render(g,list,changed_instances(g,list)) || !gl_glyph_swap(g)) return false;
         }
     } else if (!gl_glyph_swap(g)) return false;
-    g->retained=false;
-    if (list->count>g->capacity) {
-        draw_instance *p=realloc(g->previous,list->capacity*sizeof(*p));
-        if (!p) return true;
-        g->previous=p;
-        g->capacity=list->capacity;
-    }
-    if (list->count) memcpy(g->previous,list->items,list->count*sizeof(draw_instance));
-    g->count=list->count;
     g->canvas=list->canvas;
-    g->retained=true;
+    g->retained=g->count==list->count;
     return true;
 }
