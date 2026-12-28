@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -19,8 +20,11 @@ static double now(void)
     return t.tv_sec*1000.0+t.tv_nsec/1e6;
 }
 
-static int child(void)
+static int child(int check_grid)
 {
+    struct winsize grid={0};
+    if (check_grid && (ioctl(STDIN_FILENO,TIOCGWINSZ,&grid) ||
+                       grid.ws_col!=80 || grid.ws_row!=24)) return 8;
     struct termios mode;
     if (tcgetattr(0,&mode)) return 2;
     mode.c_lflag &= ~(ICANON|ECHO);
@@ -79,7 +83,8 @@ static int frame(Display *d,Window w,unsigned long rgb,double *read_ms)
         XImage *line=XGetImage(d,w,80,80,161,1,AllPlanes,ZPixmap);
         if (!line) return 0;
         int ok=1;
-        for (int x=0;x<=160;x+=80) if (XGetPixel(line,x,0)!=rgb) ok=0;
+        unsigned long pixel=rgb | (line->depth==32 ? 0xff000000ul : 0);
+        for (int x=0;x<=160;x+=80) if (XGetPixel(line,x,0)!=pixel) ok=0;
         XDestroyImage(line);
         if (read_ms) *read_ms+=now()-read_start;
         if (ok) return 1;
@@ -88,14 +93,41 @@ static int frame(Display *d,Window w,unsigned long rgb,double *read_ms)
     return 0;
 }
 
+// WSLg reparents clients without advertising _NET_CLIENT_LIST. Match the
+// unique probe title and never direct keys to the focused window by default.
+static Window find_window(Display *d,Window parent,const char *title,int depth)
+{
+    Window root,owner,*children=NULL,found=None;
+    unsigned count=0;
+    if (!XQueryTree(d,parent,&root,&owner,&children,&count)) return None;
+    while (count && !found) {
+        Window id=children[--count];
+        char *name=NULL;
+        XWindowAttributes a;
+        if (XFetchName(d,id,&name) && name && !strcmp(name,title) &&
+            XGetWindowAttributes(d,id,&a) && a.map_state==IsViewable) found=id;
+        if (name) XFree(name);
+        if (!found && depth>1) found=find_window(d,id,title,depth-1);
+    }
+    if (children) XFree(children);
+    return found;
+}
+
 int main(int argc,char **argv)
 {
-    if (argc==2 && !strcmp(argv[1],"--child")) return child();
-    if (argc!=3 || !getenv("TERMOLE_TEST_PRIVATE_XVFB")) return 5;
+    if (argc==2 && !strcmp(argv[1],"--child")) return child(0);
+    if (argc==2 && !strcmp(argv[1],"--grid-child")) return child(1);
+    int live=argc==4 && !strcmp(argv[3],"--live-80x24");
+    if (!live && (argc!=3 || !getenv("TERMOLE_TEST_PRIVATE_XVFB"))) return 5;
+    char title[100];
+    snprintf(title,sizeof title,"main.title=Termole-T21-%ld-%lld",(long)getpid(),(long long)(now()*1000));
     double start=now();
     pid_t pid=fork();
     if (!pid) {
-        execl(argv[1],argv[1],"-c",argv[2],"-e",argv[0],"--child",(char *)NULL);
+        if (live)
+            execl(argv[1],argv[1],"-c",argv[2],"-o",title,"-o","main.initial-window-size-chars=80x24",
+                  "-e",argv[0],"--grid-child",(char *)NULL);
+        else execl(argv[1],argv[1],"-c",argv[2],"-e",argv[0],"--child",(char *)NULL);
         _exit(127);
     }
     if (pid<0) return 6;
@@ -104,6 +136,11 @@ int main(int argc,char **argv)
     Window w=None,root,parent,*windows=NULL;
     unsigned count;
     while (!w && now()-start<5000) {
+        if (live) {
+            w=find_window(d,DefaultRootWindow(d),title+strlen("main.title="),3);
+            if (!w) nanosleep(&(struct timespec){0,2000000},NULL);
+            continue;
+        }
         if (!XQueryTree(d,DefaultRootWindow(d),&root,&parent,&windows,&count)) break;
         if (count==1) {
             XWindowAttributes a;
