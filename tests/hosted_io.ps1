@@ -12,6 +12,18 @@ public static class HostedProbe {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+    public static bool Applet(string title, int pid, int x, int y) {
+        var w=FindWindow("TermoleCGui",title);
+        Rect r;
+        return Owner(title)==pid && IsWindowVisible(w) && GetWindowRect(w,out r) &&
+            (x==int.MinValue || r.left==x) && (y==int.MinValue || r.top==y) &&
+            SendMessageW(w,0x7f,IntPtr.Zero,IntPtr.Zero)!=IntPtr.Zero &&
+            SendMessageW(w,0x7f,new IntPtr(1),IntPtr.Zero)!=IntPtr.Zero;
+    }
     public static bool Maximized(string title) {
         return IsZoomed(FindWindow("TermoleCGui", title));
     }
@@ -53,6 +65,37 @@ try {
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
     if ($GeometryOnly) {
+        Copy-Item "$PSScriptRoot/../src/termole.ico" "$root/图标 test.ico"
+        foreach ($bad in @('--center','--x','0'),@('--x','1.5'),@('--y=2147483648'),@('--x='),
+                          @('--icon=missing.ico'),@('--icon','托管 script.js'),@('--icon='),@('--y'),@('--icon')) {
+            $test=Start-HostedProbe (@('--gui','--no-config')+$bad)
+            try {
+                if (!$test.WaitForExit(3000) -or $test.ExitCode -ne 2) { throw "accepted invalid applet options $bad" }
+            } finally {
+                if (!$test.HasExited) { $test.Kill($true); $test.WaitForExit() }
+                $test.Dispose()
+            }
+        }
+        foreach ($point in @(90,120),@(-12,[int]::MinValue),@([int]::MinValue,0)) {
+            $title="applet-$PID"
+            $flags=@('--gui','--columns','40','--rows','12','-T',$title,'-o','locked-title=true')
+            if ($point[0] -eq 90) { $flags+=@('--icon','图标 test.ico','--x','90','--y','120') }
+            else {
+                $flags+='--icon=图标 test.ico'
+                if ($point[0] -eq -12) { $flags+='--x=-12' } else { $flags+='--y=0' }
+            }
+            $test=Start-HostedProbe ($flags+@('--','cmd.exe','/d','/q'))
+            try {
+                for ($j=0;$j -lt 150 -and !$test.HasExited;$j++) {
+                    if ([HostedProbe]::Applet($title,$test.Id,$point[0],$point[1])) { break }
+                    Start-Sleep -Milliseconds 20
+                }
+                if ($j -eq 150 -or $test.HasExited) { throw "applet icon or position mismatch $point" }
+            } finally {
+                if (!$test.HasExited) { $test.Kill($true); $test.WaitForExit() }
+                $test.Dispose()
+            }
+        }
         foreach ($hosted in $false,$true) {
             $base=@()
             if ($hosted) { $base=@('--client',"$($server.Id)") }

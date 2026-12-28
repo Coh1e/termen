@@ -371,6 +371,12 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             }
         }
         return 0;
+    case WM_NCDESTROY: {
+        HICON icon=(HICON)RemovePropW(window,L"Termole.WindowIcon");
+        LRESULT result=DefWindowProcW(window,message,wparam,lparam);
+        if (icon) DestroyIcon(icon);
+        return result;
+    }
     case WM_DESTROY:
         caption_release(&caption);
         caption.pressed=0;
@@ -420,6 +426,17 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
+    if (options->legacy.icon) {
+        HICON icon=(HICON)LoadImageW(NULL,options->legacy.icon,IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE);
+        if (!icon || !SetPropW(window,L"Termole.WindowIcon",icon)) {
+            if (icon) DestroyIcon(icon);
+            fputs("termole: cannot load --icon file\n",stderr);
+            DestroyWindow(window);
+            return 2;
+        }
+        SendMessageW(window,WM_SETICON,ICON_BIG,(LPARAM)icon);
+        SendMessageW(window,WM_SETICON,ICON_SMALL,(LPARAM)icon);
+    }
     sync_frame(window,false);
     apply_native_frame(window,&options->config);
     if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
@@ -564,6 +581,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         SetLayeredWindowAttributes(window,0,(BYTE)((options->legacy.opacity*255+50)/100),LWA_ALPHA);
     }
     place_initial_window(window, monitor);
+    if (options->legacy.has_x || options->legacy.has_y) {
+        RECT rect;
+        if (GetWindowRect(window,&rect))
+            SetWindowPos(window,NULL,options->legacy.has_x ? options->legacy.x : rect.left,
+                options->legacy.has_y ? options->legacy.y : rect.top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
     update_pixels(window);
     ShowWindow(window, show);
     if (show!=SW_HIDE && !IsIconic(window)) {

@@ -10,6 +10,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <wchar.h>
+#include <errno.h>
 #include "legacy_window.h"
 #include <windows.h>
 typedef wchar_t cli_char;
@@ -172,6 +173,29 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             profile=argv[i];
             continue;
         }
+        if (CLI_EQ(argv[i],"--icon") || CLI_PREFIX(argv[i],"--icon=")) {
+            const wchar_t *value=argv[i]+6;
+            if (*value) ++value;
+            else if (++i<argc) value=argv[i];
+            if (!*value || options->legacy.icon) goto invalid;
+            options->legacy.icon=value;
+            continue;
+        }
+        if (CLI_EQ(argv[i],"--x") || CLI_PREFIX(argv[i],"--x=") ||
+            CLI_EQ(argv[i],"--y") || CLI_PREFIX(argv[i],"--y=")) {
+            bool x=argv[i][2]==L'x';
+            const wchar_t *value=argv[i]+3;
+            if (*value) ++value;
+            else if (++i<argc) value=argv[i];
+            if ((x ? options->legacy.has_x : options->legacy.has_y) || !*value) goto invalid;
+            wchar_t *end=NULL;
+            errno=0;
+            long pos=wcstol(value,&end,10);
+            if (errno==ERANGE || end==value || *end) goto invalid;
+            if (x) { options->legacy.has_x=true; options->legacy.x=(int)pos; }
+            else { options->legacy.has_y=true; options->legacy.y=(int)pos; }
+            continue;
+        }
         if (CLI_EQ(argv[i],"--center")) { options->legacy.center=true; continue; }
         if (CLI_EQ(argv[i],"--columns") || CLI_EQ(argv[i],"--rows") || CLI_EQ(argv[i],"--opacity")) {
             bool opacity=CLI_EQ(argv[i],"--opacity");
@@ -268,6 +292,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       -o, --override [TABLE.]KEY=VALUE   override a setting after scripts (repeatable)");
             puts("       --env NAME=VALUE              override a child variable (repeatable)");
             puts("       -H, --hold                   keep terminal open after the child exits");
+            puts("       --gui [--icon FILE] [--center | --x X --y Y]");
             puts("       --gui                        retain failed child output unless --close-on-exit");
             puts("       termole --version | --licenses");
             return 0;
@@ -380,7 +405,9 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     /* v0.1.1 standalone callers pass grid dimensions without --gui.
        This selects the window configuration, not failed-child retention. */
     if ((cols || rows) && !options->pipe_io) gui=true;
-    if ((profile || cols || rows || no_config || options->legacy.center || options->legacy.opacity) && (!gui || check_config || options->tui.path)) goto invalid;
+    bool positioned=options->legacy.has_x || options->legacy.has_y;
+    if (positioned && options->legacy.center) goto invalid;
+    if ((profile || cols || rows || no_config || positioned || options->legacy.icon || options->legacy.center || options->legacy.opacity) && (!gui || check_config || options->tui.path)) goto invalid;
     if (profile && (!path || no_config)) goto invalid;
     if (no_config) {
         if (!config_read_text("",&options->config)) return 2;
@@ -396,6 +423,12 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
         legacy_window *window=&options->profile.window;
         if (options->legacy.opacity) window->opacity=options->legacy.opacity;
         window->center|=options->legacy.center;
+        if (positioned && window->center) goto invalid;
+        window->icon=options->legacy.icon;
+        window->has_x=options->legacy.has_x;
+        window->has_y=options->legacy.has_y;
+        window->x=options->legacy.x;
+        window->y=options->legacy.y;
         options->borderless|=window->borderless;
         options->legacy=*window;
     } else

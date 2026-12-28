@@ -6,7 +6,9 @@
 typedef struct {
     bool enabled, smoke, center, borderless;
     unsigned width, height, opacity;
-    const wchar_t *program;
+    const wchar_t *program, *icon;
+    bool has_x, has_y;
+    int x, y;
 } legacy_window;
 
 typedef struct {
