@@ -163,6 +163,54 @@ static int visible_present(win_surface *s,HWND window,draw_list *list,uint32_t *
     return 0;
 }
 
+// Compare the real renderer against an independent software paint, not
+// against a replay of the same atlas. DirectWrite coverage depends on RGB.
+static int native_runs(HWND window)
+{
+    enum { w=320,h=180 };
+    termole_gdi_renderer *r=termole_gdi_create(L"Consolas",16,0);
+    termole_gdi_renderer *ref=termole_gdi_create(L"Consolas",16,0);
+    termole_vt *vt=NULL;
+    CHECK(r && ref && termole_vt_create(20,4,&vt)==TERMOLE_CORE_OK);
+    BITMAPINFO info={0};
+    info.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),.biWidth=w,
+        .biHeight=-h,.biPlanes=1,.biBitCount=32};
+    HDC dc=CreateCompatibleDC(NULL);
+    uint32_t *pixels=NULL;
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    CHECK(dc && bitmap && pixels);
+    HGDIOBJ old=SelectObject(dc,bitmap);
+    CHECK(old);
+    const char *frames[]={
+        "\033[?25l\033[48;2;40;44;52m\033[38;2;229;192;123mOS  Windows\r\n中文 AgMWil 😀",
+        "\033[1;1H\033[38;2;152;195;121mOS",
+        "\033[2;1H\033[2K\033[7mBold 123"
+    };
+    win_surface *s=termole_gdi_surface(r);
+    for (unsigned i=0;i<sizeof frames/sizeof *frames;i++) {
+        const termole_frame *frame=NULL;
+        CHECK(termole_vt_feed(vt,frames[i],strlen(frames[i]))==TERMOLE_CORE_OK);
+        CHECK(termole_vt_frame(vt,&frame)==TERMOLE_CORE_OK);
+        uint64_t batches=s->glyph_batches;
+        termole_gdi_update(r,window,dc,frame,1,w,h);
+        CHECK(s->driver==D3D_DRIVER_TYPE_HARDWARE && s->chain && s->glyph_batches>batches);
+        termole_gdi_present(ref,NULL,dc,frame,1,w,h);
+        GdiFlush();
+        CHECK(!compare(s,pixels));
+        memset(pixels,0xa5,w*h*sizeof *pixels);
+        CHECK(termole_gdi_replay(r,dc,w,h));
+        GdiFlush();
+        CHECK(!compare(s,pixels));
+    }
+    SelectObject(dc,old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    termole_vt_free(vt);
+    termole_gdi_destroy(ref);
+    termole_gdi_destroy(r);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     bool visible=argc==3 && !strcmp(argv[2],"visible");
@@ -220,6 +268,7 @@ int main(int argc,char **argv)
     if (visible) CHECK(!visible_present(&surface,window,&list,expected));
     draw_list_destroy(&list);
     win_surface_close(&surface);
+    if (driver==D3D_DRIVER_TYPE_HARDWARE && !recovery && !visible) CHECK(!native_runs(window));
     DestroyWindow(window);
     return 0;
 }

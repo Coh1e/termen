@@ -765,10 +765,11 @@ static bool compose(uint32_t *pixels,int width,int height,const termole_font *fo
             spill_bg=bg;
             // A uniform paper color lets us blend a whole mask row at once.
             // LCD on translucent paper needs the scalar grayscale conversion.
-            bool plain=mask && (!under || (scene && scene->valid && !overhang)) && !box && !cursor && !tiles[0] && !tiles[1] &&
+            bool simple=(mask || opaque) && (!under || (scene && scene->valid && !overhang)) && !box && !cursor && !tiles[0] && !tiles[1] &&
                 !font->placement.gamma_correct && !font->center_coverage &&
                 !(font->rgb_coverage && (bg>>24)) && span<=2*cw &&
                 !(attrs&(TERMOLE_CELL_UNDERLINE|TERMOLE_CELL_OVERLINE|TERMOLE_CELL_STRIKETHROUGH));
+            bool plain=simple && mask;
             int clipped=width-col*cw,rows=height-row*ch;
             if (rows>ch) rows=ch;
             int extent=spill ? 2*cw : span;
@@ -778,9 +779,23 @@ static bool compose(uint32_t *pixels,int width,int height,const termole_font *fo
             // No software shadow for ordinary masks or paper. A glyph whose
             // right half contains ink still needs local pixels for its neighbour.
             bool paper_only=!under && !draw && !attrs && !box && !tiles[0] && !cursor && columns==1;
-            if (record && (plain || paper_only)) {
+            if (record && (simple || paper_only)) {
                 bool ink_right=false;
-                if (plain && spill) {
+                if (simple && opaque) {
+                    // Reuse the final RGB run directly. Nonzero high bytes
+                    // require normalization, and a right bearing needs local
+                    // composition with the next cell just like an LCD mask.
+                    item.kind=DRAW_COLOR;
+                    item.source=opaque;
+                    unsigned extra=0;
+                    int body=span<clipped ? span : clipped;
+                    for (int y=0;y<rows;y++) {
+                        const uint32_t *row_pixels=opaque+(size_t)y*2*cw;
+                        for (int x=0;x<body;x++) extra|=row_pixels[x]>>24;
+                        for (int x=body;x<extent;x++) extra|=row_pixels[x]^bg;
+                    }
+                    ink_right=extra!=0;
+                } else if (plain && spill) {
                     for (int y=0;y<rows && !ink_right;y++)
                         for (int x=cw;x<extent;x++)
                             if (mask[(size_t)y*2*cw+x]) { ink_right=true; break; }

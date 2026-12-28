@@ -984,14 +984,13 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
     font.search_anchor=&r->search_anchor;
     font.center_coverage=r->placement.gamma_correct;
 #ifdef TERMOLE_GPU_GLYPHS
-    // Experimental opaque surface only. Keep the same platform rasterizer
-    // but request coverage so the shader can apply cell colors.
+    // Keep DirectWrite's color-dependent edge pixels and native color emoji
+    // identical to the software fallback and redirected PrintWindow paints.
     if (window && !r->depth && !r->argb && gpu_ready(&r->retry,GetTickCount64())) {
         if (r->scene.pixels || draw_list_init(&r->scene,2048)) {
             if (r->surface.failed) win_surface_close(&r->surface);
             font.scene=&r->scene;
             font.defer_pixels=true;
-            font.opaque=NULL;
         } else gpu_lost(&r->retry,GetTickCount64());
     }
 #endif

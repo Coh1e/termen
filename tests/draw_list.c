@@ -25,6 +25,19 @@ static const uint32_t *mask(void *ctx,const termole_cell *c)
     return scratch;
 }
 
+static const uint32_t *opaque_run(void *ctx,const termole_cell *cell,uint32_t fg,uint32_t bg)
+{
+    (void)ctx;
+    loads++;
+    for (int y=0;y<ch;y++) {
+        for (int x=0;x<2*cw;x++)
+            scratch[y*2*cw+x]=x<cw ? (fg^cell->codepoints[0]) : bg;
+        if (cell->codepoints[0]=='f') scratch[y*2*cw+cw]=fg;
+        if (cell->codepoints[0]=='X') scratch[y*2*cw]|=0xff000000;
+    }
+    return scratch;
+}
+
 int main(void)
 {
     gpu_retry r={0};
@@ -56,6 +69,26 @@ int main(void)
     termole_font deferred=font;
     deferred.defer_pixels=true;
     deferred.scene=&list;
+    deferred.opaque=opaque_run;
+    for (int step=0;step<4;step++) {
+        if (step==1) cells[12].foreground=0x997755;
+        if (step==2) cells[11].codepoints[0]='f';
+        if (step==3) cells[12].codepoints[0]='X';
+        termole_font reference=deferred;
+        reference.scene=NULL;
+        CHECK(termole_render(ref,w,h,&reference,&f,true));
+        memset(output,0xa5,sizeof output);
+        loads=0;
+        CHECK(render_cached(&cache,output,w,h,&deferred,&f,true) && list.valid);
+        if (step<2) for (int j=0;j<w*h;j++) CHECK(output[j]==0xa5a5a5a5u);
+        if (step==1) CHECK(loads==10 && cache.top==3+ch && cache.bottom==3+2*ch);
+        draw_list_software(&list,replay);
+        CHECK(!memcmp(ref,replay,sizeof ref));
+    }
+    cells[11]=cells[1];
+    cells[12]=cells[2];
+    deferred.opaque=NULL;
+    render_cache_reset(&cache);
     for (int i=0;i<16;i++) {
         if (i==1) cells[12].codepoints[0]='x';
         if (i==3) cells[11].codepoints[0]='f'; // right spill
