@@ -6,7 +6,7 @@ const config_char *receiver_directory(const startup_config *cfg,const char *uri,
 char *stream_command(const char *command,bool diagnostic,bool hosted);
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
                     const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
-                    bool (*hosted)(int,const config_char **));
+                    bool (*hosted)(int,const config_char **),const char *command);
 #ifdef _WIN32
 #include <windows.h>
 struct bell_child {

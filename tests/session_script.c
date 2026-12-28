@@ -82,6 +82,10 @@ static int registry_test(void)
         CHECK(mode==(i%2 ? START_WINDOWED : START_FULLSCREEN));
     }
     CHECK(!script_window_take(&remote,&mode));
+    char *line=script_window_launch(&remote);
+    CHECK(line && !strcmp(line,"echo ok"));
+    free(line);
+    CHECK(!script_window_launch(&remote) && !remote.request);
     peer.send=capture;
     CHECK(script_queue(host,"reload",10,2));
     script_tick(host,&peer);

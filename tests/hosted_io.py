@@ -246,6 +246,35 @@ def check_reload(root, env, server):
                 client.wait()
 
 
+def check_controller(root, env, server):
+    script = Path(__file__).with_name("hosted_controller.js").resolve()
+    base = [exe, "--client", str(server.pid)]
+    (root / "peer-dir").mkdir()
+    children = []
+    try:
+        shell = sp.Popen(base + ["-D", "peer-dir", "-o", "environment.TERMOLE_CHILD_MARK=from-peer",
+                         "--", "/bin/sh", "-c", "printf 'HOSTED\\nSECOND\\n'; read line; "
+                         'test "$line" = ok && exit 43; exit 77'], cwd=root, env=env)
+        children.append(shell)
+        pipe = sp.Popen(base + ["--pipe", "--", "/bin/sleep", "30"], cwd=root, env=env,
+                        stdin=sp.PIPE, stdout=sp.PIPE)
+        children.append(pipe)
+        controller = sp.Popen(base + ["--script", script, "--", "/bin/sh"], cwd=root, env=env,
+                              stderr=sp.PIPE)
+        children.append(controller)
+        _, errors = controller.communicate(timeout=8)
+        assert controller.returncode == 38 and not errors, (controller.returncode, errors)
+        assert shell.wait(timeout=2) == 43
+        assert pipe.wait(timeout=2) == 130
+        assert server.poll() is None
+        print("controller selected peer, launched child, closed pipe and child, shell=43 pipe=130")
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
 def check_session_modes(root, env, server):
     # With no WM in Xvfb, observe the EWMH request sent to the root.
     class Message(ct.Structure):
@@ -321,6 +350,7 @@ with tempfile.TemporaryDirectory() as directory:
         check_hold(root, env, server)
         check_spawn(root, env, server)
         check_session_modes(root, env, server)
+        check_controller(root, env, server)
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"
         profile.parent.mkdir()

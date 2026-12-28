@@ -1023,6 +1023,15 @@ static int window_entry(int argc, char **argv)
         unsigned effects=posix_tick(options.host,&endpoint,v,cols,rows,&bell,&options.config,focused,mapped,
                                     desktop.now,desktop_update,&desktop,&shape);
         initial_window_mode mode;
+        if (script_window_closing(&endpoint)) {
+            if (!retained) code=posix_running(v) ? 130 : posix_wait(v);
+            goto done;
+        }
+        char *launch=script_window_launch(&endpoint);
+        if (launch) {
+            open_terminal(v,&bell,&options,launch);
+            free(launch);
+        }
         if (script_window_take(&endpoint,&mode)) {
             Atom horizontal=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
             Atom vertical=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False);
@@ -1394,7 +1403,7 @@ static int window_entry(int argc, char **argv)
                     continue;
                 }
                 if (action==ACTION_SPAWN_TERMINAL) {
-                    open_terminal(v,&bell,&options);
+                    open_terminal(v,&bell,&options,NULL);
                     continue;
                 }
                 int delta=termole_scroll_delta(action,rows);

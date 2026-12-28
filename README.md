@@ -311,8 +311,11 @@ termole.set("colors.background", "101820");
 - `termole.sessions()` 在回调中列出会话，每项包含 `id`、`current` 和 `pipe`。独立窗口只能看到自身，托管窗口可以看到同一 Server 中的其他会话。ID 只在所属进程内有效，窗口关闭后失效。
 - `termole.sessionInfo()` 返回当前会话的 `id`、`cols`、`rows`、`visible`、`alternateScreen`、`title` 和 `directoryUri`。没有标题或目录时对应值为 `null`。`termole.sessionInfo(id)` 可以读取目标窗口最近一次发布的快照。
 - `termole.setWindowMode(mode, id?)` 请求目标窗口切换到 `"windowed"`、`"maximized"` 或 `"fullscreen"`，省略 ID 时操作当前窗口。请求由目标窗口异步处理，返回时窗口管理器可能尚未完成切换。每个窗口最多排队 16 个请求。无效模式、过期 ID、队列满或在回调外调用都会抛出异常。
+- `termole.openTerminal(command?, id?)` 请求从目标窗口派生普通终端。命令省略或为 `null` 时沿用配置的 Shell。显式命令按 `main.shell` 处理，最多 4095 个 UTF-8 字节，不能为空白或包含 NUL。优先使用目标窗口通过 OSC 7 报告的有效本机目录，无法使用时回到配置目录。派生窗口不重复加载命令行指定的控制脚本。一次可挂起一个派生请求，返回只代表请求已排队。
+- `termole.closeSession(id)` 请求关闭指定窗口。仅对可信脚本启用这些能力。同一 Server 内的脚本可以读取其他会话的文本、发送输入、改变选区和关闭窗口。需要相互隔离的终端请使用独立进程。
 - `termole.text()` 或 `termole.text("visible")` 读当前视口。`"scrollback"` 包括保留的历史和屏幕，`"selected"` 读选区，`"command-output"` 读 Shell 通过 OSC 133 标记的最近一次已完成的命令输出。无选区或没有可用的命令输出时返回 `null`。
 - `termole.select(x1, y1, x2, y2)` 和 `termole.selectBlock(x1, y1, x2, y2)` 分别选择普通文本和矩形区域。坐标从当前视口左上角的 0 开始，包含两个端点。用 `termole.select()` 清除选区。
+- 托管脚本可在末尾传入会话 ID，例如 `termole.text("visible", id)`、`termole.send(data, id)`、`termole.select(0, 0, 5, 0, id)`、`termole.selectBlock(0, 0, 5, 1, id)` 和 `termole.select(id)`。最后一项清除目标选区。每次向其他会话发送的数据最多 1 MiB。Windows 读取其他会话的可见文本时使用目标窗口最近发布的滚动位置。需要窗口线程执行的读写或选区操作一次只能有一个待处理请求。目标失效、队列占用或 250 毫秒内未开始处理时抛出异常。
 - `termole.httpGet(url, callback)` 异步请求 HTTP 或 HTTPS 地址，返回请求编号。回调收到 `{status, error, body}`，其中 `body` 是 ArrayBuffer。HTTP 404 等有效响应保留状态码和正文。传输失败或正文超过 4 MiB 时，`status` 为 0，`error` 给出原因，正文为空。地址中不能携带用户名或密码。每个脚本最多同时等待 16 个请求。
 - `termole.cancelHttp(id)` 取消回调，成功返回 `true`。脚本替换后旧请求不会调用新脚本。已发送的请求仍可能到达服务器。
 - `termole.run(command, callback)` 在后台启动进程，返回任务编号。也可以用 `termole.run(command, input, callback)` 传入字符串、ArrayBuffer 或 TypedArray，启动时复制输入，写完关闭标准输入。命令需要显式指定可执行程序。需要 Shell 语法时请显式调用 Shell。

@@ -55,9 +55,15 @@ static bool open_url(void *context,const launch_command *cmd)
     return ok;
 }
 
+static char *visible_text(void *session,int offset,size_t *size)
+{
+    char *bytes=NULL;
+    return termole_session_get_text_at(session,offset,&bytes,size)==TERMOLE_STATUS_OK ? bytes : NULL;
+}
+
 static bool script_metadata(void *view,script_info *out)
 {
-    (void)view;
+    out->scroll_offset=termole_cview_scroll_offset(view);
     termole_modes modes;
     char *title=NULL;
     size_t length=0;
@@ -626,7 +632,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bell_state bell={0};
     cview_url_handler(g_view,open_url,&bell,current.url_launch);
     bool app_override=false;
-    script_window endpoint={.clipboard_context=g_view,.clipboard_write=cview_script_copy,
+    script_window endpoint={.wake_window=window,.session=g_session,.visible_text=visible_text,
+        .clipboard_context=g_view,.clipboard_write=cview_script_copy,
         .pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
     reload_window request;
@@ -687,7 +694,20 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (effects&BELL_REDRAW) termole_cview_set_flash(g_view,bell.flash_until ? config_flash(&current) : 0);
             script_shell_events(host,&batch,cols,rows);
             script_tick(host,&io);
+            if (script_window_closing(&endpoint)) {
+                SendMessageW(window,WM_CLOSE,0,0);
+                break;
+            }
             initial_window_mode mode;
+            char *launch=script_window_launch(&endpoint);
+            if (launch) {
+                char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
+                if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
+                if (!spawn_terminal(&bell,&current,uri,options->path,NULL,options->grid,options->grid_pixels,
+                                    options->mode_override,hosted_mode ? server_spawn : NULL,launch))
+                    app_log(APP_ERROR,"termole: cannot open new terminal\n");
+                free(launch);
+            }
             if (script_window_take(&endpoint,&mode)) {
                 if (IsIconic(window)) ShowWindow(window,SW_RESTORE);
                 if (fullscreen.active!=(mode==START_FULLSCREEN)) toggle_fullscreen(window,&fullscreen);
@@ -811,7 +831,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL))
+                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,NULL))
                     app_log(APP_ERROR,"termole: cannot open new terminal\n");
                 continue;
             }

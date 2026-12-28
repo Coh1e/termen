@@ -15,6 +15,7 @@ enum script_text { SCRIPT_VISIBLE, SCRIPT_SCROLLBACK, SCRIPT_SELECTED, SCRIPT_OU
 typedef struct {
     uint16_t cols,rows;
     bool alternate,visible;
+    int scroll_offset;
     char title[2049],directory[TERMOLE_DIRECTORY_URI_CAPACITY];
 } script_info;
 typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
@@ -22,7 +23,15 @@ enum { SCRIPT_MODE_LIMIT=16 };
 typedef struct script_window {
     struct script_window *next;
     uint32_t id;
-    bool hosted,pipe,valid;
+    bool hosted,pipe,valid,closing;
+    struct script_request *request;
+#ifdef _WIN32
+    void *wake_window;
+    void *session;
+    char *(*visible_text)(void *,int,size_t *);
+    unsigned readers;
+#endif
+    char *launch;
     script_info snapshot;
     clipboard_readback readback;
     void *clipboard_context;
@@ -31,6 +40,8 @@ typedef struct script_window {
     unsigned count;
 } script_window;
 void script_window_close(script_window *window);
+bool script_window_closing(script_window *window);
+char *script_window_launch(script_window *window);
 bool script_window_take(script_window *window,initial_window_mode *mode);
 
 typedef struct script_io {

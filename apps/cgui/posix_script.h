@@ -42,11 +42,11 @@ static bool script_select(void *v,const int *coords,bool block)
     return posix_select_visible(v,coords,block);
 }
 
-static void open_terminal(posix_view *v,bell_state *bell,const cli_options *options)
+static void open_terminal(posix_view *v,bell_state *bell,const cli_options *options,const char *command)
 {
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
-    if (!spawn_terminal(bell,&options->config,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL))
+    if (!spawn_terminal(bell,&options->config,uri,options->path,command ? NULL : options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,command))
         app_log(APP_ERROR,"termole: cannot open new terminal\n");
 }
 

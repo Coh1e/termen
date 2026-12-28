@@ -6,6 +6,8 @@ function rejects(fn) {
     throw Error("invalid command accepted");
 }
 rejects(() => termole.sessions());
+rejects(() => termole.openTerminal());
+rejects(() => termole.closeSession(1));
 rejects(() => termole.setWindowMode("fullscreen"));
 let previous, step = 0;
 termole.on("reload", () => {
@@ -38,6 +40,11 @@ termole.on("ready", () => {
                             ["windowed", 1.5], ["windowed", NaN], ["windowed", "1"],
                             ["maximized", 999], ["fullscreen", peer.id, 1]])
             rejects(() => termole.setWindowMode(...args));
+        // No owner tick is running on the fake peer. A timed-out request
+        // must be withdrawn before that peer can service it.
+        rejects(() => termole.send("late", peer.id));
+        termole.openTerminal("echo ok", peer.id);
+        rejects(() => termole.openTerminal(null, peer.id));
         termole.setWindowMode("maximized");
         for (let i=0;i<16;i++) termole.setWindowMode(i%2 ? "windowed" : "fullscreen", peer.id);
         rejects(() => termole.setWindowMode("maximized", peer.id));
@@ -54,6 +61,13 @@ termole.on("ready", () => {
         if (step === 2) check(entries.some(s => !s.current && s.id !== previous));
         else {
             check(termole.sharedGet("retained") === undefined);
+            for (const bad of [previous, 0, "1", 1.5, NaN, 2**32]) {
+                rejects(() => termole.closeSession(bad));
+                rejects(() => termole.openTerminal(null,bad));
+                rejects(() => termole.send("bad",bad));
+                rejects(() => termole.select(bad));
+                rejects(() => termole.text("visible",bad));
+            }
             termole.setWindowMode("windowed",local.id);
         }
     }

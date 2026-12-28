@@ -161,9 +161,19 @@ const config_char *receiver_directory(const startup_config *cfg,const char *uri,
 
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
                     const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
-                    bool (*hosted)(int,const config_char **))
+                    bool (*hosted)(int,const config_char **),const char *command)
 {
-    config_char path[4096];
+    config_char path[4096],shell[sizeof cfg->shell+6];
+    if (command && *command) {
+#ifdef _WIN32
+        wcscpy(shell,L"shell=");
+        if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,command,-1,shell+6,sizeof cfg->shell)) return false;
+#else
+        if (strlen(command)>=sizeof cfg->shell) return false;
+        strcpy(shell,"shell=");
+        strcat(shell,command);
+#endif
+    } else command=NULL;
     const config_char *directory=receiver_directory(cfg,uri,path);
     if (hosted) {
 #ifdef _WIN32
@@ -171,7 +181,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #else
 #define OPT(s) s
 #endif
-        const config_char **args=calloc(10+2*cfg->override_count,sizeof *args);
+        const config_char **args=calloc(12+2*cfg->override_count,sizeof *args);
         if (!args) return false;
         int n=0;
         if (config) { args[n++]=OPT("--config"); args[n++]=config; }
@@ -183,6 +193,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
             args[n++]=OPT("-o");
             args[n++]=cfg->overrides[i];
         }
+        if (command) { args[n++]=OPT("-o"); args[n++]=shell; }
 #undef OPT
         bool ok=hosted(n,args);
         free(args);
@@ -197,6 +208,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
         !append_path(line,grid_pixels ? L"-w" : L"-W",grid)) return false;
     for (size_t i=0;i<cfg->override_count;++i)
         if (!append_path(line,L"-o",cfg->overrides[i])) return false;
+    if (command && !append_path(line,L"-o",shell)) return false;
     if (mode) {
         if (wcslen(line)+4>ARRAYSIZE(line)) return false;
         wcscat(line,mode==START_FULLSCREEN ? L" -F" : L" -m");
@@ -215,7 +227,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #else
     const char *exe="/proc/self/exe";
 #endif
-    char **args=calloc(11+2*cfg->override_count,sizeof *args);
+    char **args=calloc(13+2*cfg->override_count,sizeof *args);
     if (!args) return false;
     args[0]="termole";
     int n=1;
@@ -228,6 +240,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
         args[n++]="-o";
         args[n++]=(char *)cfg->overrides[i];
     }
+    if (command) { args[n++]="-o"; args[n++]=shell; }
     args[n]=NULL;
     bool ok=gui_spawn_process(children,exe,args);
     free(args);

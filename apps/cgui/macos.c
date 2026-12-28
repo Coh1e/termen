@@ -339,6 +339,15 @@ int main(int argc, char **argv)
                                     visible,
                                     (uint64_t)now.tv_sec*1000+now.tv_nsec/1000000,NULL,NULL,&shape);
         initial_window_mode mode;
+        if (script_window_closing(&endpoint)) {
+            if (!retained) code=posix_running(v) ? 130 : posix_wait(v);
+            break;
+        }
+        char *launch=script_window_launch(&endpoint);
+        if (launch) {
+            open_terminal(v,&bell,&options,launch);
+            free(launch);
+        }
         if (script_window_take(&endpoint,&mode)) {
             bool full=(SEND(unsigned long)(window,SEL_OF("styleMask")) & (1UL << 14))!=0;
             if (full!=(mode==START_FULLSCREEN)) SEND(void,id)(window,SEL_OF("toggleFullScreen:"),nil);
@@ -512,7 +521,7 @@ int main(int argc, char **argv)
                                 else SEND(void,id)(window,SEL_OF("miniaturize:"),nil);
                             }
                         } else if (action==ACTION_SPAWN_TERMINAL) {
-                            if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options);
+                            if (!SEND(BOOL)(event,SEL_OF("isARepeat"))) open_terminal(v,&bell,&options,NULL);
                         } else if (action>=ACTION_FONT_INCREASE) zoom_action=action;
                         if (!SEND(BOOL)(event, SEL_OF("isARepeat")) && config_theme_action(&options.config,action)) {
                             font.font.style = options.config.style;

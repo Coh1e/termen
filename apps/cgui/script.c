@@ -552,6 +552,28 @@ static pthread_mutex_t registry_lock=PTHREAD_MUTEX_INITIALIZER;
 static void lock_windows(void) { pthread_mutex_lock(&registry_lock); }
 static void unlock_windows(void) { pthread_mutex_unlock(&registry_lock); }
 #endif
+/* Waiters also wake on an incoming request so two owners may call each
+   other without either entering another QuickJS callback. */
+#ifdef _WIN32
+static CONDITION_VARIABLE request_changed=CONDITION_VARIABLE_INIT;
+static void notify_requests(void) { WakeAllConditionVariable(&request_changed); }
+static void wait_request(unsigned ms)
+{
+    SleepConditionVariableSRW(&request_changed,&registry_lock,ms,0);
+}
+#else
+static pthread_cond_t request_changed=PTHREAD_COND_INITIALIZER;
+static void notify_requests(void) { pthread_cond_broadcast(&request_changed); }
+static void wait_request(unsigned ms)
+{
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME,&until);
+    until.tv_nsec+=(long)ms*1000000;
+    if (until.tv_nsec>=1000000000) { ++until.tv_sec; until.tv_nsec-=1000000000; }
+    pthread_cond_timedwait(&request_changed,&registry_lock,&until);
+}
+#endif
+
 // Only byte snapshots cross runtime boundaries. No QuickJS calls (including
 // toJSON, which may re-enter sharedSet) are made while holding the lock.
 typedef struct shared_entry {
@@ -720,8 +742,13 @@ void script_window_close(script_window *w)
         script_window **p=&windows;
         while (*p && *p!=w) p=&(*p)->next;
         if (*p) *p=w->next;
+        if (w->request) notify_requests();
+#ifdef _WIN32
+        while (w->readers) wait_request(250);
+#endif
         unlock_windows();
     }
+    free(w->launch);
     *w=(script_window){0};
 }
 
@@ -754,6 +781,187 @@ static uint32_t session_id(JSContext *ctx,JSValueConst arg)
     if (!JS_IsNumber(arg) || JS_ToFloat64(ctx,&id,arg)<0 ||
         !(id>=1 && id<=UINT32_MAX) || id!=(uint32_t)id) return 0;
     return (uint32_t)id;
+}
+
+/* Host callbacks access thread-local sessions and GUI state. Execute them on
+   the owner thread. Only the waiting caller owns the request and its buffers. */
+typedef struct script_request {
+    enum { PEER_READ, PEER_SEND, PEER_SELECT } action;
+    int source;
+    const char *input;
+    size_t size;
+    const int *coords;
+    bool block,started,done,ok;
+    const char *failure;
+    char *output;
+    void (*release)(void *);
+} script_request;
+
+static void service_request(const script_io *io)
+{
+    script_window *w=io->window;
+    if (!w || !w->hosted) return;
+    lock_windows();
+    script_request *r=w->request;
+    if (r) {
+        w->request=NULL;
+        r->started=true;
+    }
+    unlock_windows();
+    if (!r) return;
+    bool ok=false;
+    switch (r->action) {
+    case PEER_READ:
+        if (io->read && io->release) {
+            r->output=io->read(io->view,r->source,&r->size);
+            r->release=io->release;
+            ok=true;
+        }
+        break;
+    case PEER_SEND:
+        ok=io->send && (!r->size || io->send(io->view,r->input,r->size));
+        break;
+    case PEER_SELECT:
+        ok=io->select && io->select(io->view,r->coords,r->block);
+        break;
+    }
+    lock_windows();
+    r->ok=ok;
+    r->done=true;
+    notify_requests();
+    unlock_windows();
+}
+
+static void wake_owner(script_window *w)
+{
+#ifdef _WIN32
+    /* A scriptless window may be blocked in GetMessage, including after
+       its child has exited. Do not depend on a timer to run the next tick. */
+    if (w->wake_window) PostMessageW((HWND)w->wake_window,WM_NULL,0,0);
+#else
+    (void)w;
+#endif
+}
+
+static bool request_peer(const script_io *io,uint32_t id,script_request *r)
+{
+    script_window *w=io->window;
+    if (!w || !w->hosted || !id) return false;
+    uint64_t until=now_ms()+250;
+    lock_windows();
+    script_window *other=lookup_window(w,id);
+    if (!other || other->request || other->closing) {
+        r->failure=!other ? "unknown" : other->closing ? "closing" : "busy";
+        unlock_windows();
+        return false;
+    }
+#ifdef _WIN32
+    /* The VT text API synchronizes with the reader thread. Use the latest
+       published viewport offset without waiting on an activating window.
+       Closing unlinks the endpoint before waiting for these readers. */
+    if (r->action==PEER_READ && r->source==SCRIPT_VISIBLE && other->visible_text && other->valid) {
+        int offset=other->snapshot.scroll_offset;
+        ++other->readers;
+        unlock_windows();
+        r->output=other->visible_text(other->session,offset,&r->size);
+        r->release=io->release;
+        lock_windows();
+        if (!--other->readers) notify_requests();
+        unlock_windows();
+        return r->output!=NULL;
+    }
+#endif
+    other->request=r;
+    wake_owner(other);
+    notify_requests();
+    for (;;) {
+        if (r->done) break;
+        uint64_t now=now_ms();
+        if (!r->started) {
+            /* Look up the ID anew. The peer can have exited since enqueue. */
+            other=lookup_window(w,id);
+            if (!other || other->request!=r) { r->failure="closed"; break; }
+            if (now>=until) {
+                other->request=NULL;
+                r->failure="timed out";
+                break;
+            }
+        }
+        if (w->request) {
+            unlock_windows();
+            service_request(io);
+            lock_windows();
+        } else {
+            /* Once the owner has taken the request its non-script callback
+               finishes before the caller's stack storage can go away. */
+            wait_request(r->started ? 250 : (unsigned)(until-now));
+        }
+    }
+    unlock_windows();
+    return r->done && r->ok;
+}
+
+static JSValue open_session(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    const script_io *io=((script_host *)JS_GetContextOpaque(ctx))->io;
+    if (!io || !io->window || argc>2) return JS_ThrowTypeError(ctx,"expected optional command and session id");
+    uint32_t id=argc==2 ? session_id(ctx,argv[1]) : io->window->id;
+    size_t size=0;
+    const char *command=NULL;
+    if (argc && !JS_IsNull(argv[0])) {
+        if (!JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"expected command or null");
+        command=JS_ToCStringLen(ctx,&size,argv[0]);
+        if (!command) return JS_EXCEPTION;
+        if (size>=sizeof(((startup_config *)0)->shell) || strlen(command)!=size ||
+            !command[strspn(command," \r\n\t")] || !valid_string(command,size)) {
+            JS_FreeCString(ctx,command);
+            return JS_ThrowTypeError(ctx,"invalid command line");
+        }
+    }
+    char *line=malloc(size+1);
+    if (line) memcpy(line,command ? command : "",size+1);
+    if (command) JS_FreeCString(ctx,command);
+    if (!line) return JS_ThrowOutOfMemory(ctx);
+    lock_windows();
+    script_window *target=id ? lookup_window(io->window,id) : NULL;
+    bool ok=target && !target->closing && !target->launch;
+    if (ok) { target->launch=line; wake_owner(target); }
+    unlock_windows();
+    if (ok) return JS_UNDEFINED;
+    free(line);
+    return JS_ThrowRangeError(ctx,"unknown or busy session");
+}
+
+char *script_window_launch(script_window *window)
+{
+    lock_windows();
+    char *line=window->launch;
+    window->launch=NULL;
+    unlock_windows();
+    return line;
+}
+
+static JSValue close_session(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    const script_io *io=((script_host *)JS_GetContextOpaque(ctx))->io;
+    if (!io || !io->window || argc!=1) return JS_ThrowTypeError(ctx,"expected session id");
+    uint32_t id=session_id(ctx,argv[0]);
+    lock_windows();
+    script_window *target=id ? lookup_window(io->window,id) : NULL;
+    bool ok=target && !target->closing;
+    if (ok) { target->closing=true; wake_owner(target); }
+    unlock_windows();
+    return ok ? JS_UNDEFINED : JS_ThrowRangeError(ctx,"unknown or closing session");
+}
+
+bool script_window_closing(script_window *window)
+{
+    lock_windows();
+    bool closing=window->closing;
+    unlock_windows();
+    return closing;
 }
 
 static JSValue list_sessions(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
@@ -816,7 +1024,10 @@ static JSValue set_window_mode(JSContext *ctx,JSValueConst self,int argc,JSValue
     script_window *target=lookup_window(io->window,id);
     bool found=target!=NULL;
     bool full=found && target->count==SCRIPT_MODE_LIMIT;
-    if (found && !full) target->modes[target->count++]=(initial_window_mode)mode;
+    if (found && !full) {
+        target->modes[target->count++]=(initial_window_mode)mode;
+        wake_owner(target);
+    }
     unlock_windows();
     if (!found) return JS_ThrowTypeError(ctx,"expected an active session id");
     if (full) return JS_ThrowInternalError(ctx,"window command queue full");
@@ -876,16 +1087,26 @@ static JSValue read_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst 
             if (strlen(names[source])==n && !memcmp(names[source],name,n)) break;
         JS_FreeCString(ctx,name);
         if (source==4) return JS_ThrowTypeError(ctx,"unknown text source");
-        if (argc==2) return JS_ThrowRangeError(ctx,"unknown session");
     }
-    size_t size=0;
-    char *bytes=host->io->read(host->io->view,source,&size);
+    const script_io *io=host->io;
+    script_request request={.action=PEER_READ,.source=source};
+    uint32_t id=argc==2 ? session_id(ctx,argv[1]) : 0;
+    if (argc==2 && (!id || !io->window)) return JS_ThrowRangeError(ctx,"unknown session");
+    if (id && id!=io->window->id) {
+        if (!request_peer(io,id,&request))
+            return JS_ThrowRangeError(ctx,"cannot read session %u (%s)",(unsigned)id,
+                                      request.failure ? request.failure : "unavailable");
+    } else {
+        request.output=io->read(io->view,source,&request.size);
+        request.release=io->release;
+    }
+    char *bytes=request.output;
     if (!bytes) {
         if (source==SCRIPT_OUTPUT || source==SCRIPT_SELECTED) return JS_NULL;
         return JS_ThrowInternalError(ctx,"cannot read terminal text");
     }
-    JSValue result=JS_NewStringLen(ctx,bytes,size);
-    host->io->release(bytes);
+    JSValue result=JS_NewStringLen(ctx,bytes,request.size);
+    request.release(bytes);
     return result;
 }
 
@@ -894,7 +1115,11 @@ static JSValue select_text(JSContext *ctx,JSValueConst self,int argc,JSValueCons
     (void)self;
     script_host *host=JS_GetContextOpaque(ctx);
     if (!host->io) return JS_ThrowTypeError(ctx,"session not active");
-    if (argc==1 || argc==5) return JS_ThrowRangeError(ctx,"unknown session");
+    uint32_t id=0;
+    if (argc==1 || argc==5) {
+        id=session_id(ctx,argv[--argc]);
+        if (!id || !host->io->window) return JS_ThrowRangeError(ctx,"unknown session");
+    }
     if (argc!=0 && argc!=4) return JS_ThrowTypeError(ctx,"expected x1, y1, x2, y2");
     int coords[4];
     for (int i=0;i<argc;++i) {
@@ -904,7 +1129,10 @@ static JSValue select_text(JSContext *ctx,JSValueConst self,int argc,JSValueCons
             return JS_ThrowRangeError(ctx,"invalid cell coordinate");
         coords[i]=(int)n;
     }
-    if (!host->io->select(host->io->view,argc ? coords : NULL,block!=0))
+    script_request request={.action=PEER_SELECT,.coords=argc ? coords : NULL,.block=block!=0};
+    if (id && id!=host->io->window->id) {
+        if (!request_peer(host->io,id,&request)) return JS_ThrowRangeError(ctx,"cannot select peer cells");
+    } else if (!host->io->select(host->io->view,request.coords,request.block))
         return JS_ThrowRangeError(ctx,"cannot select terminal cells");
     return JS_UNDEFINED;
 }
@@ -1031,6 +1259,7 @@ typedef struct {
     JSValue callback;
     pipe_job *stream;
     bool notify;
+    uint32_t peer;
 } data_target;
 
 static JSValue output_data(JSContext *ctx,data_target target,const char *bytes,size_t length)
@@ -1044,6 +1273,18 @@ static JSValue output_data(JSContext *ctx,data_target target,const char *bytes,s
     if (!JS_IsUndefined(target.callback)) return start_process(ctx,path,target.callback,bytes,length,false);
     script_host *host=JS_GetContextOpaque(ctx);
     if (path) return script_write_file(ctx,host->entry,path,bytes,length);
+    if (target.peer && target.peer!=host->io->window->id) {
+        if (length>1048576) return JS_ThrowRangeError(ctx,"peer input too large");
+        char *copy=length ? malloc(length) : NULL;
+        if (length && !copy) return JS_ThrowOutOfMemory(ctx);
+        if (length) memcpy(copy,bytes,length);
+        script_request request={.action=PEER_SEND,.input=copy,.size=length};
+        bool ok=request_peer(host->io,target.peer,&request);
+        free(copy);
+        if (!ok)
+            return JS_ThrowRangeError(ctx,"cannot queue peer input");
+        return JS_UNDEFINED;
+    }
     if (length && !host->io->send(host->io->view,bytes,length))
         return JS_ThrowInternalError(ctx,"cannot queue terminal input");
     return JS_UNDEFINED;
@@ -1173,9 +1414,10 @@ static JSValue send_text(JSContext *ctx,JSValueConst self,int argc,JSValueConst 
     (void)self;
     script_host *host=JS_GetContextOpaque(ctx);
     if (!host->io) return JS_ThrowTypeError(ctx,"session not active");
-    if (argc==2) return JS_ThrowRangeError(ctx,"unknown session");
-    if (argc!=1) return JS_ThrowTypeError(ctx,"expected input data");
-    return send_data(ctx,(data_target){.callback=JS_UNDEFINED},argv[0]);
+    uint32_t id=argc==2 ? session_id(ctx,argv[1]) : 0;
+    if (argc==2 && (!id || !host->io->window)) return JS_ThrowRangeError(ctx,"unknown session");
+    if (argc!=1 && argc!=2) return JS_ThrowTypeError(ctx,"expected input data");
+    return send_data(ctx,(data_target){.callback=JS_UNDEFINED,.peer=id},argv[0]);
 }
 
 static JSValue write_file(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
@@ -1419,6 +1661,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"writeFile",JS_NewCFunction(ctx,write_file,"writeFile",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"readTextFile",JS_NewCFunctionMagic(ctx,read_file,"readTextFile",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"openTerminal",JS_NewCFunction(ctx,open_session,"openTerminal",0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"closeSession",JS_NewCFunction(ctx,close_session,"closeSession",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"sessions",JS_NewCFunction(ctx,list_sessions,"sessions",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"setWindowMode",JS_NewCFunction(ctx,set_window_mode,"setWindowMode",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"clipboardRead",JS_NewCFunction(ctx,clipboard_read,"clipboardRead",0))>=0 &&
@@ -1675,6 +1919,7 @@ void script_tick(script_host *host,const script_io *io)
 {
     if (io && io->window) {
         publish_window(io);
+        service_request(io);
         clipboard_readback *r=&io->window->readback;
         if (!host || !host->reading_clipboard) {
             free(r->text);
