@@ -800,7 +800,7 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Server JSON 共享、跨窗口命令与原子重载集成后，rc219soft / rc220gpu Release 关闭跟踪。私有桌面分别 174/175、176/177，编辑器各 6/6，唯一失败 windows_recovery_offscreen 同程序在隐藏 Sandbox 分别通过，累计 181/181、183/183。rc221 两份 make-asset 产物 SHA-256 对上构建程序，rc222 最小 PATH 干净目录两版各 19/19（14 项直接使用包内程序，另 5 项配套探针），含 hosted_io、Clink 和 fetch。未发布。
 
-  - rc223 Windows 软件版私有桌面及 rc224 Linux Xvfb 的 hosted_io 重放旧 Zig 四种脚本拒绝。连续拒绝后新客户端写入 42，旧回调应答 43，新客户端读回旧 JSON 与标记并退出 48，恢复原文件后进程级重载成功。rc225 两份 rc221 干净包各 19/19，已核对 hosted_io 实际引用包内程序及 SHA-256。rc227 复现字体诊断不匹配，rc231 复现 Windows 调用端错误行结尾多出 CR。改用已有诊断通道，调用端精确比对返回码和完整错误行，目标窗口另验错误类别和脚本消息。rc237、rc238 Windows 软件和 D3D11 定向各 17/17，rc239 Linux 127/127。覆盖未知布尔项、缺 URL 占位符、字体超限、含 NUL 模块名、异步异常、监听器超限和 Promise 超时。timer_script 单测同步与异步回调超时。rc240 两份候选包核对 SHA-256，rc241 干净目录各 19/19。旧版 F7 触发和完整 URL 启动链待核。
+  - rc223 Windows 软件版私有桌面及 rc224 Linux Xvfb 的 hosted_io 重放旧 Zig 四种脚本拒绝。连续拒绝后新客户端写入 42，旧回调应答 43，新客户端读回旧 JSON 与标记并退出 48，恢复原文件后进程级重载成功。rc225 两份 rc221 干净包各 19/19，已核对 hosted_io 实际引用包内程序及 SHA-256。rc227 复现字体诊断不匹配，rc231 复现 Windows 调用端错误行结尾多出 CR。改用已有诊断通道，调用端精确比对返回码和完整错误行，目标窗口另验错误类别和脚本消息。rc237、rc238 Windows 软件和 D3D11 定向各 17/17，rc239 Linux 127/127。覆盖未知布尔项、缺 URL 占位符、字体超限、含 NUL 模块名、异步异常、监听器超限和 Promise 超时。timer_script 单测同步与异步回调超时。rc240 两份候选包核对 SHA-256，rc241 干净目录各 19/19。rc242、rc244 Windows 两版 hosted_geometry、hosted_io 和 rc243 Linux session_script、hosted_io 均通过。旧快捷键 F8 读共享值，F7 排队异步写入 99 后超时，验证旧值仍为 1、超时消息正确。新客户端完成往返并退出后 F9 通过已处理的 Promise 拒绝读取同伴留下的 4，成功重载前后核对窗口句柄。完整 URL 启动链待核。
 
 ---
 

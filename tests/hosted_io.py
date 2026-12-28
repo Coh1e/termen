@@ -70,6 +70,17 @@ def check_reload(root, env, server):
         (root / (key + ".toml")).write_text(
             f"[main]\nfont='monospace:pixelsize={14 + version * 2}'\nlocked-title=true\ntitle='{label}'")
 
+    def shortcut(title, key):
+        return sp.check_output([Path(sys.argv[2]).resolve(), "--shortcut", pid, title, key],
+                               env=env, timeout=5).strip()
+
+    def wait_writer(title):
+        for _ in range(200):
+            if title.encode() in titles():
+                return
+            time.sleep(.01)
+        raise AssertionError((title, titles()))
+
     def wait_titles(version):
         wanted = {f"atomic-{key}-{version}".encode() for key in "ab"}
         for _ in range(200):
@@ -119,6 +130,7 @@ def check_reload(root, env, server):
         diagnostic(2, "FontMetrics")
         wait_titles(1)
         config("b", 2)
+        handle = shortcut("atomic-a-1", "id")
         writer_path = root / "a.js"
         original = writer_path.read_bytes()
         cases = Path(__file__).with_name("hosted_rejections.txt").read_text(encoding="utf-8")
@@ -129,12 +141,23 @@ def check_reload(root, env, server):
             diagnostic(1, reason)
             wait_titles(1)
         writer_path.write_bytes(original)
+        assert shortcut("atomic-a-1", "F8") == handle
+        active = "atomic-b-resumed-1"
+        wait_writer(active)
+        assert shortcut(active, "F7") == handle
+        errors = clients[1].stderr
+        assert select.select([errors], [], [], 4)[0], "F7 timeout diagnostic missing"
+        assert errors.readline() == b"termole: script callback failed (ScriptTimeout)\n"
+        assert b"atomic-b-1" in titles()
         resume = Path(__file__).with_name("hosted_resume.js").resolve()
         result = sp.run([exe, "--client", pid, "--script", resume, "--", "/bin/sh"],
                         cwd=root, env=env, timeout=5)
         assert result.returncode == 48, result
+        assert shortcut(active, "F9") == handle
+        wait_writer("atomic-b-peer-4")
         reload_pid(0)
         wait_titles(2)
+        assert shortcut("atomic-a-2", "id") == handle
         assert all(client.poll() is None for client in clients)
         (root / "end-reload").touch()
         for client in clients:

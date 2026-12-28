@@ -155,6 +155,13 @@ fullscreen='F7'
     Assert-ReloadTitle "atomic-$target-a-1" $server.Id
     Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     Set-ReloadFile b 2
+    function Invoke-WindowKey($Title,$Key) {
+        $handle = & $WindowProbe --shortcut $target $Title $Key
+        if ($LASTEXITCODE -or !$handle) { throw "shortcut probe failed $Title $Key" }
+        return $handle
+    }
+    $writerTitle="atomic-$target-a-1"
+    $writerHandle=Invoke-WindowKey $writerTitle id
     $originalWriter=[IO.File]::ReadAllBytes("$root/a.js")
     foreach ($case in (Get-Content "$PSScriptRoot/hosted_rejections.txt" -Encoding utf8)) {
         $reason,$candidate=$case -split '\|',2
@@ -165,6 +172,15 @@ fullscreen='F7'
         Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     }
     [IO.File]::WriteAllBytes("$root/a.js",$originalWriter)
+    if ((Invoke-WindowKey $writerTitle F8) -ne $writerHandle) { throw 'writer replaced after rejection' }
+    $activeTitle="atomic-$target-b-resumed-1"
+    Assert-ReloadTitle $activeTitle $server.Id
+    if ((Invoke-WindowKey $activeTitle F7) -ne $writerHandle) { throw 'F8 changed window identity' }
+    $timeout=$clients[1].StandardError.ReadLineAsync()
+    if (!$timeout.Wait(4000) -or $timeout.Result -cne 'termole: script callback failed (ScriptTimeout)') {
+        throw 'F7 timeout diagnostic missing'
+    }
+    Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     $resumed=Start-HostedProbe @('--client',$target,'--script',"$PSScriptRoot/hosted_resume.js",'--','cmd.exe','/d','/q')
     try {
         if (!$resumed.WaitForExit(5000) -or $resumed.ExitCode -ne 48) { throw 'old script or shared data lost after rejection' }
@@ -172,8 +188,11 @@ fullscreen='F7'
         if (!$resumed.HasExited) { $resumed.Kill(); $resumed.WaitForExit() }
         $resumed.Dispose()
     }
+    if ((Invoke-WindowKey $activeTitle F9) -ne $writerHandle) { throw 'writer replaced after timeout' }
+    Assert-ReloadTitle "atomic-$target-b-peer-4" $server.Id
     Assert-Reload @($target) 0
     Assert-ReloadTitle "atomic-$target-a-2" $server.Id
+    if ((Invoke-WindowKey "atomic-$target-a-2" id) -ne $writerHandle) { throw 'writer replaced on commit' } $server.Id
     Assert-ReloadTitle "atomic-$target-b-2" $server.Id
     if ($plain.HasExited) { throw 'no-source window exited' }
     $body="termole.on('ready',()=>termole.set('main.title','ready-$target'));termole.on('reload',()=>termole.set('main.title','loaded-$target'));"

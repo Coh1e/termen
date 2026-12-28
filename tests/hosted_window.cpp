@@ -13,6 +13,7 @@
 #include <propkey.h>
 #else
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <sys/ioctl.h>
@@ -214,9 +215,24 @@ static int geometry(const char *title,std::string_view mode)
     return 8;
 }
 
+static bool send_key(Window view,KeySym key)
+{
+    XEvent e{};
+    e.xkey.window=view;
+    e.xkey.root=DefaultRootWindow(display);
+    e.xkey.same_screen=True;
+    e.xkey.keycode=XKeysymToKeycode(display,key);
+    e.xkey.type=KeyPress;
+    if (!e.xkey.keycode || !XSendEvent(display,view,False,KeyPressMask,&e)) return false;
+    e.xkey.type=KeyRelease;
+    if (!XSendEvent(display,view,False,KeyReleaseMask,&e)) return false;
+    XFlush(display);
+    return true;
+}
+
 static bool sample(uint32_t,const char *title,bool red,char key)
 {
-    Window root=DefaultRootWindow(display),view=named_window(title);
+    Window view=named_window(title);
     XWindowAttributes attr{};
     if (!view || !XGetWindowAttributes(display,view,&attr) || attr.map_state!=IsViewable) return false;
     XImage *image=XGetImage(display,view,80,80,161,1,AllPlanes,ZPixmap);
@@ -231,17 +247,7 @@ static bool sample(uint32_t,const char *title,bool red,char key)
         if (!XGetWMNormalHints(display,view,&hints,&supplied) || !(hints.flags&PResizeInc)) return false;
         XResizeWindow(display,view,attr.width+20*hints.width_inc,attr.height+6*hints.height_inc);
     }
-    XEvent e{};
-    e.xkey.window=view;
-    e.xkey.root=root;
-    e.xkey.same_screen=True;
-    e.xkey.keycode=XKeysymToKeycode(display,key);
-    e.xkey.type=KeyPress;
-    if (!XSendEvent(display,view,False,KeyPressMask,&e)) return false;
-    e.xkey.type=KeyRelease;
-    XSendEvent(display,view,False,KeyReleaseMask,&e);
-    XFlush(display);
-    return true;
+    return send_key(view,key);
 }
 #endif
 
@@ -303,8 +309,42 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
 }
 #endif
 
+// Return the original top-level handle so the caller can verify that a
+// failed reload and a timed-out shortcut never replaced the window.
+static int shortcut(uint32_t pid,const char *title,std::string_view key)
+{
+    if (key!="F7" && key!="F8" && key!="F9" && key!="id") return 4;
+#ifdef _WIN32
+    HWND window=FindWindowA("TermoleCGui",title);
+    DWORD owner=0;
+    DWORD thread=window ? GetWindowThreadProcessId(window,&owner) : 0;
+    if (!thread || owner!=pid) return 5;
+    HWND view=FindWindowExW(window,nullptr,L"TermoleViewWindow",nullptr);
+    if (!view) return 6;
+    if (key!="id") {
+        UINT vk=VK_F7+(key[1]-'7');
+        UINT scan=MapVirtualKeyExW(vk,MAPVK_VK_TO_VSC,GetKeyboardLayout(thread));
+        LPARAM bits=1|((scan&255)<<16);
+        if (!scan || !PostMessageW(view,WM_KEYDOWN,vk,bits) ||
+            !PostMessageW(view,WM_KEYUP,vk,bits|0xc0000000)) return 7;
+    }
+    std::printf("%p\n",static_cast<void *>(window));
+#else
+    (void)pid;
+    if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
+    Window window=named_window(title);
+    bool ok=window && (key=="id" || send_key(window,XK_F7+(key[1]-'7')));
+    XCloseDisplay(display);
+    if (!ok) return 7;
+    std::printf("%lu\n",window);
+#endif
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
+    if (argc==5 && std::string_view(argv[1])=="--shortcut")
+        return shortcut(std::strtoul(argv[2],nullptr,10),argv[3],argv[4]);
     if (argc==2 && std::string_view(argv[1])=="--child") return child();
 #ifdef _WIN32
     if (argc==4 && std::string_view(argv[1])=="--pid-file") {

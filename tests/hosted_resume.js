@@ -8,6 +8,7 @@ termole.on("ready", () => {
         const ok = termole.sharedGet("old") === true &&
             termole.sharedGet("peer\0数据")?.version === 1 &&
             termole.sharedGet("seen") === 1;
+        termole.sharedSet("departed", 4);
         termole.send(ok ? "exit 48\r" : "exit 78\r");
     }, 10);
 });

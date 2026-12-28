@@ -1,5 +1,19 @@
 // The harness prepends a writer flag and a unique title prefix.
 const snapshotKey = "peer\0数据";
+if (writer) {
+    termole.bind("F8", () => termole.set("main.title",
+        prefix + "resumed-" + termole.sharedGet(snapshotKey).version));
+    termole.bind("F7", () => {
+        Promise.resolve().then(() => termole.sharedSet(snapshotKey, {version:99}));
+        for (;;) {}
+    });
+    termole.bind("F9", () => {
+        const request = Promise.reject("recovered");
+        request.catch(() => termole.set("main.title",
+            prefix + "peer-" + termole.sharedGet("departed")));
+        return request;
+    });
+}
 function consume(version) {
     const timer = setInterval(() => {
         const data = termole.sharedGet(snapshotKey);
