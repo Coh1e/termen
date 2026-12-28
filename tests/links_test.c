@@ -93,6 +93,31 @@ static void plain_links(void) {
         feed(vt,"\aLink\033]8;;\a");
         CHECK(!termole_links_capture(vt,-1,&a,false));
     }
+    const char *files[][2]={
+        {"file:///tmp/a%20b","/tmp/a b"},
+        {"file://user@localhost/%E4%B8%AD?x#part","/中"},
+        {"file://localhost/tmp/%ag","/tmp/%ag"},
+        {"file://other.invalid/a%20b",NULL},
+        {"file:///tmp/%00tail",NULL},{"file:///tmp/%1B",NULL},
+        {"file:///tmp/%0A",NULL},{"file:///tmp/%C2%85",NULL},
+        {"file:///tmp/%FF",NULL},{"file:///tmp/%E4%B8",NULL},
+        {"https://localhost/a%20b",NULL}
+    };
+    for (size_t i=0;i<sizeof files/sizeof *files;i++) {
+        const char *uri=files[i][0],*expected=files[i][1]?files[i][1]:uri;
+        feed(vt,"\033c\033]8;;");
+        feed(vt,uri);
+        feed(vt,"\aLink\033]8;;\a");
+        link_mode mode={0};
+        link_begin(&mode,termole_links_capture(vt,-1,&a,true),(link_request){.action=ACTION_URL_COPY});
+        CHECK(link_press(&mode,NULL,'S',KM_SHIFT,'S',false,true)==LINK_INSERT);
+        CHECK(!strcmp(mode.target,expected));
+        CHECK(!strcmp(termole_links_target(mode.snapshot,0,NULL,NULL),uri));
+        link_close(&mode);
+        const char *picked=link_pick(&mode,termole_links_capture(vt,-1,&a,true),0,0,9,17,true);
+        CHECK(picked && !strcmp(picked,expected));
+        link_close(&mode);
+    }
     feed(vt,"\033c中 (https://example.org/a(b)).\r\nnext");
     termole_links *l=termole_links_capture(vt,-1,&a,false);
     size_t first,last;

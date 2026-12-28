@@ -169,7 +169,7 @@ Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal
 
 Windows 和 Linux X11 可以在 `[url]` 中用 `launch = 'firefox --new-tab ${url}'` 指定打开地址的程序。含空格的程序路径用双引号括起。模板最多 4095 个 UTF-8 字节，`${url}` 必须独占一个参数，不能放在程序名中。Termole 在确认后直接启动程序，把完整地址作为一个参数传入。未配置时沿用系统默认处理方式。
 
-按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址。默认选中取消，按 Tab 切换，或用左右方向键选择取消和打开。Enter 确认当前选择，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
+按住 Ctrl+Shift 左击 HTTP(S) 链接可查看打开确认，右击链接可复制目标地址。Ctrl+Shift+O 为当前视口中的 HTTP(S) 链接显示标签。输入标签后核对完整地址。默认选中取消，按 Tab 切换，或用左右方向键选择取消和打开。Enter 确认当前选择，Esc 取消。T 切换地址详情，退格撤销前一个字符。复制模式还识别 `www.`、`mailto:`、`file:`、`ssh:` 等前缀。复制本机 `file://` 地址时会取出路径，解码 `%20` 等转义并去掉查询和片段。例如 `file://localhost/tmp/a%20b` 会复制为 `/tmp/a b`。远程文件地址、解码后含控制字符或无效 UTF-8 的地址保留原文。普通文本按软换行拼接，保留成对括号。混入非 ASCII 字符或 OSC 8 链接文字的普通网址不会按截断的前缀打开。`[key-bindings]` 可绑定 `show-urls-copy` 和 `show-urls-persistent`。复制时按住 Shift 输入最后一个字符会同时粘贴，可在 `[main]` 设置 `uppercase-regex-insert = false` 关闭。
 
 Windows 和 Linux X11 可以按命名正则给终端文本加标签。例如，在已有的 TOML 表中合并以下设置，按 F6 或 F7 选择工单号，按 F8 选择提交哈希。对于 `id:AB-42 rev:deadbeef`，两类标签分别复制 `AB-42` 和 `deadbeef`。
 

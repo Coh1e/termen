@@ -75,6 +75,7 @@ rc442-anchor、rc443-anchor 的 p95.csv 三组和合并各 12/12，软件与 D3D
 - [x] `render.c:715–810` 选区和反显背景保持不透明。修复 matching 同色和 all 反显，rc383、rc384 两端 software、draw_list 各 2/2。保留 Zig 5733 的差异。
 - [x] `config.c:3382`、`terminal.c:3816`、`server.c:393` 核对 Ctrl+Shift+N、独立与托管派生，rc381 核对 PID 和工作目录。最大化与最小化默认无绑定。搜索由窗口内呈现，未将搜索词写入标题。保留 rc365–368 证据。
 - [x] foot terminal.c:1745–1769、2030–2033 的 POSIX 普通窗口关窗顺序和状态。原 X11 按键和窗口管理器关窗沿用初值 1，脚本关窗固定 130，PTY 直接强杀。rc539 构建目标名错误，修正后 rc540 5/5、rc541 8/8。独立与托管窗口分别验证 F9、WM_DELETE_WINDOW、挂断信号 1、自行退出 0、47、129 以及已退出保留窗口 0、47。rc542.log 忽略挂断后 30.093 秒捕获 SIGTERM 返回 67，忽略两者后 60.122 秒强制终止返回 9。管道和 TUI 关闭路径不变，macOS 仅同步实现。
+- [x] 本机文件链接复制参照 foot url-mode.c:139–165、uri.c:169–216、263。键盘标签、Shift 插入和鼠标复制共用路径解码，保留原始标签快照。远程地址不转换，含嵌入 NUL、换行、Esc 或无效 UTF-8 时保留原文。rc543 缺 POSIX 特性声明，修复后 rc544-audit-linux.log 的 links、x11_regex、x11_selection、hosted_io 4/4。rc545 调度脚本生成失败，修复后 rc546-win.log 的 links、regex_config、windows_regex、windows_hint 4/4。两端 links 用 11 组 OSC 8 目标检查复制值和快照，未接触用户剪贴板。
 - [ ] `url-mode.c:287` 标签匹配直接调用启动器，Termole 的外部命令授权另见设计约束，保留原取消和确认测试。Windows 主动关窗仍返回 130，ConPTY 没有对应的 POSIX 信号机制。脚本权限、原子重载、Windows 参数、ABI、IPC 版本和性能门槛无一一对应的 foot 契约。
 
 ## 分阶段验收

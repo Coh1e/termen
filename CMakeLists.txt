@@ -29,6 +29,7 @@ add_library(termole_core STATIC
   src/gui/mouse.c
   src/gui/paste.c
   src/gui/launch_command.c
+  src/gui/link_path.c
   src/core/cell.c
   src/common/simd.cpp
   src/core/ascii.c

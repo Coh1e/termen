@@ -14,7 +14,7 @@ typedef struct {
     bool detail, ready, approve;
     const char *target;
     launch_command launcher;
-    char *command;
+    char *command, *path;
 } link_mode;
 
 enum link_result { LINK_WAIT, LINK_CANCEL, LINK_COPY, LINK_INSERT, LINK_OPEN };
@@ -23,8 +23,17 @@ static inline void link_close(link_mode *mode)
 {
     launch_free(&mode->launcher);
     free(mode->command);
+    free(mode->path);
     termole_links_free(mode->snapshot);
     *mode=(link_mode){0};
+}
+
+char *link_local_path(const char *uri);
+
+static inline void link_copy_target(link_mode *mode)
+{
+    mode->path=link_local_path(mode->target);
+    if (mode->path) mode->target=mode->path;
 }
 
 /* Takes ownership of the captured viewport, including on a miss. */
@@ -39,7 +48,8 @@ static inline const char *link_pick(link_mode *mode,termole_links *snapshot,int 
     }
     *mode=(link_mode){.snapshot=snapshot,.action=copy ? ACTION_URL_COPY : ACTION_URL_LAUNCH,
                       .target=target};
-    return target;
+    if (copy) link_copy_target(mode);
+    return mode->target;
 }
 
 typedef struct {
@@ -110,6 +120,7 @@ static inline enum link_result link_press(link_mode *mode,const termole_shortcut
     }
     mode->target=termole_links_input(mode->snapshot,scalar);
     if (!mode->target || mode->action!=ACTION_URL_COPY) return LINK_WAIT;
+    link_copy_target(mode);
     return insert && (mods&KM_SHIFT) ? LINK_INSERT : LINK_COPY;
 }
 
