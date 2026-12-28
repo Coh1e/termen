@@ -568,6 +568,11 @@ command='regex-command.js'
       -c "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml" -o security.osc52=enabled
       -e $<TARGET_FILE:x11_selection> osc52_dialog)
     set_tests_properties(x11_osc52_dialog PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
+    add_test(NAME x11_script_clipboard COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
+      --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11-clipboard.js"
+      -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> script-clipboard)
+    set_tests_properties(x11_script_clipboard PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> osc52)

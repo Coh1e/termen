@@ -305,6 +305,7 @@ typedef struct {
     uint64_t epoch;
     char target;
     bool bell;
+    clipboard_readback *script;
 } selection_grant;
 
 static bool osc_focused(Display *d,Window win)
@@ -315,6 +316,24 @@ static bool osc_focused(Display *d,Window win)
     return focus==win;
 }
 
+typedef struct {
+    Display *display;
+    Window window;
+    selection_owner *owner;
+    const startup_config *config;
+    const paste_prompt *paste;
+} script_selection;
+
+static bool script_copy(void *context,const char *text,size_t size)
+{
+    script_selection *s=context;
+    osc52_policy policy=s->config->osc52;
+    if ((policy!=OSC52_COPY && policy!=OSC52_ENABLED) || s->paste->text ||
+        !osc_focused(s->display,s->window)) return false;
+    char *copy=strdup(text);
+    return copy && own_selection(s->display,s->window,s->owner,CurrentTime,copy,size);
+}
+
 static void osc_policy(Display *d,posix_view *v,osc52_policy policy,paste_prompt *p,selection_reader *s)
 {
     posix_osc52_set(v,policy);
@@ -323,7 +342,7 @@ static void osc_policy(Display *d,posix_view *v,osc52_policy policy,paste_prompt
 }
 
 static void osc_pump(Display *d,Window win,posix_view *v,selection_owner *primary,selection_owner *clip,
-                     selection_reader *s,paste_prompt *p,selection_grant *grant,bool busy,bool *dirty)
+                     selection_reader *s,paste_prompt *p,selection_grant *grant,bool busy,bool *dirty,clipboard_readback *script)
 {
     osc52_batch batch={0};
     posix_osc52_take(v,&batch);
@@ -331,7 +350,21 @@ static void osc_pump(Display *d,Window win,posix_view *v,selection_owner *primar
         if (p->osc52_target) { paste_clear(p); *dirty=true; }
         if (s->osc52) selection_cancel(d,s);
     }
-    for (size_t i=0;i<batch.count && !p->text && !s->osc52;++i) {
+    if (script->state==CLIP_REQUEST) {
+        script->state=CLIP_DONE;
+        if (!busy && !p->text && !s->window && osc_focused(d,win) && posix_osc52_check(v,batch.epoch,NULL,0)) {
+            Window owner=XGetSelectionOwner(d,clip->atom);
+            char *msg=owner ? strdup("Allow the window script to read clipboard text?") : NULL;
+            if (msg) {
+                script->state=CLIP_CONFIRM;
+                script->epoch=batch.epoch;
+                *grant=(selection_grant){owner,batch.epoch,'c',false,script};
+                *p=(paste_prompt){.text=msg,.size=strlen(msg),.osc52_target='c'};
+                *dirty=true;
+            }
+        }
+    }
+    for (size_t i=0;i<batch.count && !p->text && !s->osc52 && !grant->script;++i) {
         const osc52_request *r=&batch.items[i];
         if (!osc_focused(d,win) || !posix_osc52_check(v,batch.epoch,NULL,0)) break;
         if (r->query) {
@@ -346,7 +379,7 @@ static void osc_pump(Display *d,Window win,posix_view *v,selection_owner *primar
             char *msg=strdup(target=='c' ? "Send clipboard text to the running program?" :
                                            "Send primary selection to the running program?");
             if (!msg) break;
-            *grant=(selection_grant){owner,batch.epoch,target,r->bell};
+            *grant=(selection_grant){owner,batch.epoch,target,r->bell,NULL};
             *p=(paste_prompt){.text=msg,.size=strlen(msg),.osc52_target=target};
             *dirty=true;
             break;
@@ -387,6 +420,13 @@ static void osc_finish(Display *d,Window win,posix_view *v,Atom clipboard,paste_
     while (termole_utf8_next(&decoder,&text,&left,&cp))
         if (!cp || decoder.malformed) goto done;
     if (!decoder.remaining && osc_focused(d,win) && XGetSelectionOwner(d,source)==grant.owner) {
+        if (grant.script) {
+            if (grant.script->state==CLIP_CONFIRM && posix_osc52_check(v,grant.epoch,NULL,0)) {
+                grant.script->text=strndup(p->text ? p->text : "",p->size);
+                grant.script->state=CLIP_DONE;
+            }
+            goto done;
+        }
         char *reply=osc52_reply(grant.target,grant.bell,p->text,p->size,&n);
         if (reply) posix_osc52_check(v,grant.epoch,reply,n);
         free(reply);
@@ -939,7 +979,9 @@ static int window_entry(int argc, char **argv)
     gpu_retry retry={0};
 #endif
     reload_window transaction={0};
-    script_window endpoint={.pipe=options.pipe_io};
+    script_selection script_clip={d,win,&copied,&options.config,&paste};
+    script_window endpoint={.pipe=options.pipe_io,.clipboard_context=&script_clip,
+                            .clipboard_write=options.tui.path ? NULL : script_copy};
     bool exposed=true;
     bell_state bell={0};
     desktop_state desktop={.view=v,.display=d,.window=win,.children=&bell,
@@ -968,6 +1010,16 @@ static int window_entry(int argc, char **argv)
         desktop.rows=rows;
         desktop.now=monotonic_ms();
         unsigned shape;
+        clipboard_readback *readback=&endpoint.readback;
+        if (grant.script && !paste.osc52_target && !request.osc52) {
+            if (readback->state==CLIP_CONFIRM) readback->state=CLIP_DONE;
+            grant.script=NULL;
+        }
+        if (readback->text && (!mapped || !osc_focused(d,win) ||
+            !posix_osc52_check(v,readback->epoch,NULL,0))) {
+            free(readback->text);
+            readback->text=NULL;
+        }
         unsigned effects=posix_tick(options.host,&endpoint,v,cols,rows,&bell,&options.config,focused,mapped,
                                     desktop.now,desktop_update,&desktop,&shape);
         initial_window_mode mode;
@@ -1601,10 +1653,13 @@ static int window_entry(int argc, char **argv)
                 edge_due=monotonic_ms()+SELECTION_SCROLL_MS;
             else edge_due=0;
         }
+        if (readback->state==CLIP_REQUEST && (!focused || !mapped || dialog.app ||
+            (options.config.osc52!=OSC52_PASTE && options.config.osc52!=OSC52_ENABLED)))
+            readback->state=CLIP_DONE;
         if (focused && mapped && options.config.osc52 && !dialog.app) {
             bool pending=paste.osc52_target!=0;
             osc_pump(d,win,v,&primary,&copied,&request,&paste,&grant,
-                     find.active || links.snapshot || unicode_input.active,&dirty);
+                     find.active || links.snapshot || unicode_input.active,&dirty,readback);
             if (!pending && paste.osc52_target && !options.tui.path) {
                 confirmation_request question={paste.osc52_target=='c'?CONFIRM_CLIPBOARD:CONFIRM_PRIMARY,NULL,0};
                 x11_confirmation_start(d,win,&dialog,options.config.confirmations[question.kind],&question,&f.font,close);

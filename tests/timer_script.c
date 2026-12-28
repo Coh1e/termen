@@ -1,6 +1,7 @@
 #include "config.h"
 #include "common/diagnostic.h"
 #include <string.h>
+#include <stdlib.h>
 #ifdef _WIN32
 #define PATH(s) L##s
 #else
@@ -23,6 +24,15 @@ static bool capture(void *view,const char *data,size_t size)
     if (size==7 && !memcmp(data,"written",7)) sends+=2;
     else if (size==5 && !memcmp(data,"focus",5)) ++sends;
     else sends+=100;
+    return true;
+}
+
+static bool copy_text(void *opaque,const char *text,size_t size)
+{
+    int *count=opaque;
+    const char *expected=*count ? "脚本 🦀" : "";
+    if (*count>=2 || size!=strlen(expected) || memcmp(text,expected,size)) return false;
+    ++*count;
     return true;
 }
 
@@ -128,5 +138,30 @@ int main(void)
     script_tick(peer,&io);
     CHECK(script_take(peer,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==7);
     script_close(peer);
+    int copies=0;
+    script_window window={.clipboard_context=&copies,.clipboard_write=copy_text};
+    script_io clip={.visible=true,.window=&window,.send=capture};
+    sends=0;
+    CHECK(script_load(PATH("clipboard-script.js"),&cfg,&host));
+    script_bind(host,&cfg);
+    CHECK(script_queue(host,"ready",80,24));
+    script_tick(host,&clip);
+    CHECK(copies==2 && sends==2 && window.readback.state==CLIP_REQUEST);
+    static const char copied[]="中文 🦀\r\nsecond";
+    window.readback.text=malloc(sizeof copied);
+    CHECK(window.readback.text);
+    memcpy(window.readback.text,copied,sizeof copied);
+    window.readback.state=CLIP_DONE;
+    script_tick(host,&clip);
+    CHECK(sends==4 && window.readback.state==CLIP_REQUEST);
+    window.readback.state=CLIP_DONE;
+    script_tick(host,&clip);
+    CHECK(sends==5 && window.readback.state==CLIP_IDLE);
+    clip.visible=false;
+    CHECK(script_queue(host,"blur",80,24));
+    script_tick(host,&clip);
+    CHECK(copies==2 && sends==6);
+    script_window_close(&window);
+    script_close(host);
     return 0;
 }

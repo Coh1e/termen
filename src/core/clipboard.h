@@ -5,6 +5,13 @@
 extern "C" {
 #endif
 
+/* Window-owned mailbox. Only the GUI thread resolves a script request. */
+typedef struct {
+    enum { CLIP_IDLE, CLIP_REQUEST, CLIP_CONFIRM, CLIP_DONE } state;
+    char *text;
+    uint64_t epoch;
+} clipboard_readback;
+
 typedef enum {
     OSC52_DISABLED, OSC52_COPY, OSC52_PASTE, OSC52_ENABLED
 } osc52_policy;

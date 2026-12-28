@@ -618,7 +618,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bell_state bell={0};
     cview_url_handler(g_view,open_url,&bell,current.url_launch);
     bool app_override=false;
-    script_window endpoint={.pipe=options->session.stdin_handle ||
+    script_window endpoint={.clipboard_context=g_view,.clipboard_write=cview_script_copy,
+        .pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
     reload_window request;
     reload_attach(&request,!options->legacy.enabled && !options->profile_active &&
@@ -650,6 +651,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             const script_io io={g_view,script_snapshot,termole_free,script_input,script_select,hosted_mode!=NULL,
                                 .info=script_metadata,.visible=IsWindowVisible(window) && !IsIconic(window),.window=&endpoint};
             termole_shell_batch batch;
+            cview_script_read(g_view,&endpoint.readback);
             cview_osc52_pump(g_view);
             termole_session_take_shell_events(g_session,&batch);
             char id[TERMOLE_APP_ID_BYTES];

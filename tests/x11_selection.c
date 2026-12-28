@@ -750,6 +750,32 @@ static int run_probe(Display *d,int argc,char **argv)
     if (argc==2 && !strcmp(argv[1],"search-ime")) return search_ime(d,win);
     if (argc==2 && !strcmp(argv[1],"regex")) return regex_probe(d,win);
     if (argc==2 && !strncmp(argv[1],"dialog",6)) return dialog_probe(d,win,cw,a.height/27,argv[1]);
+    if (argc==2 && !strcmp(argv[1],"script-clipboard")) {
+        XSetInputFocus(d,win,RevertToParent,CurrentTime);
+        XSync(d,False);
+        for (int i=0;i<4;i++) {
+            for (int j=0;j<30;j++) delay();
+            fputs("\a",stdout);
+            fflush(stdout);
+            if (!osc_prompt(d,win,1)) return 160+i;
+            if (i==2) {
+                XSetInputFocus(d,None,RevertToNone,CurrentTime);
+                XSync(d,False);
+            } else if (i==3) {
+                fputs("\033c",stdout);
+                fflush(stdout);
+            } else {
+                if (i) shortcut(d,win,XK_Tab);
+                shortcut(d,win,XK_Return);
+            }
+            if (!osc_expect(i==1 ? "accepted" : "denied")) return 164+i;
+            if (i==2) {
+                XSetInputFocus(d,win,RevertToParent,CurrentTime);
+                XSync(d,False);
+            }
+        }
+        return 0;
+    }
     scripted_osc=argc==2 && !strcmp(argv[1],"osc52_dialog");
     if (scripted_osc || (argc==2 && !strcmp(argv[1],"osc52"))) return osc_probe(d,win);
     if (argc==2) return target_probe(d,win,cw,argv[1]);

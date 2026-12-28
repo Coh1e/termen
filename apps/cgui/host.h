@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <termole/core.h>
+#include "core/clipboard.h"
 
 typedef struct script_host script_host;
 /* A notification retained across reload may still be displayed, but its
@@ -23,6 +24,9 @@ typedef struct script_window {
     uint32_t id;
     bool hosted,pipe,valid;
     script_info snapshot;
+    clipboard_readback readback;
+    void *clipboard_context;
+    bool (*clipboard_write)(void *,const char *,size_t);
     initial_window_mode modes[SCRIPT_MODE_LIMIT];
     unsigned count;
 } script_window;

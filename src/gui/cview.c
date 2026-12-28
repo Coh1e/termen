@@ -91,6 +91,8 @@ struct termole_cview {
     HIMC detached_ime;
     int composing;
     paste_prompt paste;
+    clipboard_readback *script_read;
+    DWORD script_sequence;
     const wchar_t *paste_program,*clipboard_program,*primary_program;
     win_confirmation *dialog;
     bool link_dialog;
@@ -690,6 +692,7 @@ char *cview_osc52_read(HWND hwnd,size_t *size)
                     free(result);
                     result=NULL;
                 }
+                if (result) result[bytes]='\0';
                 *size=(size_t)bytes;
             }
         }
@@ -704,18 +707,53 @@ static void osc52_confirm(termole_cview *v)
     char target=v->paste.osc52_target;
     uint64_t epoch=v->paste.osc52_epoch;
     bool bell=v->paste.osc52_bell;
+    clipboard_readback *script=v->script_read;
+    v->script_read=NULL;
+    if (script) script->state=CLIP_DONE;
     paste_clear(&v->paste);
     InvalidateRect(v->window,NULL,FALSE);
-    if (!osc52_current(v,epoch)) return;
+    if (!osc52_current(v,epoch) || (script && win_clipboard.sequence()!=v->script_sequence)) return;
     size_t size=v->primary_size,n;
     // GetClipboardData may dispatch owner messages. Never change sources after consent.
     char *system=target=='c' ? cview_osc52_read(v->window,&size) : NULL;
+    if (script) {
+        if (win_clipboard.sequence && win_clipboard.sequence()==v->script_sequence && osc52_current(v,epoch))
+            script->text=system;
+        else free(system);
+        return;
+    }
     if (target=='c' && !system) return;
     char *reply=osc52_reply(target,bell,system ? system : v->primary_text,size,&n);
     free(system);
     if (reply && v->window && GetFocus()==v->window)
         session_osc52_check(v->session,epoch,reply,n);
     free(reply);
+}
+
+void cview_script_read(termole_cview *v,clipboard_readback *r)
+{
+    if (v->script_read && (!v->paste.osc52_target || r->state!=CLIP_CONFIRM)) {
+        v->script_read=NULL;
+        r->state=CLIP_DONE;
+    }
+    if (r->state==CLIP_DONE && r->text && !osc52_current(v,r->epoch)) {
+        free(r->text);
+        r->text=NULL;
+    }
+    if (r->state!=CLIP_REQUEST) return;
+    if (!win_clipboard.sequence || !v->window || v->dialog || v->paste.text || v->find.active || v->links.snapshot ||
+        v->composing || GetFocus()!=v->window || (v->osc52!=OSC52_PASTE && v->osc52!=OSC52_ENABLED)) {
+        r->state=CLIP_DONE;
+        return;
+    }
+    v->script_read=r;
+}
+
+bool cview_script_copy(void *context,const char *text,size_t size)
+{
+    termole_cview *v=context;
+    return v->window && !v->dialog && !v->paste.text && GetFocus()==v->window &&
+           (v->osc52==OSC52_COPY || v->osc52==OSC52_ENABLED) && write_clipboard(v,text,size);
 }
 
 void cview_osc52_pump(termole_cview *v)
@@ -727,7 +765,25 @@ void cview_osc52_pump(termole_cview *v)
         paste_clear(&v->paste);
         InvalidateRect(v->window,NULL,FALSE);
     }
-    for (size_t i=0;i<batch.count && !v->paste.text;++i) {
+    if (v->script_read && v->script_read->state==CLIP_REQUEST) {
+        clipboard_readback *r=v->script_read;
+        v->script_read=NULL;
+        r->state=CLIP_DONE;
+        const char *message="Allow the window script to read clipboard text?";
+        char *copy=osc52_current(v,batch.epoch) ? _strdup(message) : NULL;
+        if (copy) {
+            v->script_read=r;
+            v->script_sequence=win_clipboard.sequence();
+            r->state=CLIP_CONFIRM;
+            r->epoch=batch.epoch;
+            v->paste=(paste_prompt){.text=copy,.size=strlen(message),.osc52_target='c',.osc52_epoch=batch.epoch};
+            v->dialog=win_confirmation_open(v->window,v->clipboard_program,CONFIRM_CLIPBOARD,NULL,0,
+                &v->logical,&v->face_sizes,v->zoom,v->font_dpi);
+            win_confirmation_show(v->dialog);
+            InvalidateRect(v->window,NULL,FALSE);
+        }
+    }
+    for (size_t i=0;i<batch.count && !v->paste.text && !v->script_read;++i) {
         const osc52_request *r=&batch.items[i];
         if (!osc52_current(v,batch.epoch)) break;
         if (r->query) {

@@ -10,6 +10,7 @@ typedef struct {
     HANDLE (WINAPI *set)(UINT, HANDLE);
     BOOL (WINAPI *close)(void);
     BOOL (WINAPI *available)(UINT);
+    DWORD (WINAPI *sequence)(void);
 } win_clipboard_api;
 
 extern const win_clipboard_api win_clipboard;

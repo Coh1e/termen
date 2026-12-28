@@ -17,6 +17,8 @@ void cview_background_changed(termole_cview *);
 void cview_osc52_policy(termole_cview *,osc52_policy);
 char *cview_osc52_read(HWND,size_t *);
 void cview_osc52_pump(termole_cview *);
+void cview_script_read(termole_cview *,clipboard_readback *);
+bool cview_script_copy(void *,const char *,size_t);
 #include "gui/gdi_render.h"
 
 /* If provided, *prepared becomes NULL when the view takes ownership. */

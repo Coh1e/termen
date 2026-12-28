@@ -92,7 +92,8 @@ struct script_host {
     const startup_config *current;
     startup_config *pending;
     bool dirty, allow_reload, requested, reload, rejected;
-    bool evaluating_reload;
+    bool evaluating_reload,reading_clipboard;
+    JSValue clipboard_callbacks[2];
     const script_io *io;
     listener *listeners;
     script_timer *timers;
@@ -345,6 +346,7 @@ int script_wait(script_host *host,int maximum)
 {
     if (!host) return maximum;
     if (host->pending || host->reload) return 0;
+    if (host->reading_clipboard && maximum>16) maximum=16;
     for (script_http *r=host->requests;r;r=r->next)
         if (http_poll(r->request)) return 0;
 #ifndef _WIN32
@@ -640,6 +642,48 @@ static JSValue server_value(JSContext *ctx,JSValueConst *argv,uint32_t owner,boo
 static script_window *windows;
 static uint32_t next_window=1;
 
+static JSValue clipboard_read(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self; (void)argv;
+    if (argc) return JS_ThrowTypeError(ctx,"clipboardRead takes no arguments");
+    script_host *host=JS_GetContextOpaque(ctx);
+    const script_io *io=host->io;
+    script_window *w=io && io->visible ? io->window : NULL;
+    JSValue callbacks[2];
+    JSValue promise=JS_NewPromiseCapability(ctx,callbacks);
+    if (JS_IsException(promise)) return promise;
+    if (!w || !w->clipboard_write || host->reading_clipboard || w->readback.state!=CLIP_IDLE) {
+        JSValue reason=JS_NewString(ctx,"clipboard read unavailable");
+        JS_FreeValue(ctx,JS_Call(ctx,callbacks[1],JS_UNDEFINED,1,&reason));
+        JS_FreeValue(ctx,reason);
+        JS_FreeValue(ctx,callbacks[0]);
+        JS_FreeValue(ctx,callbacks[1]);
+    } else {
+        host->reading_clipboard=true;
+        memcpy(host->clipboard_callbacks,callbacks,sizeof callbacks);
+        w->readback.state=CLIP_REQUEST;
+    }
+    return promise;
+}
+
+static JSValue clipboard_write(JSContext *ctx,JSValueConst self,int argc,JSValueConst *argv)
+{
+    (void)self;
+    const script_io *io=((script_host *)JS_GetContextOpaque(ctx))->io;
+    if (argc!=1 || !JS_IsString(argv[0])) return JS_ThrowTypeError(ctx,"clipboardWrite requires one string");
+    size_t size;
+    const char *text=JS_ToCStringLen(ctx,&size,argv[0]);
+    if (!text) return JS_EXCEPTION;
+    if (size>65536 || memchr(text,0,size)) {
+        JS_FreeCString(ctx,text);
+        return JS_ThrowTypeError(ctx,"invalid clipboard text");
+    }
+    script_window *window=io && io->visible ? io->window : NULL;
+    bool ok=window && window->clipboard_write && window->clipboard_write(window->clipboard_context,text,size);
+    JS_FreeCString(ctx,text);
+    return ok ? JS_UNDEFINED : JS_ThrowInternalError(ctx,"clipboard write denied or unavailable");
+}
+
 static bool read_info(const script_io *io,script_info *out)
 {
     *out=(script_info){.cols=io->cols,.rows=io->rows,.visible=io->visible};
@@ -669,6 +713,8 @@ static void publish_window(const script_io *io)
 
 void script_window_close(script_window *w)
 {
+    if (!w) return;
+    free(w->readback.text);
     if (w->hosted) {
         lock_windows();
         script_window **p=&windows;
@@ -1375,6 +1421,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"readFile",JS_NewCFunctionMagic(ctx,read_file,"readFile",1,JS_CFUNC_generic_magic,0))>=0 &&
         JS_SetPropertyStr(ctx,api,"sessions",JS_NewCFunction(ctx,list_sessions,"sessions",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"setWindowMode",JS_NewCFunction(ctx,set_window_mode,"setWindowMode",2))>=0 &&
+        JS_SetPropertyStr(ctx,api,"clipboardRead",JS_NewCFunction(ctx,clipboard_read,"clipboardRead",0))>=0 &&
+        JS_SetPropertyStr(ctx,api,"clipboardWrite",JS_NewCFunction(ctx,clipboard_write,"clipboardWrite",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"sessionInfo",JS_NewCFunction(ctx,session_info,"sessionInfo",1))>=0 &&
         JS_SetPropertyStr(ctx,api,"text",JS_NewCFunction(ctx,read_text,"text",0))>=0 &&
         JS_SetPropertyStr(ctx,api,"select",JS_NewCFunctionMagic(ctx,select_text,"select",4,JS_CFUNC_generic_magic,0))>=0 &&
@@ -1433,6 +1481,10 @@ void script_close(script_host *host)
     check_rejections(host,false);
     JS_SetContextOpaque(ctx,NULL);
     free(host->pending);
+    if (host->reading_clipboard) {
+        JS_FreeValue(ctx,host->clipboard_callbacks[0]);
+        JS_FreeValue(ctx,host->clipboard_callbacks[1]);
+    }
     while (host->requests) {
         script_http *r=host->requests;
         host->requests=r->next;
@@ -1506,7 +1558,7 @@ static bool shell_properties(JSContext *ctx,JSValue arg,const script_timer *task
 }
 
 static void invoke(script_host *host,const script_io *io,JSValue callback,
-                   const char *event,int cols,int rows,const script_timer *task,const process_result *process,const http_result *http)
+                   const char *event,int cols,int rows,const script_timer *task,const process_result *process,const http_result *http,JSValueConst *clipboard)
 {
     JSContext *ctx=host->ctx;
     host->io=io;
@@ -1515,7 +1567,8 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     host->dirty=host->requested=false;
     host->allow_reload=!event || strcmp(event,"reload");
     JSValue result=JS_EXCEPTION;
-    if (http) {
+    if (clipboard) result=JS_Call(ctx,callback,JS_UNDEFINED,1,clipboard);
+    else if (http) {
         JSValue arg=JS_NewObject(ctx);
         if (!JS_IsException(arg) &&
             JS_DefinePropertyValueStr(ctx,arg,"status",JS_NewUint32(ctx,http->status),JS_PROP_C_W_E)>=0 &&
@@ -1590,7 +1643,7 @@ static bool dispatch_task(script_host *host,const script_io *io)
         const http_result *response=http_poll(r->request);
         if (!response) continue;
         *p=r->next;
-        invoke(host,io,r->callback,NULL,0,0,NULL,NULL,response);
+        invoke(host,io,r->callback,NULL,0,0,NULL,NULL,response,NULL);
         release_http(host->ctx,r);
         return true;
     }
@@ -1610,7 +1663,7 @@ static bool dispatch_task(script_host *host,const script_io *io)
         if (result.done) *p=task->next;
         // A chunk callback may cancel its own task or replace its handler.
         JSValue callback=JS_DupValue(host->ctx,task->callback);
-        invoke(host,io,callback,NULL,0,0,NULL,&result,NULL);
+        invoke(host,io,callback,NULL,0,0,NULL,&result,NULL,NULL);
         JS_FreeValue(host->ctx,callback);
         if (result.done) release_process(host->ctx,task);
         return true;
@@ -1620,7 +1673,27 @@ static bool dispatch_task(script_host *host,const script_io *io)
 
 void script_tick(script_host *host,const script_io *io)
 {
-    if (io && io->window) publish_window(io);
+    if (io && io->window) {
+        publish_window(io);
+        clipboard_readback *r=&io->window->readback;
+        if (!host || !host->reading_clipboard) {
+            free(r->text);
+            *r=(clipboard_readback){0};
+        } else if (r->state==CLIP_DONE && !host->pending && !host->reload) {
+            JSContext *ctx=host->ctx;
+            bool ok=r->text && io->visible;
+            JSValue arg=JS_NewString(ctx,ok ? r->text : "clipboard read denied or cancelled");
+            free(r->text);
+            *r=(clipboard_readback){0};
+            JSValue cb=host->clipboard_callbacks[ok ? 0 : 1];
+            JS_FreeValue(ctx,host->clipboard_callbacks[ok ? 1 : 0]);
+            host->reading_clipboard=false;
+            invoke(host,io,cb,NULL,0,0,NULL,NULL,NULL,&arg);
+            JS_FreeValue(ctx,cb);
+            JS_FreeValue(ctx,arg);
+            return;
+        }
+    }
     if (!host || host->pending || host->reload) return;
     uint64_t now=now_ms();
     script_timer *timer=host->timers;
@@ -1643,7 +1716,7 @@ void script_tick(script_host *host,const script_io *io)
         insert_timer(host,timer);
         timer=NULL; /* The callback may clear this repeating timer. */
     }
-    invoke(host,io,callback,event,cols,rows,timer,NULL,NULL);
+    invoke(host,io,callback,event,cols,rows,timer,NULL,NULL,NULL);
     if (timer) js_free(host->ctx,timer);
     JS_FreeValue(host->ctx,callback);
 }

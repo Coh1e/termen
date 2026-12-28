@@ -28,5 +28,5 @@ static HANDLE WINAPI set(UINT format,HANDLE value) {
 }
 }
 extern "C" const win_clipboard_api win_clipboard = {
-    isolated::open, isolated::get, isolated::empty, isolated::set, isolated::close, isolated::available
+    isolated::open, isolated::get, isolated::empty, isolated::set, isolated::close, isolated::available, nullptr
 };

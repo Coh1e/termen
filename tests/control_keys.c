@@ -60,7 +60,8 @@ static BOOL WINAPI clip_close(void)
 }
 
 static BOOL WINAPI clip_available(UINT format) { return format==CF_UNICODETEXT && block!=NULL; }
-const win_clipboard_api win_clipboard = {clip_open,clip_get,clip_empty,clip_set,clip_close,clip_available};
+static DWORD WINAPI clip_sequence(void) { return (DWORD)(1+writes); }
+const win_clipboard_api win_clipboard = {clip_open,clip_get,clip_empty,clip_set,clip_close,clip_available,clip_sequence};
 
 static int seed_clipboard(const wchar_t *value)
 {
@@ -698,7 +699,7 @@ static int osc_limits(HWND hwnd)
     if (!seed_clipboard(sample)) return 0;
     size_t size,n;
     char *text=cview_osc52_read(hwnd,&size);
-    if (!text || size!=65536 || memcmp(text+65532,"🦀",4)) return 0;
+    if (!text || size!=65536 || text[size] || memcmp(text+65532,"🦀",4)) return 0;
     char *reply=osc52_reply('c',0,text,size,&n);
     if (!reply || n!=9+4*((65536+2)/3) || memcmp(reply+n-10,"8J+mgA==\033\\",10)) return 0;
     free(reply);
@@ -708,6 +709,47 @@ static int osc_limits(HWND hwnd)
     wmemset(sample,L'x',65537);
     if (!seed_clipboard(sample) || cview_osc52_read(hwnd,&size)) return 0;
     return 1;
+}
+
+static bool script_permissions(termole_cview *v,HWND hwnd,HDC mem)
+{
+    const char text[]="中文 🦀\r\nsecond";
+    cview_osc52_policy(v,OSC52_DISABLED);
+    if (cview_script_copy(v,text,sizeof text-1)) return false;
+    cview_osc52_policy(v,OSC52_COPY);
+    if (!cview_script_copy(v,text,sizeof text-1)) return false;
+    clipboard_readback request={.state=CLIP_REQUEST};
+    cview_script_read(v,&request);
+    if (request.state!=CLIP_DONE || request.text || reads) return false;
+    cview_osc52_policy(v,OSC52_PASTE);
+    if (cview_script_copy(v,"",0)) return false;
+    for (int i=0;i<5;i++) {
+        request=(clipboard_readback){.state=CLIP_REQUEST};
+        int before=reads;
+        cview_script_read(v,&request);
+        cview_osc52_pump(v);
+        SendMessageW(hwnd,WM_PRINTCLIENT,(WPARAM)mem,PRF_CLIENT);
+        if (request.state!=CLIP_CONFIRM || !termole_cview_paste_pending(v) || reads!=before) return false;
+        if (i==1) { SetFocus(NULL); SetFocus(hwnd); }
+        else if (i==2) cview_osc52_policy(v,OSC52_PASTE);
+        else {
+            if (i==3) ++writes; /* clipboard owner changed during confirmation */
+            if (i) SendMessageW(hwnd,WM_KEYDOWN,VK_TAB,1);
+            SendMessageW(hwnd,WM_KEYDOWN,VK_RETURN,1);
+        }
+        cview_script_read(v,&request);
+        if (request.state!=CLIP_DONE || termole_cview_paste_pending(v)) return false;
+        if (i==4) {
+            if (!request.text || strcmp(request.text,text)) return false;
+            free(request.text);
+        } else if (request.text || reads!=before) return false;
+    }
+    if (invalid || opened || reads!=1 || writes!=2) return false;
+    // Restore the empty provider expected by the first OSC 52 fallback case.
+    GlobalFree(block);
+    block=NULL;
+    reads=writes=0;
+    return true;
 }
 
 static int scripted_osc;
@@ -720,7 +762,6 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     delayed_focus=hwnd;
     SetFocus(hwnd);
     if (GetFocus()!=hwnd) { fprintf(stderr,"OSC52 probe did not acquire focus\n"); return 1; }
-    cview_osc52_policy(v,OSC52_ENABLED);
     HDC dc=GetDC(hwnd),mem=CreateCompatibleDC(dc);
     RECT area;
     if (!GetClientRect(hwnd,&area)) return 1;
@@ -730,6 +771,11 @@ static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
     HBITMAP bmp=CreateCompatibleBitmap(dc,area.right,area.bottom);
     HGDIOBJ old=SelectObject(mem,bmp);
     int ok=1;
+    if (!scripted_osc && !script_permissions(v,hwnd,mem)) {
+        fprintf(stderr,"script clipboard permission failure reads=%d writes=%d\n",reads,writes);
+        return 1;
+    }
+    cview_osc52_policy(v,OSC52_ENABLED);
     for (int i=-2;i<=9 && ok;++i) {
         char key=i==-2 ? '0' : i==-1 ? ':' : i==0 ? ';' : (char)('0'+i);
         int before=reads;

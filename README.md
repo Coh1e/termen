@@ -209,6 +209,8 @@ X11 需要启动时已有合成器和受支持的 32 位 ARGB 视觉格式。Win
 
 Windows 和 Linux X11 终端默认禁用 OSC 52。可在 `[security]` 设置 `osc52 = "copy-enabled"`，允许前台终端中的程序写入主选区或系统剪贴板。`"paste-enabled"` 仅允许请求读取，`"enabled"` 开放两个方向，`"disabled"` 关闭。写入无需确认。每次读取都要确认，默认取消，按 Tab 选择 Allow 后按 Enter 才会发送，最多返回 64 KiB 的 UTF-8 文本。失焦或终端重置会撤销请求。X11 在等待选区数据时会检查所有者，所有者已更换则不发送回复。
 
+Windows 和 Linux X11 的窗口脚本也受上述权限限制。在前台窗口事件回调里，`termole.clipboardWrite(text)` 同步写入系统剪贴板，拒绝非字符串、内嵌 NUL 和超过 64 KiB 的 UTF-8 文本。`await termole.clipboardRead()` 每次请求确认，用户允许后才返回系统剪贴板文本。取消、失焦、终端重置、无权限或已有请求时 Promise 被拒绝。脚本应使用 `try/catch` 处理。旧 Zig 脚本的同步读取需要改为异步调用。
+
 Windows 和 Linux 的 `[key-bindings]` 支持剪贴板操作 `clipboard-copy`、`clipboard-paste`、`primary-paste`，主题操作 `color-theme-toggle`、`color-theme-switch-dark`、`color-theme-switch-light`，以及 `reload-config`、`quit` 和 `noop`。用 `noop` 可以拦截指定按键，防止它传给终端中的程序。每项替换该操作的原有快捷键，多个组合用空格隔开，`"none"` 禁用该操作的快捷键。这些操作支持字母、数字、F1 至 F24、导航键、标点键、小键盘和媒体键，可组合 Control、Shift、Alt、Super。`question` 与 `Shift+slash` 等价。`KP_Enter` 可单独设置，未设置时沿用 `Return` 的绑定。以下设置让 Shift+Insert 粘贴系统剪贴板，F9 粘贴主选区。
 
 ```toml
