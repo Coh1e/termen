@@ -3,6 +3,7 @@
 #include "core/utf8_encode.h"
 
 #include "gui/gdi_render.h"
+#include "common/render_trace.h"
 #include "session/view_notify.h"
 #include "session/paint_frame.h"
 #include "gui/keyboard.h"
@@ -33,6 +34,9 @@
 
 struct termole_cview {
     HWND window;
+#ifdef TERMOLE_GPU_GLYPHS
+    HGDIOBJ window_bitmap;
+#endif
     termole_session* session;
     termole_gdi_renderer* renderer;
     termole_paint_cache *paint_cache;
@@ -1585,6 +1589,13 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
+#ifdef TERMOLE_GPU_GLYPHS
+        if (view) {
+            HDC dc=GetDC(window);
+            view->window_bitmap=dc ? GetCurrentObject(dc,OBJ_BITMAP) : NULL;
+            if (dc) ReleaseDC(window,dc);
+        }
+#endif
         if (view && view->paste.text) {
             view->paste.pressed=view->paste.button=0;
             view->paste.accept=false;
@@ -1648,6 +1659,8 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
         if (view && wparam) {
             /* A pending WM_PAINT may contain new text or a new selection.
                A hidden host can request a frame without ever painting. */
+            TRACE_TIME(now);
+            TRACE_SPAN("printclient",now,now,lparam);
             RECT area;
             if (!IsWindowVisible(window) || !GetClientRect(window, &area) ||
                 !termole_gdi_replay(view->renderer, (HDC)wparam, area.right, area.bottom))
@@ -1662,6 +1675,17 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
             /* PrintWindow redirects a synchronous WM_PAINT to its own DC.
                Presenting the swap chain here bypasses the caller's bitmap. */
             HWND target=(InSendMessageEx(NULL)&ISMEX_SEND) ? NULL : window;
+#ifdef TERMOLE_GPU_GLYPHS
+            // A host printing its own child redirects even GetDC(window)
+            // without ISMEX_SEND. Standalone windows can change backing
+            // bitmap during DWM effect setup and are printed cross-process.
+            if (target && !view->standalone_effect && !IsRectEmpty(&state.rcPaint) &&
+                view->window_bitmap!=GetCurrentObject(hdc,OBJ_BITMAP)) {
+                TRACE_TIME(now);
+                TRACE_SPAN("redirect",now,now,1);
+                target=NULL;
+            }
+#endif
             // BeginPaint returns an empty clip for RDW_INTERNALPAINT alone.
             bool internal=target && IsRectEmpty(&state.rcPaint);
             HDC update=internal ? GetDC(window) : NULL;
