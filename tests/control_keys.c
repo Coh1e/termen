@@ -466,6 +466,9 @@ static int child(void)
         L"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
         L"\x10\x11\x12\x13\x14\x15\x17\x18\x19\x1a\0\x1b\x1c\x1d\rxx\xd83d\xde00!"
         L"\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
+        L"\033[1;2P\033[1;2P\033[1;2Q\033[1;2Q\033[1;2R\033[1;2R\033[1;2S\033[1;2S"
+        L"\033[15;2~\033[15;2~\033[17;2~\033[17;2~\033[18;2~\033[18;2~\033[19;2~\033[19;2~"
+        L"\033[20;2~\033[20;2~\033[21;2~\033[21;2~\033[23;2~\033[23;2~\033[24;2~\033[24;2~"
         L"\033OH\033OF\033OA\033OA\033[1;5D\033[Z\033x\033Or\033Or\033Ok\033OM\r\033O8o\033O8o.";
     wchar_t units[ARRAYSIZE(expected) - 1];
     for (DWORD i = 0; i < ARRAYSIZE(units);) {
@@ -1586,6 +1589,11 @@ int main(int argc, char **argv)
     for (int vk = VK_F1; vk <= VK_F12; ++vk)
         SendMessageW(hwnd, vk == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, vk, 1);
     SendMessageW(hwnd, WM_KEYUP, VK_F12, 0xc0580001u);
+    for (int vk=VK_F13;vk<=VK_F24;++vk) {
+        SendMessageW(hwnd,WM_KEYDOWN,vk,1);
+        SendMessageW(hwnd,WM_KEYDOWN,vk,0x40000001);
+        SendMessageW(hwnd,WM_KEYUP,vk,0xc0000001u);
+    }
     SendMessageW(hwnd, WM_KEYDOWN, VK_HOME, 0x01470001);
     SendMessageW(hwnd, WM_KEYDOWN, VK_END, 0x014f0001);
     SendMessageW(hwnd, WM_KEYDOWN, VK_UP, 0x01480001);

@@ -229,6 +229,9 @@ int main(int argc, char **argv)
             "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
             "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\0\x1b\x1c\x1d"
             "\033OP\033OQ\033OR\033OS\033[15~\033[17~\033[18~\033[19~\033[20~\033[21~\033[23~\033[24~"
+            "\033[1;2P\033[1;2P\033[1;2Q\033[1;2Q\033[1;2R\033[1;2R\033[1;2S\033[1;2S"
+            "\033[15;2~\033[15;2~\033[17;2~\033[17;2~\033[18;2~\033[18;2~\033[19;2~\033[19;2~"
+            "\033[20;2~\033[20;2~\033[21;2~\033[21;2~\033[23;2~\033[23;2~\033[24;2~\033[24;2~"
             "\033[1;5D\033[Z\033OH\033OF\033OA\033OA\033x\033Or\033Ok\033OM\r\033O8o\033O8o.";
         for (size_t i = 0; i < sizeof expected - 1; ++i) {
             char ch;
@@ -291,6 +294,16 @@ int main(int argc, char **argv)
         if (!f) { rmdir(dir); return 2; }
         fputs("zle-line-init() { print -n x >>ready }\nzle -N zle-line-init\n",f);
         if (fclose(f)) { unlink(setup); rmdir(dir); return 2; }
+    }
+    /* Xvfb's default evdev map assigns media keys to the physical F13–F24
+       slots. Give the private server a real extended keyboard before startup. */
+    Display *keymap=NULL;
+    if (raw && !layout && !compose) {
+        if (!getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(keymap=XOpenDisplay(NULL))) return 65;
+        KeySym extended[12];
+        for (int i=0;i<12;++i) extended[i]=XK_F13+i;
+        XChangeKeyboardMapping(keymap,191,1,extended,12);
+        XSync(keymap,False);
     }
     pid_t child = fork();
     if (child == 0) {
@@ -358,6 +371,11 @@ int main(int argc, char **argv)
         for (int key = XK_F1; key <= XK_F12; ++key) {
             send_key(d, win, key, 0);
             send_event(d, win, key, 0, KeyRelease);
+        }
+        for (int key=XK_F13;key<=XK_F24;++key) {
+            send_key(d,win,key,0);
+            send_key(d,win,key,0);
+            send_event(d,win,key,0,KeyRelease);
         }
         send_key(d, win, XK_Left, ControlMask);
         send_key(d, win, XK_Tab, ShiftMask);
@@ -485,6 +503,7 @@ int main(int argc, char **argv)
         waitpid(child, &status, 0);
     }
     if (d) XCloseDisplay(d);
+    if (keymap) XCloseDisplay(keymap);
     if (!raw) {
         char path[128],actual[128]={0},expected[128];
         snprintf(path,sizeof path,"%s/log",dir);
