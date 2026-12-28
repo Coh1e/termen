@@ -787,7 +787,18 @@ exit 21
             throw "stream mismatch $i rc=$($p.ExitCode) length=$($out.Result.Length)"
         }
     }
-    if ($StreamProbe) {
+    foreach ($concurrent in $false,$true) {
+        if (!$StreamProbe) { break }
+        $peer = $null
+        if ($concurrent) {
+            [IO.File]::Delete("$root/reload.pid")
+            # Hold a second client on stdin until the reload child is running.
+            $peer = Start-HostedProbe @('--client',"$($server.Id)",'--pipe','--',
+                'cmd.exe','/d','/q','/c','echo ready&set /p token=&exit /b 37')
+            $clients += $peer
+            $readyLine = $peer.StandardOutput.ReadLineAsync()
+            if (!$readyLine.Wait(5000) -or $readyLine.Result -cne 'ready') { throw 'reload peer not ready' }
+        }
         $stream = Start-HostedProbe @('--client',"$($server.Id)",'-dinfo','-lnever','--script',$StreamScript,
             '-e',$StreamProbe,'session')
         $clients += $stream
@@ -808,12 +819,20 @@ exit 21
                 }
                 Start-Sleep -Milliseconds 10
             }
+            if ($peer) {
+                if (!$child -or $child.HasExited -or $peer.HasExited) { throw 'reload did not overlap peer' }
+                $peer.StandardInput.WriteLine('finish')
+                $peer.StandardInput.Close()
+                if (!$peer.WaitForExit(5000) -or $peer.ExitCode -ne 37) {
+                    throw "reload peer exit=$($peer.ExitCode)"
+                }
+            }
             if (!$stream.WaitForExit([Math]::Max(0,20000-[int]$deadline.ElapsedMilliseconds))) {
                 throw 'hosted pipe reload timed out'
             }
             $status = if (!$child) { 'unobserved' } elseif ($child.HasExited) { $child.ExitCode } else { 'running' }
             $diagnostic = if ($log.Wait(1000)) { $log.Result.Trim() } else { 'stderr still open' }
-            Write-Output "hosted reload child=$status client=$($stream.ExitCode) serverExited=$($server.HasExited) elapsed=$($deadline.ElapsedMilliseconds)ms log=$diagnostic"
+            Write-Output "hosted reload child=$status client=$($stream.ExitCode) serverExited=$($server.HasExited) elapsed=$($deadline.ElapsedMilliseconds)ms concurrent=$concurrent log=$diagnostic"
             if ($stream.ExitCode -ne 43 -or $status -ne 43 -or $server.HasExited) {
                 throw 'hosted pipe reload failed'
             }
