@@ -715,9 +715,10 @@ static bool compose(uint32_t *pixels,int width,int height,const termole_font *fo
                 paper=0;
             }
             bool translucent=alpha<255 && !(cursor && shape==3) && !cell->selected &&
+                !(attrs&TERMOLE_CELL_INVERSE) &&
                 (font->effect.mode==ALPHA_ALL ||
                  (bg==font->background && (font->effect.mode==ALPHA_MATCHING ||
-                  (cell->background_is_default && !(attrs&TERMOLE_CELL_INVERSE)))));
+                  cell->background_is_default)));
             const uint32_t *opaque=draw && !sized && !translucent && font->opaque ?
                 font->opaque(font->context,glyph,ink,paper) : NULL;
             bool colored=false;

@@ -5,6 +5,6 @@
 | 动作 | 文本来源 |
 | --- | --- |
 | `pipe-visible` | 当前可见文本 |
-| `pipe-scrollback` | 回滚历史 |
+| `pipe-scrollback` | 全部保留的历史和当前屏幕 |
 | `pipe-selected` | 当前选区 |
 | `pipe-command-output` | 上一条命令的输出 |

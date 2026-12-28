@@ -15,7 +15,10 @@ static int pipe_received(int index)
     char visible[256]={0},actual[300];
     for (int i=5;i<=28;i++)
         snprintf(visible+strlen(visible),sizeof visible-strlen(visible),"%s    %d",i==5?"":"\n",i);
-    const char *expected[]={visible,"    3\n    4","27","28","    3\n    4"};
+    const char history[]="    3\n    4";
+    char document[sizeof history+sizeof visible];
+    snprintf(document,sizeof document,"%s\n%s",history,visible);
+    const char *expected[]={visible,document,"27","28",document};
     size_t n=fread(actual,1,sizeof actual,file);
     fclose(file);
     if (n!=strlen(expected[index]) || memcmp(actual,expected[index],n)) {

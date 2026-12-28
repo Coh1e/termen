@@ -47,6 +47,10 @@ public static class SpawnWindow {
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,message,button<<16,IntPtr.Zero))
             throw new Exception("mouse delivery failed");
     }
+    public static void Close(IntPtr w,uint owner) {
+        if (owner==0 || Owner(w)!=owner || !PostMessageW(w,16,0,IntPtr.Zero))
+            throw new Exception("close delivery failed");
+    }
     public static void Key(IntPtr w,uint owner,uint vk) {
         IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,256,vk,(IntPtr)1) ||
@@ -181,6 +185,58 @@ pipe-visible=['''$first BTN_EXTRA''','''$second BTN_EXTRA-2''']
         if (!$held.HasExited) { $held.Kill(); $held.WaitForExit() }
         $held.Dispose()
     }
+    Set-Content -LiteralPath "$lab/pipe-selection.js" -Encoding utf8NoBOM @'
+termole.bind("F6", () => {
+  if (termole.text("command-output") !== "历史\nABCDE\n末尾\n") throw Error("command snapshot mismatch");
+  termole.select(1, 0, 3, 0);
+  termole.set("main.locked-title", true);
+  termole.set("main.title", "pipe-selected-ready");
+});
+'@
+    $actions='visible','scrollback','command-output','selected'
+    $visible="ABCDE`n末尾`nprompt`n1`n2`n3`n4`n5`n6`n7`n8`n9`nEND"
+    $mismatches=@()
+    $expected=$visible,"> cmd`n历史`n$visible","历史`nABCDE`n末尾`n",'BCD'
+    $marker="$lab/snapshot"
+    foreach ($hosted in $false,$true) {
+        $items=@()
+        if ($hosted) { $items+=@('--client',"$($server.Id)") }
+        $items+=@('--hold','--script','pipe-selection.js','-W','47x13','-D','src')
+        for ($i=0;$i -lt 4;$i++) {
+            $items+=@('-o',('key-bindings.pipe-'+$actions[$i]+'=["'+$tool+'" --pipe-sink "'+$marker+'" --exact] F'+(7+$i)))
+        }
+        $items+=@('-o','key-bindings.search-start=F4','-o','search-bindings.find-prev=F3',
+                  '-o','search-bindings.find-next=F2','--',$tool,'--pipe-source')
+        $source=Start-SpawnProbe $items
+        try {
+            $owner=if($hosted){$server.Id}else{$source.Id}
+            $window=Wait-SpawnWindow 'pipe-source-ready'
+            if ([SpawnWindow]::Owner($window) -ne $owner) { throw 'wrong snapshot owner' }
+            for ($i=0;$i -lt 4;$i++) {
+                if ($i -eq 3) {
+                    [SpawnWindow]::Key($window,$owner,0x75)
+                    if ((Wait-SpawnWindow 'pipe-selected-ready') -ne $window) { throw 'selection window changed' }
+                }
+                [IO.File]::WriteAllText($marker,'')
+                $line=$source.StandardError.ReadLineAsync()
+                [SpawnWindow]::Key($window,$owner,(0x76+$i))
+                if (!$line.Wait(5000)) { throw "pipe-$($actions[$i]) timeout" }
+                $bytes=[IO.File]::ReadAllBytes($marker)
+                $want=[Text.Encoding]::UTF8.GetBytes('src|'+$expected[$i])
+                Write-Output "hosted=$hosted pipe-$($actions[$i]) bytes=$($bytes.Length) diagnostic=$($line.Result)"
+                if ($line.Result -cne 'termole: pipe process exited (23)' -or
+                    [Convert]::ToHexString($bytes) -cne [Convert]::ToHexString($want)) {
+                    $mismatches+="hosted=$hosted pipe-$($actions[$i]) expected $([Convert]::ToHexString($want)) actual $([Convert]::ToHexString($bytes))"
+                }
+            }
+            [SpawnWindow]::Close($window,$owner)
+            if (!$source.WaitForExit(10000) -or $source.ExitCode -ne 58) { throw 'lost pipe source status 58' }
+        } finally {
+            if (!$source.HasExited) { $source.Kill(); $source.WaitForExit() }
+            $source.Dispose()
+        }
+    }
+    if ($mismatches.Count) { throw ($mismatches -join [Environment]::NewLine) }
 } finally {
     if($server){
         if(!$server.HasExited){$server.Kill($true);$server.WaitForExit()}

@@ -25,8 +25,7 @@ static void pipe_snapshot(posix_view *v,bell_state *bell,const startup_config *c
 {
     unsigned source=termole_pipe_source(action);
     size_t size=0;
-    char *data=source==1 ? posix_history_text(v,&size) :
-        script_snapshot(v,(enum script_text)source,&size);
+    char *data=script_snapshot(v,(enum script_text)source,&size);
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
     pipe_jobs_send(&bell->pipes,config_pipe_command(cfg,action),data,size,cfg,uri);

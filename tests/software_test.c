@@ -855,6 +855,17 @@ static int opacity(void)
     font.effect.mode=ALPHA_ALL;
     CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
     CHECK(p[5]==0x80800000);
+    cells[2].attributes=TERMOLE_CELL_INVERSE;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[5]==0xffffffff);
+    cells[2].foreground_is_default=0;
+    cells[2].foreground=font.background;
+    font.effect.mode=ALPHA_MATCHING;
+    CHECK(render_cached(&cache,p,10,4,&font,&frame,true));
+    CHECK(p[5]==0xff204060);
+    cells[2].attributes=0;
+    cells[2].foreground_is_default=1;
+    font.effect.mode=ALPHA_ALL;
     frame.colors.has_alpha=1;
     frame.colors.background_alpha=0;
     CHECK(render_cached(&cache,p,10,4,&font,&frame,true));

@@ -193,7 +193,7 @@ regex = 'rev:([0-9a-f]+)'
 
 终端程序可用 `CSI ? 5 h` 交换默认前景色与背景色，用 `CSI ? 5 l` 恢复。显式设置的单元格背景色保持不变。
 
-在 `[colors-dark]` 和 `[colors-light]` 中可以单独设置背景不透明度。比如 `alpha = 0.8` 表示 80% 不透明，范围为 0 到 1，默认值为 1。`alpha-mode = "default"` 只影响默认背景，`"matching"` 还包括显式指定为同色的背景，`"all"` 扩展到其他单元格背景。文字、光标和选区单独绘制。`blur = true` 请求桌面模糊，实际效果取决于合成器和系统设置。Windows 远程桌面会话会关闭 Acrylic 模糊，以保留配置的背景透明度。
+在 `[colors-dark]` 和 `[colors-light]` 中可以单独设置背景不透明度。比如 `alpha = 0.8` 表示 80% 不透明，范围为 0 到 1，默认值为 1。`alpha-mode = "default"` 只影响默认背景，`"matching"` 还包括显式指定为同色的背景，`"all"` 扩展到其他单元格背景。反显单元格的背景保持不透明。文字、光标和选区单独绘制。`blur = true` 请求桌面模糊，实际效果取决于合成器和系统设置。Windows 远程桌面会话会关闭 Acrylic 模糊，以保留配置的背景透明度。
 
 X11 需要启动时已有合成器和受支持的 32 位 ARGB 视觉格式。Windows 独立窗口使用 DWM，透明时走 8 位预乘颜色通道。macOS 暂未接入背景透明度。
 
@@ -246,7 +246,7 @@ scrollback-home = "BTN_WHEEL_LEFT"
 
 应用开启鼠标跟踪时，按住默认的 Shift 可临时使用本地操作。设为 `"none"` 可关闭这个功能。保留的修饰键不能同时用于鼠标绑定。连击按不超过实际次数的最高匹配项触发，滚轮只支持单次。鼠标表最多容纳 1088 项，包含默认绑定。每种文本来源的鼠标命令另有 16 KiB 空间。
 
-同样的写法也适用于 `pipe-scrollback`（仅已滚出的历史）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序优先使用 Shell 通过 OSC 7 报告的有效本机目录，否则使用配置的工作目录或继承 Termole 的工作目录。`[environment]` 中的变量会覆盖接收程序继承的同名变量。
+同样的写法也适用于 `pipe-scrollback`（全部保留的历史和当前屏幕）、`pipe-selected`（选区）和 `pipe-command-output`（由 OSC 133 标记的命令输出）。设为 `"none"` 可取消绑定。接收程序优先使用 Shell 通过 OSC 7 报告的有效本机目录，否则使用配置的工作目录或继承 Termole 的工作目录。`[environment]` 中的变量会覆盖接收程序继承的同名变量。
 
 按 Ctrl+Shift+U 输入 Unicode 码点。输入最多六位十六进制数字，按退格修改，按 Enter 或空格发送，按 Esc、Q、Ctrl+C、Ctrl+D 或 Ctrl+G 取消。例如输入 `4E08` 后按 Enter 会发送“丈”。空值、代理项和超出 U+10FFFF 的值不会发送。`0000` 会发送一个零字节。
 
