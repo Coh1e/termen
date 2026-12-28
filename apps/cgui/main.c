@@ -780,7 +780,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override))
+                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL))
                     app_log(APP_ERROR,"termole: cannot open new terminal\n");
                 continue;
             }

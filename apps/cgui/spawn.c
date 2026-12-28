@@ -160,10 +160,34 @@ const config_char *receiver_directory(const startup_config *cfg,const char *uri,
 }
 
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
-                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode)
+                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
+                    bool (*hosted)(int,const config_char **))
 {
     config_char path[4096];
     const config_char *directory=receiver_directory(cfg,uri,path);
+    if (hosted) {
+#ifdef _WIN32
+#define OPT(s) L##s
+#else
+#define OPT(s) s
+#endif
+        const config_char **args=calloc(10+2*cfg->override_count,sizeof *args);
+        if (!args) return false;
+        int n=0;
+        if (config) { args[n++]=OPT("--config"); args[n++]=config; }
+        if (script) { args[n++]=OPT("--script"); args[n++]=script; }
+        if (directory) { args[n++]=OPT("-D"); args[n++]=directory; }
+        if (grid) { args[n++]=grid_pixels ? OPT("-w") : OPT("-W"); args[n++]=grid; }
+        if (mode) args[n++]=mode==START_FULLSCREEN ? OPT("-F") : OPT("-m");
+        for (size_t i=0;i<cfg->override_count;++i) {
+            args[n++]=OPT("-o");
+            args[n++]=cfg->overrides[i];
+        }
+#undef OPT
+        bool ok=hosted(n,args);
+        free(args);
+        return ok;
+    }
 #ifdef _WIN32
     (void)children;
     wchar_t exe[32768],line[32768]=L"termole.exe";

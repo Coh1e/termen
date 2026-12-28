@@ -47,7 +47,7 @@ static void open_terminal(posix_view *v,bell_state *bell,const cli_options *opti
 {
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
-    if (!spawn_terminal(bell,&options->config,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override))
+    if (!spawn_terminal(bell,&options->config,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL))
         app_log(APP_ERROR,"termole: cannot open new terminal\n");
 }
 

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <future>
 #include <thread>
 #include <vector>
 #ifdef _WIN32
@@ -120,8 +121,27 @@ struct Channel {
 #endif
 // Keep the hosted entry separate from process-global CLI actions. Validate
 // the entire option prefix on both sides before dispatching a window.
+uint32_t self_pid()
+{
+#ifdef _WIN32
+    return GetCurrentProcessId();
+#else
+    return static_cast<uint32_t>(getpid());
+#endif
+}
+
+bool self_client(LocalHandle peer)
+{
+#ifdef _WIN32
+    ULONG pid=0;
+    return GetNamedPipeClientProcessId(peer,&pid) && pid==self_pid();
+#else
+    return expected_peer(peer,self_pid());
+#endif
+}
+
 constexpr TextView client_base_tag=ARG("--client-base=");
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve)
+bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve,bool local)
 {
     bool hold=false;
     auto path=[&](Text& value) {
@@ -190,7 +210,7 @@ bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& det
                  (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
         else return false;
     }
-    return false;
+    return local && detach && !pipe && !errors;
 }
 
 int read_stdin(uint8_t *buffer)
@@ -324,7 +344,7 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     }
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false) ||
+    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false,self_client(peer)) ||
         snapshot!=(forward!=0)) return;
     for (auto i : {std::max(detach,forward),std::min(detach,forward)})
         if (i) args.erase(args.begin()+i);
@@ -352,7 +372,7 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     }
 }
 
-int launch(int argc,share_char **argv)
+int launch(int argc,share_char **argv,bool local=false)
 {
     if (argc<2) return 2;
     uint32_t pid=0;
@@ -363,7 +383,7 @@ int launch(int argc,share_char **argv)
     std::vector<Text> args(argv,argv+argc);
     bool pipe=false,errors=false,external_pipe=false;
     size_t detach=0,forward=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true)) return 2;
+    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,local)) return 2;
     Text payload;
     if (forward) {
         payload.push_back(0);
@@ -411,6 +431,30 @@ int launch(int argc,share_char **argv)
     return relay(peer,pipe,errors);
 }
 }
+
+// Keep the launcher alive until readiness without blocking the window pump.
+// Each window thread joins its own pending launches on exit.
+bool server_spawn(int argc,const share_char **argv)
+try {
+    using namespace termole::ipc;
+    static thread_local std::vector<std::future<int>> pending;
+    std::erase_if(pending,[](auto& task) {
+        return task.wait_for(std::chrono::seconds(0))==std::future_status::ready;
+    });
+    if (pending.size()>=32) return false;
+#ifdef _WIN32
+    std::vector<Text> args{std::to_wstring(self_pid()),L"-N"};
+#else
+    std::vector<Text> args{std::to_string(self_pid()),"-N"};
+#endif
+    args.insert(args.end(),argv,argv+argc);
+    pending.emplace_back(std::async(std::launch::async,[args=std::move(args)]() mutable {
+        std::vector<share_char*> raw;
+        for (auto& arg:args) raw.push_back(arg.data());
+        return launch(static_cast<int>(raw.size()),raw.data(),true);
+    }));
+    return true;
+} catch (...) { return false; }
 
 int server_client(int argc,share_char **argv)
 try {

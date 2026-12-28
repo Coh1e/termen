@@ -48,6 +48,52 @@ def titles():
     return names
 
 
+def check_spawn(root, env, server):
+    # Match hosted.zig checkSpawnKeys with a child that reports its parent PID.
+    probe = Path(sys.argv[2]).resolve()
+    initial, reported = root / "spawn-src", root / "spawn-tests"
+    initial.mkdir()
+    reported.mkdir()
+    shell = root / "spawn-child"
+    shell.write_text('#!/bin/sh\necho "$PPID" > owner\nprintf "\\033]2;%s\\007" "${PWD##*/}"\nexec sleep 30\n')
+    shell.chmod(0o700)
+
+    def wait_title(title, present=True):
+        for _ in range(250):
+            if (title.encode() in titles()) == present:
+                return
+            time.sleep(.02)
+        raise AssertionError((title, present, titles()))
+
+    for hosted in (False, True):
+        target = reported if hosted else initial
+        args = [exe, "--client", str(server.pid)] if hosted else [exe]
+        report = f"\\033]7;file://{reported}\\007" if hosted else ""
+        child = sp.Popen(args + ["-D", initial, "-o", f"shell=exec '{shell}'",
+                                "-o", "key-bindings.spawn-terminal=F6", "-o", "key-bindings.quit=F8",
+                                "--", "/bin/sh", "-c", f"printf '{report}\\033]2;spawn-source-ready\\007'; exec sleep 30"],
+                         cwd=root, env=env)
+        try:
+            def key(title, name):
+                return sp.check_output([probe, "--shortcut", str(server.pid if hosted else child.pid), title, name],
+                                       env=env, timeout=3)
+            wait_title("spawn-source-ready")
+            parent = key("spawn-source-ready", "F6")
+            wait_title(target.name)
+            owner = int((target / "owner").read_text())
+            assert owner != child.pid and (owner == server.pid) == hosted, (hosted, owner, server.pid)
+            assert key(target.name, "F8") != parent
+            wait_title(target.name, False)
+            assert child.poll() is None and key("spawn-source-ready", "F8") == parent
+            child.wait(timeout=5)
+            wait_title("spawn-source-ready", False)
+            assert server.poll() is None
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
 def check_hold(root, env, server):
     probe = Path(sys.argv[2]).resolve()
     script = Path(__file__).with_name("held_output.js").resolve()
@@ -268,6 +314,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert first.returncode == 19 and server.poll() is None
         check_reload(root, env, server)
         check_hold(root, env, server)
+        check_spawn(root, env, server)
         check_session_modes(root, env, server)
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"

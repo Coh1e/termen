@@ -5,7 +5,8 @@ bool local_directory(const char *uri,const char *host,config_char *path,size_t c
 const config_char *receiver_directory(const startup_config *cfg,const char *uri,config_char path[4096]);
 char *stream_command(const char *command,bool diagnostic,bool hosted);
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
-                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode);
+                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
+                    bool (*hosted)(int,const config_char **));
 #ifdef _WIN32
 #include <windows.h>
 struct bell_child {

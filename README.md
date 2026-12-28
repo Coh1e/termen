@@ -155,7 +155,7 @@ background = "123456"
 
 Windows 和 Linux 下，双击按词选择，Ctrl 加双击只按空白分词。三击选择成对引号内的内容，没有匹配时选择逻辑行。四击直接选择逻辑行。Ctrl 加左键拖动可框选，右键拖动可调整选区。拖选时把指针停在文本区域上方或下方可自动滚动，离边缘越远滚动越快。
 
-Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal`。新窗口沿用显式配置文件、启动脚本和 `-W` 网格参数，启动默认 Shell。若 Shell 通过 OSC 7 报告了仍可用的本机 `file://` 目录，新窗口优先使用它。缺失、远程或无效的报告回退到启动目录设置。原窗口的 `-e` 命令不会重放。
+Ctrl+Shift+N 打开新终端，可在 `[key-bindings]` 中重设 `spawn-terminal`。托管窗口打开的新终端仍由同一 Server 管理，独立窗口则启动独立进程。新窗口沿用显式配置文件、启动脚本和 `-W` 网格参数，启动默认 Shell。若 Shell 通过 OSC 7 报告了仍可用的本机 `file://` 目录，新窗口优先使用它。缺失、远程或无效的报告回退到启动目录设置。原窗口的 `-e` 命令不会重放。
 
 新 PTY 会话默认设置 `COLORTERM=truecolor`，将 `PWD` 设为启动目录，并移除外层终端的窗口标识和控制地址，例如 `WT_SESSION`、`TERM_PROGRAM` 和 `KITTY_LISTEN_ON`。显式环境设置优先。Termole 默认保留继承的 `TERM` 和 `NO_COLOR`。`-t xterm`、`--term xterm` 和 `--term=xterm` 可显式指定子进程的 `TERM`，优先于 `-o term=...`，并用于 VT 的终端名称查询。如果 fastfetch 只显示灰白文字，可先在同一个 Shell 里检查 `NO_COLOR`。
 
