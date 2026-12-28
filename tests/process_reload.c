@@ -55,6 +55,14 @@ int main(int argc,char **argv)
     if (!strcmp(argv[1],"session")) {
         char line[32];
 #ifdef _WIN32
+        /* Let the hosted test observe the real child independently of IPC. */
+        const wchar_t *report=_wgetenv(L"TERMOLE_TEST_RELOAD_PID");
+        if (report && *report) {
+            FILE *file=_wfopen(report,L"wb");
+            if (!file) return 9;
+            fprintf(file,"%lu\n",(unsigned long)GetCurrentProcessId());
+            if (fclose(file)) return 9;
+        }
         HANDLE input=GetStdHandle(STD_INPUT_HANDLE);
         if (!SetConsoleMode(input,ENABLE_VIRTUAL_TERMINAL_INPUT)) return 7;
         DWORD used=0,n;

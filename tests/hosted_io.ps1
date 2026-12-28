@@ -31,6 +31,7 @@ function Start-HostedProbe([string[]]$Arguments, [string]$Directory = $root, [st
     if ($Arguments[0] -eq '--server') {
         $si.Environment['TERMOLE_CLIENT_MARK'] = 'server'
         $si.Environment['TERMOLE_SERVER_ONLY'] = 'yes'
+        $si.Environment['TERMOLE_TEST_RELOAD_PID'] = "$root/reload.pid"
     } else {
         $si.Environment['TERMOLE_CLIENT_MARK'] = '第一=one'
         $null = $si.Environment.Remove('TERMOLE_SERVER_ONLY')
@@ -787,12 +788,38 @@ exit 21
         }
     }
     if ($StreamProbe) {
-        $stream = Start-HostedProbe @('--client',"$($server.Id)",'--script',$StreamScript,
+        $stream = Start-HostedProbe @('--client',"$($server.Id)",'-dinfo','-lnever','--script',$StreamScript,
             '-e',$StreamProbe,'session')
         $clients += $stream
         $log = $stream.StandardError.ReadToEndAsync()
-        if (!$stream.WaitForExit(20000)) { throw 'hosted pipe reload timed out' }
-        if ($stream.ExitCode -ne 43) { throw "hosted pipe reload failed $($stream.ExitCode) $($log.Result)" }
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        $child = $null
+        try {
+            while (!$stream.HasExited -and $deadline.ElapsedMilliseconds -lt 20000) {
+                if ([IO.File]::Exists("$root/reload.pid")) {
+                    try {
+                        $record = [IO.File]::ReadAllText("$root/reload.pid")
+                        if ($record -match '^([0-9]+)\n$') {
+                            $child = [Diagnostics.Process]::GetProcessById([int]$Matches[1])
+                            $null = $child.Handle
+                            break
+                        }
+                    } catch [IO.IOException] { }
+                }
+                Start-Sleep -Milliseconds 10
+            }
+            if (!$stream.WaitForExit([Math]::Max(0,20000-[int]$deadline.ElapsedMilliseconds))) {
+                throw 'hosted pipe reload timed out'
+            }
+            $status = if (!$child) { 'unobserved' } elseif ($child.HasExited) { $child.ExitCode } else { 'running' }
+            $diagnostic = if ($log.Wait(1000)) { $log.Result.Trim() } else { 'stderr still open' }
+            Write-Output "hosted reload child=$status client=$($stream.ExitCode) serverExited=$($server.HasExited) elapsed=$($deadline.ElapsedMilliseconds)ms log=$diagnostic"
+            if ($stream.ExitCode -ne 43 -or $status -ne 43 -or $server.HasExited) {
+                throw 'hosted pipe reload failed'
+            }
+        } finally {
+            if ($child) { $child.Dispose() }
+        }
     }
     # Terminating the server must release both jobs without help from stdin
     # closure or client-side cleanup. Keep handles open to observe the exits.
