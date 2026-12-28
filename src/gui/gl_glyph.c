@@ -79,22 +79,33 @@ void gl_glyph_close(gl_glyph *g)
 
 gl_glyph *gl_glyph_open(Display *d,Window window)
 {
+    TRACE_TIME(open_start);
     XWindowAttributes a;
     int event,error;
-    if (!glXQueryExtension(d,&event,&error) || !XGetWindowAttributes(d,window,&a)) return NULL;
+    if (!glXQueryExtension(d,&event,&error)) return NULL;
+    TRACE_TIME(extension_ready);
+    TRACE_SPAN("glextension",open_start,extension_ready,0);
+    if (!XGetWindowAttributes(d,window,&a)) return NULL;
     XVisualInfo match={.visualid=XVisualIDFromVisual(a.visual)};
     int count,db=0,rgba=0;
     XVisualInfo *v=XGetVisualInfo(d,VisualIDMask,&match,&count);
     if (!v) return NULL;
     gl_glyph *g=calloc(1,sizeof(*g));
-    if (g && !glXGetConfig(d,v,GLX_DOUBLEBUFFER,&db) && db &&
-        !glXGetConfig(d,v,GLX_RGBA,&rgba) && rgba) {
+    TRACE_TIME(info_ready);
+    TRACE_SPAN("glvisual",extension_ready,info_ready,0);
+    bool supported=g && !glXGetConfig(d,v,GLX_DOUBLEBUFFER,&db) && db &&
+                   !glXGetConfig(d,v,GLX_RGBA,&rgba) && rgba;
+    TRACE_TIME(visual_ready);
+    TRACE_SPAN("glconfig",info_ready,visual_ready,0);
+    if (supported) {
         g->display=d;
         g->window=window;
         g->context=glXCreateContext(d,v,NULL,True);
     }
     XFree(v);
     if (!g || !g->context || !glXMakeCurrent(d,window,g->context)) goto fail;
+    TRACE_TIME(current);
+    TRACE_SPAN("glcontext",visual_ready,current,0);
     const char *extensions=glXQueryExtensionsString(d,XScreenNumberOfScreen(a.screen));
     if (extensions && strstr(extensions,"GLX_MESA_copy_sub_buffer"))
         g->copy_band=(PFNGLXCOPYSUBBUFFERMESAPROC)glXGetProcAddress((const GLubyte *)"glXCopySubBufferMESA");
@@ -108,6 +119,8 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
     glLinkProgram(g->program);
     glGetProgramiv(g->program,GL_LINK_STATUS,&ok);
     if (!ok) goto fail;
+    TRACE_TIME(linked);
+    TRACE_SPAN("glprogram",current,linked,0);
     glUseProgram(g->program);
     g->size=glGetUniformLocation(g->program,"size");
     glDisable(GL_DITHER);
@@ -125,7 +138,10 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
                                (void *)(uintptr_t)(i*4*sizeof(uint32_t)));
         glVertexAttribDivisor(i,1);
     }
-    if (glGetError()==GL_NO_ERROR) return g;
+    if (glGetError()==GL_NO_ERROR) {
+        TRACE_SPAN("glsetup",linked,render_ticks(),g->copy_band!=NULL);
+        return g;
+    }
 fail:
     gl_glyph_close(g);
     return NULL;

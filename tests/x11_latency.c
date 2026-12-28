@@ -40,7 +40,8 @@ static int child(int check_grid)
         for (int row=2;row<=8;++row) printf("\033[%d;1HXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",row);
         fflush(stdout);
         char expected=i<20 ? (i%2 ? 'b' : 'a') : "fgq"[i-20];
-        if (read(0,&key,1)!=1 || key!=expected) return 4;
+        if (read(0,&key,1)!=1) return 9;
+        if (key!=expected) return 4;
         if (key=='f' || key=='g') {
             mode.c_oflag &= ~OPOST;
             if (tcsetattr(0,TCSANOW,&mode)) return 5;
@@ -75,13 +76,27 @@ static int key(Display *d,Window w,KeySym sym)
     return ok;
 }
 
+// A closing client can invalidate a pending read. Preserve its exit status
+// instead of letting Xlib terminate the probe before waitpid.
+static int window_gone;
+static int report_x_error(Display *d,XErrorEvent *e)
+{
+    (void)d;
+    fprintf(stderr,"X error=%u request=%u resource=%lu\n",e->error_code,e->request_code,e->resourceid);
+    window_gone=1;
+    return 0;
+}
+
 static int frame(Display *d,Window w,unsigned long rgb,double *read_ms)
 {
     double end=now()+5000;
     do {
         double read_start=read_ms ? now() : 0;
         XImage *line=XGetImage(d,w,80,80,161,1,AllPlanes,ZPixmap);
-        if (!line) return 0;
+        if (!line || window_gone) {
+            if (line) XDestroyImage(line);
+            return 0;
+        }
         int ok=1;
         unsigned long pixel=rgb | (line->depth==32 ? 0xff000000ul : 0);
         for (int x=0;x<=160;x+=80) if (XGetPixel(line,x,0)!=pixel) ok=0;
@@ -149,6 +164,7 @@ int main(int argc,char **argv)
         if (windows) XFree(windows);
         if (!w) nanosleep(&(struct timespec){0,2000000},NULL);
     }
+    XSetErrorHandler(report_x_error);
     int ok=w && frame(d,w,0x1e37dc,NULL);
     double observed=now();
     printf("startup_to_observed_frame_ms=%.3f ready=%d\n",observed-start,ok);
@@ -177,7 +193,17 @@ int main(int argc,char **argv)
         if (ok) ok=key(d,w,XK_q);
     }
     XCloseDisplay(d);
-    if (!ok) kill(pid,SIGTERM);
-    int status;
-    return waitpid(pid,&status,0)==pid && ok && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : 9;
+    int status=0;
+    pid_t ended=0;
+    if (window_gone) {
+        for (int i=0;i<100 && !(ended=waitpid(pid,&status,WNOHANG));++i)
+            nanosleep(&(struct timespec){0,10000000},NULL);
+        ok=0;
+    }
+    if (!ended && !ok) kill(pid,SIGTERM);
+    if (!ended) ended=waitpid(pid,&status,0);
+    if (ended==pid && ok && WIFEXITED(status) && !WEXITSTATUS(status)) return 0;
+    fprintf(stderr,"client_exit=%d signal=%d\n",WIFEXITED(status) ? WEXITSTATUS(status) : -1,
+            WIFSIGNALED(status) ? WTERMSIG(status) : 0);
+    return 9;
 }
