@@ -37,6 +37,7 @@ typedef struct {
 bool draw_list_init(draw_list *list,unsigned side);
 void draw_list_destroy(draw_list *list);
 void draw_list_begin(draw_list *list,int width,int height,uint32_t canvas);
+void draw_list_repeat_row(draw_list *list,size_t first,int height);
 void draw_list_add(draw_list *list,const draw_item *item,uint32_t style);
 void draw_item_software(uint32_t *pixels,int stride,const draw_item *item);
 void draw_list_software(const draw_list *list,uint32_t *pixels);

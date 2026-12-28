@@ -80,6 +80,28 @@ static const draw_tile *intern(draw_list *l,const draw_item *item,uint32_t style
     return t;
 }
 
+// Reuse atlas coordinates from the preceding full row in this same frame.
+// The caller has checked cell equality, cursor exclusion and extended data.
+void draw_list_repeat_row(draw_list *l,size_t first,int height)
+{
+    if (!l->valid || first>=l->count) return;
+    size_t count=l->count-first;
+    if (count>max_items-l->count) { l->valid=false; return; }
+    if (l->count+count>l->capacity) {
+        size_t n=l->capacity*2;
+        draw_instance *items=realloc(l->items,n*sizeof *items);
+        if (!items) { l->valid=false; return; }
+        l->items=items;
+        l->capacity=n;
+    }
+    for (size_t i=0;i<count;i++) {
+        draw_instance item=l->items[first+i];
+        item.y+=height;
+        if (item.kind!=DRAW_PAPER) ++l->hits;
+        l->items[l->count++]=item;
+    }
+}
+
 void draw_list_add(draw_list *l,const draw_item *item,uint32_t style)
 {
     if (!l->valid) return;

@@ -11,11 +11,12 @@
 
 enum { cw=9,ch=16,w=10*cw+8,h=4*ch+6 };
 static uint32_t scratch[2*cw*ch];
-static unsigned variant;
+static unsigned variant,loads;
 
 static const uint32_t *mask(void *ctx,const termole_cell *c)
 {
     (void)ctx;
+    loads++;
     memset(scratch,0,sizeof scratch);
     int width=c->width*cw+(c->codepoints[0]=='f');
     for (int y=0;y<ch;++y)
@@ -93,10 +94,11 @@ int main(void)
         }
         font.scene=NULL;
         CHECK(termole_render(ref,width,height,&font,&f,true));
+        loads=0;
         font.scene=&list;
         CHECK(termole_render(output,width,height,&font,&f,true));
         CHECK(list.valid && list.count && list.hits);
-        if (!step) CHECK(list.misses==10 && list.hits==30);
+        if (!step) CHECK(list.misses==10 && list.hits==30 && loads==10 && list.count==40);
         if (step==1) CHECK(list.misses==0);
         if (step==2 || step==3) CHECK(list.misses>0);
         memset(scratch,0,sizeof scratch);

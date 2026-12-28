@@ -747,6 +747,10 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc111 f63afd0 两套 Linux 安装包均 7/7。Windows tar 将唯一中文路径 tests/modules/主题.js 解错，核对 Git blob 后更名，Windows config 重跑通过；原 Linux 软件版 x11_script、config 失败及 hosted_io、server_ready 超时保留待复验。rc113 前台探针捕捉到一次 client_exit=4（输入不符，来源未确定）。按确认改用实验版软件首帧、独立连接后台 GLX 初始化和整窗切换。TERMOLE_GL_PROBE 仅基准构建启用，首硬件帧单报，全程核对渲染器，软件回退令硬件样本失败。rc114 Xvfb 实测 D3D12 Radeon 780M，静态窗口未触发重试，改为到期重绘，rc115 创建、图集、上下文、呈现四处故障均有注入记录并恢复，resize 未触发，仍需单独验收。
 
+  - rc111/117/121 f63afd0 软件 Linux 原超时两项及中文模块修复后整套 127/127，GL 128/128。Windows 编辑器 6/6、其他 173/175，配置与调色板原失败项各复跑 5/5，调色板宽度偶发差异原因未定。安装包 fetch、Clink、PowerShell、托管和 144 DPI 几何通过。透明合成两次被 CoreWindow 遮挡，rc121 仅在新沙箱发 Escape，合成、字体、硬件和 WARP 均通过。rc118b 独立缩放记录 gpu_fault→xput→glcontext→glswap。
+
+  - rc120 对照 b4965c5 / f63afd0 / aab2360（仅硬件探针构建）。隔离 Xvfb Radeon 780M 189/189，合并首硬件帧 P95 532.896 ms，混合启动 119.481/上限119.602、按键 11.573/5.683、万行 76.054/60.756 ms，分组及合并不通过。WSLg 前台 178/189，7 次子进程输入不匹配、4 次启动阶段失败。rc121 复用相同整行的绘制实例，四行 40 个实例取字形 10 次，Windows 绘制列表及 Linux 7/7 通过，尚未重测性能。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

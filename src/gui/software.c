@@ -586,13 +586,19 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
     if (width <= 0 || height <= 0) goto overlay;
     pixels += (size_t)top * stride + left;
     bool painted=false;
+    size_t previous_row=0;
     for (int row = 0; row < frame->rows && row * ch < height; ++row) {
         // Identical adjacent rows share glyphs and decorations. The cursor
         // and extended frame data (tiles, long clusters) live outside cells.
         const termole_cell *line_cells=frame->cells+(size_t)row*frame->columns;
-        if (row && !scene && !frame->extended &&
+        if (row && (!scene || height-row*ch>=ch) && !frame->extended &&
             (!frame->cursor_visible || (frame->cursor_row!=row && frame->cursor_row!=row-1)) &&
             !memcmp(line_cells,line_cells-frame->columns,(size_t)frame->columns*sizeof *line_cells)) {
+            if (scene) {
+                size_t start=scene->count;
+                draw_list_repeat_row(scene,previous_row,ch);
+                previous_row=start;
+            }
             if (painted) {
                 int lines=height-row*ch;
                 if (lines>ch) lines=ch;
@@ -601,6 +607,7 @@ bool termole_render(uint32_t *pixels, int width, int height, const termole_font 
             }
             continue;
         }
+        if (scene) previous_row=scene->count;
         painted=false;
         int spill_col=-1;
         bool overhang=false;
