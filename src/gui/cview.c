@@ -269,7 +269,10 @@ int termole_cview_paste_pending(const termole_cview *view)
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE) {
+    if (action==ACTION_MAXIMIZE && view->standalone_effect) {
+        /* Only the terminal host owns the saved pre-fullscreen placement. */
+        PostMessageW(view->window,TERMOLE_CVIEW_ACTION,action,0);
+    } else if (action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE) {
         HWND root=GetAncestor(view->window,GA_ROOT);
         ShowWindow(root,action==ACTION_MINIMIZE ? SW_MINIMIZE : IsZoomed(root) ? SW_RESTORE : SW_MAXIMIZE);
     } else if (action==ACTION_SEARCH_START) {

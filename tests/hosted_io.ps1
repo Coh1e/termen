@@ -95,7 +95,9 @@ try {
 initial-window-size-pixels='643x359'
 initial-window-mode='windowed'
 [key-bindings]
+maximize='F6'
 fullscreen='F7'
+minimize='F9'
 '@
         $failures = @()
         foreach ($hosted in $false,$true) {

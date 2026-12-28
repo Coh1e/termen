@@ -738,6 +738,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             enum config_action action=(enum config_action)message.wParam;
             if ((options->legacy.enabled || options->profile_active) && action==ACTION_RELOAD) continue;
             if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
+            if (action==ACTION_MAXIMIZE) {
+                bool restore=!fullscreen.active && IsZoomed(window);
+                if (fullscreen.active) toggle_fullscreen(window,&fullscreen);
+                ShowWindow(window,restore ? SW_RESTORE : SW_MAXIMIZE);
+                continue;
+            }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (termole_pipe_action(action)) {
                 size_t size=0;

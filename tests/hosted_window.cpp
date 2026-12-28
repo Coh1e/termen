@@ -264,6 +264,50 @@ static bool geometry_app_id(HWND window)
     return ok;
 }
 
+// v0.2.9 hosted.zig checkWindowKeys. Check the frame as well as the
+// bounds: a maximized borderless popup is still in fullscreen mode.
+static bool window_keys(HWND window,HWND view,const char *title)
+{
+    enum Mode { normal, maximized, fullscreen, minimized };
+    struct Step { UINT key; Mode expected; };
+    constexpr Step steps[]={
+        {VK_F6,maximized},{VK_F7,fullscreen},{VK_F7,maximized},{VK_F6,normal},
+        {VK_F7,fullscreen},{VK_F6,maximized},{VK_F6,normal},{VK_F9,minimized},{0,normal}
+    };
+    RECT original{};
+    MONITORINFO monitor{};
+    monitor.cbSize=sizeof monitor;
+    if (!GetWindowRect(window,&original) ||
+        !GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor)) return false;
+    int index=0;
+    for (auto step:steps) {
+        ++index;
+        if (!step.key) SendMessageW(window,WM_SYSCOMMAND,SC_RESTORE,0);
+        else if (!PostMessageW(view,WM_KEYDOWN,step.key,1) ||
+                 !PostMessageW(view,WM_KEYUP,step.key,0xc0000001)) return false;
+        bool ok=false;
+        for (int i=0;i<250 && !ok;++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            RECT bounds{};
+            if (!GetWindowRect(window,&bounds)) return false;
+            bool framed=(GetWindowLongW(window,GWL_STYLE)&WS_SYSMENU)!=0;
+            switch (step.expected) {
+            case normal: ok=framed && !IsZoomed(window) && !IsIconic(window) && EqualRect(&bounds,&original); break;
+            case maximized: ok=framed && IsZoomed(window); break;
+            case fullscreen: ok=!framed && EqualRect(&bounds,&monitor.rcMonitor); break;
+            case minimized: ok=IsIconic(window); break;
+            }
+        }
+        if (!ok) {
+            std::fprintf(stderr,"%s step %d key %u style=%lx zoomed=%d iconic=%d\n",title,index,
+                         step.key,(unsigned long)GetWindowLongW(window,GWL_STYLE),IsZoomed(window),IsIconic(window));
+            return false;
+        }
+    }
+    std::printf("%s nine window transitions passed\n",title);
+    return true;
+}
+
 static int geometry(DWORD pid,const char *title,std::string_view mode)
 {
     bool restored=false;
@@ -299,6 +343,7 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
         }
         if (!full && !IsZoomed(window) && !IsIconic(window) && client.right==width && client.bottom==height) {
             if (!geometry_app_id(window)) return 10;
+            if (mode=="normal" && !window_keys(window,view,title)) return 11;
             std::printf("%s %ldx%ld at %u DPI\n",title,client.right,client.bottom,dpi);
             return PostMessageW(window,WM_CLOSE,0,0) ? 0 : 8;
         }
