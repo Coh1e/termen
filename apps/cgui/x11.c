@@ -1621,8 +1621,7 @@ static int window_entry(int argc, char **argv)
             int bottom=exposed ? h : cache.bottom;
 #ifdef TERMOLE_GPU_GLYPHS
             if (f.font.scene) {
-                uint64_t bytes;
-                if (scene.valid && gl_glyph_render(gpu,&scene,&bytes) && gl_glyph_swap(gpu)) {
+                if (gl_glyph_present(gpu,&scene,exposed)) {
                     gpu_presented(&retry);
                     bottom=top;
                 } else {

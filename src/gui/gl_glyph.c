@@ -5,6 +5,7 @@
 #include "common/render_trace.h"
 #include <GL/glx.h>
 #include <stdlib.h>
+#include <string.h>
 
 struct gl_glyph {
     Display *display;
@@ -14,6 +15,11 @@ struct gl_glyph {
     GLint size;
     unsigned side,epoch,uploaded;
     int width,height;
+    PFNGLXCOPYSUBBUFFERMESAPROC copy_band;
+    draw_instance *previous;
+    size_t count,capacity;
+    uint32_t canvas;
+    bool retained;
     const draw_list *source;
 };
 
@@ -67,6 +73,7 @@ void gl_glyph_close(gl_glyph *g)
         // Each window owns an unshared context and all its GL objects.
         glXDestroyContext(g->display,g->context);
     }
+    free(g->previous);
     free(g);
 }
 
@@ -88,6 +95,9 @@ gl_glyph *gl_glyph_open(Display *d,Window window)
     }
     XFree(v);
     if (!g || !g->context || !glXMakeCurrent(d,window,g->context)) goto fail;
+    const char *extensions=glXQueryExtensionsString(d,XScreenNumberOfScreen(a.screen));
+    if (extensions && strstr(extensions,"GLX_MESA_copy_sub_buffer"))
+        g->copy_band=(PFNGLXCOPYSUBBUFFERMESAPROC)glXGetProcAddress((const GLubyte *)"glXCopySubBufferMESA");
     GLint major=0,minor=0,ok=0;
     glGetIntegerv(GL_MAJOR_VERSION,&major);
     glGetIntegerv(GL_MINOR_VERSION,&minor);
@@ -171,4 +181,70 @@ bool gl_glyph_swap(gl_glyph *g)
     glXSwapBuffers(g->display,g->window);
     TRACE_SPAN("glswap",start,render_ticks(),0);
     return glGetError()==GL_NO_ERROR;
+}
+
+static void extend_band(const draw_instance *items,size_t first,size_t end,int *top,int *bottom)
+{
+    for (size_t i=first;i<end;i++) {
+        int y=items[i].y,after=y+items[i].height;
+        if (y<*top) *top=y;
+        if (after>*bottom) *bottom=after;
+    }
+}
+
+bool gl_glyph_present(gl_glyph *g,const draw_list *list,bool exposed)
+{
+    if (!list->valid) {
+        g->retained=false;
+        return false;
+    }
+    int top=0,bottom=list->height;
+    if (!exposed && g->retained && g->width==list->width && g->height==list->height &&
+        g->canvas==list->canvas && g->source==list && g->epoch==list->epoch) {
+        // Atlas coordinates are immutable during an epoch. Include old and
+        // new bounds, even when cells disappear or a cursor moves rows.
+        size_t first=0,a=g->count,b=list->count;
+        while (first<a && first<b &&
+               !memcmp(g->previous+first,list->items+first,sizeof(draw_instance))) first++;
+        if (first==a && first==b) return true;
+        while (a>first && b>first &&
+               !memcmp(g->previous+a-1,list->items+b-1,sizeof(draw_instance))) { a--; b--; }
+        if (g->copy_band) {
+            top=list->height;
+            bottom=0;
+            extend_band(g->previous,first,a,&top,&bottom);
+            extend_band(list->items,first,b,&top,&bottom);
+        }
+    }
+    bool partial=top>0 || bottom<list->height;
+    if (partial) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0,list->height-bottom,list->width,bottom-top);
+    }
+    uint64_t bytes;
+    bool ok=gl_glyph_render(g,list,&bytes);
+    if (partial) glDisable(GL_SCISSOR_TEST);
+    if (!ok) return false;
+    if (partial) {
+        TRACE_TIME(begin);
+        g->copy_band(g->display,g->window,0,list->height-bottom,list->width,bottom-top);
+        glFlush();
+        TRACE_SPAN("glcopy",begin,render_ticks(),(uint64_t)(bottom-top)*list->width);
+        if (glGetError()!=GL_NO_ERROR) {
+            g->copy_band=NULL;
+            if (!gl_glyph_render(g,list,&bytes) || !gl_glyph_swap(g)) return false;
+        }
+    } else if (!gl_glyph_swap(g)) return false;
+    g->retained=false;
+    if (list->count>g->capacity) {
+        draw_instance *p=realloc(g->previous,list->capacity*sizeof(*p));
+        if (!p) return true;
+        g->previous=p;
+        g->capacity=list->capacity;
+    }
+    if (list->count) memcpy(g->previous,list->items,list->count*sizeof(draw_instance));
+    g->count=list->count;
+    g->canvas=list->canvas;
+    g->retained=true;
+    return true;
 }

@@ -32,7 +32,7 @@ def summarize(path, probe=None):
             samples["vt_to_snapshot_start"].append(start - parsed.pop(key))
         # Large XPutImage calls stream multiple requests. The first rows can
         # be visible before XPutImage returns and before the explicit XFlush.
-        elif stage in ("present", "present1", "glswap", "xput", "gdi"):
+        elif stage in ("present", "present1", "glswap", "glcopy", "xput", "gdi"):
             if not stage.startswith("present") or amount == 0:
                 submits.append((start, end, key))
     if not submits or not all(samples[k] for k in ("vt", "snapshot", "compose")):

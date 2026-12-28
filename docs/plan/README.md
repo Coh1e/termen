@@ -729,6 +729,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc97b 统一绘制列表覆盖搜索、Unicode 输入、滚动提示、边框和预乘透明，Windows 8/8、Xvfb 11/11、ASan/UBSan 5/5。WSLg rc97hw-2080 首轮窗口定位竞态、无中文字形退出 30。rc97hw-4597 私有 Fontconfig 只读加入微软雅黑，临时探针按唯一标题等待窗口并核对不透明 Alpha，透明切换、fastfetch 回放、三字形区分通过（GL 7/5/6 帧，无 XPutImage）。全套实验构建已发现 x11_damage 整窗交换覆盖哨兵和 Windows editor_nvim_direct 退出等待失败，保留追踪。
 
+  - rc98 GL 按图集世代和实例差异计算新旧覆盖行，局部裁剪并使用 GLX_MESA_copy_sub_buffer。rc98b 局部哨兵保留后，首个差异在 (2,2) 的 24 位图像填充字节，测试改为恢复原始 4 字节并保留全图 memcmp。Readline 初次失败时 Bash 输出含 echo done，原测试再跑 20 次未复现。改按提示符编号同步，保留 Ctrl+R、取消、历史顺序和退出码断言。rc98c 14/14，rc98e 局部更新与 Ctrl+R 各 20/20。WSLg rc98hw-1329 透明及 fastfetch 两项通过，rc98lat-1823 23 次外部观测，24 次局部提交、6 次整窗交换，无软件回放。Windows rc98-editor 临时目录隔离后 6/6。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）

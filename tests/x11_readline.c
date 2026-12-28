@@ -63,6 +63,25 @@ static int wait_zle(const char *path, int prompt)
     return 0;
 }
 
+// Readline emits PS1 with the tty in editing mode. Sending Ctrl+R while
+// Bash still owns a canonical tty can instead trigger the VREPRINT control.
+static int wait_readline(Display *d,Window win,int prompt)
+{
+    char title[48];
+    snprintf(title,sizeof title,"readline-%d",prompt);
+    for (int i=0;i<100;i++) {
+        char *name=NULL;
+        if (XFetchName(d,win,&name)) {
+            int ready=!strcmp(name,title);
+            XFree(name);
+            if (ready) return 1;
+        }
+        delay();
+    }
+    fprintf(stderr,"Readline prompt %d not ready\n",prompt);
+    return 0;
+}
+
 enum { bulk_size = 1024 * 1024 };
 static unsigned char pattern(size_t offset)
 {
@@ -278,6 +297,7 @@ int main(int argc, char **argv)
             else execl(argv[1], argv[1], "-c", argv[2], "-e", argv[0], (char *)NULL);
             _exit(127);
         }
+        if (!zsh && setenv("PS1","\\[\\e]2;readline-\\#\\a\\]Ready> ",1)) _exit(126);
         if (zsh) {
             if (setenv("ZDOTDIR",dir,1) || setenv("EDITOR","emacs",1) ||
                 setenv("VISUAL","emacs",1)) _exit(126);
@@ -424,16 +444,17 @@ int main(int argc, char **argv)
     } else if (win) {
         /* Seed an isolated interactive history. Only a successful reverse
            search can return the sentinel exit status. */
-        for (int i = 0; i < 15; ++i) delay();
+        if (zsh) { for (int i=0;i<15;i++) delay(); }
+        else prompts_ok &= wait_readline(d,win,1);
         char keys[192];
         long id=(long)getpid();
         if (zsh) type_keys(d,win,"source setup\n");
         snprintf(keys,sizeof keys,"echo termole%ld >>log\n",id);
         type_keys(d,win,keys);
-        if (zsh) prompts_ok &= wait_zle(ready,2);
+        prompts_ok &= zsh ? wait_zle(ready,2) : wait_readline(d,win,2);
         snprintf(keys,sizeof keys,"\022termole%ld\007echo cancel >>log\n",id);
         type_keys(d,win,keys);
-        if (zsh) prompts_ok &= wait_zle(ready,3);
+        prompts_ok &= zsh ? wait_zle(ready,3) : wait_readline(d,win,3);
         snprintf(keys,sizeof keys,"\022termole%ld\necho done >>log\n",id);
         type_keys(d,win,keys);
         for (const char *p = zsh ? "print -s exit 37" : "history -s exit 37"; *p; ++p)
@@ -441,7 +462,7 @@ int main(int argc, char **argv)
         send_key(d, win, XK_Return, 0);
         XFlush(d);
         if (zsh) prompts_ok &= wait_zle(ready,6);
-        else for (int i = 0; i < 8; ++i) delay();
+        else prompts_ok &= wait_readline(d,win,6);
         send_key(d, win, XK_r, ControlMask);
         send_key(d, win, XK_3, 0);
         send_key(d, win, XK_7, 0);

@@ -100,7 +100,11 @@ static int damage(Display *d,Window w)
     XImage *partial=wait_pixel(d,w,width,height,2,mid,0x115599);
     if (!partial) return 33;
     if ((XGetPixel(partial,2,2)&0xffffff)!=0x00ff00) return 34;
-    XPutPixel(partial,2,2,XGetPixel(before,2,2));
+    // XGetPixel strips the high padding byte of depth-24 GLX images.
+    // Restore the sentinel's exact storage before comparing every byte.
+    if (partial->bits_per_pixel==32 && before->bits_per_pixel==32)
+        memcpy(partial->data+2*partial->bytes_per_line+8,before->data+2*before->bytes_per_line+8,4);
+    else XPutPixel(partial,2,2,XGetPixel(before,2,2));
     XDestroyImage(before);
     // Expose must restore unchanged cells even with no new PTY bytes.
     XClearArea(d,w,0,0,0,0,True);
