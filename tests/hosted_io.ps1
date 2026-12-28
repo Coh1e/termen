@@ -200,8 +200,9 @@ minimize='F9'
         if ($line.Result -cne "termole: reload failed ($Reason)") { throw "expected $Reason, got $($line.Result)" }
     }
     function Assert-ReloadTitle([string]$Title,[int]$Owner) {
-        for ($i=0;$i -lt 150 -and [HostedProbe]::Owner($Title) -ne $Owner;++$i) { Start-Sleep -Milliseconds 20 }
-        if ([HostedProbe]::Owner($Title) -ne $Owner) { throw "missing $Title" }
+        # The top-level title exists before the child view can receive shortcuts.
+        for ($i=0;$i -lt 150 -and ![HostedProbe]::Ready($Title,$Owner);++$i) { Start-Sleep -Milliseconds 20 }
+        if (![HostedProbe]::Ready($Title,$Owner)) { throw "missing visible view for $Title (owner $Owner)" }
     }
     $target="$($server.Id)"
     foreach ($bad in '0','1.2','-3','4294967296') { Assert-Reload @($bad) 2 }
@@ -398,7 +399,7 @@ minimize='F9'
     try {
         Assert-ReloadTitle $fixedTitle $server.Id
         $before=& $WindowProbe --shortcut $target $fixedTitle identity
-        if ($LASTEXITCODE -or !$before) { throw 'missing initial CLI identity' }
+        if ($LASTEXITCODE -or !$before) { throw "missing initial CLI identity rc=$LASTEXITCODE" }
         Set-Content "$root/termole/termole.toml" "[main]`ntitle='from-file'`napp-id='Termole.FromFile'"
         Assert-Reload @($target) 0
         $after=& $WindowProbe --shortcut $target $fixedTitle identity
