@@ -1547,7 +1547,10 @@ static int window_entry(int argc, char **argv)
                 cols=c;
                 rows=r;
                 posix_emit(options.host,v,"resize",cols,rows);
-                dirty = true;
+                // ConfigureNotify can trigger a swap with the old grid while
+                // the PTY resize is pending. The first settled grid must
+                // repaint even when its visible instances compare equal.
+                exposed = dirty = true;
             }
         }
         if (edge_due && monotonic_ms()>=edge_due) {

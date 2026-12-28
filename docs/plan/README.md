@@ -768,6 +768,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc144 Windows 跟踪构建私有桌面 6/6，rc145-desktop 隐藏 Sandbox 7/7。Radeon 780M 与 WARP 各验 14 步离屏像素和上传，Present1 更新 (14,20) 至 (30,36) 右下开区间 范围（16×16），拒绝后整帧 288×180 重绘并核对像素。GDI 回放、14 组桌面字体和高色深恢复通过。rc143 Linux 486ef64 软件 127/127，GL 127/128，x11_reload_window 退出 10，rc146 六次复现三次，保留待修。
 
+  - rc148 重载失败 9/12，PTY 已到 100×22，右下角正确，但左上红块消失。rc149 重绑 GLX 仍失败 2/12。网格尺寸生效时强制完整重绘，rc150 诊断 12/12，rc151 原 x11_reload_window 默认 GL 20/20、指定 D3D12 Radeon 780M 环境 10/10，另验 GL_RENDERER。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
