@@ -145,6 +145,7 @@ typedef struct {
 static _Thread_local window_caption caption;
 static _Thread_local DWORD normal_frame;
 static _Thread_local bool hide_maximized, in_fullscreen;
+static _Thread_local fullscreen_state fullscreen;
 
 static void configure_frame(const startup_config *cfg,bool borderless)
 {
@@ -229,6 +230,14 @@ static void position_canvas(HWND window)
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message) {
+    case TERMOLE_CVIEW_ACTION:
+        if (wparam==ACTION_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
+        else if (wparam==ACTION_MAXIMIZE) {
+            bool restore=!fullscreen.active && IsZoomed(window);
+            if (fullscreen.active) toggle_fullscreen(window,&fullscreen);
+            ShowWindow(window,restore ? SW_RESTORE : SW_MAXIMIZE);
+        }
+        return 0;
     case TERMOLE_TRAY_EVENT:
         PostMessageW(window,TERMOLE_TRAY_DISPATCH,wparam,lparam);
         return 0;
@@ -405,6 +414,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (width < 200) width = 200;
     if (height < 120) height = 120;
     configure_frame(&options->config,options->borderless);
+    fullscreen=(fullscreen_state){0};
     in_fullscreen=false;
     HWND window = CreateWindowExW(0, L"TermoleCGui", options->title ? options->title : title,
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
@@ -555,7 +565,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     place_initial_window(window, monitor);
     update_pixels(window);
-    fullscreen_state fullscreen={0};
     ShowWindow(window, show);
     if (show!=SW_HIDE && !IsIconic(window)) {
         if (options->config.initial_mode==START_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
@@ -737,13 +746,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
             if ((options->legacy.enabled || options->profile_active) && action==ACTION_RELOAD) continue;
-            if (action==ACTION_FULLSCREEN) { toggle_fullscreen(window,&fullscreen); continue; }
-            if (action==ACTION_MAXIMIZE) {
-                bool restore=!fullscreen.active && IsZoomed(window);
-                if (fullscreen.active) toggle_fullscreen(window,&fullscreen);
-                ShowWindow(window,restore ? SW_RESTORE : SW_MAXIMIZE);
-                continue;
-            }
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (termole_pipe_action(action)) {
                 size_t size=0;

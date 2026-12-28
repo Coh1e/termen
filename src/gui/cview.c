@@ -269,9 +269,9 @@ int termole_cview_paste_pending(const termole_cview *view)
 static void perform_shortcut(termole_cview* view,unsigned action)
 {
     int delta=termole_scroll_delta(action,view->rows);
-    if (action==ACTION_MAXIMIZE && view->standalone_effect) {
+    if ((action==ACTION_MAXIMIZE || action==ACTION_FULLSCREEN) && view->standalone_effect) {
         /* Only the terminal host owns the saved pre-fullscreen placement. */
-        PostMessageW(view->window,TERMOLE_CVIEW_ACTION,action,0);
+        PostMessageW(GetAncestor(view->window,GA_ROOT),TERMOLE_CVIEW_ACTION,action,0);
     } else if (action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE) {
         HWND root=GetAncestor(view->window,GA_ROOT);
         ShowWindow(root,action==ACTION_MINIMIZE ? SW_MINIMIZE : IsZoomed(root) ? SW_RESTORE : SW_MAXIMIZE);
@@ -1950,6 +1950,13 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
 
             unsigned shortcut=wparam==VK_INSERT ? termole_shortcut(&view->shortcuts,
                 shortcut_key(wparam,lparam),key_modifiers()|(view->shift_down ? KM_SHIFT : 0)) : 0;
+            /* ShowWindow can dispatch function keys before the host filter runs. */
+            if (view->standalone_effect && !view->find.active && wparam>=VK_F1 && wparam<=VK_F24) {
+                unsigned action=termole_shortcut(&view->shortcuts,shortcut_key(wparam,lparam),
+                                                 key_modifiers()|(view->shift_down ? KM_SHIFT : 0));
+                if (action==ACTION_FULLSCREEN || action==ACTION_MAXIMIZE || action==ACTION_MINIMIZE)
+                    shortcut=action;
+            }
             /* Directly sent keys bypass the host message loop and do not
                update GetKeyState. Keep these modifiers local to sent keys. */
             if (InSendMessageEx(NULL)&ISMEX_SEND) {

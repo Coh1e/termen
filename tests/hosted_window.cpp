@@ -269,10 +269,11 @@ static bool geometry_app_id(HWND window)
 static bool window_keys(HWND window,HWND view,const char *title)
 {
     enum Mode { normal, maximized, fullscreen, minimized };
-    struct Step { UINT key; Mode expected; };
+    struct Step { UINT key; Mode expected; bool direct=false; };
     constexpr Step steps[]={
         {VK_F6,maximized},{VK_F7,fullscreen},{VK_F7,maximized},{VK_F6,normal},
-        {VK_F7,fullscreen},{VK_F6,maximized},{VK_F6,normal},{VK_F9,minimized},{0,normal}
+        {VK_F7,fullscreen},{VK_F6,maximized},{VK_F6,normal},{VK_F9,minimized},{0,normal},
+        {VK_F6,maximized,true},{VK_F6,normal,true},{VK_F7,fullscreen,true},{VK_F7,normal,true}
     };
     RECT original{};
     MONITORINFO monitor{};
@@ -283,7 +284,11 @@ static bool window_keys(HWND window,HWND view,const char *title)
     for (auto step:steps) {
         ++index;
         if (!step.key) SendMessageW(window,WM_SYSCOMMAND,SC_RESTORE,0);
-        else if (!PostMessageW(view,WM_KEYDOWN,step.key,1) ||
+        else if (step.direct) {
+            // Bypass the outer message filter as a nested ShowWindow pump would.
+            SendMessageW(view,WM_KEYDOWN,step.key,1);
+            SendMessageW(view,WM_KEYUP,step.key,0xc0000001);
+        } else if (!PostMessageW(view,WM_KEYDOWN,step.key,1) ||
                  !PostMessageW(view,WM_KEYUP,step.key,0xc0000001)) return false;
         bool ok=false;
         for (int i=0;i<250 && !ok;++i) {
@@ -304,7 +309,7 @@ static bool window_keys(HWND window,HWND view,const char *title)
             return false;
         }
     }
-    std::printf("%s nine window transitions passed\n",title);
+    std::printf("%s nine window transitions and four direct transitions passed\n",title);
     return true;
 }
 
