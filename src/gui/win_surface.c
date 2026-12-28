@@ -104,22 +104,48 @@ static HRESULT create_chain(win_surface *s,HWND window,int width,int height,
 #ifdef TERMOLE_GPU_GLYPHS
 bool win_surface_glyphs(win_surface *s,HWND window,const draw_list *list,D3D_DRIVER_TYPE driver)
 {
-    if (!window || s->failed || !list || !list->valid ||
-        list->width>16384 || list->height>16384) return false;
+    if (!window || s->failed || !list || !list->valid || list->width<=0 || list->height<=0 ||
+        list->width>16384 || list->height>16384) {
+        s->synced=false;
+        return false;
+    }
     const DXGI_FORMAT format=DXGI_FORMAT_B8G8R8A8_UNORM;
     if (s->window!=window || s->depth!=8 || s->driver!=driver) win_surface_close(s);
     if (!s->chain) {
         if (gpu_fault("create") || FAILED(create_chain(s,window,list->width,list->height,format,driver))) goto failed;
         s->window=window;
         s->depth=8;
-    } else if ((s->width!=list->width || s->height!=list->height) &&
-               (gpu_fault("resize") || FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,list->width,list->height,format,0)))) goto failed;
+    } else if (s->width!=list->width || s->height!=list->height) {
+        s->synced=false;
+        win_glyph_invalidate(s->glyphs);
+        if (gpu_fault("resize") ||
+            FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,list->width,list->height,format,0))) goto failed;
+    }
     s->width=list->width;
     s->height=list->height;
     s->argb=false;
+    if (!s->glyph_frame) s->synced=false;
+    s->glyph_frame=true;
     s->band=(RECT){0,0,s->width,s->height};
     if ((!s->glyphs && gpu_fault("atlas")) || !win_glyph_render(s,list)) goto failed;
+    if (IsRectEmpty(&s->band)) return s->synced;
     if (gpu_fault("present")) goto failed;
+    // One SEQUENTIAL buffer preserves the pixels outside the dirty rectangle.
+    // After occlusion or a backend switch the next submission must be complete.
+    if (s->partial && s->synced && (s->band.left || s->band.top ||
+            s->band.right!=s->width || s->band.bottom!=s->height)) {
+        DXGI_PRESENT_PARAMETERS params={.DirtyRectsCount=1,.pDirtyRects=&s->band};
+        TRACE_TIME(partial_start);
+        HRESULT partial_status=gpu_fault("partial") ? E_FAIL :
+            IDXGISwapChain1_Present1(s->partial,0,0,&params);
+        TRACE_SPAN("glyph_present1",partial_start,render_ticks(),(uint32_t)partial_status);
+        s->synced=partial_status==S_OK;
+        if (SUCCEEDED(partial_status)) return true;
+        IDXGISwapChain1_Release(s->partial);
+        s->partial=NULL;
+        // Never trust the contents left by a rejected partial present.
+        if (!win_glyph_render_full(s,list)) goto failed;
+    }
     TRACE_TIME(start);
     HRESULT status=IDXGISwapChain_Present(s->chain,0,0);
     TRACE_SPAN("present",start,render_ticks(),(uint32_t)status);
@@ -149,6 +175,13 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
         depth==10 ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
     unsigned pitch=(unsigned)width*(depth==16 ? 8 : 4);
     if (s->window!=window || s->depth!=depth) win_surface_close(s);
+#ifdef TERMOLE_GPU_GLYPHS
+    if (s->glyph_frame) {
+        s->glyph_frame=false;
+        s->synced=false;
+        win_glyph_invalidate(s->glyphs);
+    }
+#endif
     if (s->chain && (s->width!=width || s->height!=height) &&
         FAILED(IDXGISwapChain_ResizeBuffers(s->chain,0,width,height,format,0))) {
         /* A retained back buffer prevents ResizeBuffers. Preserve the
@@ -182,6 +215,7 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
     ID3D11Texture2D *texture=NULL;
     if (FAILED(IDXGISwapChain_GetBuffer(s->chain,0,&IID_ID3D11Texture2D,(void **)&texture))) goto failed;
     D3D11_BOX box={0,top,0,width,bottom,1};
+    const uint32_t *full_pixels=pixels;
     pixels+=(size_t)top*width;
     if (depth!=8 && argb) {
         if (depth==16) InitOnceExecuteOnce(&tables,build_tables,NULL,NULL);
@@ -203,7 +237,9 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
         if (SUCCEEDED(status)) return true;
         IDXGISwapChain1_Release(s->partial);
         s->partial=NULL;
-        s->band=(RECT){0,0,width,height};
+        // The failed call may have invalidated even pixels outside the band.
+        // Disabling partial presentation bounds this retry to one full upload.
+        return win_surface_draw_band(s,window,full_pixels,width,height,depth,workers,driver,0,height,argb);
     }
     TRACE_TIME(present_start);
     HRESULT status=IDXGISwapChain_Present(s->chain,0,0);

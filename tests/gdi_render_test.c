@@ -566,6 +566,8 @@ static void warp_scene(unsigned requested)
         if (step==2 || step==3) cells[25]=(termole_cell){.width=1,.foreground=0xff0000,
             .background_is_default=1,.codepoint_count=1,.codepoints={step==2 ? 'A' : 'B'}};
         termole_gdi_present(r,window,dc,&frame,1,w,h);
+        if (!step && !s->synced)
+            check(GetPixel(dc,w-1,h-1)==RGB(0x25,0x6d,0xed),"occluded precision frame fills padding before replay");
         if (s->chain!=chain || s->depth!=depth || s->width!=w || s->height!=h ||
             !termole_gdi_replay(r,dc,w,h) || !GdiFlush() || !read_surface_pixels(s,depth,pixels)) {
             fprintf(stderr,"WARP mismatch depth=%u step=%d\n",requested,step);
@@ -916,6 +918,8 @@ static void recovery_probe(void)
     }
     IDXGISwapChain *chain=surface->chain;
     termole_gdi_present(r,window,dc,&frame,1,160,84);
+    if (!surface->synced)
+        check(GetPixel(dc,159,83)==RGB(16,32,64),"occluded WARP frame fills the DC before replay");
     check(surface->chain==chain && termole_gdi_replay(r,dc,160,84) &&
           GetPixel(dc,0,0)==RGB(16,32,64),"WARP base frame can be replayed");
     if (surface->chain!=chain || FAILED(IDXGISwapChain_GetBuffer(chain,0,&IID_ID3D11Texture2D,(void **)&held))) {
@@ -1351,6 +1355,51 @@ static void incremental_rows(void)
     termole_gdi_present(r,NULL,dc,&frame,1,width,height);
     check(r && GdiFlush() && !memcmp(partial,pixels,sizeof partial),
           "selection and moved cursor match a fresh full render");
+#ifdef TERMOLE_GPU_GLYPHS
+    // A hidden swap chain can be occluded. In that case the DC must already
+    // contain the full frame, before a print request asks for it again.
+    HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"deferred replay",WS_POPUP,
+                                0,0,width,height,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    check(r && window,"deferred replay setup");
+    if (r && window) {
+        win_surface *s=termole_gdi_surface(r);
+        int ch=(int)termole_gdi_cell_height(r);
+        termole_gdi_colors(r,0xffffff,0x102040);
+        for (int i=0;i<40;i++) cells[i]=(termole_cell){.width=1,.background_is_default=1};
+        cells[18]=(termole_cell){.width=1,.codepoint_count=1,.codepoints={'F'},
+                                 .foreground=0xffffff,.background_is_default=1};
+        frame.rows=3;
+        frame.cursor_visible=0;
+        termole_gdi_present(r,window,dc,&frame,1,width,height);
+        check(termole_gdi_replay(r,dc,width,height) && GdiFlush(),"initial glyph replay");
+        memset(pixels,0,sizeof partial);
+        cells[8].background_is_default=0;
+        cells[8].background=0xa0b0c0;
+        termole_gdi_update(r,window,dc,&frame,1,width,height);
+        if (!s->synced)
+            check(GetPixel(dc,0,ch)==RGB(160,176,192) && GetPixel(dc,width-1,height-1)==RGB(16,32,64),
+                  "glyph fallback repaints unchanged padding and the dirty row");
+        check(termole_gdi_replay(r,dc,width,height) && GdiFlush(),"updated glyph replay");
+        memcpy(partial,pixels,sizeof partial);
+        memset(pixels,0,sizeof partial);
+        cells[8].background=0; // The retained frame must not borrow the caller's cells.
+        cells[18].codepoints[0]='W';
+        check(!termole_gdi_replay(r,dc,width-1,height) && termole_gdi_replay(r,dc,width,height) &&
+              GdiFlush() && !memcmp(partial,pixels,sizeof partial) &&
+              GetPixel(dc,0,ch)==RGB(160,176,192),"offscreen replay retains the previous glyph and updated paper");
+        termole_gdi_precision(r,10,false);
+        memset(pixels,0,sizeof partial);
+        termole_gdi_present(r,NULL,dc,NULL,0,width,height);
+        check(GetPixel(dc,0,ch)==RGB(160,176,192) && GetPixel(dc,width-1,height-1)==RGB(16,32,64),
+              "frame-less replay survives a change of swap-chain precision");
+        termole_gdi_precision(r,0,false);
+        frame.flash_argb=0xff405020;
+        termole_gdi_update(r,window,dc,&frame,1,width,height);
+        check(!s->synced && GetPixel(dc,0,0)==RGB(64,80,32) && GetPixel(dc,width-1,height-1)==RGB(64,80,32),
+              "unsupported flash restores the entire software image");
+    }
+    if (window) DestroyWindow(window);
+#endif
 done:
     if (old) SelectObject(dc,old);
     if (bitmap) DeleteObject(bitmap);

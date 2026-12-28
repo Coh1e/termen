@@ -56,6 +56,7 @@ struct termole_gdi_renderer {
 #ifdef TERMOLE_GPU_GLYPHS
     draw_list scene;
     gpu_retry retry;
+    bool replay_scene;
 #endif
     background_effect effect;
     bool argb;
@@ -905,9 +906,24 @@ static int replay_rows(const termole_gdi_renderer *r,HDC dc,int top,int bottom)
                              r->pixels+(size_t)top*width, &info, DIB_RGB_COLORS) != 0;
 }
 
+#ifdef TERMOLE_GPU_GLYPHS
+// The atlas owns every glyph in the last complete scene. PrintWindow can
+// arrive after the original frame, font cache or D3D device has gone away.
+static void replay_pixels(const termole_gdi_renderer *r)
+{
+    if (!r->replay_scene) return;
+    TRACE_TIME(start);
+    draw_list_software(&r->scene,r->pixels);
+    TRACE_SPAN("glyph_replay",start,render_ticks(),(uint64_t)r->width*r->height*4);
+}
+#endif
+
 int termole_gdi_replay(const termole_gdi_renderer *r, HDC dc, int width, int height)
 {
     if (!r || !dc || !r->pixels || width != r->width || height != r->height) return 0;
+#ifdef TERMOLE_GPU_GLYPHS
+    replay_pixels(r);
+#endif
     return replay_rows(r,dc,0,height);
 }
 
@@ -944,6 +960,10 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
         (size_t)width > SIZE_MAX / sizeof(uint32_t) / height) return;
     if (!frame) {
         if (!r->pixels || width!=r->width || height!=r->height) return;
+#ifdef TERMOLE_GPU_GLYPHS
+        replay_pixels(r);
+        r->replay_scene=false;
+#endif
         goto present;
     }
     termole_font font = {(int)r->cell_width, (int)r->cell_height,
@@ -957,6 +977,7 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
         if (r->scene.pixels || draw_list_init(&r->scene,2048)) {
             if (r->surface.failed) win_surface_close(&r->surface);
             font.scene=&r->scene;
+            font.defer_pixels=true;
             font.opaque=NULL;
         } else gpu_lost(&r->retry,GetTickCount64());
     }
@@ -967,11 +988,18 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
         render_cache_reset(&r->cache);
         r->pixels = pixels;
     }
+#ifdef TERMOLE_GPU_GLYPHS
+    // Composition may reuse or evict the old atlas. No borrowed frame
+    // pointers are retained for subsequent screenshot requests.
+    r->replay_scene=false;
+    if (font.scene && !incremental) r->surface.synced=false;
+#endif
 #ifdef TERMOLE_RENDER_TRACE
     r->ink_hits=r->ink_misses=0;
 #endif
     TRACE_TIME(compose_start);
     if (!render_cached(&r->cache,r->pixels, width, height, &font, frame, focused)) {
+        r->surface.synced=false;
         r->width = r->height = 0;
         return;
     }
@@ -984,15 +1012,28 @@ static void present_frame(termole_gdi_renderer *r, HWND window, HDC dc, const te
 #ifdef TERMOLE_GPU_GLYPHS
     if (font.scene) {
         if (font.scene->valid) {
+            r->replay_scene=true;
             if (!win_surface_glyphs(&r->surface,window,font.scene,D3D_DRIVER_TYPE_HARDWARE))
                 gpu_lost(&r->retry,GetTickCount64());
             else if (r->surface.synced) {
                 gpu_presented(&r->retry);
                 return;
             }
+            // Failed or occluded presentation must also restore unchanged rows.
+            replay_pixels(r);
+            r->replay_scene=false;
+        } else {
+            // Atlas exhaustion or an unsupported overlay can leave a partial
+            // list and scratch pixels. Render the same live frame in full.
+            render_cache_reset(&r->cache);
+            r->surface.synced=false;
+            font.scene=NULL;
+            font.defer_pixels=false;
+            if (!termole_render(r->pixels,width,height,&font,frame,focused)) {
+                r->width=r->height=0;
+                return;
+            }
         }
-        // DXGI_STATUS_OCCLUDED leaves the window DC stale on inactive desktops.
-        // Replay the shadow in full, including when leaving a GPU-only frame.
         incremental=false;
     }
 #endif
@@ -1001,7 +1042,8 @@ present:
     /* PrintWindow can supply a redirected window DC. Only an explicit
        on-screen WM_PAINT may present through the swap chain. */
     if (window && r->depth && win_surface_draw_band(&r->surface,window,r->pixels,width,height,r->depth,
-            r->placement.workers,D3D_DRIVER_TYPE_HARDWARE,frame ? r->cache.top : 0,frame ? r->cache.bottom : height,r->argb)) return;
+            r->placement.workers,D3D_DRIVER_TYPE_HARDWARE,frame ? r->cache.top : 0,frame ? r->cache.bottom : height,r->argb) &&
+            r->surface.synced) return;
     r->surface.synced=false;
     // After a swap-chain failure the previous GDI contents are unknown.
     bool band=incremental && frame && !r->depth;

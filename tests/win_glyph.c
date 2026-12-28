@@ -2,7 +2,9 @@
 #include "gui/win_surface.h"
 #include "gui/gdi_render.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #define CHECK(x) do { if (!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;} } while (0)
 
@@ -33,10 +35,140 @@ static int compare(win_surface *s,const uint32_t *ref)
     return errors!=0;
 }
 
+// Exercise a known back buffer without a present. A private desktop can
+// report DXGI_STATUS_OCCLUDED, so this does not claim visible presentation.
+static int offscreen(win_surface *s,draw_list *list,uint32_t *expected)
+{
+    CHECK(s->partial && win_glyph_render_full(s,list));
+    CHECK(!compare(s,expected));
+    const size_t capacity=list->capacity;
+    const draw_instance gray=list->items[9];
+    CHECK(gray.kind==DRAW_GRAY);
+    const RECT full={0,0,list->width,list->height};
+    for (int step=0;step<14;step++) {
+        size_t changed=0,drawn=0;
+        RECT damage={0};
+        if (step==1) {
+            list->items[9].ink^=0xffffff;
+            changed=drawn=1;
+            damage=(RECT){157,8,173,24};
+        } else if (step==2) {
+            // The move covers part of the preceding unchanged tile.
+            list->items[63].x-=5;
+            changed=1;
+            drawn=2;
+            damage=(RECT){254,68,275,84};
+        } else if (step==3) {
+            list->count--;
+            drawn=1;
+            damage=(RECT){254,68,270,84};
+        } else if (step==5) {
+            CHECK(list->count<list->capacity);
+            memmove(list->items+10,list->items+9,(list->count-9)*sizeof(draw_instance));
+            list->items[9]=(draw_instance){.x=275,.y=110,.width=4,.height=4,
+                                           .paper=0xddeeff,.kind=DRAW_PAPER};
+            ++list->count;
+            changed=list->count-9;
+            drawn=1;
+            damage=(RECT){275,110,279,114};
+        } else if (step==7) {
+            --list->count;
+            changed=list->count-9;
+            memmove(list->items+9,list->items+10,changed*sizeof(draw_instance));
+            damage=(RECT){275,110,279,114};
+        } else if (step==9) {
+            size_t before=list->count;
+            draw_item p={.x=200,.y=120,.width=1,.height=1,.kind=DRAW_PAPER,.paper=0xabcdef};
+            while (list->count<=capacity) {
+                draw_list_add(list,&p,0);
+                CHECK(list->valid);
+            }
+            changed=list->count;
+            drawn=list->count-before;
+            damage=(RECT){200,120,201,121};
+        } else if (step==10) {
+            list->count=0;
+            damage=(RECT){4,8,275,121};
+        } else if (step==11) {
+            // Reuse the existing atlas entry for two separated glyphs.
+            list->items[0]=list->items[1]=gray;
+            list->items[0].x=14;
+            list->items[1].x=220;
+            list->items[0].y=list->items[1].y=20;
+            list->count=2;
+            changed=drawn=2;
+            damage=(RECT){14,20,236,36};
+        } else if (step==6 || step==8 || step>=12) {
+            // Force full redraws after insert/delete to check shifted slots,
+            // and independently verify invalidation and loss of sync.
+            if (step==12) win_glyph_invalidate(s->glyphs);
+            drawn=list->count;
+            damage=full;
+        }
+        uint64_t bytes=s->instance_bytes,allocations=s->instance_allocations;
+        uint64_t instances=s->glyph_instances,atlas=s->atlas_bytes;
+        s->synced=step!=13;
+        CHECK((step==6 || step==8) ? win_glyph_render_full(s,list) : win_glyph_render(s,list));
+        printf("offscreen step=%d bytes=%llu instances=%llu rect=%ld,%ld,%ld,%ld\n",step,
+               (unsigned long long)(s->instance_bytes-bytes),(unsigned long long)(s->glyph_instances-instances),
+               s->band.left,s->band.top,s->band.right,s->band.bottom);
+        CHECK(EqualRect(&s->band,&damage));
+        CHECK(s->atlas_bytes==atlas && s->instance_bytes-bytes==changed*sizeof(draw_instance));
+        CHECK(s->instance_allocations-allocations==(unsigned)(step==9));
+        CHECK(s->glyph_instances-instances==drawn);
+        draw_list_software(list,expected);
+        CHECK(!compare(s,expected));
+    }
+    return 0;
+}
+
+static bool sandbox(void)
+{
+    const char *lease=getenv("TERMOLE_CHECK_LEASE");
+    wchar_t account[256];
+    DWORD n=ARRAYSIZE(account);
+    return lease && *lease && GetUserNameW(account,&n) && !_wcsicmp(account,L"WDAGUtilityAccount");
+}
+
+static int visible_present(win_surface *s,HWND window,draw_list *list,uint32_t *expected)
+{
+    CHECK(sandbox());
+    CHECK(SetWindowPos(window,NULL,48,48,list->width,list->height,SWP_NOACTIVATE|SWP_NOZORDER));
+    ShowWindow(window,SW_SHOWNOACTIVATE);
+    CHECK(UpdateWindow(window) && IsWindowVisible(window));
+    s->synced=false;
+    CHECK(win_surface_glyphs(s,window,list,s->driver));
+    CHECK(s->synced && s->partial && !compare(s,expected));
+    bool fault=false;
+#ifdef TERMOLE_RENDER_TRACE
+    const char *stage=getenv("TERMOLE_TEST_GPU_FAULT");
+    fault=stage && !strcmp(stage,"partial");
+#endif
+    uint64_t bytes=s->instance_bytes,instances=s->glyph_instances,atlas=s->atlas_bytes;
+    list->items[0].ink^=0xffffff;
+    draw_list_software(list,expected);
+    CHECK(win_surface_glyphs(s,window,list,s->driver));
+    CHECK(s->synced && !s->failed && !compare(s,expected));
+    CHECK(s->instance_bytes-bytes==sizeof(draw_instance) && s->atlas_bytes==atlas);
+    RECT damage={14,20,30,36},full={0,0,list->width,list->height};
+    if (fault) {
+        CHECK(!s->partial && EqualRect(&s->band,&full));
+        CHECK(s->glyph_instances-instances==1+list->count);
+    } else {
+        CHECK(s->partial && EqualRect(&s->band,&damage));
+        CHECK(s->glyph_instances-instances==1);
+    }
+    printf("visible synced=1 partial_fault=%d rect=%ld,%ld,%ld,%ld\n",fault,
+           s->band.left,s->band.top,s->band.right,s->band.bottom);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
-    CHECK(argc==2 || (argc==3 && !strcmp(argv[2],"resize")));
-    bool recovery=argc==3;
+    bool visible=argc==3 && !strcmp(argv[2],"visible");
+    bool recovery=argc==3 && !strcmp(argv[2],"resize");
+    CHECK(argc==2 || visible || recovery);
+    if (visible && !sandbox()) return 125;
     D3D_DRIVER_TYPE driver=!strcmp(argv[1],"warp") ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
     HWND window=CreateWindowW(L"STATIC",L"Termole glyph probe",WS_POPUP,
                               0,0,320,180,NULL,NULL,GetModuleHandleW(NULL),NULL);
@@ -62,10 +194,14 @@ int main(int argc,char **argv)
             CHECK(surface.failed && !surface.device && !surface.chain && !surface.glyphs);
             win_surface_close(&surface);
         }
-        uint64_t prior=surface.atlas_bytes;
+        if (visible) win_glyph_invalidate(surface.glyphs);
+        uint64_t prior=surface.atlas_bytes,bytes=surface.instance_bytes;
+        uint64_t allocations=surface.instance_allocations;
         CHECK(win_surface_glyphs(&surface,window,&list,driver));
         CHECK(surface.driver==driver && surface.glyph_batches);
         CHECK(surface.atlas_bytes-prior==((!iteration || lost || iteration==3) ? 3072 : 0));
+        CHECK(surface.instance_bytes-bytes==list.count*sizeof(draw_instance));
+        CHECK(surface.instance_allocations-allocations==(unsigned)(!iteration || lost || iteration==3));
         CHECK(!compare(&surface,expected));
         printf("%s frame=%d atlas_bytes=%llu batches=%llu\n",argv[1],iteration,
                (unsigned long long)(surface.atlas_bytes-prior),(unsigned long long)surface.glyph_batches);
@@ -80,6 +216,8 @@ int main(int argc,char **argv)
     if (driver==D3D_DRIVER_TYPE_HARDWARE) CHECK(desc.VendorId!=0x1414 || desc.DeviceId!=0x8c);
     IDXGIAdapter_Release(adapter);
     IDXGIDevice_Release(dxgi);
+    CHECK(!offscreen(&surface,&list,expected));
+    if (visible) CHECK(!visible_present(&surface,window,&list,expected));
     draw_list_destroy(&list);
     win_surface_close(&surface);
     DestroyWindow(window);
