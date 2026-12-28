@@ -646,7 +646,16 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                                                        (DWORD)script_wait(host,INT32_MAX),QS_ALLINPUT,MWMO_INPUTAVAILABLE);
                 if (waiting && wait==WAIT_OBJECT_0) {
                     waiting=render_arm(render_timer,termole_view_delay(g_session,canvas,false,0,0));
-                    if (!waiting && IsWindow(canvas)) RedrawWindow(canvas,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW);
+                    if (!waiting && IsWindow(canvas)) {
+#ifdef TERMOLE_GPU_GLYPHS
+                        // A delayed output notification is still an internal paint.
+                        // Preserve any real exposure already queued by the window manager.
+                        if (!RedrawWindow(canvas,NULL,NULL,RDW_INTERNALPAINT|RDW_NOCHILDREN|RDW_UPDATENOW))
+                            InvalidateRect(canvas,NULL,FALSE);
+#else
+                        RedrawWindow(canvas,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW);
+#endif
+                    }
                     continue;
                 }
                 if (wait==WAIT_TIMEOUT) continue;
