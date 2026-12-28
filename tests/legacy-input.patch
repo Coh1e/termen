@@ -74,5 +74,11 @@ index 808b165..063b531 100644
 @@ -3178,3 +3211,3 @@ int run_input_standalone(const Options& options)
      const std::wstring app_command = quote(options.app) +
 -        L" --no-config --borderless --columns 80 --rows 24 --title " + quote(title) + L" -e " +
-+        L" -o pad=0x0 -o key-bindings.primary-paste=F9 -o key-bindings.clipboard-paste=Shift+Insert --borderless -W 80x24 -T " + quote(title) + L" -e " +
++        L" -o pad=0x0 -o font=Consolas:size=12 -o key-bindings.primary-paste=F9 -o key-bindings.clipboard-paste=Shift+Insert --borderless -W 80x24 -T " + quote(title) + L" -e " +
          quote(options.input_child) + L" " + quote(log.wstring());
+@@ -3207,3 +3240,5 @@ int run_input_standalone(const Options& options)
+         target.standalone = true;
+         update_input_metrics(target);
++        check(target.columns == 80 && target.rows == 24,
++              "standalone grid matches the ABI 3 metric probe at this DPI");
+         result = run_input_phases(target);

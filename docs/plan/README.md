@@ -739,6 +739,8 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - rc105b 按确认补齐 maximize、minimize 键盘动作，默认不绑定。Windows 私有桌面和 Linux X11 各 7/7，含真实窗口状态及 Zig 配置冲突用例。rc103 软件版 126/127，组合键探针改为等待 raw-ready 再发键，保留字节断言，随后连续 10 轮通过。macOS 仅同步实现。
 
+  - rc104c 在 Windows Sandbox 144 DPI 对 9ece13c 重跑旧 C 输入，交互和独立模式均正常退出，各导出 27 帧。独立用例显式设 Consolas 12pt，与 ABI 3 探针的 16 DIP 一致，断言 13×29 像素下网格为 80×24，未改产品默认字体或放宽鼠标断言。
+
 ---
 
 ## 迁移前的 Zig 计划与证据（历史记录）
