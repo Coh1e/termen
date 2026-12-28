@@ -420,7 +420,7 @@ Windows 和 Linux 的 server_ready 从 CLI 启动实际进程。--server 绑定�
   - rc53 对照 hosted.zig 的 checkClientDirectory 和 checkScriptDirectory。两端修复前第一次 termole.run 均返回测试失败码 71。带 --script 的内部窗口请求附带客户端绝对基准目录，服务端按窗口线程保存，未改进程工作目录。旧客户端缺少该字段时沿用原行为，新客户端托管脚本需配套新版服务端。回调内设置的相对目录在启动子进程前解析，连续两次访问中文目录返回 42，切回点目录后两个托管客户端（含 -E）及独立窗口各得 43、44、45。脚本从兄弟目录加载，项目同名模块不得执行，Windows 大小写别名、Linux 点路径别名均只执行一次。用 termole.reload 验证重载，未代替旧版外部 reload PID。
   - rc53-san.log 发现 Linux 托管及独立进程退出时各有 320 字节 Fontconfig 残留。在主入口等全部窗口任务返回后调用 FcFini，未抑制泄漏。rc53final-san.log 的 hosted_io 开启 ASan、UBSan 和泄漏检测连续三轮通过。Linux rc53final-linux-all.log 122/122，Windows rc53-editors、rc53-other 共 172 项通过，锁屏四项在 rc53-desktop 补验通过。
 
-  - rc54 实测旧 Zig Windows reload PID，见 build/history/rc54-isolated.ps1 和同名日志。非法参数返回 2，空服务端及只有无配置源窗口分别返回 1（WindowNotFound、NoConfigSource）。混合三个窗口时逐一损坏两份 TOML 均返回 1 且两标题保持原值。修复后返回 0，两标题更新，无源窗口仍在。独立脚本出错时保留旧标题，恢复后收到 reload。仅设 XDG 不能排除用户目录回退，-T 也计入覆盖项。外部命令的公开接口尚待确认。
+  - rc54 实测旧 Zig Windows reload PID，见 build/history/rc54-isolated.ps1 和同名日志。非法参数返回 2，空服务端及只有无配置源窗口分别返回 1（WindowNotFound、NoConfigSource）。混合三个窗口时逐一损坏两份 TOML 均返回 1 且两标题保持原值。修复后返回 0，两标题更新，无源窗口仍在。独立脚本出错时保留旧标题，恢复后收到 reload。仅设 XDG 不能排除用户目录回退，-T 也计入覆盖项。用户已确认补齐 reload PID，按进程内有来源的窗口共同校验。
   - 现版 hosted_io 验证脚本内重载失败后保留旧定时器和共享值，并从旧定时器重试。以文件标记确认候选实际执行并拒绝，重试成功后共享值清空，三窗口目录断言继续通过。Windows 测试同时隔离 APPDATA。双端 Release 各三轮，Linux ASan/UBSan 含泄漏检测三轮通过，见 rc54-multi-{win,linux}.log 和 rc54-san.log。未据此判定跨窗口原子重载通过。
 
 ## 应用验收
@@ -794,7 +794,9 @@ build/history/rc5-visible 首次诊断 63 轮中三轮被系统窗口遮挡。rc
 
   - Windows 打包副本与 rc173/174 各三组二进制同哈希。rc195 临时目录精简 PATH 经 termole_check 与 windows_input_batch，默认及 GPU 各 19/19（14 项经 EXE 或 TERMOLE_HISTORY_EXE 检查打包程序，另 5 项为宿主配套）。含两类 fastfetch、Ctrl+R、网格边缘和 hosted_io。rc188–193 的超时保留，私有桌面缺常驻批次窗口时原版与安装版完整脚本分别用 90.236/89.763 秒，rc194 恢复批次入口后同目录原 35 秒限制内 14.05/15.96 秒。rc187b/196 工作区 D 盘运行仍失败，rc197 在私有桌面交叉更换工作目录和相同哈希程序的所在目录，纯控制台均成功，D 盘工作区的最小 USER32 程序在 main 前和 Termole 同报 0xc0000142，C 盘临时目录程序均成功。尚不能断言所有 D 盘路径或原生桌面都受影响。
 
-  - 按用户批准补齐 sessions()、sessionInfo(id) 和 setWindowMode(mode,id?)。仅同一 Server 的托管窗口共享会话目录，窗口发布快照，16 项有界 FIFO 由目标窗口线程处理。rc201 新测试结束后未移除测试进程引用，导致后续断连断言误判，已修复夹具。rc202 Windows 私有桌面、rc203 Linux 独立 Xvfb 的 session_script、hosted_io 各三轮通过，旧 Zig src/script.zig:2742 的队列拒绝和过期 ID 另有单测。macOS 保留接入、暂免验证。
+  - 按用户批准补齐 sessions()、sessionInfo(id) 和 setWindowMode(mode,id?)。仅同一 Server 的托管窗口共享会话目录，窗口发布快照，16 项有界 FIFO 由目标窗口线程处理。rc201 新测试结束后未移除测试进程引用，导致后续断连断言误判，已修复夹具。rc204 Linux 软件版 127/127。rc205soft Windows 软件版 174/175，另六个编辑器通过，私有桌面失败的 windows_recovery_offscreen 在隐藏 Sandbox 补过，累计 181/181。rc202 Windows 私有桌面、rc203 Linux 独立 Xvfb 的 session_script、hosted_io 各三轮通过，旧 Zig src/script.zig:2742 的队列拒绝和过期 ID 另有单测。macOS 保留接入、暂免验证。
+
+  - 按确认补齐 `reload PID`。同用户本地通道核实目标 PID，窗口线程各自校验配置、QuickJS 和字体，X11 另同步 PTY 网格结果。rc209 Windows 定向三轮，rc211 Linux 127/127，rc212gpu Windows 私有桌面 176/177、编辑器 6/6、原失败 windows_recovery_offscreen 隐藏 Sandbox 通过，累计 183/183。rc213/214 两端补测 letter-spacing=32767 失败、逐一损坏两份 TOML、恢复后共同提交，混合无源窗口保留。未模拟操作系统拒绝恢复旧 PTY 尺寸。
 
 ---
 

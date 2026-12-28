@@ -92,6 +92,11 @@ static bool script_select(void *view,const int *coords,bool block)
     return termole_cview_select_visible(view,coords,block)!=0;
 }
 
+static bool approve_reload(void *context)
+{
+    return reload_vote(context,true);
+}
+
 static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
 {
     if (!script_queue(host,event,cols,rows)) app_log(APP_WARNING,"termole: cannot queue script event\n");
@@ -578,6 +583,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     bool app_override=false;
     script_window endpoint={.pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
+    reload_window request;
+    reload_attach(&request,!options->legacy.enabled && !options->profile_active &&
+        (options->path || options->script || current.file_loaded || current.override_count));
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
@@ -642,6 +650,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             }
             update=script_take(host,&next);
         }
+        bool remote=update==SCRIPT_NONE && IsWindow(window) && reload_take(&request);
+        if (remote) update=SCRIPT_RELOAD;
         service_messages=update!=SCRIPT_NONE;
         if (service_messages) {
             message=(MSG){termole_cview_hwnd(g_view),TERMOLE_CVIEW_ACTION,ACTION_RELOAD,0};
@@ -769,10 +779,14 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 zooming=config_zoom_action(&next,action,termole_gdi_font_dpi(window,GetDpiForWindow(window),&next.face_sizes),
                     fallback_size>=8 && fallback_size<=96 ? (unsigned)fallback_size : 20);
                 if (!zooming && !config_theme_action(&next,action)) continue;
-            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,options->directory,&current,&next,host,&replacement)) continue;
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,options->directory,&current,&next,host,&replacement)) {
+                if (remote) { reload_vote(&request,false); reload_done(&request,false); }
+                continue;
+            }
             wchar_t new_title[1024], new_font[256];
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.title, -1, new_title, 1024) ||
                 !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, next.families, -1, new_font, 256)) {
+                if (remote) { reload_vote(&request,false); reload_done(&request,false); }
                 script_close(replacement);
                 continue;
             }
@@ -788,14 +802,19 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             style.background = next.has_background ? next.background : UINT32_MAX;
             bool change_id=!app_override && strcmp(current.app_id,next.app_id)!=0;
             if (change_id && !set_window_app_id(window,next.app_id)) {
+                if (remote) { reload_vote(&request,false); reload_done(&request,false); }
                 script_close(replacement);
                 app_log(APP_ERROR,"termole: cannot reload app-id\n");
                 continue;
             }
-            if (cview_scale_layout(g_view,&style,&next.layout,&next.face_sizes,next.zoom,next.resize_keep_grid && !fullscreen.active) != TERMOLE_STATUS_OK) {
+            if (cview_commit_layout(g_view,&style,&next.layout,&next.face_sizes,next.zoom,
+                                    next.resize_keep_grid && !fullscreen.active,remote ? approve_reload : NULL,&request) != TERMOLE_STATUS_OK) {
+                bool rejected=remote && !request.preparing;
+                if (remote && !rejected) reload_vote(&request,false);
                 script_close(replacement);
                 if (change_id) set_window_app_id(window,current.app_id);
-                app_log(APP_ERROR,"termole: could not reload font\n");
+                if (remote) reload_done(&request,false);
+                if (!rejected) app_log(APP_ERROR,"termole: could not reload font\n");
                 continue;
             }
             if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)
@@ -847,6 +866,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (options->host) *options->host=host;
             termole_session_get_size(g_session,&cols,&rows);
             emit_window(host,"reload",cols,rows);
+            if (remote) reload_done(&request,true);
             continue;
         }
         if ((message.message == WM_KEYDOWN || message.message == WM_LBUTTONDOWN ||
@@ -863,6 +883,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    reload_detach(&request);
     script_window_close(&endpoint);
     if (render_timer) CloseHandle(render_timer);
     tray_clear(&tray,false);

@@ -69,6 +69,17 @@ static uint32_t parse_pid(const char *s, char delimiter)
     return *s == delimiter ? (uint32_t)value : 0;
 }
 
+int reload_cli(int argc,share_char **argv)
+{
+    char arg[16];
+    uint32_t pid;
+    if (argc!=1 || !ascii_arg(argv[0],arg,sizeof arg) || !(pid=parse_pid(arg,0))) {
+        fputs("Usage: termole reload PID\n",stderr);
+        return 2;
+    }
+    return reload_client(pid);
+}
+
 int share_cli(int argc, share_char **argv)
 {
     char arg[64], id[40] = {0};

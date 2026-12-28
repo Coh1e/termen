@@ -90,6 +90,70 @@ fullscreen='F7'
         if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
         return
     }
+    function Assert-Reload([string[]]$Items,[int]$Code,[string]$Reason='') {
+        $proc=Start-HostedProbe (@('reload')+$Items)
+        try {
+            if (!$proc.WaitForExit(12000)) { throw 'reload timeout' }
+            $err=$proc.StandardError.ReadToEnd()
+            if ($proc.ExitCode -ne $Code -or !$err.Contains($Reason)) { throw "reload $Items returned $($proc.ExitCode) $err" }
+        } finally { $proc.Dispose() }
+    }
+    function Assert-ReloadTitle([string]$Title,[int]$Owner) {
+        for ($i=0;$i -lt 150 -and [HostedProbe]::Owner($Title) -ne $Owner;++$i) { Start-Sleep -Milliseconds 20 }
+        if ([HostedProbe]::Owner($Title) -ne $Owner) { throw "missing $Title" }
+    }
+    $target="$($server.Id)"
+    foreach ($bad in '0','1.2','-3','4294967296') { Assert-Reload @($bad) 2 }
+    Assert-Reload @('1','2') 2
+    Assert-Reload @($target) 1 WindowNotFound
+    $hold=@('--','powershell.exe','-NoProfile','-NonInteractive','-Command',
+        'Set-Content reload-ready ok; while (!(Test-Path release-reload)) { Start-Sleep -Milliseconds 40 }; exit 47')
+    $plain=Start-HostedProbe (@('--client',$target)+$hold)
+    $clients+=$plain
+    for ($i=0;$i -lt 200 -and !(Test-Path "$root/reload-ready");++$i) { Start-Sleep -Milliseconds 20 }
+    Assert-Reload @($target) 1 NoConfigSource
+    function Set-ReloadFile($key,$version) {
+        Set-Content "$root/$key.toml" "[main]`nfont='Consolas:pixelsize=$(14 + $version * 2)'`nlocked-title=true`ntitle='atomic-$target-$key-$version'"
+    }
+    foreach ($key in 'a','b') {
+        Set-ReloadFile $key 1
+        $clients+=Start-HostedProbe (@('--client',$target,'-c',"$key.toml")+$hold)
+        Assert-ReloadTitle "atomic-$target-$key-1" $server.Id
+    }
+    foreach ($key in 'a','b') {
+        Set-ReloadFile a 2
+        Set-ReloadFile b 2
+        Set-Content "$root/$key.toml" '[main'
+        Assert-Reload @($target) 1 ReloadFailed
+        Assert-ReloadTitle "atomic-$target-a-1" $server.Id
+        Assert-ReloadTitle "atomic-$target-b-1" $server.Id
+    }
+    Set-Content "$root/b.toml" "[main]`nletter-spacing=32767"
+    Assert-Reload @($target) 1 ReloadFailed
+    Assert-ReloadTitle "atomic-$target-a-1" $server.Id
+    Assert-ReloadTitle "atomic-$target-b-1" $server.Id
+    Set-ReloadFile b 2
+    Assert-Reload @($target) 0
+    Assert-ReloadTitle "atomic-$target-a-2" $server.Id
+    Assert-ReloadTitle "atomic-$target-b-2" $server.Id
+    if ($plain.HasExited) { throw 'no-source window exited' }
+    $body="termole.on('ready',()=>termole.set('main.title','ready-$target'));termole.on('reload',()=>termole.set('main.title','loaded-$target'));"
+    Set-Content "$root/atomic.js" $body
+    $solo=Start-HostedProbe (@('--script','atomic.js','-o','locked-title=true')+$hold)
+    $clients+=$solo
+    Assert-ReloadTitle "ready-$target" $solo.Id
+    Set-Content "$root/atomic.js" "throw Error('bad reload')"
+    Assert-Reload @("$($solo.Id)") 1 ReloadFailed
+    Assert-ReloadTitle "ready-$target" $solo.Id
+    Set-Content "$root/atomic.js" $body
+    Assert-Reload @("$($solo.Id)") 0
+    Assert-ReloadTitle "loaded-$target" $solo.Id
+    Set-Content "$root/release-reload" ok
+    foreach ($proc in $clients) {
+        if (!$proc.WaitForExit(5000) -or $proc.ExitCode -ne 47) { throw 'reload lost child' }
+        $proc.Dispose()
+    }
+    $clients=@()
     $peerTitle = "peer-$PID-$($server.Id)"
     $peer = Start-HostedProbe @('--client',"$($server.Id)",'-T',$peerTitle,'-o','locked-title=true',
         '--','powershell.exe','-NoProfile','-NonInteractive','-Command',

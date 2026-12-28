@@ -938,6 +938,7 @@ static int window_entry(int argc, char **argv)
     draw_list scene={0};
     gpu_retry retry={0};
 #endif
+    reload_window transaction={0};
     script_window endpoint={.pipe=options.pipe_io};
     bool exposed=true;
     bell_state bell={0};
@@ -946,6 +947,7 @@ static int window_entry(int argc, char **argv)
     bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
+    reload_attach(&transaction,options.path || options.script || options.config.file_loaded || options.config.override_count);
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
     app_log(APP_INFO,"termole: %s started\n",options.pipe_io ? "pipe" : "terminal");
@@ -1013,7 +1015,11 @@ static int window_entry(int argc, char **argv)
         }
         startup_config next;
         enum script_update update=script_take(options.host,&next);
+        bool pending_reload=update==SCRIPT_NONE && reload_take(&transaction);
+        if (pending_reload) update=SCRIPT_RELOAD;
         while (update!=SCRIPT_NONE || XPending(d)) {
+            bool remote=pending_reload;
+            pending_reload=false;
             bool reload_requested=update!=SCRIPT_NONE;
             bool settings=update==SCRIPT_SETTINGS;
             update=SCRIPT_NONE;
@@ -1370,16 +1376,22 @@ static int window_entry(int argc, char **argv)
             }
             if (reload_requested) {
                 script_host *replacement=NULL;
-                if (!settings && !config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) continue;
+                if (!settings && !config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) {
+                    if (remote) { reload_vote(&transaction,false); reload_done(&transaction,false); }
+                    continue;
+                }
                 typeface candidate = {0};
-                if (!load_font(&candidate, &next,font_dpi(d,screen,&next))) {
+                bool valid=load_font(&candidate,&next,font_dpi(d,screen,&next));
+                if (remote ? !reload_vote(&transaction,valid) : !valid) {
                     script_close(replacement);
                     release_font(&candidate);
-                    app_log(APP_ERROR,"termole: could not reload font\n");
+                    if (remote) reload_done(&transaction,false);
+                    if (!valid) app_log(APP_ERROR,"termole: could not reload font\n");
                     continue;
                 }
                 grid_layout next_grid=grid_active(next.layout,fullscreen,maximized);
                 int c = grid_cells(w - grid_horizontal(next_grid), candidate.font.width), r = grid_cells(h - grid_vertical(next_grid), candidate.font.height);
+                int new_width=0,new_height=0;
                 if (next.resize_keep_grid && !fullscreen && !maximized &&
                     (candidate.font.width != f.font.width || candidate.font.height != f.font.height ||
                      grid_horizontal(next.layout)!=grid_horizontal(options.config.layout) ||
@@ -1387,19 +1399,26 @@ static int window_entry(int argc, char **argv)
                     int width=cols*candidate.font.width+grid_horizontal(next.layout);
                     int height=rows*candidate.font.height+grid_vertical(next.layout);
                     if (width<=65535 && height<=65535) {
-                        // A GLX drawable can resize before ConfigureNotify.
-                        // Never copy a band using the previous drawable height.
-                        exposed=true;
-                        XResizeWindow(d,win,width,height);
+                        new_width=width;
+                        new_height=height;
                         c=cols;
                         r=rows;
                     }
                 }
-                if ((c != cols || r != rows || candidate.font.width != f.font.width || candidate.font.height != f.font.height) &&
-                    !posix_resize(v, c, r, candidate.font.width, candidate.font.height)) {
+                bool resize=c!=cols || r!=rows || candidate.font.width!=f.font.width || candidate.font.height!=f.font.height;
+                bool resized=!resize || posix_resize(v,c,r,candidate.font.width,candidate.font.height);
+                if (remote ? !reload_grid_ready(resized) : !resized) {
+                    if (resize && resized && !posix_resize(v,cols,rows,f.font.width,f.font.height))
+                        app_log(APP_ERROR,"termole: could not restore PTY grid\n");
                     script_close(replacement);
                     release_font(&candidate);
+                    if (remote) reload_done(&transaction,false);
                     continue;
+                }
+                if (new_width) {
+                    // A GLX drawable can resize before ConfigureNotify.
+                    exposed=true;
+                    XResizeWindow(d,win,new_width,new_height);
                 }
                 cols = c;
                 rows = r;
@@ -1447,6 +1466,7 @@ static int window_entry(int argc, char **argv)
                 XSetWindowBackground(d, win, cmap ? 0 : rgb30 ? xrgb_to_rgb30(f.font.background) : f.font.background);
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(d, win, shown_title);
+                if (remote) reload_done(&transaction,true);
                 dirty = true;
                 continue;
             }
@@ -1780,6 +1800,7 @@ static int window_entry(int argc, char **argv)
         }
     }
 done:
+    reload_detach(&transaction);
     script_window_close(&endpoint);
     x11_confirmation_close(d,win,&dialog);
     link_close(&links);

@@ -48,6 +48,66 @@ def titles():
     return names
 
 
+def check_reload(root, env, server):
+    pid = str(server.pid)
+
+    def reload_pid(code, message=b""):
+        result = sp.run([exe, "reload", pid], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
+        assert result.returncode == code and message in result.stderr, result
+
+    def config(key, version):
+        (root / (key + ".toml")).write_text(
+            f"[main]\nfont='monospace:pixelsize={14 + version * 2}'\nlocked-title=true\ntitle='atomic-{key}-{version}'")
+
+    def wait_titles(version):
+        wanted = {f"atomic-{key}-{version}".encode() for key in "ab"}
+        for _ in range(200):
+            if wanted <= titles():
+                return
+            time.sleep(.01)
+        raise AssertionError((wanted, titles()))
+
+    clients = []
+    try:
+        reload_pid(1, b"WindowNotFound")
+        for key in ("", "a", "b"):
+            args = [exe, "--client", pid]
+            if key:
+                config(key, 1)
+                args += ["-c", key + ".toml"]
+            clients.append(sp.Popen(args + ["--", "/bin/sh", "-c",
+                "touch reload-ready; while [ ! -f end-reload ]; do sleep .05; done; exit 47"],
+                cwd=root, env=env))
+            if not key:
+                for _ in range(200):
+                    if (root / "reload-ready").exists():
+                        break
+                    time.sleep(.01)
+                reload_pid(1, b"NoConfigSource")
+        wait_titles(1)
+        for bad in "ab":
+            config("a", 2)
+            config("b", 2)
+            (root / (bad + ".toml")).write_text("[main")
+            reload_pid(1, b"ReloadFailed")
+            wait_titles(1)
+        (root / "b.toml").write_text("[main]\nletter-spacing=32767")
+        reload_pid(1, b"ReloadFailed")
+        wait_titles(1)
+        config("b", 2)
+        reload_pid(0)
+        wait_titles(2)
+        assert all(client.poll() is None for client in clients)
+        (root / "end-reload").touch()
+        for client in clients:
+            assert client.wait(timeout=5) == 47
+    finally:
+        for client in clients:
+            if client.poll() is None:
+                client.kill()
+                client.wait()
+
+
 def check_session_modes(root, env, server):
     # With no WM in Xvfb, observe the EWMH request sent to the root.
     class Message(ct.Structure):
@@ -114,6 +174,7 @@ with tempfile.TemporaryDirectory() as directory:
         first = sp.run([exe, "--client", str(server.pid), "--", "/bin/sh", "-c", "exit 19"],
                        cwd=root, env=env, timeout=10)
         assert first.returncode == 19 and server.poll() is None
+        check_reload(root, env, server)
         check_session_modes(root, env, server)
         # -E forwards the client's environment only to the child.
         profile = root / "termole" / "termole.toml"

@@ -280,6 +280,8 @@ int main(int argc, char **argv)
     id app = GET(CLASS("NSApplication"), "sharedApplication");
     SEND(BOOL, long)(app, SEL_OF("setActivationPolicy:"), 0);
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    reload_window transaction={0};
+    script_window endpoint={.pipe=options.pipe_io};
     mac_font font = {0};
     int code = 1;
     bool retained = false;
@@ -325,7 +327,7 @@ int main(int argc, char **argv)
     bool focused = false, visible = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
-    script_window endpoint={.pipe=options.pipe_io};
+    reload_attach(&transaction,options.path || options.script || options.config.file_loaded || options.config.override_count);
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
@@ -531,7 +533,8 @@ int main(int argc, char **argv)
         }
         startup_config next;
         enum script_update update=script_take(options.host,&next);
-        if (manual_reload) update=SCRIPT_RELOAD;
+        bool remote=update==SCRIPT_NONE && reload_take(&transaction);
+        if (manual_reload || remote) update=SCRIPT_RELOAD;
         if (zoom_action && update!=SCRIPT_RELOAD) {
             if (update==SCRIPT_NONE) next=options.config;
             if (config_zoom_action(&next,zoom_action,96,17)) update=SCRIPT_SETTINGS;
@@ -539,8 +542,9 @@ int main(int argc, char **argv)
         if (update!=SCRIPT_NONE) {
             mac_font candidate = {0};
             script_host *replacement=NULL;
-            if ((update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) &&
-                load_font(&candidate, rgb, &next)) {
+            bool valid=(update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) &&
+                load_font(&candidate, rgb, &next);
+            if (remote ? reload_vote(&transaction,valid) : valid) {
                 bool changed=candidate.font.width!=font.font.width || candidate.font.height!=font.font.height ||
                     grid_horizontal(next.layout)!=grid_horizontal(options.config.layout) ||
                     grid_vertical(next.layout)!=grid_vertical(options.config.layout);
@@ -580,8 +584,13 @@ int main(int argc, char **argv)
                 }
                 strcpy(shown_title, posix_title(v, next.title, next.locked_title));
                 set_title(window, shown_title);
+                if (remote) reload_done(&transaction,true);
                 reloaded = true;
-            } else { script_close(replacement); release_font(&candidate); }
+            } else {
+                script_close(replacement);
+                release_font(&candidate);
+                if (remote) reload_done(&transaction,false);
+            }
         }
         CGRect bounds = object_rect(view,SEL_OF("bounds"));
         bool fullscreen = (SEND(unsigned long)(window, SEL_OF("styleMask")) & (1UL << 14)) != 0;
@@ -658,6 +667,7 @@ int main(int argc, char **argv)
     CALL(view, "release");
     CALL(window, "release");
 cleanup:
+    reload_detach(&transaction);
     bell_close(&bell);
     script_close(options.host);
     release_font(&font);

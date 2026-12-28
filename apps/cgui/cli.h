@@ -143,6 +143,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
                  !CLI_PREFIX(arg,"-l") && !CLI_EQ(arg,"--log-colorize") &&
                  !CLI_PREFIX(arg,"--log-colorize=")) break;
     }
+    if (argc > 1 && CLI_EQ(argv[1], "reload")) return reload_cli(argc-2,argv+2);
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
     const char *usage = "Usage: termole [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [--pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;

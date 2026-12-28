@@ -415,6 +415,10 @@ termole.on("ready", () => {
 
 ## 迁移范围
 
+同一用户可执行 `termole reload PID`，PID 取独立窗口或 Server 的进程号。这个命令无需 `--share`。目标进程内读取了 TOML、指定了脚本或带配置覆盖项的常规窗口一起重载。所有候选配置和脚本均通过校验后才替换，任一校验失败时保留各窗口的原配置和脚本。没有配置来源的窗口不参与。脚本已产生的文件写入等外部副作用无法撤销。
+
+成功返回 0，参数错误返回 2。没有目标窗口（`WindowNotFound`）、所有窗口均无配置来源（`NoConfigSource`）或重载失败（`ReloadFailed`）返回 1。
+
 独立窗口默认不共享。启动时加 `--share` 后，同一用户可用 `termole cli list --server PID` 查询该窗口的会话编号和管道模式，再用 `termole cli info --server PID --id ID` 核对。PID 是 Termole 窗口进程号。窗口内的子进程也可运行 `termole cli info --current`，它会用环境变量 `TERMOLE_SESSION_ID` 定位并向宿主核实。窗口关闭后查询失效。
 
 Windows 和 Linux 可用 `termole --server --print-pid ready.pid` 启动监听进程。监听就绪后它独占创建 PID 文件，已有文件会让启动失败。把文件名换成 `1` 或 `2` 可将 PID 写到标准输出或标准错误。用另一个终端执行 `termole cli list --server PID` 可检查连接，空服务返回 `[]`。Windows 在进程退出时清理 PID 文件，Linux 在收到 SIGINT 或 SIGTERM 后清理，强制终止可能留下文件。

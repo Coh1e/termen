@@ -1244,7 +1244,8 @@ static void paint(termole_cview* view, HWND target, HDC hdc,bool incremental)
 }
 
 static bool apply_style(termole_cview *view, const termole_cview_options *options, UINT dpi, UINT font_dpi,
-                        const grid_layout *layout,const termole_face_sizes *sizes,termole_gdi_renderer **prepared)
+                        const grid_layout *layout,const termole_face_sizes *sizes,termole_gdi_renderer **prepared,
+                        bool (*approve)(void *),void *context)
 {
     grid_layout logical = layout ? *layout : (grid_layout){
         options->style.pad_x, options->style.pad_y, options->style.pad_x, options->style.pad_y};
@@ -1270,6 +1271,10 @@ static bool apply_style(termole_cview *view, const termole_cview_options *option
         termole_gdi_create_sized(family,pixels,options->theme,sizes,view->zoom,font_dpi);
     if (prepared) *prepared=NULL;
     if (!next) return false;
+    if (approve && !approve(context)) {
+        if (!reuse) termole_gdi_destroy(next);
+        return false;
+    }
     view->face_sizes=sizes ? *sizes : (termole_face_sizes){0};
     view->renderer_zoom=view->zoom;
     if (reuse) termole_gdi_precision(next,view->face_sizes.surface_depth,view->face_sizes.gamma_correct);
@@ -1298,7 +1303,7 @@ static void refresh_dpi(termole_cview *view,UINT dpi)
     if (!view || !dpi) return;
     UINT font_dpi=termole_gdi_font_dpi(GetParent(view->window),dpi,&view->face_sizes);
     if (view->style.cursor_dpi==dpi && view->font_dpi==font_dpi) return;
-    if (!apply_style(view,&view->logical,dpi,font_dpi,&view->logical_layout,&view->face_sizes,NULL)) return;
+    if (!apply_style(view,&view->logical,dpi,font_dpi,&view->logical_layout,&view->face_sizes,NULL,NULL,NULL)) return;
     RECT area;
     if (GetClientRect(view->window,&area)) resize_grid(view,area.right,area.bottom);
     InvalidateRect(view->window,NULL,FALSE);
@@ -2100,7 +2105,7 @@ termole_status cview_create_layout(HWND parent, termole_session *session,
     view->tui = options && options->tui;
     termole_cview_options defaults = TERMOLE_CVIEW_OPTIONS_INIT;
     UINT dpi = GetDpiForWindow(parent);
-    if (!apply_style(view, options ? options : &defaults, dpi, termole_gdi_font_dpi(parent,dpi,sizes), layout, sizes,prepared)) {
+    if (!apply_style(view, options ? options : &defaults, dpi, termole_gdi_font_dpi(parent,dpi,sizes), layout, sizes,prepared,NULL,NULL)) {
         termole_release_view_session(view->session);
         free(view);
         return TERMOLE_STATUS_OUT_OF_MEMORY;
@@ -2340,6 +2345,13 @@ termole_gdi_renderer *cview_renderer(termole_cview *view)
 termole_status cview_scale_layout(termole_cview *view, const termole_cview_options *options,
                                    const grid_layout *layout, const termole_face_sizes *sizes, termole_zoom zoom, int keep_grid)
 {
+    return cview_commit_layout(view,options,layout,sizes,zoom,keep_grid,NULL,NULL);
+}
+
+termole_status cview_commit_layout(termole_cview *view, const termole_cview_options *options,
+                                   const grid_layout *layout, const termole_face_sizes *sizes, termole_zoom zoom, int keep_grid,
+                                   bool (*approve)(void *),void *context)
+{
     if (!view || !options) return TERMOLE_STATUS_INVALID_ARGUMENT;
     int old_w=termole_gdi_cell_width(view->renderer);
     int old_h=termole_gdi_cell_height(view->renderer);
@@ -2347,7 +2359,7 @@ termole_status cview_scale_layout(termole_cview *view, const termole_cview_optio
     termole_zoom previous=view->zoom;
     view->zoom=zoom;
     UINT dpi=GetDpiForWindow(view->window);
-    if (!apply_style(view,options,dpi,termole_gdi_font_dpi(GetParent(view->window),dpi,sizes),layout,sizes,NULL)) {
+    if (!apply_style(view,options,dpi,termole_gdi_font_dpi(GetParent(view->window),dpi,sizes),layout,sizes,NULL,approve,context)) {
         view->zoom=previous;
         return TERMOLE_STATUS_OUT_OF_MEMORY;
     }

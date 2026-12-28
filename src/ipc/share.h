@@ -39,6 +39,20 @@ typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
 int server_run(const share_char *pid_target, hosted_entry entry);
 int server_client(int argc,share_char **argv);
 bool server_list(uint32_t pid);
+typedef struct reload_window {
+    struct reload_window *next;
+    bool source, requested, preparing, applying;
+} reload_window;
+void reload_attach(reload_window *window,bool source);
+void reload_detach(reload_window *window);
+// Each successful take must vote before mutating live state, then finish
+// after committing or releasing its rejected candidate on the UI thread.
+bool reload_take(reload_window *window);
+bool reload_vote(reload_window *window,bool valid);
+bool reload_grid_ready(bool valid);
+void reload_done(reload_window *window,bool applied);
+int reload_client(uint32_t pid);
+int reload_cli(int argc,share_char **argv);
 int share_cli(int argc, share_char **argv);
 
 bool metadata_start(share_identity identity);
