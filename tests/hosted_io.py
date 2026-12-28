@@ -333,6 +333,19 @@ with tempfile.TemporaryDirectory() as directory:
                 break
             time.sleep(.02)
         assert b"discovery-active" in titles()
+        def discovery_id(title):
+            return sp.check_output([Path(sys.argv[2]).resolve(), "--shortcut", str(server.pid), title, "id"],
+                                   env=env, timeout=3)
+
+        window = discovery_id("discovery-active")
+        profile.unlink()
+        result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
+        assert result.returncode == 1 and result.stderr == b"termole: ReloadFailed\n", result
+        assert window and discovery_id("discovery-active") == window
+        profile.write_text("[main]\nlocked-title=true\ntitle='discovery-updated'")
+        result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
+        assert result.returncode == 0 and not result.stderr, result
+        assert discovery_id("discovery-updated") == window
         (root / "discovered").touch()
         assert discovery.wait(timeout=5) == 37
         clients.remove(discovery)

@@ -532,6 +532,24 @@ static int answer_search_paste(Display *d,Window owner,Atom selection,const char
     return 0;
 }
 
+static int search_title(Display *d,Window win)
+{
+    const char expected[]="Termole configuration test";
+    char *name=NULL;
+    int ok=XFetchName(d,win,&name) && name && !strcmp(name,expected);
+    if (name) XFree(name);
+    Atom actual;
+    int format;
+    unsigned long count,remaining;
+    unsigned char *value=NULL;
+    Atom utf8=XInternAtom(d,"UTF8_STRING",False);
+    ok=ok && XGetWindowProperty(d,win,XInternAtom(d,"_NET_WM_NAME",False),0,256,False,
+        utf8,&actual,&format,&count,&remaining,&value)==Success && actual==utf8 &&
+        format==8 && !remaining && count==sizeof expected-1 && !memcmp(value,expected,count);
+    if (value) XFree(value);
+    return ok;
+}
+
 static int search_ime(Display *d, Window win)
 {
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
@@ -584,6 +602,9 @@ static int search_ime(Display *d, Window win)
     for (const char *p="1f980";*p;++p) chord(d,win,*p,0);
     chord(d,win,XK_Return,0);
     chord(d,win,XK_Escape,0);
+    fputs("\033[5n",stdout);
+    fflush(stdout);
+    if (!osc_expect("\033[0n") || !search_title(d,win)) return 135;
     shortcut(d,win,XK_r);
     chord(d,win,XK_r,ControlMask);
     chord(d,win,XK_Return,0);
@@ -598,16 +619,16 @@ static int search_ime(Display *d, Window win)
     XWindowAttributes area;
     if (!XGetWindowAttributes(d,win,&area)) return 133;
     int x=area.width-1,y=area.height-1;
-    if (!wait_pixel(d,win,x,y,0xcc6666)) return 134;
+    if (!wait_pixel(d,win,x,y,0xcc6666) || !search_title(d,win)) return 134;
     fputs("Foo",stdout);
     fflush(stdout);
-    if (!selected(d,win,1,0x265b98) || !wait_pixel(d,win,x,y,0xf0c674)) return 126;
+    if (!selected(d,win,1,0x265b98) || !wait_pixel(d,win,x,y,0xf0c674) || !search_title(d,win)) return 126;
     fputs("\rbar\033[5n",stdout);
     fflush(stdout);
     if (!osc_expect("\033[0n") || !selected(d,win,1,0x123456) ||
         !wait_pixel(d,win,x,y,0xcc6666)) return 127;
     chord(d,win,XK_Return,0);
-    if (!wait_pixel(d,win,x,y,0x123456) ||
+    if (!wait_pixel(d,win,x,y,0x123456) || !search_title(d,win) ||
         !clipboard_text(d,win,XA_PRIMARY,"选区🦀clip board")) return 128;
     shortcut(d,win,XK_r);
     chord(d,win,XK_v,ControlMask);

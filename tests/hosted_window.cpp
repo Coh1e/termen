@@ -264,6 +264,52 @@ static bool geometry_app_id(HWND window)
     return ok;
 }
 
+// Round-trip through the real search overlay on the same owner and GUI thread.
+static bool search_roundtrip(HWND window,HWND view,const char *title)
+{
+    DWORD owner=0;
+    DWORD thread=GetWindowThreadProcessId(window,&owner);
+    RECT client{};
+    if (!thread || !GetClientRect(view,&client)) return false;
+    HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
+    HBITMAP bitmap=CreateCompatibleBitmap(dc,client.right,client.bottom);
+    HGDIOBJ old=SelectObject(copy,bitmap);
+    bool ok=old!=nullptr;
+    for (int key : {VK_F5,0x9f98,VK_ESCAPE}) {
+        bool posted=ok && (key==0x9f98 ? PostMessageW(view,WM_CHAR,key,1) :
+            PostMessageW(view,WM_KEYDOWN,key,1) && PostMessageW(view,WM_KEYUP,key,0xc0000001));
+        if (!posted) { ok=false; break; }
+        ok=false;
+        for (int i=0;i<100;++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            DWORD pid=0;
+            char visible_title[256]={};
+            if (!GetWindowTextA(window,visible_title,sizeof visible_title) ||
+                std::string_view(visible_title)!=title ||
+                GetWindowThreadProcessId(window,&pid)!=thread || pid!=owner ||
+                !PrintWindow(view,copy,PW_CLIENTONLY)) break;
+            int match=0,miss=0;
+            for (int y=client.bottom-2;y>=client.bottom-64;y-=4)
+                for (int x=client.right-2;x>=client.right-144;x-=12) {
+                    COLORREF c=GetPixel(copy,x,y);
+                    match+=c==RGB(0x12,0x74,0x56);
+                    miss+=c==RGB(0xab,0x23,0x45);
+                }
+            if (key==VK_F5 ? match>=10 : key==0x9f98 ? miss>=10 : !match && !miss) {
+                ok=true;
+                break;
+            }
+        }
+        if (!ok) std::fprintf(stderr,"%s search transition failed at %d\n",title,key);
+    }
+    if (old) SelectObject(copy,old);
+    DeleteObject(bitmap);
+    DeleteDC(copy);
+    ReleaseDC(view,dc);
+    if (ok) std::printf("%s search entered, edited and cancelled without title changes\n",title);
+    return ok;
+}
+
 // v0.2.9 hosted.zig checkWindowKeys. Check the frame as well as the
 // bounds: a maximized borderless popup is still in fullscreen mode.
 static bool window_keys(HWND window,HWND view,const char *title)
@@ -349,6 +395,7 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
         if (!full && !IsZoomed(window) && !IsIconic(window) && client.right==width && client.bottom==height) {
             if (!geometry_app_id(window)) return 10;
             if (mode=="normal" && !window_keys(window,view,title)) return 11;
+            if (mode=="normal" && !search_roundtrip(window,view,title)) return 12;
             std::printf("%s %ldx%ld at %u DPI\n",title,client.right,client.bottom,dpi);
             return PostMessageW(window,WM_CLOSE,0,0) ? 0 : 8;
         }

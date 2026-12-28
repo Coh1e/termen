@@ -137,7 +137,11 @@ try {
 [main]
 initial-window-size-pixels='643x359'
 initial-window-mode='windowed'
+[colors]
+search-box-match='ffffff 127456'
+search-box-no-match='ffffff ab2345'
 [key-bindings]
+search-start='F5'
 maximize='F6'
 fullscreen='F7'
 minimize='F9'
@@ -345,6 +349,17 @@ minimize='F9'
     try {
         for ($n=0; $n -lt 200 -and [HostedProbe]::Owner($title) -ne $server.Id; ++$n) { Start-Sleep -Milliseconds 20 }
         if ([HostedProbe]::Owner($title) -ne $server.Id) { throw 'server profile not applied' }
+        $original = & $WindowProbe --shortcut $target $title id
+        if ($LASTEXITCODE -or !$original) { throw 'missing discovery window handle' }
+        Remove-Item -LiteralPath "$root/termole/termole.toml"
+        Assert-Reload @($target) 1 ReloadFailed
+        $retained = & $WindowProbe --shortcut $target $title id
+        if ($LASTEXITCODE -or $retained -ne $original) { throw 'missing config replaced discovery window' }
+        Set-Content "$root/termole/termole.toml" "[main]`nlocked-title=true`ntitle='$title-updated'"
+        Assert-Reload @($target) 0
+        Assert-ReloadTitle "$title-updated" $server.Id
+        $updated = & $WindowProbe --shortcut $target "$title-updated" id
+        if ($LASTEXITCODE -or $updated -ne $original) { throw 'restored config replaced discovery window' }
         Set-Content "$root/discovered" ok
         if (!$discovery.WaitForExit(5000) -or $discovery.ExitCode -ne 37) { throw "client profile not forwarded, exit=$($discovery.ExitCode)" }
     } finally {
