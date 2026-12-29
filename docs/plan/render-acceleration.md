@@ -1,6 +1,6 @@
 # Termole SIMD、GPU 渲染与软件降级
 
-本任务属于[对齐计划的性能、稳定性和发布](README.md#性能稳定性和发布)。原有功能、历史测试和发布验收继续执行。C 为主，必要处可用现代 C++，保留 C ABI 和根 CMake 构建。Windows、Linux 实测，macOS 保留软件实现，Metal 留待后续单独决定。
+v0.3.1 已收尾，未完成项由 [Backlog](backlog.md) 跟踪。以下保留[原验收范围](release-031.md#性能稳定性和发布)与技术证据。原有功能、历史测试和发布验收继续执行。C 为主，必要处可用现代 C++，保留 C ABI 和根 CMake 构建。Windows、Linux 实测，macOS 保留软件实现，Metal 留待后续单独决定。
 
 ## 起点与目标
 
