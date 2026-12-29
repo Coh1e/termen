@@ -23,8 +23,8 @@ static inline bool set_window_app_id(HWND window, const char *id)
     HRESULT result=store->lpVtbl->SetValue(store,&window_app_id_key,&value);
     store->lpVtbl->Release(store);
     if (SUCCEEDED(result)) {
-        if (*id) SetPropW(window,L"Termole.AppId",(HANDLE)1);
-        else RemovePropW(window,L"Termole.AppId");
+        if (*id) SetPropW(window,L"Termen.AppId",(HANDLE)1);
+        else RemovePropW(window,L"Termen.AppId");
     }
     return SUCCEEDED(result);
 }

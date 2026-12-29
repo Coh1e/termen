@@ -79,7 +79,7 @@ def test(directory):
         term = subprocess.Popen([exe, "-c", script.with_name("window.toml"), "-e",
                                  sys.executable, script, "--child"])
         window = until(lambda: query(tool, "search", "--onlyvisible", "--name",
-                                     "^Termole configuration test$"))
+                                     "^Termen configuration test$"))
         box = geometry(window)
         send("windowfocus", window)
         time.sleep(0.4)

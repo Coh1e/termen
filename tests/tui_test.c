@@ -26,7 +26,7 @@ int main(void)
     tui_program *app = tui_open(&options, vt, 80, 24);
     int code = -1;
     CHECK(app && tui_poll(app, &code));
-    CHECK(contains(vt, "Hello Termole!") && contains(vt, "80 x 24"));
+    CHECK(contains(vt, "Hello Termen!") && contains(vt, "80 x 24"));
     CHECK(termole_vt_resize(vt, 60, 12) == TERMOLE_CORE_OK);
     tui_resize(app, 60, 12);
     CHECK(contains(vt, "60 x 12"));

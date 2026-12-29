@@ -9,7 +9,7 @@ public static class SpawnWindow {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr prev,string cls,string title);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w,out uint pid);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr w,uint msg,uint wp,IntPtr lp);
-    public static IntPtr Find(string title) { return FindWindow("TermoleCGui",title); }
+    public static IntPtr Find(string title) { return FindWindow("TermenCGui",title); }
     public static uint Owner(IntPtr w) {
         uint pid;
         return GetWindowThreadProcessId(w,out pid)==0 ? 0 : pid;
@@ -25,7 +25,7 @@ public static class SpawnWindow {
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc,int x,int y);
     public static string Pixels;
     public static bool Sixel(IntPtr w,uint owner) {
-        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null);
         if (owner==0 || Owner(view)!=owner) return false;
         IntPtr dc=GetDC(view), target=CreateCompatibleDC(dc);
         IntPtr bitmap=CreateCompatibleBitmap(dc,128,64), old=SelectObject(target,bitmap);
@@ -47,7 +47,7 @@ public static class SpawnWindow {
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr view,ref Point point);
     struct Point { public int x,y; }
     public static void Input(IntPtr w,uint owner,int phase) {
-        IntPtr v=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        IntPtr v=FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null);
         void Post(uint m,uint k=0,uint l=0) {
             if (owner==0 || Owner(v)!=owner || !PostMessageW(v,m,k,(IntPtr)unchecked((int)l)))
                 throw new Exception("probe input delivery failed");
@@ -98,12 +98,12 @@ public static class SpawnWindow {
             IsZoomed(w)) throw new Exception("disabled caption double-click maximized the window or timed out");
     }
     public static void ContinueProbe(IntPtr w,uint owner) {
-        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null);
         if (Owner(view)!=owner || owner==0 || !PostMessageW(view,258,'v',(IntPtr)1))
             throw new Exception("resize probe input failed");
     }
     public static void Button(IntPtr w,uint owner,uint message,uint button) {
-        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null);
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,message,button<<16,IntPtr.Zero))
             throw new Exception("mouse delivery failed");
     }
@@ -112,14 +112,14 @@ public static class SpawnWindow {
             throw new Exception("close delivery failed");
     }
     public static void Key(IntPtr w,uint owner,uint vk) {
-        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null);
+        IntPtr view=FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null);
         if (owner==0 || Owner(view)!=owner || !PostMessageW(view,256,vk,(IntPtr)1) ||
             !PostMessageW(view,257,vk,(IntPtr)unchecked((int)0xc0000001))) throw new Exception("key delivery failed");
     }
 }
 '@
 $Exe=(Resolve-Path $Exe).Path
-$lab=[IO.Directory]::CreateTempSubdirectory('termole-spawn-').FullName
+$lab=[IO.Directory]::CreateTempSubdirectory('termen-spawn-').FullName
 $tool="$lab/hosted-test.exe"
 function Start-SpawnProbe([string[]]$Arguments) {
     $si=[Diagnostics.ProcessStartInfo]::new($Exe)
@@ -147,17 +147,17 @@ function Test-HostedFrameReload {
     $font="$lab/font.toml"
     $plugin="$lab/count.js"
     $base=@'
-termole.set("main.locked-title", true);
+termen.set("main.locked-title", true);
 function count(event) {
-    const state = termole.sharedGet("test/windows") ?? {count: 0};
-    termole.sharedSet("test/windows", {count: ++state.count});
-    termole.set("main.title", event.type + "-" + state.count);
+    const state = termen.sharedGet("test/windows") ?? {count: 0};
+    termen.sharedSet("test/windows", {count: ++state.count});
+    termen.set("main.title", event.type + "-" + state.count);
 }
-termole.on("ready", count);
-termole.on("reload", count);
+termen.on("ready", count);
+termen.on("reload", count);
 '@
     $base|Set-Content $plugin
-    $base+';termole.bind("F8",()=>termole.set("main.title","resumed-"+termole.sharedGet("test/windows").count));'|Set-Content $js
+    $base+';termen.bind("F8",()=>termen.set("main.title","resumed-"+termen.sharedGet("test/windows").count));'|Set-Content $js
     @('[csd]',"preferred='none'")|Set-Content $cfg
     ''|Set-Content $font
     $prefix=@('--client',"$($server.Id)")
@@ -249,17 +249,17 @@ try {
     $p=$null
     try {
         $listener='let count = 0;
-       termole.bind("F9", () => { throw Error("staged shortcut"); });
-       termole.on("commandEnd", e => {
+       termen.bind("F9", () => { throw Error("staged shortcut"); });
+       termen.on("commandEnd", e => {
          const rows = tag === "new" ? 4 : count + 1;
          let marks = "";
          for (let y = 0; y < rows; y++) {
            const x = y >= 2 ? 4 : 2;
-           termole.select(x, y, x, y);
-           marks += termole.text("selected");
+           termen.select(x, y, x, y);
+           marks += termen.text("selected");
          }
-         termole.select();
-         termole.send(tag + (++count) + ":" + e.exitCode + marks);
+         termen.select();
+         termen.send(tag + (++count) + ":" + e.exitCode + marks);
        });'
         $base="$lab/base.toml"
         $theme="$lab/theme.toml"
@@ -422,7 +422,7 @@ pipe-visible=['''$first BTN_EXTRA''','''$second BTN_EXTRA-2''']
             if (!$diagnostic.Wait(5000)) { throw "$step diagnostic timeout" }
             $snapshot=[IO.File]::ReadAllText($path)
             Write-Output "$step snapshot=[$snapshot] diagnostic=[$($diagnostic.Result)]"
-            if ($snapshot -cne 'tests|END' -or $diagnostic.Result -cne 'termole: pipe process exited (23)') {
+            if ($snapshot -cne 'tests|END' -or $diagnostic.Result -cne 'termen: pipe process exited (23)') {
                 throw "$step pipe mismatch"
             }
         }
@@ -434,11 +434,11 @@ pipe-visible=['''$first BTN_EXTRA''','''$second BTN_EXTRA-2''']
         $held.Dispose()
     }
     Set-Content -LiteralPath "$lab/pipe-selection.js" -Encoding utf8NoBOM @'
-termole.bind("F6", () => {
-  if (termole.text("command-output") !== "历史\nABCDE\n末尾\n") throw Error("command snapshot mismatch");
-  termole.select(1, 0, 3, 0);
-  termole.set("main.locked-title", true);
-  termole.set("main.title", "pipe-selected-ready");
+termen.bind("F6", () => {
+  if (termen.text("command-output") !== "历史\nABCDE\n末尾\n") throw Error("command snapshot mismatch");
+  termen.select(1, 0, 3, 0);
+  termen.set("main.locked-title", true);
+  termen.set("main.title", "pipe-selected-ready");
 });
 '@
     $actions='visible','scrollback','command-output','selected'
@@ -472,7 +472,7 @@ termole.bind("F6", () => {
                 $bytes=[IO.File]::ReadAllBytes($marker)
                 $want=[Text.Encoding]::UTF8.GetBytes('src|'+$expected[$i])
                 Write-Output "hosted=$hosted pipe-$($actions[$i]) bytes=$($bytes.Length) diagnostic=$($line.Result)"
-                if ($line.Result -cne 'termole: pipe process exited (23)' -or
+                if ($line.Result -cne 'termen: pipe process exited (23)' -or
                     [Convert]::ToHexString($bytes) -cne [Convert]::ToHexString($want)) {
                     $mismatches+="hosted=$hosted pipe-$($actions[$i]) expected $([Convert]::ToHexString($want)) actual $([Convert]::ToHexString($bytes))"
                 }

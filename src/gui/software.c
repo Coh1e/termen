@@ -912,7 +912,7 @@ overlay:
             uint64_t ticks=end-start;
             snprintf(label,sizeof label,"%llu.%u0 us",(unsigned long long)(ticks/10),(unsigned)(ticks%10));
             if (timer&TERMOLE_TIMER_OSD) timer_label(surface,stride,(int)(count/stride),font,label);
-            if (timer&TERMOLE_TIMER_LOG) app_log(APP_WARNING,"termole: frame rendered in %s\n",label);
+            if (timer&TERMOLE_TIMER_LOG) app_log(APP_WARNING,"termen: frame rendered in %s\n",label);
         }
     }
     if (frame->flash_argb>>24) {

@@ -42,10 +42,10 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
+    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termen.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
      "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback=['[windows_reload.exe pipe-sink 0] F12','[windows_reload.exe pipe-sink 1] F2']\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-scrollback='[windows_reload.exe pipe-sink 4] Control+BTN_EXTRA'\npipe-selected=['[windows_reload.exe pipe-sink 0] BTN_EXTRA','[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2']\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
      L"WheelReady", RGB(40,44,52)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termole.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
+    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termen.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
      "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
      L"After", RGB(18,52,86)},
     {"[main]\npad='0x0'\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
@@ -59,7 +59,7 @@ static const struct {
 static BOOL WINAPI probe_icon(DWORD action,PNOTIFYICONDATAW icon)
 {
     return action==NIM_DELETE || (action==NIM_ADD && icon->hIcon && icon->dwInfoFlags==(NIIF_ERROR|NIIF_NOSOUND|NIIF_RESPECT_QUIET_TIME) &&
-        !wcscmp(icon->szInfoTitle,L"Termole") && !wcscmp(icon->szInfo,L"long title 标题"));
+        !wcscmp(icon->szInfoTitle,L"Termen") && !wcscmp(icon->szInfo,L"long title 标题"));
 }
 
 static int red_center(HICON red)
@@ -155,15 +155,15 @@ static LRESULT CALLBACK shell_probe_proc(HWND window,UINT message,WPARAM id,LPAR
 static int tray_shell(int click)
 {
     WNDCLASSW wc={.lpfnWndProc=shell_probe_proc,.hInstance=GetModuleHandleW(NULL),
-                  .lpszClassName=L"TermoleShellProbe"};
+                  .lpszClassName=L"TermenShellProbe"};
     if (!RegisterClassW(&wc)) return 0;
-    HWND target=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termole notification probe",
+    HWND target=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termen notification probe",
         WS_POPUP,30,30,180,90,NULL,NULL,wc.hInstance,NULL);
     if (!target) return 0;
     if (click) ShowWindow(target,SW_SHOWMINNOACTIVE);
     tray_state tray={.window=target,.notify=Shell_NotifyIconW};
     termole_shell_batch batch={.notification_count=1,
-        .notifications={{.title="Termole notification test",.body="Desktop delivery check",
+        .notifications={{.title="Termen notification test",.body="Desktop delivery check",
                           .sound_name="silent",.timeout_ms=10000,.focus=true}}};
     tray_update(&tray,&batch,0);
     QUERY_USER_NOTIFICATION_STATE state;
@@ -342,10 +342,10 @@ static bool independent_app_ids(void)
 {
     HWND first=CreateWindowExW(0,L"STATIC",L"first",WS_OVERLAPPEDWINDOW,0,0,240,126,NULL,NULL,NULL,NULL);
     HWND second=CreateWindowExW(0,L"STATIC",L"second",WS_OVERLAPPEDWINDOW,0,0,240,126,NULL,NULL,NULL,NULL);
-    bool ok=first && second && set_window_app_id(first,"Termole.First") &&
-        set_window_app_id(second,"Termole.Second") && has_app_id(first,L"Termole.First") &&
-        set_window_app_id(first,"Termole.Updated") && has_app_id(first,L"Termole.Updated") &&
-        set_window_app_id(first,"") && has_app_id(first,NULL) && has_app_id(second,L"Termole.Second");
+    bool ok=first && second && set_window_app_id(first,"Termen.First") &&
+        set_window_app_id(second,"Termen.Second") && has_app_id(first,L"Termen.First") &&
+        set_window_app_id(first,"Termen.Updated") && has_app_id(first,L"Termen.Updated") &&
+        set_window_app_id(first,"") && has_app_id(first,NULL) && has_app_id(second,L"Termen.Second");
     if (first) { set_window_app_id(first,""); DestroyWindow(first); }
     if (second) { set_window_app_id(second,""); DestroyWindow(second); }
     return ok;
@@ -429,10 +429,10 @@ static int child(void)
     len+=snprintf(history+len,sizeof history-len,PIPE_MARK "\033]7;file:///C:/\a\033]2;PipeReady\a");
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&received,1,&n,NULL) ||
         n!=1 || received!='~') return 39;
-    len=snprintf(history,sizeof history,"\033[12;1Hhttps://termole.invalid\033[6;1H\033[2K" GESTURE_FIRST
+    len=snprintf(history,sizeof history,"\033[12;1Hhttps://termen.invalid\033[6;1H\033[2K" GESTURE_FIRST
                   "\033[7;1H\033[2K" GESTURE_SECOND
                   "\033[8;1H\033[2K" GESTURE_SIZED
-                  "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]176;Termole.Override\a\033]2;HistoryReady\a");
+                  "\033[9;1H\033[2K" GESTURE_EMBEDDED "\033]176;Termen.Override\a\033]2;HistoryReady\a");
     wchar_t ack;
     if (!WriteFile(out,history,len,&n,NULL) || !ReadConsoleW(in,&ack,1,&n,NULL) ||
         n!=1 || ack!='!' || !WriteFile(out,start,sizeof start-1,&n,NULL)) return 11;
@@ -480,7 +480,7 @@ static BOOL CALLBACK locate(HWND h, LPARAM unused)
 {
     (void)unused;
     wchar_t name[64];
-    if (GetClassNameW(h,name,64) && !wcscmp(name,L"TermoleCGui")) {
+    if (GetClassNameW(h,name,64) && !wcscmp(name,L"TermenCGui")) {
         window=h;
         return FALSE;
     }
@@ -941,7 +941,7 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     }
     static int history_checked;
     if (view && !history_checked && !wcscmp(title,L"HistoryReady")) {
-        if (!has_app_id(window,L"Termole.Override")) return;
+        if (!has_app_id(window,L"Termen.Override")) return;
         history_checked=1;
         RECT before;
         if (!GetWindowRect(window, &before)) goto fail;
@@ -1024,7 +1024,7 @@ static void CALLBACK tick(HWND h, UINT msg, UINT_PTR id, DWORD now)
     } else if (stage || switched || !zoom_step) {
         COLORREF pixel=corner(view,toggled);
         COLORREF expected=toggled ? RGB(247,244,237) : steps[stage].background;
-        const wchar_t *want=stage==0 ? L"Termole.Start" : stage<3 ? L"Termole.After" : NULL;
+        const wchar_t *want=stage==0 ? L"Termen.Start" : stage<3 ? L"Termen.After" : NULL;
         if (!has_app_id(window,want)) {
             fprintf(stderr,"stage %d wrong window app-id\n",stage);
             failed=1;
@@ -1101,7 +1101,7 @@ static int font_child(void)
     for (int i=0;i<4;++i) {
         wchar_t ack;
         if (i && (!ReadConsoleW(in,&ack,1,&n,NULL) || n!=1 || ack!='.')) return 12;
-        const char *osc=i==0 ? "\033]176;Termole.BeforeReload\a" : i==3 ? "\033]176;\a" : "";
+        const char *osc=i==0 ? "\033]176;Termen.BeforeReload\a" : i==3 ? "\033]176;\a" : "";
         if (*osc && !WriteFile(out,osc,(DWORD)strlen(osc),&n,NULL)) return 13;
         for (;;) {
             CONSOLE_SCREEN_BUFFER_INFO info;
@@ -1126,8 +1126,8 @@ static bool font_file(int size)
     FILE *file=_wfopen(path,L"wb");
     if (!file) return false;
     bool points=physical_test && size==18;
-    int n=fprintf(file,"[main]\npad='0x0'\ndpi-aware=%s\nfont='TermoleMissingFont:pixelsize=16, Consolas:%s=%d'\n"
-        "app-id='Termole.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
+    int n=fprintf(file,"[main]\npad='0x0'\ndpi-aware=%s\nfont='TermenMissingFont:pixelsize=16, Consolas:%s=%d'\n"
+        "app-id='Termen.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
         "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",
         physical_test && !points ? "false" : "true",points ? "size" : "pixelsize",points ? 12 : size);
     return !fclose(file) && n>0;
@@ -1161,7 +1161,7 @@ static void CALLBACK font_tick(HWND unused,UINT msg,UINT_PTR timer,DWORD now)
     wchar_t title[128],expected[128];
     GetWindowTextW(window,title,128);
     swprintf(expected,128,L"Grid%d-%dx%d",stage,cols,rows);
-    if (wcscmp(title,expected) || !has_app_id(window,stage==3 ? L"Termole.AfterReload" : L"Termole.BeforeReload")) {
+    if (wcscmp(title,expected) || !has_app_id(window,stage==3 ? L"Termen.AfterReload" : L"Termen.BeforeReload")) {
         if (++ticks<80) return;
         fprintf(stderr,"expected %ls got %ls or wrong app-id\n",expected,title);
         goto fail;
@@ -1254,7 +1254,7 @@ int main(int argc, char **argv)
         int result=1;
         if (font_file(18) && config_prepare_live(path,NULL,NULL,NULL,&options.config,NULL,&host) &&
             GetKeyboardState(saved)) {
-            options.font=L"TermoleMissingFont,Consolas";
+            options.font=L"TermenMissingFont,Consolas";
             options.font_size=options.config.pixels;
             UINT_PTR timer=SetTimer(NULL,0,80,font_tick);
             if (timer) {
@@ -1287,34 +1287,34 @@ int main(int argc, char **argv)
     FILE *script=_wfopen(script_path,L"wb");
     if (!script) return 5;
     fputs("let started=false,ended=false,bell=false,notice=false,joined=false,clicks=0;"
-        "termole.on('notificationClick',e=>{if(e.title==='build'&&e.body==='中文'&&e.cols>0&&e.rows>0)++clicks});"
-        "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
-        "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
-        "termole.on('bell',()=>{bell=true});"
-        "termole.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termole.send('Y')}"
-        "else if(e.title==='suppressed')termole.send('X');"
+        "termen.on('notificationClick',e=>{if(e.title==='build'&&e.body==='中文'&&e.cols>0&&e.rows>0)++clicks});"
+        "termen.on('commandStart',e=>{started=e.command==='echo ok'});"
+        "termen.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
+        "termen.on('bell',()=>{bell=true});"
+        "termen.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termen.send('Y')}"
+        "else if(e.title==='suppressed')termen.send('X');"
         "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
-        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':clicks!==1?'C':'J'));"
-          "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
-          "termole.on('reload',e=>{termole.selectBlock(10,0,8,0);"
-          "const selected=termole.text('selected');termole.select();"
+        "termen.registerCommand('test.input',()=>termen.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':clicks!==1?'C':'J'));"
+          "termen.bind('Shift+Control+j',()=>termen.executeCommand('test.input'));"
+          "termen.on('reload',e=>{termen.selectBlock(10,0,8,0);"
+          "const selected=termen.text('selected');termen.select();"
           "if(e.type==='reload' && e.cols>0 && e.rows>0 && selected==='dir' && "
-          "termole.text().includes('dir/file:abc') && termole.text('selected')===null)"
-          "termole.send(termole.text('command-output'));else termole.send('!');});",script);
+          "termen.text().includes('dir/file:abc') && termen.text('selected')===null)"
+          "termen.send(termen.text('command-output'));else termen.send('!');});",script);
     fclose(script);
     script_host *host=NULL;
     options.host=&host;
     options.script=script_path;
     if (!WideCharToMultiByte(CP_UTF8,0,exe,-1,bell_exe,sizeof bell_exe,NULL,NULL)) return 6;
-    snprintf(bell_name,sizeof bell_name,"TermoleBellProbe-%lu",(unsigned long)GetCurrentProcessId());
+    snprintf(bell_name,sizeof bell_name,"TermenBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
     if (!signal || GetLastError()==ERROR_ALREADY_EXISTS) return 7;
     char counter[96];
-    snprintf(counter,sizeof counter,"TermolePipeCount-%lu",(unsigned long)GetCurrentProcessId());
+    snprintf(counter,sizeof counter,"TermenPipeCount-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE runs=CreateSemaphoreA(NULL,0,32,counter);
     if (!runs || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_PIPE_COUNTER",counter)) return 98;
     char spawn_name[96];
-    snprintf(spawn_name,sizeof spawn_name,"TermoleSpawn-%lu",(unsigned long)GetCurrentProcessId());
+    snprintf(spawn_name,sizeof spawn_name,"TermenSpawn-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE spawned=CreateSemaphoreA(NULL,0,8,spawn_name);
     if (!spawned || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_TEST_NEW",spawn_name)) return 94;
     if (save() && config_prepare_live(path,script_path,NULL,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {

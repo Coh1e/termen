@@ -113,10 +113,10 @@ int main(void)
     CHECK(config_prepare(PATH_ARG("missing-dir.toml"),script,NULL,&cfg));
     CHECK(SAME_PATH(LAST_COMPONENT(cfg.directory),PATH_ARG("tests")));
     CHECK(save("callbacks.js",
-        "termole.set('csd.font','Segoe UI:weight=bold, Consolas');"
-        "termole.on('ready',()=>{termole.set('csd.size',31);termole.set('main.title','updated');});"
-        "termole.on('blur',()=>termole.set('main.working-directory','startup'));"
-        "termole.on('focus',()=>termole.set('main.working-directory','tests'));"));
+        "termen.set('csd.font','Segoe UI:weight=bold, Consolas');"
+        "termen.on('ready',()=>{termen.set('csd.size',31);termen.set('main.title','updated');});"
+        "termen.on('blur',()=>termen.set('main.working-directory','startup'));"
+        "termen.on('focus',()=>termen.set('main.working-directory','tests'));"));
     script_host *host=NULL;
     const script_io io={0};
 #ifdef _WIN32
@@ -194,9 +194,9 @@ int main(void)
           cfg.foreground==0x123456 && cfg.child_env_count==2 &&
           !memcmp(cfg.child_env,sources,sizeof("SOURCE=base\0SOURCE=second")));
     CHECK(save("merge-bad.toml","[environment]\nSOURCE='leak'\n[colors]\nbackground='invalid'"));
-    CHECK(save("merge.js","termole.set('main.include','~/merge-base.toml');"
-               "try {termole.set('main.include','~/merge-bad.toml');}"
-               "catch {termole.set('colors.background','443322');}"));
+    CHECK(save("merge.js","termen.set('main.include','~/merge-base.toml');"
+               "try {termen.set('main.include','~/merge-bad.toml');}"
+               "catch {termen.set('colors.background','443322');}"));
     const config_char *size_override[]={PATH_ARG("main.initial-window-size-chars=44x12")};
     CHECK(config_prepare_options(PATH_ARG("merge-root.toml"),PATH_ARG("merge.js"),NULL,NULL,
                                  &cfg,NULL,NULL,size_override,1));
@@ -212,20 +212,20 @@ int main(void)
           !memcmp(cfg.child_env,sources,sizeof sources));
     CHECK(save("blank.toml","[main]"));
     CHECK(save("opacity.js",
-        "termole.set('colors.alpha',0.125);termole.set('colors.alpha-mode','all');"
-        "termole.set('colors.blur',true);termole.set('colors.flash-alpha',0.75);"
+        "termen.set('colors.alpha',0.125);termen.set('colors.alpha-mode','all');"
+        "termen.set('colors.blur',true);termen.set('colors.flash-alpha',0.75);"
         "for (const bad of [-0.1,1.1,NaN,Infinity,'0.5',true]) {"
-        "try {termole.set('colors.alpha',bad);}catch {continue;} throw Error('invalid alpha accepted');}"));
+        "try {termen.set('colors.alpha',bad);}catch {continue;} throw Error('invalid alpha accepted');}"));
     CHECK(config_prepare(PATH_ARG("blank.toml"),PATH_ARG("opacity.js"),NULL,&cfg));
     CHECK(background_opacity(cfg.effect,NULL)==0.125f && cfg.effect.mode==ALPHA_ALL &&
           cfg.effect.blur && cfg.flash.alpha==0.75f);
     CHECK(save("layers.js",
         "const base='~/基本.toml', second='~/second.toml', bad='~/invalid-layer.toml';"
-        "termole.set('main.include',[]);termole.set('main.include',[base,second]);"
-        "termole.on('ready',()=>{"
+        "termen.set('main.include',[]);termen.set('main.include',[base,second]);"
+        "termen.on('ready',()=>{"
         "for (const paths of [[base,bad],[base,42],[base,'relative.toml'],Array(129).fill(base)]) {"
-        "try {termole.set('main.include',paths);}catch {continue;} throw Error('invalid include accepted');}"
-        "termole.set('main.title','kept');});"));
+        "try {termen.set('main.include',paths);}catch {continue;} throw Error('invalid include accepted');}"
+        "termen.set('main.title','kept');});"));
     host=NULL;
     CHECK(config_prepare_live(PATH_ARG("blank.toml"),PATH_ARG("layers.js"),NULL,NULL,&cfg,NULL,&host));
     CHECK(cfg.scroll_multiplier==7 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=base"),"FROM=second"));
@@ -239,7 +239,7 @@ int main(void)
     CHECK(config_prepare_options(PATH_ARG("blank.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,layers,1));
     CHECK(cfg.scroll_multiplier==3 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=second"),"FROM=base"));
     CHECK(save("override.toml","[main]\ntitle='file'\nlocked-title=false"));
-    CHECK(save("override.js","termole.set('main.title','script');"));
+    CHECK(save("override.js","termen.set('main.title','script');"));
     const config_char *items[]={
         PATH_ARG("include=['~/leaf.toml']"), PATH_ARG("title=12345"), PATH_ARG("locked-title=YeS"),
         PATH_ARG("scrollback.lines=42"), PATH_ARG("colors.foreground=123456"),
@@ -258,8 +258,8 @@ int main(void)
     CHECK(!config_prepare_options(PATH_ARG("override.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,bad,2));
     CHECK(!strcmp(cfg.title,"中文 = final"));
     CHECK(save("groups.toml","[key-bindings]\npipe-selected=['[file] F1','[file2] F2']"));
-    CHECK(save("groups.js","termole.set('key-bindings.pipe-selected',['[script] F3','[script2] F4']);"
-          "try { termole.set('key-bindings.pipe-selected',['[bad] F1','[bad2] F1']); } catch {}"));
+    CHECK(save("groups.js","termen.set('key-bindings.pipe-selected',['[script] F3','[script2] F4']);"
+          "try { termen.set('key-bindings.pipe-selected',['[bad] F1','[bad2] F1']); } catch {}"));
     CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),NULL,&cfg));
     CHECK(!termole_shortcut(&cfg.shortcuts,112,0));
     unsigned action=termole_shortcut(&cfg.shortcuts,115,0);
@@ -273,8 +273,8 @@ int main(void)
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"two"));
     const config_char *injected[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5']\nother=['[two] F6']")};
     CHECK(!config_prepare_options(PATH_ARG("groups.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,injected,1));
-    CHECK(save("mouse.js","termole.set('mouse-bindings.pipe-selected',['[left] BTN_SIDE','[right] BTN_EXTRA']);"
-          "try { termole.set('mouse-bindings.pipe-selected',['[bad] BTN_SIDE','[bad2] BTN_SIDE']); } catch {}"));
+    CHECK(save("mouse.js","termen.set('mouse-bindings.pipe-selected',['[left] BTN_SIDE','[right] BTN_EXTRA']);"
+          "try { termen.set('mouse-bindings.pipe-selected',['[bad] BTN_SIDE','[bad2] BTN_SIDE']); } catch {}"));
     CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("mouse.js"),NULL,&cfg));
     action=mouse_lookup(&cfg.mouse,129,0,1);
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"right"));

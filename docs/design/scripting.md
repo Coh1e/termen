@@ -2,7 +2,9 @@
 
 ## 宿主配置脚本
 
-Termole 嵌入 QuickJS，向宿主进程内的 JavaScript 开放完整核心 API。基础功能可脱离脚本独立运行。
+QuickJS 的宿主对象名为 `termen`，旧名 `termole` 指向同一对象，已有脚本可继续使用。
+
+Termen 嵌入 QuickJS，向宿主进程内的 JavaScript 开放完整核心 API。基础功能可脱离脚本独立运行。
 
 - 未启用脚本时不创建运行时。每个宿主进程最多有一个活动运行时。
 - 独立模式下各进程的脚本环境相互独立。Server 模式下共享脚本环境和插件状态，可统一管理所有托管窗口、会话。
@@ -10,7 +12,7 @@ Termole 嵌入 QuickJS，向宿主进程内的 JavaScript 开放完整核心 API
 - 采用可信脚本模型。用户主动启用的脚本以当前用户权限访问文件、进程、环境变量、网络等系统资源。不自动执行工作目录或项目目录中的脚本。
 - 支持 ES Modules 和本地模块加载。用户或第三方工具负责插件管理。
 
-通过 `termole.run(command, {pipe: true, stderr: true}, callback)` 启动管道会话。`stderr` 默认关闭。与普通后台任务共用编号和取消接口，管道任务支持 `writeTask`、`endTask`、`pipeTasks` 和 `attachTask`。重载保留管道任务和输入通道，新环境可重新绑定回调。会话信息中的 `pipe` 表示是否重定向标准流。
+通过 `termen.run(command, {pipe: true, stderr: true}, callback)` 启动管道会话。`stderr` 默认关闭。与普通后台任务共用编号和取消接口，管道任务支持 `writeTask`、`endTask`、`pipeTasks` 和 `attachTask`。重载保留管道任务和输入通道，新环境可重新绑定回调。会话信息中的 `pipe` 表示是否重定向标准流。
 
 ## QuickJS 终端程序
 

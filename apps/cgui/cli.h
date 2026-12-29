@@ -91,7 +91,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
 #ifdef _WIN32
     if (argc>1 && CLI_EQ(argv[1],"--c-gui")) {
         if (!parse_legacy_window(argc,argv,&options->legacy,&options->config,&options->first)) {
-            fputs("termole: invalid --c-gui window options or configuration\n",stderr);
+            fputs("termen: invalid --c-gui window options or configuration\n",stderr);
             return 2;
         }
         options->borderless=options->legacy.borderless;
@@ -119,7 +119,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     }
     if (serve || pid_target || no_syslog) {
         if (!serve || next!=argc) {
-            fputs("Usage: termole --server [--print-pid FILE|1|2]\n",stderr);
+            fputs("Usage: termen --server [--print-pid FILE|1|2]\n",stderr);
             return 2;
         }
 #ifdef __APPLE__
@@ -146,7 +146,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     }
     if (argc > 1 && CLI_EQ(argv[1], "reload")) return reload_cli(argc-2,argv+2);
     if (argc > 1 && CLI_EQ(argv[1], "cli")) return share_cli(argc - 2, argv + 2);
-    const char *usage = "Usage: termole [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [-H | --pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
+    const char *usage = "Usage: termen [--share] [-T TITLE] [-t TERM] [-W COLSxROWS | -w WIDTHxHEIGHT] [-m | -F] [-D DIR] [--env NAME=VALUE] [-c FILE] [--script FILE] [-H | --pipe [--stderr]] [[-e | --] PROGRAM [ARG ...]]\n";
     const cli_char *path = NULL, *script = NULL, *title = NULL, *app_id = NULL, *grid = NULL, *directory = NULL;
     bool check_config = false, legacy_cwd = false, gui = false, close_on_exit = false, login_shell = false;
 #ifdef _WIN32
@@ -270,21 +270,21 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             continue;
         }
         if (CLI_EQ(argv[i], "--version")) {
-            return puts("Termole " TERMOLE_VERSION) < 0 ? 1 : 0;
+            return puts("Termen " TERMOLE_VERSION) < 0 ? 1 : 0;
         }
         if (CLI_EQ(argv[i], "--licenses")) {
             return fputs((const char *)termole_licenses, stdout) < 0 ? 1 : 0;
         }
         if (CLI_EQ(argv[i], "--help")) {
             fputs(usage, stdout);
-            puts("       termole [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
-            puts("       termole --server [--print-pid FILE|1|2]");
+            puts("       termen [--pipe [--stderr]] [--borderless] --js FILE [-- ARG ...]");
+            puts("       termen --server [--print-pid FILE|1|2]");
 #ifndef __APPLE__
-            puts("       termole --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
-            puts("       termole --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
+            puts("       termen --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [-D DIR] [--env NAME=VALUE] -- PROGRAM [ARGS...]");
+            puts("       termen --client PID [--pipe [--stderr]] --js FILE [-- ARGS...]");
 #endif
-            puts("       termole cli list --server PID | cli info (--server PID --id ID | --current)");
-            puts("       termole -C | --check-config [-c FILE] [--script FILE]");
+            puts("       termen cli list --server PID | cli info (--server PID --id ID | --current)");
+            puts("       termen -C | --check-config [-c FILE] [--script FILE]");
             puts("       -a, --app-id, --class ID      set window application identity");
             puts("       -D, --working-directory DIR   start the child process in DIR");
             puts("       -d, --log-level info|warning|error|none    -l, --log-colorize[=never|always|auto]");
@@ -294,7 +294,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             puts("       -H, --hold                   keep terminal open after the child exits");
             puts("       --gui [--icon FILE] [--center | --x X --y Y]");
             puts("       --gui                        retain failed child output unless --close-on-exit");
-            puts("       termole --version | --licenses");
+            puts("       termen --version | --licenses");
             return 0;
         }
         if (CLI_EQ(argv[i], "-C") || CLI_EQ(argv[i], "--check-config")) {
@@ -373,7 +373,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
             if (++i == argc) goto invalid;
             break;
         } else if (argv[i][0] == '-') {
-            fputs("termole: unknown option\n", stderr);
+            fputs("termen: unknown option\n", stderr);
             goto invalid;
         }
         else break;
@@ -459,7 +459,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     }
     if (!config_window_identity(&options->config,title,app_id)) goto invalid;
     if (check_config) {
-        app_log(APP_INFO,"termole: configuration valid\n");
+        app_log(APP_INFO,"termen: configuration valid\n");
         return 0;
     }
     if (!prepare_child_environment(options) || (!hosted_mode && !share_prepare(options->share, options->pipe_io))) {
@@ -470,7 +470,7 @@ static int parse_cli(int argc, cli_char **argv, cli_options *options)
     options->launch_window=true;
     return 0;
 invalid_env:
-    fputs("termole: invalid --env, expected NAME=VALUE\n", stderr);
+    fputs("termen: invalid --env, expected NAME=VALUE\n", stderr);
 invalid:
     script_close(options->host);
     fputs(usage, stderr);

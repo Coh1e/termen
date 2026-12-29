@@ -26,7 +26,7 @@ int main(int count,char **args)
         return !out || fclose(out);
     }
     if (args[0][0]=='/') {
-        char folder[]="/tmp/termole-url-XXXXXX",path[128],pattern[4096];
+        char folder[]="/tmp/termen-url-XXXXXX",path[128],pattern[4096];
         CHECK(mkdtemp(folder));
         snprintf(path,sizeof path,"%s/result",folder);
         CHECK(snprintf(pattern,sizeof pattern,"\"%s\" --literal-probe %s ${url}",args[0],path)<(int)sizeof pattern);
@@ -874,11 +874,11 @@ int main(int count,char **args)
     CHECK(!config_read_text("[main]\ndpi-aware='true'",&cfg));
     CHECK(config_read_text("[main]\nfont='Consolas:pixelsize=16'\ndpi-aware=true",&cfg));
     CHECK(cfg.face_sizes.dpi_aware && cfg.face_sizes.lists[0].faces[0].pixels==16);
-    CHECK(config_read_text("[main]\nfont='TermoleMissingFont:size=12, Consolas:pixelsize=18, Courier New:size=9'",&cfg));
-    CHECK(!strcmp(cfg.families,"TermoleMissingFont,Consolas,Courier New"));
+    CHECK(config_read_text("[main]\nfont='TermenMissingFont:size=12, Consolas:pixelsize=18, Courier New:size=9'",&cfg));
+    CHECK(!strcmp(cfg.families,"TermenMissingFont,Consolas,Courier New"));
     CHECK(cfg.points==12 && cfg.face_sizes.lists[0].faces[1].pixels==18 && cfg.face_sizes.lists[0].faces[2].points==9);
     CHECK(!config_assign(&cfg,"main","font","Consolas:size=10,Courier New:pixelsize=0"));
-    CHECK(!strcmp(cfg.family,"TermoleMissingFont") && cfg.face_sizes.lists[0].faces[2].points==9);
+    CHECK(!strcmp(cfg.family,"TermenMissingFont") && cfg.face_sizes.lists[0].faces[2].points==9);
     CHECK(config_assign(&cfg,"main","font","Missing:pixelsize=96,Consolas:pixelsize=18"));
     CHECK(config_assign(&cfg,"main","font-size-adjustment","2px"));
     CHECK(config_zoom_action(&cfg,ACTION_FONT_INCREASE,144,20));
@@ -898,7 +898,7 @@ int main(int count,char **args)
     CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==600);
     CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
-    CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termole configuration test"));
+    CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termen configuration test"));
     CHECK(!config_script(FILE_NAME("modules-nul.js"), &cfg));
     CHECK(!config_script(FILE_NAME("modules-dynamic-nul.js"), &cfg));
     CHECK(!config_script(FILE_NAME("modules-missing.js"), &cfg));
@@ -906,7 +906,7 @@ int main(int count,char **args)
     CHECK(config_script(FILE_NAME("modules-case.js"), &cfg));
 #endif
     CHECK(!config_script(FILE_NAME("invalid-config.js"), &cfg));
-    CHECK(!strcmp(cfg.title, "Termole configuration test"));
+    CHECK(!strcmp(cfg.title, "Termen configuration test"));
     CHECK(!config_script(FILE_NAME("timeout-config.js"), &cfg));
     CHECK(config_prepare(FILE_NAME("clipboard-swap.toml"),FILE_NAME("clipboard-swap.js"),NULL,&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);

@@ -91,7 +91,7 @@ static ID3DBlob *compile(const char *entry,const char *profile)
     HRESULT hr=D3DCompile(shader,sizeof shader-1,NULL,NULL,NULL,entry,profile,
                           D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&errors);
     if (errors) {
-        app_log(APP_WARNING,"termole: D3D11 %s: %s\n",entry,(char *)ID3D10Blob_GetBufferPointer(errors));
+        app_log(APP_WARNING,"termen: D3D11 %s: %s\n",entry,(char *)ID3D10Blob_GetBufferPointer(errors));
         ID3D10Blob_Release(errors);
     }
     return SUCCEEDED(hr) ? code : NULL;

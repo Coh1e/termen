@@ -1,1 +1,1 @@
-termole.on("reload",()=>termole.set("scrollback.multiplier",7));
+termen.on("reload",()=>termen.set("scrollback.multiplier",7));

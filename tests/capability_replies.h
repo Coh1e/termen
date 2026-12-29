@@ -1,4 +1,4 @@
-// XTGETTCAP values recorded from Termole v0.2.9 on Windows with TN=xterm.
+// XTGETTCAP values recorded from Termen v0.2.9 on Windows with TN=xterm.
 static constexpr struct { const char *name, *hex; } capability_replies[] = {
     {"colors", "323536"},
     {"setab", "1B5B253F257031257B387D253C25743425703125642565257031257B31367D253C25743130257031257B387D252D2564256534383A353A2570312564253B6D"},

@@ -1,7 +1,7 @@
 // Adapted from v0.2.9 build.zig test-pipe-reload with a portable binary echo child.
 Object.defineProperty(Object.prototype, "type", {set() { throw Error("unexpected event setter"); }});
-termole.on("ready", () => {
-  const timeout = setTimeout(() => termole.send("timeout\r"), 15000);
+termen.on("ready", () => {
+  const timeout = setTimeout(() => termen.send("timeout\r"), 15000);
   const windows = "@CMAKE_EXECUTABLE_SUFFIX@" === ".exe";
   const command = windows
     ? 'powershell.exe -NoProfile -NonInteractive -Command "$o=[Console]::OpenStandardOutput();$o.WriteByte(255);[Console]::OpenStandardInput().CopyTo($o);[Console]::Error.Write(\'diag\');exit 37"'
@@ -10,34 +10,34 @@ termole.on("ready", () => {
     ? 'powershell.exe -NoProfile -NonInteractive -Command "[Console]::OpenStandardInput().CopyTo([Console]::OpenStandardOutput());exit 41"'
     : './process_reload_test identity';
   for (const bad of [{pipe:false}, {pipe:true, stderr:1}]) {
-    try { termole.run(command, bad, () => {}); throw Error("invalid pipe options accepted"); }
+    try { termen.run(command, bad, () => {}); throw Error("invalid pipe options accepted"); }
     catch (e) { if (!(e instanceof TypeError)) throw e; }
   }
-  const id = termole.run(command, {pipe:true, stderr:true}, result => {
+  const id = termen.run(command, {pipe:true, stderr:true}, result => {
     if (result.done || result.error || result.stdout.byteLength !== 1 || new Uint8Array(result.stdout)[0] !== 255)
       throw Error("expected greeting before EOF");
-    const other = termole.run(second, {pipe:true, stderr:true}, () => { throw Error("stale callback"); });
-    if (!termole.writeTask(other, String(other), true)) throw Error("identity write");
-    termole.endTask(other);
-    try { termole.writeTask(id, "bad\ud800", true); throw Error("accepted malformed string"); }
+    const other = termen.run(second, {pipe:true, stderr:true}, () => { throw Error("stale callback"); });
+    if (!termen.writeTask(other, String(other), true)) throw Error("identity write");
+    termen.endTask(other);
+    try { termen.writeTask(id, "bad\ud800", true); throw Error("accepted malformed string"); }
     catch (err) { if (!(err instanceof TypeError)) throw err; }
     const data = new Uint8Array(196610);
     data[1] = 128;
-    if (!termole.writeTask(id, data.subarray(1, -1), true)) throw Error("first write busy");
-    if (termole.writeTask(id, "early", true)) throw Error("missed backpressure");
+    if (!termen.writeTask(id, data.subarray(1, -1), true)) throw Error("first write busy");
+    if (termen.writeTask(id, "early", true)) throw Error("missed backpressure");
     data.fill(255);
-    termole.reload();
+    termen.reload();
   });
 });
-termole.on("reload", event => {
+termen.on("reload", event => {
   if (!(event.cols > 0 && event.rows > 0)) throw Error("missing reload dimensions");
   // Sending the exit command does not confirm that the shell processed it.
-  setTimeout(() => termole.send("timeout\r"), 15000);
-  const ids = termole.pipeTasks();
+  setTimeout(() => termen.send("timeout\r"), 15000);
+  const ids = termen.pipeTasks();
   if (ids.length === 1) {
     const id = ids[0];
     let received = 0, writes = 0, diag = "";
-    termole.attachTask(id, result => {
+    termen.attachTask(id, result => {
       if (result.error) throw Error(result.error);
       if (result.writeComplete) writes++;
       for (const b of new Uint8Array(result.stdout)) {
@@ -47,7 +47,7 @@ termole.on("reload", event => {
       if (!result.done) return;
       if (received !== 262144 || writes !== 1 || result.code !== 37 || diag !== "diag")
         throw Error("second reload lost completion");
-      termole.send(Uint8Array.from("exit 43\r", c => c.charCodeAt(0)).buffer);
+      termen.send(Uint8Array.from("exit 43\r", c => c.charCodeAt(0)).buffer);
     });
     return;
   }
@@ -59,15 +59,15 @@ termole.on("reload", event => {
     const data = new Uint8Array(buffer, 2);
     buffer.resize(262146);
     for (let i = 0; i < data.length; i++) data[i] = (id + i) & 255;
-    if (!termole.writeTask(id, data, true)) throw Error("third write busy");
+    if (!termen.writeTask(id, data, true)) throw Error("third write busy");
     buffer.resize(0);
-    termole.endTask(id);
+    termen.endTask(id);
     let closed = false;
-    try { termole.writeTask(id, "bad"); } catch { closed = true; }
+    try { termen.writeTask(id, "bad"); } catch { closed = true; }
     if (!closed) throw Error("accepted input after EOF");
-    termole.reload();
+    termen.reload();
   }
-  termole.attachTask(ids[1], result => {
+  termen.attachTask(ids[1], result => {
     if (result.writeComplete) identityWrites++;
     identity += String.fromCharCode(...new Uint8Array(result.stdout));
     if (!result.done) return;
@@ -76,11 +76,11 @@ termole.on("reload", event => {
   });
   const id = ids[0];
   let received = 0, writes = 0;
-  termole.attachTask(id, result => {
+  termen.attachTask(id, result => {
     if (result.error || result.done || result.stderr.byteLength) throw Error("unexpected first reload result");
     if (result.writeComplete) {
       if (++writes === 1) {
-        if (!termole.writeTask(id, new Uint8Array(131072), true)) throw Error("second write busy");
+        if (!termen.writeTask(id, new Uint8Array(131072), true)) throw Error("second write busy");
       } else if (writes > 2) throw Error("duplicate completion");
     }
     for (const b of new Uint8Array(result.stdout)) {

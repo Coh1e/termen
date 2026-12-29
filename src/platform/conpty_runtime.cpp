@@ -72,7 +72,7 @@ struct Runtime {
             wchar_t base[MAX_PATH];
             DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
             if (n < 3 || n >= MAX_PATH || base[1] != L':' || base[2] != L'\\') return;
-            path cache = path(base) / L"Termole";
+            path cache = path(base) / L"Termen";
             path dir = cache / L"conpty-1.25.261109001";
             auto parent = directory(cache);
             if (!parent) return;

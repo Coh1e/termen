@@ -35,7 +35,7 @@ int main(int argc,char **argv)
     if (argc!=4) return 2;
     const fs::path exe=fs::absolute(argv[1]);
     bool nvim=fs::path(argv[2])=="nvim",shell=fs::path(argv[3])=="shell";
-    const auto prefix="termole-edit-"+std::to_string(
+    const auto prefix="termen-edit-"+std::to_string(
 #ifdef _WIN32
         GetCurrentProcessId()
 #else

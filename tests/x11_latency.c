@@ -157,7 +157,7 @@ int main(int argc,char **argv)
     int live=adapter || (argc==4 && !strcmp(argv[3],"--live-80x24"));
     if (!live && (argc!=3 || !getenv("TERMOLE_TEST_PRIVATE_XVFB"))) return 5;
     char title[100];
-    snprintf(title,sizeof title,"main.title=Termole-T21-%ld-%lld",(long)getpid(),(long long)(now()*1000));
+    snprintf(title,sizeof title,"main.title=Termen-T21-%ld-%lld",(long)getpid(),(long long)(now()*1000));
     double start=now();
     pid_t pid=fork();
     if (!pid) {

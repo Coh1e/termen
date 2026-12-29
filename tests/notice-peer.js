@@ -1,1 +1,1 @@
-termole.on("notification", e => termole.send("peer/" + e.appName + e.body + e.category));
+termen.on("notification", e => termen.send("peer/" + e.appName + e.body + e.category));

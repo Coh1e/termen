@@ -85,7 +85,7 @@ static int log_probe(const wchar_t *exe,const wchar_t *config)
         if (fail) {
             fputs("PS> ",stderr);
             fflush(stderr);
-            swprintf(line,ARRAYSIZE(line),L"\"%ls\" -c \"%ls\" -lnever -- termole-missing-log-probe.exe",exe,config);
+            swprintf(line,ARRAYSIZE(line),L"\"%ls\" -c \"%ls\" -lnever -- termen-missing-log-probe.exe",exe,config);
         } else {
             if (!SetEnvironmentVariableW(L"NO_COLOR",values[i]) && GetLastError()!=ERROR_ENVVAR_NOT_FOUND) return 52;
             if (!SetConsoleMode(err,i==1 ? mode & ~ENABLE_VIRTUAL_TERMINAL_PROCESSING :
@@ -113,11 +113,11 @@ static int log_cells(termole_session *s)
     size_t count;
     if (termole_session_snapshot(s,0,cells,ARRAYSIZE(cells),&count) || count!=ARRAYSIZE(cells)) return 0;
     for (int row=0;row<10;row++) {
-        const char *text=row<6 ? "termole: configuration valid" :
-                         row==6 ? "PS>" : row==7 ? "termole: program not found:" : row==8 ? "next" : "";
+        const char *text=row<6 ? "termen: configuration valid" :
+                         row==6 ? "PS>" : row==7 ? "termen: program not found:" : row==8 ? "next" : "";
         for (int x=0;x<64;x++) {
             const termole_cell *c=cells+64*row+x;
-            int colored=(row==0 || row==3 || row==4) && x<8;
+            int colored=(row==0 || row==3 || row==4) && (size_t)x<sizeof("termen:")-1;
             unsigned cp=c->codepoint_count ? c->codepoints[0] : ' ';
             if (((size_t)x<strlen(text) ? cp!=(unsigned char)text[x] : row!=7 && cp!=' ') ||
                 (cp!=' ' && colored==!!c->foreground_is_default)) {
@@ -152,7 +152,7 @@ int wmain(int argc,wchar_t **argv)
         REQUIRE(wait_screen(s,"next"));
         REQUIRE(log_cells(s));
     } else if (!wcscmp(argv[1],L"retry")) {
-        options.program=L"termole-missing-session-23934.exe";
+        options.program=L"termen-missing-session-23934.exe";
         REQUIRE(termole_session_create(&options,&s)==TERMOLE_STATUS_NOT_FOUND && !s);
         REQUIRE(CreatePipe(&reader,&writer,NULL,0));
         REQUIRE(CreatePipe(&input,&sender,NULL,0));

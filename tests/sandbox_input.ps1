@@ -11,8 +11,8 @@ $ErrorActionPreference = 'Stop'
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
 $results = (New-Item -ItemType Directory -Path "legacy-input-$id").FullName
-$stage = [IO.Directory]::CreateTempSubdirectory('termole-input-').FullName
-$files = @{'probe.exe'=$Probe; 'child.exe'=$Child; 'termole.exe'=$App; 'capture.ps1'=$Capture}
+$stage = [IO.Directory]::CreateTempSubdirectory('termen-input-').FullName
+$files = @{'probe.exe'=$Probe; 'child.exe'=$Child; 'termen.exe'=$App; 'capture.ps1'=$Capture}
 $config = '<Configuration><Networking>Disable</Networking><ClipboardRedirection>Disable</ClipboardRedirection><AudioInput>Disable</AudioInput><VideoInput>Disable</VideoInput></Configuration>'
 $started = $false
 
@@ -32,7 +32,7 @@ try {
     if ($LASTEXITCODE) { throw 'Could not start Windows Sandbox' }
     $started = $true
     Start-Process -FilePath $cli -ArgumentList @('connect','--id',$id) -WindowStyle Hidden
-    & $cli share --id $id -f $stage -s C:\TermoleTests
+    & $cli share --id $id -f $stage -s C:\TermenTests
     if ($LASTEXITCODE) { throw 'Could not share the read-only probe folder' }
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
@@ -42,11 +42,11 @@ try {
     if ($LASTEXITCODE) { throw 'Sandbox login timed out' }
     & $cli share --id $id -f $results -s C:\Results -w
     if ($LASTEXITCODE) { throw 'Could not share the empty output directory' }
-    if (Invoke-GuestInputCommand 'copy /y C:\TermoleTests\* .') { throw 'Could not stage probes' }
+    if (Invoke-GuestInputCommand 'copy /y C:\TermenTests\* .') { throw 'Could not stage probes' }
 
     $failed = $false
     foreach ($mode in 'input-interaction','input-standalone') {
-        $code = Invoke-GuestInputCommand "probe.exe --mode $mode --app C:\Windows\Temp\termole.exe --input-child C:\Windows\Temp\child.exe --powershell C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe --capture C:\Windows\Temp\capture.ps1 --artifacts C:\Windows\Temp\$mode >C:\Results\$mode.txt 2>&1"
+        $code = Invoke-GuestInputCommand "probe.exe --mode $mode --app C:\Windows\Temp\termen.exe --input-child C:\Windows\Temp\child.exe --powershell C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe --capture C:\Windows\Temp\capture.ps1 --artifacts C:\Windows\Temp\$mode >C:\Results\$mode.txt 2>&1"
         $copy = Invoke-GuestInputCommand "mkdir C:\Results\$mode && copy /y $mode\*.png C:\Results\$mode\ && copy /y $mode\$mode-work\input.log C:\Results\$mode\"
         $frames = @(Get-ChildItem -LiteralPath "$results\$mode" -Filter '*.png' -File).Count
         Write-Output "$mode exit=$code export=$copy frames=$frames artifacts=$results"

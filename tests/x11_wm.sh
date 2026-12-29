@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-HOME=$(mktemp -d /tmp/termole-wm-test.XXXXXXXX)
+HOME=$(mktemp -d /tmp/termen-wm-test.XXXXXXXX)
 export HOME
 export TERMOLE_WM_LOG="$HOME/probe.log"
 
@@ -14,7 +14,7 @@ pid=$!
 cleanup() {
     kill "$pid" 2>/dev/null || true
     wait "$pid" || true
-    case "$HOME" in /tmp/termole-wm-test.????????) rm -rf -- "$HOME" ;; esac
+    case "$HOME" in /tmp/termen-wm-test.????????) rm -rf -- "$HOME" ;; esac
 }
 trap cleanup EXIT
 "$probe" ready || { cat "$HOME/wm.log"; exit 1; }

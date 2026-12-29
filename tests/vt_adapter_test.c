@@ -266,8 +266,8 @@ static void test_alerts(void)
     callback_state app_reply={0};
     termole_vt_callbacks app_hooks={&app_reply,on_write_pty,on_bell,on_title};
     termole_vt_set_callbacks(one,&app_hooks);
-    alert_bytes(one,"\033]176;Termole.项目\033\\");
-    check(termole_vt_take_app_id(one,app_id) && !strcmp(app_id,"Termole.项目") &&
+    alert_bytes(one,"\033]176;Termen.项目\033\\");
+    check(termole_vt_take_app_id(one,app_id) && !strcmp(app_id,"Termen.项目") &&
           !termole_vt_take_app_id(two,app_id) && !termole_vt_take_app_id(one,app_id),
           "OSC 176 fragmented UTF-8, session isolation and one-shot drain");
     alert_bytes(one,"\033]176;?\a\033]176;bad id\a\033]176;\xff\a\033]176;cancel\030");

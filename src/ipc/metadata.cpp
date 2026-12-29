@@ -84,9 +84,9 @@ try {
                 return !stop.load();
             };
             if (!run_local_listener(endpoint(id.pid), serve, stop, ready, error))
-                std::fprintf(stderr, "termole: metadata listener: %s\n", error.c_str());
+                std::fprintf(stderr, "termen: metadata listener: %s\n", error.c_str());
         } catch (...) {
-            std::fputs("termole: metadata listener failed\n", stderr);
+            std::fputs("termen: metadata listener failed\n", stderr);
         }
         if (!started) startup.set_value(false);
     });
@@ -197,8 +197,8 @@ struct Reload {
                 return !stopping.load();
             };
             if (!run_local_listener(reload_name(pid),serve,stopping,[]{},error,true))
-                std::fprintf(stderr,"termole: reload: %s\n",error.c_str());
-        } catch (...) { std::fputs("termole: reload listener failed\n",stderr); }
+                std::fprintf(stderr,"termen: reload: %s\n",error.c_str());
+        } catch (...) { std::fputs("termen: reload listener failed\n",stderr); }
     }
 
     ~Reload() {
@@ -217,7 +217,7 @@ void reload_attach(reload_window *w,bool source)
     c.windows=w;
     try {
         if (!c.thread.joinable()) c.thread=std::thread(&Reload::listen,&c);
-    } catch (...) { std::fputs("termole: cannot start reload listener\n",stderr); }
+    } catch (...) { std::fputs("termen: cannot start reload listener\n",stderr); }
 }
 
 void reload_detach(reload_window *w)
@@ -314,7 +314,7 @@ try {
         close_local(handle);
     }
     if (reply==success) return 0;
-    app_log(APP_ERROR,"termole: %s\n",reply==missing ? "WindowNotFound" :
+    app_log(APP_ERROR,"termen: %s\n",reply==missing ? "WindowNotFound" :
             reply==no_source ? "NoConfigSource" : "ReloadFailed");
     return 1;
 } catch (...) { return 1; }

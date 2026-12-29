@@ -170,7 +170,7 @@ bool win_surface_glyphs(win_surface *s,HWND window,const draw_list *list,D3D_DRI
 failed:
     win_surface_close(s);
     s->failed=true;
-    app_log(APP_WARNING,"termole: glyph presentation failed, using software\n");
+    app_log(APP_WARNING,"termen: glyph presentation failed, using software\n");
     return false;
 }
 #endif
@@ -265,6 +265,6 @@ bool win_surface_draw_band(win_surface *s,HWND window,const uint32_t *pixels,int
 failed:
     win_surface_close(s);
     s->failed=true;
-    app_log(APP_WARNING,"termole: cannot present %u-bit surface, using GDI\n",depth);
+    app_log(APP_WARNING,"termen: cannot present %u-bit surface, using GDI\n",depth);
     return false;
 }

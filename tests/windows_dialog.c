@@ -48,10 +48,10 @@ static int standalone(const wchar_t *exe,int close_parent)
     HWND owner=NULL;
     for (int i=0;i<250 && WaitForSingleObject(pi.hProcess,20)==WAIT_TIMEOUT;i++) {
         if (!phase) {
-            owner=FindWindowW(L"TermoleCGui",L"DialogReady");
+            owner=FindWindowW(L"TermenCGui",L"DialogReady");
             DWORD pid=0;
             if (!owner || !GetWindowThreadProcessId(owner,&pid) || pid!=pi.dwProcessId) continue;
-            HWND view=FindWindowExW(owner,NULL,L"TermoleViewWindow",NULL);
+            HWND view=FindWindowExW(owner,NULL,L"TermenViewWindow",NULL);
             RECT r;
             CHECK(view && GetClientRect(view,&r));
             LPARAM start=MAKELPARAM(1,1),end=MAKELPARAM(1,r.bottom/10+1);

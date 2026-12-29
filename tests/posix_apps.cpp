@@ -26,7 +26,7 @@ int main(int argc,char **argv)
     if (argc!=3) return 2;
     const std::string app=argv[1];
     std::string error;
-    char home[]="/tmp/termole-app-XXXXXX";
+    char home[]="/tmp/termen-app-XXXXXX";
     CHECK(mkdtemp(home));
     struct Cleanup {
         const char *dir;

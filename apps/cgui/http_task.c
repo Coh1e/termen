@@ -99,7 +99,7 @@ static bool prepare(http_task *t,const char *url)
 
 static const char *fetch(http_task *t)
 {
-    HINTERNET session=WinHttpOpen(L"Termole",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,NULL,NULL,0);
+    HINTERNET session=WinHttpOpen(L"Termen",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,NULL,NULL,0);
     if (!session) return "HttpOpen";
     HINTERNET connection=NULL,request=NULL;
     const char *error="HttpTimeouts";
@@ -173,7 +173,7 @@ static const char *fetch(http_task *t)
     const char *error="HttpRequest";
     long status=0;
     if (curl_easy_setopt(c,CURLOPT_URL,t->url) ||
-        curl_easy_setopt(c,CURLOPT_USERAGENT,"Termole") ||
+        curl_easy_setopt(c,CURLOPT_USERAGENT,"Termen") ||
         curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L) ||
         curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,5L) ||
         curl_easy_setopt(c,CURLOPT_TIMEOUT,20L) ||

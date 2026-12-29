@@ -51,9 +51,9 @@ void plugins_add(selection_plugins *plugins,const wchar_t *path)
             items[plugins->count++]=plugin;
         } else {
             termole_script_destroy(plugin);
-            fprintf(stderr,"termole: insufficient memory for plugin\n");
+            fprintf(stderr,"termen: insufficient memory for plugin\n");
         }
-    } else fprintf(stderr,"termole: plugin %ls: %s\n",path,error ? error : "cannot load local script (maximum 1 MiB)");
+    } else fprintf(stderr,"termen: plugin %ls: %s\n",path,error ? error : "cannot load local script (maximum 1 MiB)");
     termole_free(error);
     free(source);
 }

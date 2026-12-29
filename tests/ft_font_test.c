@@ -30,8 +30,8 @@ static int nerd_icons(const char *path)
 static int missing_family_probe(void)
 {
     const char *specs[]={
-        "monospace", "TermoleMissingA,TermoleMissingB",
-        "TermoleMissingA,DejaVu Sans", "TermoleMissingA,DejaVu Sans Mono",
+        "monospace", "TermenMissingA,TermenMissingB",
+        "TermenMissingA,DejaVu Sans", "TermenMissingA,DejaVu Sans Mono",
         "monospace,DejaVu Sans"
     };
     char fallback[256]={0};
@@ -107,7 +107,7 @@ int main(int argc, char **argv)
     release_font(&spaced);
     if (!config_read_text("[main]\ndpi-aware=true\nfont='DejaVu Sans Mono:pixelsize=16'\n"
         "font-bold='DejaVu Sans Mono'\nfont-italic='Missing,DejaVu Sans:size=12:slant=italic'\n"
-        "font-bold-italic='TermoleMissingFont'",&custom)) return 8;
+        "font-bold-italic='TermenMissingFont'",&custom)) return 8;
     typeface variants={0};
     if (!load_font(&variants,&custom,192)) return 9;
     termole_cell letter={.codepoints={'A'},.codepoint_count=1,.width=1};
@@ -150,7 +150,7 @@ int main(int argc, char **argv)
     }
     release_font(&mixed);
     typeface sized={0};
-    startup_config multiple={.families="TermoleMissingFont,DejaVu Sans Mono,DejaVu Sans",
+    startup_config multiple={.families="TermenMissingFont,DejaVu Sans Mono,DejaVu Sans",
         .pixels=16,.face_sizes={.lists={{.individual=1,.faces={{.points=12},{.pixels=18},{.points=9}}}}},.zoom={.pixels=2}};
     if (!load_font(&sized,&multiple,96)) return 4;
     FT_Face primary=face_for(&sized,'M'), secondary=face_for(&sized,0x1f600);

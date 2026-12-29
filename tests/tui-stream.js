@@ -1,4 +1,4 @@
-if (args[0] !== "input" || typeof env !== "object" || typeof termole !== "undefined") exit(2);
+if (args[0] !== "input" || typeof env !== "object" || typeof termen !== "undefined") exit(2);
 if (tty.width("A中") !== 3 || tty.size().cols < 1) exit(3);
 let result = "";
 stdin.onData(s => result += s);

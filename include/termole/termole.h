@@ -1,5 +1,5 @@
 /*
- * Termole public C ABI.
+ * Termen public C ABI.
  *
  * Threading and lifetime contract
  * ------------------------------

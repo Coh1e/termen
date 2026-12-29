@@ -215,7 +215,7 @@ bool load_legacy_profile(const wchar_t *path,const wchar_t *name,legacy_profile 
     }
     if (!error) error=profile_plugins(root,path,p,&line);
     if (error) {
-        fprintf(stderr,"termole: configuration error %ls:%d: %s\n",path,line,error);
+        fprintf(stderr,"termen: configuration error %ls:%d: %s\n",path,line,error);
         memset(p,0,sizeof *p);
     }
     toml_free(parsed);

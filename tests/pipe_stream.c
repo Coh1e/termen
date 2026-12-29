@@ -39,7 +39,7 @@ typedef HANDLE channel;
 static int snapshot(DWORD pid,const char *expected)
 {
     HWND win=NULL;
-    while ((win=FindWindowExW(NULL,win,L"TermoleCGui",NULL))) {
+    while ((win=FindWindowExW(NULL,win,L"TermenCGui",NULL))) {
         DWORD owner;
         GetWindowThreadProcessId(win,&owner);
         if (owner!=pid) continue;

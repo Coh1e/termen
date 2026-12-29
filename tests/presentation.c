@@ -143,7 +143,7 @@ int main(int argc,char **argv)
     termole_frame frame={.columns=1,.rows=1,.cells=&cell};
     static uint32_t blank[160*84];
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    s.window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"STATIC",L"Termole presentation",
+    s.window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"STATIC",L"Termen presentation",
         WS_POPUP,0,0,160,84,NULL,NULL,GetModuleHandleW(NULL),NULL);
     REQUIRE(s.window);
     if (s.desktop) {

@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Exe, [string]$ConsoleProbe, [Parameter(Mand
       [string]$StreamProbe, [string]$StreamScript, [switch]$GeometryOnly, [string]$LoginProbe)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
-$root = [IO.Directory]::CreateTempSubdirectory('termole-hosted-').FullName
+$root = [IO.Directory]::CreateTempSubdirectory('termen-hosted-').FullName
 $clients = @()
 $server = $null
 Add-Type @"
@@ -17,7 +17,7 @@ public static class HostedProbe {
     [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
     public static bool Applet(string title, int pid, int x, int y) {
-        var w=FindWindow("TermoleCGui",title);
+        var w=FindWindow("TermenCGui",title);
         Rect r;
         return Owner(title)==pid && IsWindowVisible(w) && GetWindowRect(w,out r) &&
             (x==int.MinValue || r.left==x) && (y==int.MinValue || r.top==y) &&
@@ -26,17 +26,17 @@ public static class HostedProbe {
     }
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     public static bool Ready(string title,uint owner) {
-        IntPtr w=FindWindow("TermoleCGui",title);
+        IntPtr w=FindWindow("TermenCGui",title);
         uint pid;
         return w!=IntPtr.Zero && GetWindowThreadProcessId(w,out pid)!=0 && pid==owner &&
-            IsWindowVisible(w) && IsWindowVisible(FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null));
+            IsWindowVisible(w) && IsWindowVisible(FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null));
     }
     public static bool Maximized(string title) {
-        return IsZoomed(FindWindow("TermoleCGui", title));
+        return IsZoomed(FindWindow("TermenCGui", title));
     }
     public static uint Owner(string title) {
         uint pid=0;
-        GetWindowThreadProcessId(FindWindow("TermoleCGui",title),out pid);
+        GetWindowThreadProcessId(FindWindow("TermenCGui",title),out pid);
         return pid;
     }
 }
@@ -72,7 +72,7 @@ try {
     $ready = $server.StandardOutput.ReadToEndAsync()
     if (!$ready.Wait(3000) -or $ready.Result.Trim() -ne "$($server.Id)") { throw 'not ready' }
     if ($GeometryOnly) {
-        Copy-Item "$PSScriptRoot/../src/termole.ico" "$root/图标 test.ico"
+        Copy-Item "$PSScriptRoot/../src/termen.ico" "$root/图标 test.ico"
         foreach ($bad in @('--center','--x','0'),@('--x','1.5'),@('--y=2147483648'),@('--x='),
                           @('--icon=missing.ico'),@('--icon','托管 script.js'),@('--icon='),@('--y'),@('--icon')) {
             $test=Start-HostedProbe (@('--gui','--no-config')+$bad)
@@ -161,12 +161,12 @@ minimize='F9'
                     $options = @()
                     if ($hosted) { $options += @('--client',"$($server.Id)") }
                     $options += @('-c',"$root/geometry.toml",'-T',$title,'-o','locked-title=true')
-                    if ($mode -eq 'normal') { $options += @('-a','Termole.Geometry') }
+                    if ($mode -eq 'normal') { $options += @('-a','Termen.Geometry') }
                     elseif ($mode -eq 'maximized') {
-                        if ($pipe) { $options += '--app-id=Termole.Geometry' }
-                        else { $options += @('--app-id','Termole.Geometry') }
-                    } elseif ($pipe) { $options += '--class=Termole.Geometry' }
-                    else { $options += @('--class','Termole.Geometry') }
+                        if ($pipe) { $options += '--app-id=Termen.Geometry' }
+                        else { $options += @('--app-id','Termen.Geometry') }
+                    } elseif ($pipe) { $options += '--class=Termen.Geometry' }
+                    else { $options += @('--class','Termen.Geometry') }
                     if ($mode -eq 'maximized') { $options += @('-w','671x373','-F','--maximized') }
                     if ($mode -eq 'fullscreen') { $options += @('--window-size-pixels=671x373','-m','--fullscreen') }
                     if ($pipe) { $options += '--pipe' }
@@ -189,7 +189,7 @@ minimize='F9'
         try {
             if (!$proc.WaitForExit(12000)) { throw 'reload timeout' }
             $err=$proc.StandardError.ReadToEnd()
-            if ($proc.ExitCode -ne $Code -or ($Reason -and $err -cne "termole: $Reason`n") -or (!$Code -and $err)) {
+            if ($proc.ExitCode -ne $Code -or ($Reason -and $err -cne "termen: $Reason`n") -or (!$Code -and $err)) {
                 throw "reload $Items returned $($proc.ExitCode) stderr=$([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($err)))"
             }
         } finally { $proc.Dispose() }
@@ -197,7 +197,7 @@ minimize='F9'
     function Assert-LiveDiagnostic($Client,[string]$Reason) {
         $line=$Client.StandardError.ReadLineAsync()
         if (!$line.Wait(3000)) { throw "missing live diagnostic $Reason" }
-        if ($line.Result -cne "termole: reload failed ($Reason)") { throw "expected $Reason, got $($line.Result)" }
+        if ($line.Result -cne "termen: reload failed ($Reason)") { throw "expected $Reason, got $($line.Result)" }
     }
     function Assert-ReloadTitle([string]$Title,[int]$Owner) {
         # The top-level title exists before the child view can receive shortcuts.
@@ -232,7 +232,7 @@ minimize='F9'
         Set-Content "$root/$key.toml" '[main'
         Assert-Reload @($target) 1 ReloadFailed
         $line=$clients[$(if ($key -eq 'a') {1} else {2})].StandardError.ReadLineAsync()
-        if (!$line.Wait(3000) -or $line.Result -cnotlike 'termole: TOML:*') { throw 'missing syntax diagnostic' }
+        if (!$line.Wait(3000) -or $line.Result -cnotlike 'termen: TOML:*') { throw 'missing syntax diagnostic' }
         Assert-ReloadTitle "atomic-$target-a-1" $server.Id
         Assert-ReloadTitle "atomic-$target-b-1" $server.Id
     }
@@ -272,7 +272,7 @@ minimize='F9'
     Assert-ReloadTitle $activeTitle $server.Id
     if ((Invoke-WindowKey $activeTitle F7) -ne $writerHandle) { throw 'F8 changed window identity' }
     $timeout=$clients[1].StandardError.ReadLineAsync()
-    if (!$timeout.Wait(4000) -or $timeout.Result -cne 'termole: script callback failed (ScriptTimeout)') {
+    if (!$timeout.Wait(4000) -or $timeout.Result -cne 'termen: script callback failed (ScriptTimeout)') {
         throw 'F7 timeout diagnostic missing'
     }
     Assert-ReloadTitle "atomic-$target-b-1" $server.Id
@@ -290,7 +290,7 @@ minimize='F9'
     if ((Invoke-WindowKey "atomic-$target-a-2" id) -ne $writerHandle) { throw 'writer replaced on commit' } $server.Id
     Assert-ReloadTitle "atomic-$target-b-2" $server.Id
     if ($plain.HasExited) { throw 'no-source window exited' }
-    $body="termole.on('ready',()=>termole.set('main.title','ready-$target'));termole.on('reload',()=>termole.set('main.title','loaded-$target'));"
+    $body="termen.on('ready',()=>termen.set('main.title','ready-$target'));termen.on('reload',()=>termen.set('main.title','loaded-$target'));"
     Set-Content "$root/atomic.js" $body
     $solo=Start-HostedProbe (@('--script','atomic.js','-o','locked-title=true')+$hold)
     $clients+=$solo
@@ -360,9 +360,9 @@ minimize='F9'
         $announcer.Dispose()
     }
     $title = "discovery-$PID-$($server.Id)"
-    $null = New-Item -ItemType Directory "$root/termole","$root/client/termole"
-    Set-Content "$root/client/termole/termole.toml" 'broken = ['
-    Set-Content "$root/termole/termole.toml" "[main]`nlocked-title=true`ntitle='$title'"
+    $null = New-Item -ItemType Directory "$root/termen","$root/client/termen"
+    Set-Content "$root/client/termen/termen.toml" 'broken = ['
+    Set-Content "$root/termen/termen.toml" "[main]`nlocked-title=true`ntitle='$title'"
     $discovery = Start-HostedProbe @('--client',"$($server.Id)",'-E','--','powershell.exe',
         '-NoProfile','-NonInteractive','-Command',
         'if ($env:XDG_CONFIG_HOME -ne (Join-Path $pwd client)) { exit 51 }; while (!(Test-Path discovered)) { Start-Sleep -Milliseconds 30 }; exit 37') -ProfileRoot (Join-Path $root client)
@@ -378,11 +378,11 @@ minimize='F9'
         $original = & $WindowProbe --shortcut $target $title id
         if ($LASTEXITCODE -or !$original) { throw "missing discovery window handle rc=$LASTEXITCODE" }
         Write-Output "discovery title before visible view=$earlyTitle hwnd=$original"
-        Remove-Item -LiteralPath "$root/termole/termole.toml"
+        Remove-Item -LiteralPath "$root/termen/termen.toml"
         Assert-Reload @($target) 1 ReloadFailed
         $retained = & $WindowProbe --shortcut $target $title id
         if ($LASTEXITCODE -or $retained -ne $original) { throw 'missing config replaced discovery window' }
-        Set-Content "$root/termole/termole.toml" "[main]`nlocked-title=true`ntitle='$title-updated'"
+        Set-Content "$root/termen/termen.toml" "[main]`nlocked-title=true`ntitle='$title-updated'"
         Assert-Reload @($target) 0
         Assert-ReloadTitle "$title-updated" $server.Id
         $updated = & $WindowProbe --shortcut $target "$title-updated" id
@@ -394,13 +394,13 @@ minimize='F9'
         $discovery.Dispose()
     }
     $fixedTitle="identity-$PID"
-    $fixed=Start-HostedProbe @('--client',$target,'-T',$fixedTitle,'--class','Termole.Geometry',
+    $fixed=Start-HostedProbe @('--client',$target,'-T',$fixedTitle,'--class','Termen.Geometry',
                                '-o','locked-title=true','-o','key-bindings.quit=F9','--','cmd.exe','/d','/q')
     try {
         Assert-ReloadTitle $fixedTitle $server.Id
         $before=& $WindowProbe --shortcut $target $fixedTitle identity
         if ($LASTEXITCODE -or !$before) { throw "missing initial CLI identity rc=$LASTEXITCODE" }
-        Set-Content "$root/termole/termole.toml" "[main]`ntitle='from-file'`napp-id='Termole.FromFile'"
+        Set-Content "$root/termen/termen.toml" "[main]`ntitle='from-file'`napp-id='Termen.FromFile'"
         Assert-Reload @($target) 0
         $after=& $WindowProbe --shortcut $target $fixedTitle identity
         if ($LASTEXITCODE -or $before -ne $after) { throw 'lost CLI identity on reload' }
@@ -410,7 +410,7 @@ minimize='F9'
         if (!$fixed.HasExited) { $fixed.Kill(); $fixed.WaitForExit() }
         $fixed.Dispose()
     }
-    Remove-Item -LiteralPath "$root/termole/termole.toml"
+    Remove-Item -LiteralPath "$root/termen/termen.toml"
     Copy-Item "$PSScriptRoot/hosted_gate.js" "$root/gate.js"
     [IO.File]::WriteAllText("$root/release","wait")
     $pending = Start-HostedProbe @('--client',"$($server.Id)",'--script','gate.js',
@@ -511,7 +511,7 @@ exit 13
         '[Console]::OpenStandardInput().CopyTo([Console]::OpenStandardOutput());exit 39')
     $clients += $timed
     $timing = $timed.StandardError.ReadLineAsync()
-    if (!$timing.Wait(4000) -or $timing.Result -notmatch '^termole: frame rendered in [0-9]+\.[0-9]{2} us$') {
+    if (!$timing.Wait(4000) -or $timing.Result -notmatch '^termen: frame rendered in [0-9]+\.[0-9]{2} us$') {
         throw 'missing live frame timing'
     }
     $raw = [byte[]](0,255,114,97,119)
@@ -603,12 +603,12 @@ exit 13
     $checked = Start-HostedProbe @('-dinfo','-C','-o','title=1024','--override=locked-title=true')
     $clients += $checked
     if (!$checked.WaitForExit(3000) -or $checked.ExitCode -or
-        $checked.StandardError.ReadToEnd().Trim() -cne 'termole: configuration valid' -or
+        $checked.StandardError.ReadToEnd().Trim() -cne 'termen: configuration valid' -or
         $checked.StandardOutput.ReadToEnd()) { throw 'config log routing' }
     foreach ($item in @(
-        @{args=@('-dinfo','-C','-lalways'); status=0; message="`e[36mtermole:`e[0m configuration valid"},
-        @{args=@('--log-level','info','--log-colorize=always','--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 27'); status=27; message="`e[36mtermole:`e[0m terminal started"},
-        @{args=@('--client',"$($server.Id)",'-dinfo','-lalways','-lnever','--','cmd.exe','/d','/c','exit 28'); status=28; message='termole: terminal started'}
+        @{args=@('-dinfo','-C','-lalways'); status=0; message="`e[36mtermen:`e[0m configuration valid"},
+        @{args=@('--log-level','info','--log-colorize=always','--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 27'); status=27; message="`e[36mtermen:`e[0m terminal started"},
+        @{args=@('--client',"$($server.Id)",'-dinfo','-lalways','-lnever','--','cmd.exe','/d','/c','exit 28'); status=28; message='termen: terminal started'}
     )) {
         $log = Start-HostedProbe $item.args
         $clients += $log
@@ -624,7 +624,7 @@ exit 13
         if (!$bad.WaitForExit(3000) -or $bad.ExitCode -ne 230 -or $bad.StandardOutput.ReadToEnd()) {
             throw "misrouted configuration error for $flags"
         }
-        $prefix = if ($flags[-1] -eq '-lalways') { "`e[31mtermole:`e[0m " } else { 'termole: ' }
+        $prefix = if ($flags[-1] -eq '-lalways') { "`e[31mtermen:`e[0m " } else { 'termen: ' }
         $text = $bad.StandardError.ReadToEnd()
         if (!$text.StartsWith($prefix) -or $text.Substring($prefix.Length) -cnotmatch '^TOML: [^\r\n\x1b]+\n\z') {
             throw "unexpected error color or reset for $flags"
@@ -640,7 +640,7 @@ exit 13
         'if exist marker if "%HOSTED_TEST%"=="value" exit 19')
     $clients += $external
     if (!$external.WaitForExit(5000) -or $external.ExitCode -ne 19 -or
-        $external.StandardError.ReadToEnd().Trim() -cne 'termole: terminal started') {
+        $external.StandardError.ReadToEnd().Trim() -cne 'termen: terminal started') {
         throw "hosted cmd failed: $($external.ExitCode)"
     }
     $detach = Start-HostedProbe @('--client',"$($server.Id)",'-E','-N','-D','目录 space',
@@ -656,7 +656,7 @@ TERMOLE_FROM_CLI='base'
 TERMOLE_EMPTY=''
 TERMOLE_VALUE='中文=a=b'
 "@
-    Set-Content "$root/settings.js" "termole.set('environment.TERMOLE_FROM_SCRIPT','script'); termole.set('environment.TERMOLE_FROM_CLI','script');"
+    Set-Content "$root/settings.js" "termen.set('environment.TERMOLE_FROM_SCRIPT','script'); termen.set('environment.TERMOLE_FROM_CLI','script');"
     foreach ($forward in $true,$false) {
         $prefix = @('--client',"$($server.Id)")
         if ($forward) { $prefix += '--client-environment' }
@@ -677,13 +677,13 @@ TERMOLE_VALUE='中文=a=b'
         $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($server.Id)"
         throw "detached process lost, server exited=$($server.HasExited), children=$($children.Name), files=$((Get-ChildItem $work).Name)"
     }
-    foreach ($bad in @(@('--no-wait','--','missing-termole-18b77.exe'),
+    foreach ($bad in @(@('--no-wait','--','missing-termen-18b77.exe'),
                        @('-e'), @('-N','--pipe','--','cmd.exe','/d','/c','exit 0'))) {
         $probe = Start-HostedProbe (@('--client',"$($server.Id)") + $bad)
         $clients += $probe
         if (!$probe.WaitForExit(3000) -or !$probe.ExitCode) { throw "accepted $bad" }
         if ($bad[0] -ne '--no-wait' -and ($probe.ExitCode -ne 2 -or $probe.StandardOutput.ReadToEnd() -or
-            !$probe.StandardError.ReadToEnd().StartsWith('Usage: termole --client PID '))) { throw "missing client usage for $bad" }
+            !$probe.StandardError.ReadToEnd().StartsWith('Usage: termen --client PID '))) { throw "missing client usage for $bad" }
     }
     $two = Start-HostedProbe @('--client',"$($server.Id)",'--','cmd.exe','/d','/c','exit 2')
     $clients += $two

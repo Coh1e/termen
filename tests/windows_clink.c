@@ -15,7 +15,7 @@ static BOOL CALLBACK locate_view(HWND window,LPARAM data)
     (void)data;
     DWORD pid=0;
     GetWindowThreadProcessId(window,&pid);
-    if (pid==package.dwProcessId) child=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    if (pid==package.dwProcessId) child=FindWindowExW(window,NULL,L"TermenViewWindow",NULL);
     return !child;
 }
 
@@ -30,8 +30,8 @@ static int launch_package(const wchar_t *program,const wchar_t *setup)
     if (fclose(file)) return 0;
     file=fopen("history.js","wb");
     if (!file) return 0;
-    fputs("let last; setInterval(()=>{const s=termole.text(); if(s!==last){"
-          "termole.writeFile('./screen.txt',s);last=s;}},25);",file);
+    fputs("let last; setInterval(()=>{const s=termen.text(); if(s!==last){"
+          "termen.writeFile('./screen.txt',s);last=s;}},25);",file);
     if (fclose(file)) return 0;
     int n=swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c history.toml --script history.js -W 100x24 -e %ls %ls\"%ls\"",
@@ -188,7 +188,7 @@ int main(int argc,char **argv)
 ready:
     REQUIRE(wait_screen("HistoryReady>",1));
     char command[100],token[48];
-    snprintf(token,sizeof token,"termole%lu",GetCurrentProcessId());
+    snprintf(token,sizeof token,"termen%lu",GetCurrentProcessId());
     snprintf(command,sizeof command,ps ? "mark hit # %s\r" : "echo hit>>executed.txt& rem %s\r",token);
     type_text(command);
     REQUIRE(report("hit\n"));

@@ -11,7 +11,7 @@ int wmain(int argc,wchar_t **argv)
     wchar_t path[32768],name[96];
     DWORD n=SearchPathW(NULL,L"ctest.exe",NULL,ARRAYSIZE(path),path,NULL);
     if (!n || n>=ARRAYSIZE(path)) return 3;
-    swprintf(name,ARRAYSIZE(name),L"TermoleTests-%lu-%llu",GetCurrentProcessId(),GetTickCount64());
+    swprintf(name,ARRAYSIZE(name),L"TermenTests-%lu-%llu",GetCurrentProcessId(),GetTickCount64());
     HDESK desk=CreateDesktopW(name,NULL,NULL,0,GENERIC_ALL,NULL);
     if (!desk || !SetThreadDesktop(desk)) goto error;
     HANDLE job=CreateJobObjectW(NULL,NULL);

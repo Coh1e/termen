@@ -13,7 +13,7 @@ public class TuiTest {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 "@
-$dir = [IO.Directory]::CreateTempSubdirectory('termole-tui-').FullName
+$dir = [IO.Directory]::CreateTempSubdirectory('termen-tui-').FullName
 function Invoke-TuiTest($program, $argv, $keys, $code, $expected, $label) {
     $si = [Diagnostics.ProcessStartInfo]::new($program)
     $si.UseShellExecute = $false
@@ -43,7 +43,7 @@ function Invoke-TuiTest($program, $argv, $keys, $code, $expected, $label) {
             do {
                 Start-Sleep -Milliseconds 80
                 $child = if ($program -eq $app) { $p } else {
-                    Get-Process termole -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq $title }
+                    Get-Process termen -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq $title }
                 }
                 if ($child) { $child.Refresh() }
                 if ($p.HasExited) { throw "$label exited $($p.ExitCode): $($err.Result)" }
@@ -92,15 +92,15 @@ function Invoke-TuiTest($program, $argv, $keys, $code, $expected, $label) {
 }
 try {
     # Exercise the same standalone layout as the distributed executable.
-    Copy-Item -LiteralPath $app -Destination "$dir/termole.exe"
-    $app = Join-Path $dir 'termole.exe'
+    Copy-Item -LiteralPath $app -Destination "$dir/termen.exe"
+    $app = Join-Path $dir 'termen.exe'
     $title = "TUI-$PID"
     Invoke-TuiTest $app @('--js',"$examples/hello.js") @(27) 0 '' hello
     $options = @('--pipe','--borderless','-T',$title,'-W','40x6','--js',"$examples/confirm.js")
     Invoke-TuiTest $app $options @(13) 1 'no' deny
     Invoke-TuiTest $app $options @(27) 130 '' cancel
     [IO.File]::WriteAllText("$dir/io.js", @"
-if (args[0] !== "input" || !env.XDG_CONFIG_HOME || typeof termole !== "undefined") exit(2);
+if (args[0] !== "input" || !env.XDG_CONFIG_HOME || typeof termen !== "undefined") exit(2);
 let result = "";
 stdin.onData(s => result += s);
 stdin.onEnd(() => {
@@ -162,7 +162,7 @@ tty.onMouse(m => {
     }
     Copy-Item "$examples/confirm.js" $dir
     [IO.File]::WriteAllText("$dir/check.cmd", '@echo off' + [Environment]::NewLine +
-        "termole.exe --pipe --borderless -T $title -W 40x6 --js confirm.js" + [Environment]::NewLine + 'echo STATUS=%errorlevel%')
+        "termen.exe --pipe --borderless -T $title -W 40x6 --js confirm.js" + [Environment]::NewLine + 'echo STATUS=%errorlevel%')
     Invoke-TuiTest cmd.exe @('/d','/c','check.cmd') @(9,13) 0 ("yes" + [char]10 + "STATUS=0") CMD
     $ps = '$r = & "{0}" --pipe --borderless -T {1} -W 40x6 --js "{2}\confirm.js"; "RESULT=$r STATUS=$LASTEXITCODE"' -f $app,$title,$examples
     [IO.File]::WriteAllText("$dir/check.ps1",$ps)

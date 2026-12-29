@@ -74,7 +74,7 @@ int reload_cli(int argc,share_char **argv)
     char arg[16];
     uint32_t pid;
     if (argc!=1 || !ascii_arg(argv[0],arg,sizeof arg) || !(pid=parse_pid(arg,0))) {
-        fputs("Usage: termole reload PID\n",stderr);
+        fputs("Usage: termen reload PID\n",stderr);
         return 2;
     }
     return reload_client(pid);
@@ -108,19 +108,19 @@ int share_cli(int argc, share_char **argv)
     share_identity found;
     if (list && server_list(server)) return 0;
     if (!metadata_query(server, &found)) {
-        fputs("termole: shared host unavailable\n", stderr);
+        fputs("termen: shared host unavailable\n", stderr);
         return 1;
     }
     char live[40];
     format_id(&found, live);
     if (!list && strcmp(live, id)) {
-        fputs("termole: stale or mismatched session\n", stderr);
+        fputs("termen: stale or mismatched session\n", stderr);
         return 1;
     }
     printf("%s{\"id\":\"%s\",\"pipe\":%s}%s\n", list ? "[" : "", live,
            found.pipe_io ? "true" : "false", list ? "]" : "");
     return 0;
 invalid:
-    fputs("Usage: termole cli list --server PID | cli info (--server PID --id ID | --current)\n", stderr);
+    fputs("Usage: termen cli list --server PID | cli info (--server PID --id ID | --current)\n", stderr);
     return 2;
 }

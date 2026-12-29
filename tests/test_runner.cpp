@@ -28,7 +28,7 @@ using String=std::string;
 
 namespace fs=std::filesystem;
 using Args=std::vector<String>;
-static const fs::path gate=fs::path(S(CHECK_ROOT))/"build"/".termole-test-lock";
+static const fs::path gate=fs::path(S(CHECK_ROOT))/"build"/".termen-test-lock";
 static const fs::path build=S(CHECK_BUILD);
 static const fs::path owner=gate/"owner";
 
@@ -79,7 +79,7 @@ static bool isolated()
     wchar_t name[256];
     DWORD bytes;
     return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,name,sizeof name,&bytes)
-        && (wcsncmp(name,L"TermoleInput-",13)==0 || wcsncmp(name,L"TermoleCheck-",13)==0);
+        && (wcsncmp(name,L"TermenInput-",sizeof(L"TermenInput-")/sizeof(wchar_t)-1)==0 || wcsncmp(name,L"TermenCheck-",sizeof(L"TermenCheck-")/sizeof(wchar_t)-1)==0);
 }
 
 // Quote arguments according to the Windows CRT rules. Never use cmd /c.
@@ -100,7 +100,7 @@ static std::wstring quote(const String &value)
 static int launch(const Lease &lease,const Args &args)
 {
     String id(lease.token.begin(),lease.token.end());
-    String name=L"TermoleCheck-"+id;
+    String name=L"TermenCheck-"+id;
     HDESK desktop=CreateDesktopW(name.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
     if (!desktop || !SetEnvironmentVariableW(L"TERMOLE_CHECK_LEASE",id.c_str()))
         throw std::runtime_error("Cannot create private desktop");
@@ -229,6 +229,6 @@ try {
     Lease lease;
     return launch(lease,args);
 } catch (const std::exception &e) {
-    fprintf(stderr,"termole_check: %s\n",e.what());
+    fprintf(stderr,"termen_check: %s\n",e.what());
     return 125;
 }

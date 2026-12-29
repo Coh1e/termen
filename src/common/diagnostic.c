@@ -83,10 +83,10 @@ void app_log(app_log_level level,const char *format,...)
     va_list args;
     va_start(args,format);
     const char *prefix="";
-    if (colorize && !strncmp(format,"termole:",8)) {
-        prefix=level==APP_ERROR ? "\033[31mtermole:\033[0m" :
-               level==APP_WARNING ? "\033[33mtermole:\033[0m" : "\033[36mtermole:\033[0m";
-        format+=8;
+    if (colorize && !strncmp(format,"termen:",sizeof("termen:")-1)) {
+        prefix=level==APP_ERROR ? "\033[31mtermen:\033[0m" :
+               level==APP_WARNING ? "\033[33mtermen:\033[0m" : "\033[36mtermen:\033[0m";
+        format+=sizeof("termen:")-1;
     }
     size_t offset=strlen(prefix);
     char local[512],*line=local;

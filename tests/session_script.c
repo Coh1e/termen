@@ -196,7 +196,7 @@ int main(void)
         script_tick(peer,&io);
         CHECK(script_take(peer,&changed)==SCRIPT_SETTINGS);
         memset(&other,0,sizeof other);
-        CHECK(!strcmp(changed.app_id,"Termole.Test") && !strcmp(changed.title,"updated"));
+        CHECK(!strcmp(changed.app_id,"Termen.Test") && !strcmp(changed.title,"updated"));
         CHECK(!strcmp(changed.notice_command,"notify.exe ${title} ${action-argument}"));
         CHECK(!strcmp(changed.notice_action,"--button ${action-label}"));
         CHECK(!strcmp(changed.notice_close,"close.exe ${id}"));

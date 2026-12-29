@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 
-/* Runs as the child of Termole on an isolated Xvfb display. */
+/* Runs as the child of Termen on an isolated Xvfb display. */
 static void put32(unsigned char *p,uint32_t value)
 {
     for (int i=0;i<4;i++) p[i]=(unsigned char)(value>>(8*i));
@@ -38,7 +38,7 @@ static int legacy_render(Display *display,Window window)
             put32(header+2,54+4*a.width*a.height);
             put32(header+18,a.width);
             put32(header+22,a.height);
-            FILE *file=fopen("termole-render.bmp","wb");
+            FILE *file=fopen("termen-render.bmp","wb");
             int ok=file && fwrite(header,sizeof header,1,file)==1;
             unsigned char row[4096*4];
             for (int y=a.height-1;ok && y>=0;y--) {
@@ -135,7 +135,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < count; ++i) {
         char *name = NULL;
         if (XFetchName(display, children[i], &name)) {
-            if (((timer || fetch) && count==1) || strcmp(name, "Termole configuration test") == 0) window = children[i];
+            if (((timer || fetch) && count==1) || strcmp(name, "Termen configuration test") == 0) window = children[i];
             XFree(name);
         }
     }
@@ -352,10 +352,10 @@ int main(int argc, char **argv)
     const int locked = argc == 2 && !strcmp(argv[1], "locked");
     printf("\033[22;2t\033]2;Nested program\a");
     fflush(stdout);
-    if (!expect_title(display, window, locked ? "Termole configuration test" : "Nested program", locked)) return 8;
+    if (!expect_title(display, window, locked ? "Termen configuration test" : "Nested program", locked)) return 8;
     printf("\033[23;2t");
     fflush(stdout);
-    if (!expect_title(display, window, "Termole configuration test", 0)) return 9;
+    if (!expect_title(display, window, "Termen configuration test", 0)) return 9;
     printf("\033[2J\033[H\033[41;37mMMMM\033[0m");
     fflush(stdout);
     for (int i = 0; i < 100; ++i) {

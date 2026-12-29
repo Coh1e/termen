@@ -72,9 +72,10 @@ static void show(tray_state *tray,const termole_notification *message,bool scrip
     if (!++tray->id) ++tray->id;
     NOTIFYICONDATAW icon={.cbSize=sizeof icon,.hWnd=tray->window,.uID=tray->id,
         .uFlags=NIF_ICON|NIF_MESSAGE|NIF_INFO|NIF_TIP,.uCallbackMessage=TERMOLE_TRAY_EVENT};
-    icon.hIcon=LoadIconW(NULL,IDI_APPLICATION);
-    wcscpy(icon.szTip,L"Termole");
-    wide(icon.szInfoTitle,ARRAYSIZE(icon.szInfoTitle),*message->body && *message->title ? message->title : "Termole");
+    icon.hIcon=LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(100));
+    if (!icon.hIcon) icon.hIcon=LoadIconW(NULL,IDI_APPLICATION);
+    wcscpy(icon.szTip,L"Termen");
+    wide(icon.szInfoTitle,ARRAYSIZE(icon.szInfoTitle),*message->body && *message->title ? message->title : "Termen");
     wide(icon.szInfo,ARRAYSIZE(icon.szInfo),*message->body ? message->body : message->title);
     UINT cue=tray_cue(message->sound_name);
     icon.dwInfoFlags=NIIF_RESPECT_QUIET_TIME |

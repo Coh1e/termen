@@ -37,7 +37,7 @@ void notice_file_set(notice_file *file,const notice_icon *icon)
     unsigned char random[16];
     if (!n || n>MAX_PATH-48 ||
         BCryptGenRandom(NULL,random,sizeof random,BCRYPT_USE_SYSTEM_PREFERRED_RNG)) return;
-    wcscpy(path+n,L"termole-");
+    wcscpy(path+n,L"termen-");
     n+=8;
     for (unsigned i=0;i<sizeof random;++i) {
         const wchar_t *hex=L"0123456789abcdef";
@@ -52,7 +52,7 @@ void notice_file_set(notice_file *file,const notice_icon *icon)
     bool ok=WriteFile(h,icon->png,(DWORD)icon->size,&wrote,NULL) && wrote==icon->size;
     if (!CloseHandle(h)) ok=false;
 #else
-    strcpy(file->name,"/tmp/termole-XXXXXX.png");
+    strcpy(file->name,"/tmp/termen-XXXXXX.png");
     int fd=mkstemps(file->name,4);
     if (fd<0) { file->name[0]=0; return; }
     size_t pos=0;

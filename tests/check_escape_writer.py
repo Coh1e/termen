@@ -1,4 +1,4 @@
-"""Check redirected workload bytes under termole_check without opening a terminal."""
+"""Check redirected workload bytes under termen_check without opening a terminal."""
 import csv
 import math
 from pathlib import Path
@@ -34,7 +34,7 @@ def main():
     for mode, start, end, sizes in [
         ("osc", b"\033]99991;", st, [515, 516, 517, 8029]),
         ("dcs", b"\033P?999z", st, [4099, 4100, 4101, 8029]),
-        ("osc8", b"\033]8;;urn:termole:", st + b"\033]8;;" + st, [8029]),
+        ("osc8", b"\033]8;;urn:termen:", st + b"\033]8;;" + st, [8029]),
     ]:
         for size in sizes:
             length = size - len(start) - len(end)

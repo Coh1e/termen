@@ -75,7 +75,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-public static class TermoleWindowCapture
+public static class TermenWindowCapture
 {
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -199,13 +199,13 @@ function Resolve-Handle([string]$text)
 }
 
 $handle = Resolve-Handle $Hwnd
-if (-not [TermoleWindowCapture]::IsWindow($handle)) {
+if (-not [TermenWindowCapture]::IsWindow($handle)) {
     throw "window handle is not a valid window: $Hwnd"
 }
 
 if ($Width -le 0 -or $Height -le 0) {
-    $rectangle = New-Object TermoleWindowCapture+RECT
-    if (-not [TermoleWindowCapture]::GetWindowRect($handle, [ref]$rectangle)) {
+    $rectangle = New-Object TermenWindowCapture+RECT
+    if (-not [TermenWindowCapture]::GetWindowRect($handle, [ref]$rectangle)) {
         throw "GetWindowRect failed for $Hwnd"
     }
     if ($Width -le 0) { $Width = $rectangle.Right - $rectangle.Left }
@@ -236,11 +236,11 @@ try {
         # DWM can report success with an empty surface between repaints. Retry
         # that exact result, then ask the HWND to paint into the capture DC.
         # A persistently blank HWND still produces zero ink for the caller.
-        $flags = if ($attempt -eq 2) { 0 } else { [TermoleWindowCapture]::PW_RENDERFULLCONTENT }
+        $flags = if ($attempt -eq 2) { 0 } else { [TermenWindowCapture]::PW_RENDERFULLCONTENT }
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
         $device = $graphics.GetHdc()
         try {
-            $captured = [TermoleWindowCapture]::PrintWindow($handle, $device, $flags)
+            $captured = [TermenWindowCapture]::PrintWindow($handle, $device, $flags)
         }
         finally {
             $graphics.ReleaseHdc($device)
@@ -260,7 +260,7 @@ try {
         finally {
             $bitmap.UnlockBits($bits)
         }
-        $analysis = [TermoleWindowCapture]::Analyze($pixels, $Width, $Height, $stride, $BandTop, $BandBottom)
+        $analysis = [TermenWindowCapture]::Analyze($pixels, $Width, $Height, $stride, $BandTop, $BandBottom)
         if ($analysis.Colors -gt 1 -or $analysis.Background -ne 0) { break }
         Start-Sleep -Milliseconds 25
     }

@@ -54,7 +54,7 @@ int wmain(int argc,wchar_t **argv)
     CHECK(SetEnvironmentVariableW(L"TERMOLE_PROBE_VALUE",L"caller-value"));
     SetEnvironmentVariableW(L"TERMOLE_PROBE_EXTRA",NULL);
     for (int i=0;i<2;++i) {
-        CHECK(swprintf(dir[i],MAX_PATH,L"%lstermole args %lu %d",temp,GetCurrentProcessId(),i)>0);
+        CHECK(swprintf(dir[i],MAX_PATH,L"%lstermen args %lu %d",temp,GetCurrentProcessId(),i)>0);
         CHECK(CreateDirectoryW(dir[i],NULL));
         ++created;
         CHECK(swprintf(path[i],MAX_PATH,L"%ls\\report helper.exe",dir[i])>0);

@@ -49,10 +49,10 @@ int main(void)
     script_bind(host,&cfg);
     app_log_route(record,NULL);
     CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
-    CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: candidate failure\n"));
+    CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation: candidate failure\n"));
     diagnostic[0]=0;
     CHECK(!config_prepare_live(PATH("locked.toml"),PATH("rejected-script.js"),NULL,&cfg,&next,host,&candidate));
-    CHECK(!candidate && !strcmp(diagnostic,"termole: reload failed (ScriptEvaluation: candidate failure)\n"));
+    CHECK(!candidate && !strcmp(diagnostic,"termen: reload failed (ScriptEvaluation: candidate failure)\n"));
     script_host *peer=NULL;
     startup_config peer_cfg={0};
     CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
@@ -66,10 +66,10 @@ int main(void)
         CHECK(script_wait(host,5000)==0);
         diagnostic[0]=0;
         script_tick(host,&io);
-        if (i==1) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation\n"));
-        if (i==2) CHECK(!strcmp(diagnostic,"termole: ScriptEvaluation: detached callback\n"));
+        if (i==1) CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation\n"));
+        if (i==2) CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation: detached callback\n"));
         if (i==3) CHECK(!*diagnostic);
-        if (i==4 || i==5) CHECK(!strcmp(diagnostic,"termole: script callback failed (ScriptTimeout)\n"));
+        if (i==4 || i==5) CHECK(!strcmp(diagnostic,"termen: script callback failed (ScriptTimeout)\n"));
         if (i==5) app_log_route(NULL,NULL);
         enum script_update update=script_take(host,&next);
         CHECK(!sends);

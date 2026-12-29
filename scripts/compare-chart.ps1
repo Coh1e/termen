@@ -1,5 +1,5 @@
 #requires -Version 7.2
-# Run through termole_check with test builds and a trusted TOML file.
+# Run through termen_check with test builds and a trusted TOML file.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Old,
@@ -95,7 +95,7 @@ $report=foreach ($v in $variants.Keys) {
             $target=$h
             $flags=3
             if ($v -eq 'current') {
-                $target=[Local.ChartWin]::FindWindowExW($h,0,'TermoleViewWindow',$null)
+                $target=[Local.ChartWin]::FindWindowExW($h,0,'TermenViewWindow',$null)
                 $owner=0
                 [void][Local.ChartWin]::GetWindowThreadProcessId($target,[ref]$owner)
                 if (!$target -or $owner -ne $p.Id) { throw 'No terminal view for this process' }

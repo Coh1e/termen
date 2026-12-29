@@ -1,42 +1,42 @@
-if (termole.getenv('TERMOLE_FILE_FIXTURE')!=='中=文' || termole.getenv('TERMOLE_MISSING_2FEA763')!==null)
+if (termen.getenv('TERMOLE_FILE_FIXTURE')!=='中=文' || termen.getenv('TERMOLE_MISSING_2FEA763')!==null)
     throw Error('environment');
 const file='./插件.bin';
-termole.writeFile(file,'');
-if (termole.readFile(file).byteLength || termole.readTextFile(file)!=='') throw Error('empty');
-termole.writeFile(file,new ArrayBuffer(1048576));
-if (termole.readFile(file).byteLength!==1048576) throw Error('limit');
-termole.writeFile(file,new Uint8Array([40,0,255,128,50]).subarray(1,4));
+termen.writeFile(file,'');
+if (termen.readFile(file).byteLength || termen.readTextFile(file)!=='') throw Error('empty');
+termen.writeFile(file,new ArrayBuffer(1048576));
+if (termen.readFile(file).byteLength!==1048576) throw Error('limit');
+termen.writeFile(file,new Uint8Array([40,0,255,128,50]).subarray(1,4));
 for (const bad of [
-    ()=>termole.readTextFile(file), ()=>termole.readFile('missing'),
-    ()=>termole.writeFile(file,new ArrayBuffer(1048577)), ()=>termole.writeFile(file,42),
-    ()=>termole.writeFile(file,"x\ud800"), ()=>termole.readFile(file+"\0"),
-    ()=>termole.getenv("X=Y"), ()=>termole.getenv(''), ()=>termole.getenv('x\0'),
-    ()=>termole.writeFile(file+'\0x','wrong'), ()=>termole.writeFile('missing/dir/file','wrong'),
-    ()=>termole.readFile(file+"/"), ()=>termole.readTextFile(file+"/.."),
-    ()=>termole.writeFile(file+".","lost"), ()=>termole.writeFile(file+" ","lost")
+    ()=>termen.readTextFile(file), ()=>termen.readFile('missing'),
+    ()=>termen.writeFile(file,new ArrayBuffer(1048577)), ()=>termen.writeFile(file,42),
+    ()=>termen.writeFile(file,"x\ud800"), ()=>termen.readFile(file+"\0"),
+    ()=>termen.getenv("X=Y"), ()=>termen.getenv(''), ()=>termen.getenv('x\0'),
+    ()=>termen.writeFile(file+'\0x','wrong'), ()=>termen.writeFile('missing/dir/file','wrong'),
+    ()=>termen.readFile(file+"/"), ()=>termen.readTextFile(file+"/.."),
+    ()=>termen.writeFile(file+".","lost"), ()=>termen.writeFile(file+" ","lost")
 ]) {
     let failed=false;
     try { bad(); } catch { failed=true; }
     if (!failed) throw Error('accepted invalid operation: '+bad);
 }
-if (new Uint8Array(termole.readFile(file)).join()!=='0,255,128') throw Error('binary view');
-termole.writeFile(file,"中\0文");
+if (new Uint8Array(termen.readFile(file)).join()!=='0,255,128') throw Error('binary view');
+termen.writeFile(file,"中\0文");
 const path="long-plugin-directory/".repeat(13)+"状态.txt";
-if (termole.readTextFile(path)!=='before') throw Error('long read');
+if (termen.readTextFile(path)!=='before') throw Error('long read');
 if (import.meta.filename.includes('\\')) {
     let rejected=false;
-    try {termole.writeFile(path,'locked');}
+    try {termen.writeFile(path,'locked');}
     catch(e) { if (!String(e).includes('FileReplaceFailed')) throw e; rejected=true; }
-    if (!rejected || termole.readTextFile(path)!=='before') throw Error('locked replacement');
+    if (!rejected || termen.readTextFile(path)!=='before') throw Error('locked replacement');
 }
 setTimeout(()=>{
     for (const suffix of ["/","\\","/.","/sub/..","."," "]) {
         let failed=false;
-        try {termole.writeFile(path+suffix,'wrong');} catch {failed=true;}
-        if (!failed || termole.readTextFile(path)!=='before') throw Error('directory path replaced file');
+        try {termen.writeFile(path+suffix,'wrong');} catch {failed=true;}
+        if (!failed || termen.readTextFile(path)!=='before') throw Error('directory path replaced file');
     }
-    termole.writeFile('./'+path,'after');
-    if (termole.readTextFile(path)!=='after') throw Error('long replace');
-    termole.writeFile(import.meta.dirname+'/copy.bin',termole.readFile(file));
-    if (termole.readTextFile('copy.bin')==="中\0文") termole.set('main.title','ok');
+    termen.writeFile('./'+path,'after');
+    if (termen.readTextFile(path)!=='after') throw Error('long replace');
+    termen.writeFile(import.meta.dirname+'/copy.bin',termen.readFile(file));
+    if (termen.readTextFile('copy.bin')==="中\0文") termen.set('main.title','ok');
 },0);

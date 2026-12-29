@@ -14,10 +14,10 @@ public static class LinkProbe {
     [DllImport("user32.dll")] static extern short VkKeyScanExW(char letter,IntPtr layout);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr w,uint msg,uint wp,IntPtr lp);
     public static IntPtr View(uint pid,string title) {
-        IntPtr p=FindWindow("TermoleCGui",title);
+        IntPtr p=FindWindow("TermenCGui",title);
         uint owner;
         if (p==IntPtr.Zero || GetWindowThreadProcessId(p,out owner)==0 || owner!=pid) return IntPtr.Zero;
-        return FindWindowEx(p,IntPtr.Zero,"TermoleViewWindow",null);
+        return FindWindowEx(p,IntPtr.Zero,"TermenViewWindow",null);
     }
     public static void Post(IntPtr w,uint pid,uint msg,uint wp,int lp) {
         uint owner;
@@ -42,7 +42,7 @@ public static class LinkProbe {
     }
 }
 '@
-$lab=[IO.Directory]::CreateTempSubdirectory('termole-links-').FullName
+$lab=[IO.Directory]::CreateTempSubdirectory('termen-links-').FullName
 $tool=Join-Path $lab '命令 探针.exe'
 $config=Join-Path $lab 'links.toml'
 $file=Join-Path $lab 'url launch.txt'
@@ -109,7 +109,7 @@ launch = '"PROBE" --url-sink "TARGET" ${url}'
             } finally { $reload.Dispose() }
             if ($bad) {
                 $line=$child.StandardError.ReadLineAsync()
-                if (!$line.Wait(3000) -or $line.Result -cne 'termole: reload failed (InvalidCommand)') { throw 'wrong command diagnostic' }
+                if (!$line.Wait(3000) -or $line.Result -cne 'termen: reload failed (InvalidCommand)') { throw 'wrong command diagnostic' }
                 [IO.File]::WriteAllText($config,$launch)
             }
         }
@@ -138,7 +138,7 @@ launch = '"PROBE" --url-sink "TARGET" ${url}'
         }
         if ($expected) {
             $line=$child.StandardError.ReadLineAsync()
-            if (!$line.Wait(5000) -or $line.Result -cne 'termole: pipe process exited (23)') {
+            if (!$line.Wait(5000) -or $line.Result -cne 'termen: pipe process exited (23)') {
                 throw "case $i missing sink exit diagnostic"
             }
         }

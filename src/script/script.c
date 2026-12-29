@@ -129,7 +129,7 @@ termole_status TERMOLE_CALL termole_script_create(const termole_script_options* 
     termole_script* script = calloc(1, sizeof(*script));
     if (!script) return TERMOLE_STATUS_OUT_OF_MEMORY;
 
-    const char* name = options->name ? options->name : "<termole>";
+    const char* name = options->name ? options->name : "<termen>";
     script->name = copy_bytes(name, strlen(name));
     script->runtime = JS_NewRuntime();
     if (!script->name || !script->runtime) {
@@ -227,7 +227,10 @@ termole_status termole_plugin_load(const char* name, const char* source, size_t 
     } else if (JS_SetPropertyFunctionList(context, host, api, 3) < 0) {
         JS_FreeValue(context, host);
         status = result_status(plugin, JS_EXCEPTION, out_error);
-    } else if (JS_SetPropertyStr(context, global, "termole", host) < 0) {
+    } else if (JS_SetPropertyStr(context, global, "termole", JS_DupValue(context, host)) < 0) {
+        JS_FreeValue(context, host);
+        status = result_status(plugin, JS_EXCEPTION, out_error);
+    } else if (JS_SetPropertyStr(context, global, "termen", host) < 0) {
         status = result_status(plugin, JS_EXCEPTION, out_error);
     } else {
         plugin->loading = true;

@@ -19,19 +19,19 @@ for (const suffix of ['?x','#fragment','%','%00','%2F','%ff',...(win?['%5c']:[])
 if (!location.url.endsWith('/lib/%E8%89%B2%20%23%25.js') || location.main!==false ||
     location.dirname!==import.meta.dirname+sep+'lib' ||
     location.filename!==location.dirname+sep+'色 #%.js') throw Error('dynamic');
-termole.set('scrollback.multiplier',n);
+termen.set('scrollback.multiplier',n);
 setTimeout(()=>{
-    if (termole.readTextFile('lib/配色.txt')!=='blue' ||
-        new Uint8Array(termole.readFile('./lib/配色.txt')).join()!=='98,108,117,101') throw Error('resource');
-    const data=new Uint8Array(termole.readFile('limit.bin'));
+    if (termen.readTextFile('lib/配色.txt')!=='blue' ||
+        new Uint8Array(termen.readFile('./lib/配色.txt')).join()!=='98,108,117,101') throw Error('resource');
+    const data=new Uint8Array(termen.readFile('limit.bin'));
     if (data.length!==1048576 || data[1048575]!==255) throw Error('binary limit');
     let invalid=false;
-    try {termole.readTextFile('limit.bin');} catch(e) {invalid=e instanceof TypeError;}
+    try {termen.readTextFile('limit.bin');} catch(e) {invalid=e instanceof TypeError;}
     if (!invalid) throw Error('expected invalid UTF-8');
     for (const path of ['large.bin','', 'missing', 'lib/配色.txt\0', 'lib/配色.txt/', 'lib/配色.txt/..']) {
         let failed=false;
-        try {termole.readFile(path);} catch {failed=true;}
+        try {termen.readFile(path);} catch {failed=true;}
         if (!failed) throw Error('invalid file');
     }
-    termole.set('main.title','read');
+    termen.set('main.title','read');
 },0);

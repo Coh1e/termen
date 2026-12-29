@@ -70,7 +70,7 @@ static void variants(void)
     check(matches_face(font,0,0,L"Consolas",400,0,18),"first available family determines grid");
     termole_gdi_destroy(font);
     check(config_read_text("[main]\nfont-bold='Consolas'\nfont-italic='Missing, Courier New:size=12:slant=italic'\n"
-                           "font-bold-italic='TermoleMissingFont'",&cfg),"explicit styles");
+                           "font-bold-italic='TermenMissingFont'",&cfg),"explicit styles");
     font=termole_gdi_create_sized(L"Consolas",20,0,&cfg.face_sizes,(termole_zoom){0},96);
     termole_gdi_renderer *normal=termole_gdi_create(L"Consolas",20,0);
     check(font && normal && termole_gdi_cell_height(font)==termole_gdi_cell_height(normal) &&
@@ -1244,7 +1244,7 @@ static void caption_families(void)
     window_caption bar={0};
     HDC dc=CreateCompatibleDC(NULL);
     check(config_read_text("[main]\nfont='Consolas:pixelsize=24, Segoe UI:pixelsize=16'\n"
-                           "[csd]\nsize=26\nfont='TermoleMissingCaption'",&cfg),"caption fallback config");
+                           "[csd]\nsize=26\nfont='TermenMissingCaption'",&cfg),"caption fallback config");
     for (int zoom=1;zoom<=2;zoom++) {
         cfg.zoom.factor=zoom;
         caption_configure(&bar,&cfg);
@@ -1484,7 +1484,7 @@ int main(int argc, char **argv)
     for (int pass=0;pass<4;++pass) {
         sizes.lists[0].faces[1].pixels=pass<2 ? 18 : 14;
         termole_zoom zoom={.pixels=pass==1 || pass==2 ? 2 : 0};
-        termole_gdi_renderer *actual=termole_gdi_create_sized(L"TermoleMissingFont,Consolas,Courier New",
+        termole_gdi_renderer *actual=termole_gdi_create_sized(L"TermenMissingFont,Consolas,Courier New",
             32,0,&sizes,zoom,192);
         termole_gdi_renderer *expected=termole_gdi_create(L"Consolas",sizes.lists[0].faces[1].pixels+zoom.pixels,0);
         check(actual && expected && termole_gdi_cell_width(actual)==termole_gdi_cell_width(expected) &&
@@ -1503,7 +1503,7 @@ int main(int argc, char **argv)
     check(termole_gdi_cell_height(renderer) > 1.0f, "cell height");
 
     termole_gdi_renderer *chain = termole_gdi_create(
-        L"TermoleMissingFont, Consolas, Microsoft YaHei, Segoe UI Emoji", 20, 0);
+        L"TermenMissingFont, Consolas, Microsoft YaHei, Segoe UI Emoji", 20, 0);
     check(chain != NULL, "create fallback chain");
     if (!chain) return 1;
     for (unsigned s = 0; s < 4; ++s) {
@@ -1538,7 +1538,7 @@ int main(int argc, char **argv)
     HBITMAP bitmap = CreateCompatibleBitmap(screen, 400, 160);
     HGDIOBJ previous = SelectObject(memory, bitmap);
     presentation_variants(chain,memory);
-    termole_gdi_renderer *fallback=termole_gdi_create(L"TermoleMissingFont",20,0);
+    termole_gdi_renderer *fallback=termole_gdi_create(L"TermenMissingFont",20,0);
     check(fallback && termole_gdi_cell_width(fallback)==termole_gdi_cell_width(chain) &&
           termole_gdi_cell_height(fallback)==termole_gdi_cell_height(chain),"missing family default grid");
     if (fallback) presentation_variants(fallback,memory);
@@ -1565,7 +1565,7 @@ int main(int argc, char **argv)
     /* With Cascadia absent the first usable family can be proportional.
        The width of M would give YaHei a 26 px cell instead of 16 px. */
     termole_gdi_renderer *proportional = termole_gdi_create(
-        L"TermoleMissingFont, Microsoft YaHei, Consolas",16.0*120/72,0);
+        L"TermenMissingFont, Microsoft YaHei, Consolas",16.0*120/72,0);
     check(proportional != NULL,"create proportional fallback chain");
     if (proportional && !wcscmp(termole_gdi_family(proportional,'0',0),L"Microsoft YaHei"))
         check(termole_gdi_cell_width(proportional)==16,"YaHei fallback uses digit advance");

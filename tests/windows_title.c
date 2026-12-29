@@ -22,7 +22,7 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
     GetWindowThreadProcessId(hwnd, &pid);
     if (pid != p->pid) return TRUE;
     wchar_t cls[64];
-    if (!GetClassNameW(hwnd, cls, 64) || wcscmp(cls, L"TermoleCGui")) return TRUE;
+    if (!GetClassNameW(hwnd, cls, 64) || wcscmp(cls, L"TermenCGui")) return TRUE;
     p->window = hwnd;
     GetWindowTextW(hwnd, p->title, 256);
     RECT r;
@@ -44,7 +44,7 @@ static BOOL CALLBACK locate(HWND hwnd, LPARAM data)
 
 static int check_edges(HWND window,int cols,int rows,int mode,int fullscreen,int border)
 {
-    HWND view = FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    HWND view = FindWindowExW(window,NULL,L"TermenViewWindow",NULL);
     RECT r;
     if (!view || !GetClientRect(view,&r)) return 0;
     int dpi=GetDpiForWindow(view), w=r.right, h=r.bottom;
@@ -263,7 +263,7 @@ static int mouse_pixels(HWND view,RECT r,int cw,int ch,COLORREF expected,int pha
 
 static int send_mouse_phase(HWND window,int phase)
 {
-    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    HWND view=FindWindowExW(window,NULL,L"TermenViewWindow",NULL);
     RECT r;
     if (!view || !GetClientRect(view,&r) || r.right<80 || r.bottom<24) return 0;
     int cw=r.right/80,ch=r.bottom/24;
@@ -395,7 +395,7 @@ done:
 static HANDLE fetch_event(DWORD pid,const wchar_t *phase,int create)
 {
     wchar_t name[80];
-    swprintf(name,ARRAYSIZE(name),L"Local\\Termole.Fetch.%lu.%ls",pid,phase);
+    swprintf(name,ARRAYSIZE(name),L"Local\\Termen.Fetch.%lu.%ls",pid,phase);
     if (!create) return OpenEventW(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,name);
     HANDLE event=CreateEventW(NULL,TRUE,FALSE,name);
     if (event && GetLastError()==ERROR_ALREADY_EXISTS) {
@@ -434,7 +434,7 @@ static int run_fastfetch(DWORD parent)
 
 static int check_fastfetch(HWND window,int mono)
 {
-    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    HWND view=FindWindowExW(window,NULL,L"TermenViewWindow",NULL);
     RECT r;
     if (!view || !GetClientRect(view,&r)) return 0;
     int pad=MulDiv(8,GetDpiForWindow(view),96);
@@ -481,7 +481,7 @@ static int check_fastfetch(HWND window,int mono)
 static int custom_bar(HWND window,int phase)
 {
     RECT area,child;
-    HWND view=FindWindowExW(window,NULL,L"TermoleViewWindow",NULL);
+    HWND view=FindWindowExW(window,NULL,L"TermenViewWindow",NULL);
     if (!view || !GetClientRect(window,&area) || !GetWindowRect(view,&child)) return 0;
     POINT origin={0};
     ClientToScreen(window,&origin);
@@ -715,7 +715,7 @@ int main(int argc, char **argv)
         }
         if (sixel) {
             if (!p.window || samples) continue;
-            HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+            HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
             if (!view) continue;
             int pad=MulDiv(8,GetDpiForWindow(view),96);
             HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
@@ -753,7 +753,7 @@ int main(int argc, char **argv)
                 last_style=actual_style;
             }
             if (samples==changed && samples<2 && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
-                HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
                 int cols,rows;
                 if (!view || swscanf(p.title,L"Mode %dx%d",&cols,&rows)!=2 ||
                     !check_edges(p.window,cols,rows,1,full,0)) continue;
@@ -784,11 +784,11 @@ int main(int argc, char **argv)
                 if (!!(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION)==undecorated) break;
                 if (++changed==1) {
                     if (full) {
-                        HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                        HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
                         PostMessageW(view,WM_KEYDOWN,VK_F9,1);
                         PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
                     } else if (keyboard_mode) {
-                        HWND view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+                        HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
                         PostMessageW(view,WM_KEYDOWN,VK_F8,1);
                         PostMessageW(view,WM_KEYUP,VK_F8,1L<<30);
                         for (int i=0;i<100 && !IsIconic(p.window);i++) Sleep(10);
@@ -836,7 +836,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (!wcscmp(p.title, L"NestedProgram")) ++changed;
-        if (!wcscmp(p.title, L"Termole configuration test")) ++samples;
+        if (!wcscmp(p.title, L"Termen configuration test")) ++samples;
     }
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);

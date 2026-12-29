@@ -322,10 +322,10 @@ int main(int argc,char **argv)
     window_class.cbSize = sizeof(window_class);
     window_class.lpfnWndProc = parent_proc;
     window_class.hInstance = GetModuleHandleW(NULL);
-    window_class.lpszClassName = L"TermoleCViewParent";
+    window_class.lpszClassName = L"TermenCViewParent";
     RegisterClassExW(&window_class);
 
-    HWND parent = CreateWindowExW(0, L"TermoleCViewParent", L"CView probe", WS_POPUP,
+    HWND parent = CreateWindowExW(0, L"TermenCViewParent", L"CView probe", WS_POPUP,
                                   0, 0, 640, 400, NULL, NULL, GetModuleHandleW(NULL), NULL);
     check(parent != NULL, "parent window");
 

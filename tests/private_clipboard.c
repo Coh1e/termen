@@ -46,7 +46,7 @@ static DWORD WINAPI probe(void *unused)
     (void)unused;
     if (!SetThreadDesktop(desktop) || !isolated()) return 2;
     WNDCLASSW cls={.lpfnWndProc=owner,.hInstance=GetModuleHandleW(NULL),
-                   .lpszClassName=L"TermolePrivateOwner"};
+                   .lpszClassName=L"TermenPrivateOwner"};
     if (!RegisterClassW(&cls)) return 3;
     HWND hwnd=CreateWindowW(cls.lpszClassName,L"",WS_POPUP,0,0,1,1,NULL,NULL,cls.hInstance,NULL);
     DWORD result=4;
@@ -86,7 +86,7 @@ int main(void)
     HWINSTA original=GetProcessWindowStation();
     if (!original) return 1;
     wchar_t name[80];
-    swprintf(name,80,L"TermoleTest-%lu-%llu",GetCurrentProcessId(),GetTickCount64());
+    swprintf(name,80,L"TermenTest-%lu-%llu",GetCurrentProcessId(),GetTickCount64());
     station=CreateWindowStationW(name,CWF_CREATE_ONLY,WINSTA_CREATEDESKTOP |
         WINSTA_ACCESSCLIPBOARD | WINSTA_READATTRIBUTES | WINSTA_ACCESSGLOBALATOMS,NULL);
     if (!station) {

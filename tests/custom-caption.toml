@@ -5,7 +5,7 @@ font = "Consolas:pixelsize=16"
 pad = "1x3x6x8"
 
 [csd]
-font = "TermoleMissing:size=20, Segoe UI:pixelsize=48:weight=bold"
+font = "TermenMissing:size=20, Segoe UI:pixelsize=48:weight=bold"
 size = 20
 button-width = 16
 border-width = 2

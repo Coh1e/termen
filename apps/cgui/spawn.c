@@ -201,7 +201,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     }
 #ifdef _WIN32
     (void)children;
-    wchar_t exe[32768],line[32768]=L"termole.exe";
+    wchar_t exe[32768],line[32768]=L"termen.exe";
     DWORD n=GetModuleFileNameW(NULL,exe,ARRAYSIZE(exe));
     if (!n || n>=ARRAYSIZE(exe) || !append_path(line,L"--config",config) ||
         !append_path(line,L"--script",script) || !append_path(line,L"-D",directory) ||
@@ -229,7 +229,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #endif
     char **args=calloc(13+2*cfg->override_count,sizeof *args);
     if (!args) return false;
-    args[0]="termole";
+    args[0]="termen";
     int n=1;
     if (config) { args[n++]="--config"; args[n++]=(char *)config; }
     if (script) { args[n++]="--script"; args[n++]=(char *)script; }

@@ -7,7 +7,7 @@ function(check name flag source status expected)
     message(SEND_ERROR "${name}: status ${code}, stdout [${out}], stderr [${err}], expected [${expected}]")
   endif()
 endfunction()
-set(prefix "termole: ScriptEvaluation")
+set(prefix "termen: ScriptEvaluation")
 check(reject -C [=[throw new Error('配置\n错误\x1b[31m');]=] 230 "${prefix}: 配置 错误 [31m\n")
 check(detached --check-config [=[Promise.resolve().then(() => { throw new Error('detached failure'); });]=]
   230 "${prefix}: detached failure\n")
@@ -30,5 +30,5 @@ if (!globalThis.loaded) throw Error('valid import failed');]=] 0 "")
 check(static -C [=[import './插件.js\u0000.other';]=] 230 "${prefix}: NUL in module specifier\n")
 check(valid -C [=[function check(x) { return typeof x === 'boolean'; }
 if (!check(true) || check('false')) throw Error('typeof');
-termole.set('key-bindings.clipboard-copy','Control+Shift+v');]=] 0 ""
+termen.set('key-bindings.clipboard-copy','Control+Shift+v');]=] 0 ""
   --override=key-bindings.clipboard-paste=F9 -o resize-by-cells=no --override scrollback.lines=42 -o colors.background=123456)

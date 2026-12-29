@@ -50,7 +50,7 @@ static int client(void)
         if (c!=*p) return 256+(unsigned char)c;
     }
     char path[80];
-    snprintf(path,sizeof path,"termole-notice-%u.done",id);
+    snprintf(path,sizeof path,"termen-notice-%u.done",id);
     for (int i=0;i<200;++i) {
         FILE *file=fopen(path,"rb");
         if (file) {
@@ -74,9 +74,9 @@ int main(int argc,char **argv)
         unsigned id;
         CHECK(sscanf(argv[2],"%u",&id)==1);
         char path[80];
-        snprintf(path,sizeof path,"termole-notice-%u.done",id);
+        snprintf(path,sizeof path,"termen-notice-%u.done",id);
         char saved[80],icon[1024];
-        snprintf(saved,sizeof saved,"termole-notice-%u.path",id);
+        snprintf(saved,sizeof saved,"termen-notice-%u.path",id);
         FILE *record=fopen(saved,"r");
         CHECK(record && fgets(icon,sizeof icon,record) && !fclose(record) && !remove(saved));
         CHECK(!fopen(icon,"rb") && errno==ENOENT);
@@ -93,7 +93,7 @@ int main(int argc,char **argv)
         CHECK(png && fread(bytes,1,sizeof bytes,png)==86 && !fclose(png));
         CHECK(!memcmp(bytes,"\x89PNG\r\n\x1a\n",8) && !memcmp(bytes+78,"IEND",4));
         char path[80];
-        snprintf(path,sizeof path,"termole-notice-%s.path",argv[2]+11);
+        snprintf(path,sizeof path,"termen-notice-%s.path",argv[2]+11);
         FILE *record=fopen(path,"wx");
         CHECK(record && fputs(argv[8],record)>=0 && !fclose(record));
         CHECK(getenv("TERMOLE_HELPER_ENV") && !strcmp(getenv("TERMOLE_HELPER_ENV"),"test"));
@@ -149,7 +149,7 @@ int main(int argc,char **argv)
         "${urgency} ${muted} ${sound-name} ${expire-time} ${window-title} ${icon} ${app-id}"));
     CHECK(notice_expand(&cmd,&cfg,&m,"Window title","icon file",0,false));
     const char *expected[]={"tool","--button","default:Activate","--button","1:Open","--button","2:中文",
-        "job","critical","false","dialog-warning","-1","Window title","icon file","Termole"};
+        "job","critical","false","dialog-warning","-1","Window title","icon file","Termen"};
     for (unsigned i=0;i<sizeof expected/sizeof *expected;++i)
         CHECK(cmd.argv[i] && !strcmp(cmd.argv[i],expected[i]));
     CHECK(!cmd.argv[sizeof expected/sizeof *expected]);

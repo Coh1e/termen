@@ -128,7 +128,7 @@ try {
     auto ready=[&] {
         published=announcement.publish(target,pid);
         if (!published) {
-            std::fputs("termole: CreatePidFile\n",stderr);
+            std::fputs("termen: CreatePidFile\n",stderr);
             stopping=true;
         }
     };
@@ -149,7 +149,7 @@ try {
     };
     if (!termole::ipc::run_local_listener(termole::ipc::host_endpoint(pid),accept,stopping,ready,error,true)) {
         stopping=true;
-        std::fprintf(stderr,"termole: server: %s\n",error.c_str());
+        std::fprintf(stderr,"termen: server: %s\n",error.c_str());
         return 1;
     }
     return published ? 0 : 1;

@@ -47,7 +47,7 @@ static void open_terminal(posix_view *v,bell_state *bell,const cli_options *opti
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
     if (!spawn_terminal(bell,&options->config,uri,options->path,command ? NULL : options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,command))
-        app_log(APP_ERROR,"termole: cannot open new terminal\n");
+        app_log(APP_ERROR,"termen: cannot open new terminal\n");
 }
 
 typedef void (*notice_handler)(void *,const termole_shell_batch *,int);
@@ -72,5 +72,5 @@ static unsigned posix_tick(script_host *host,script_window *endpoint,posix_view 
 static void posix_emit(script_host *host,posix_view *v,const char *name,int cols,int rows)
 {
     (void)v;
-    if (!script_queue(host,name,cols,rows)) app_log(APP_WARNING,"termole: cannot queue script event\n");
+    if (!script_queue(host,name,cols,rows)) app_log(APP_WARNING,"termen: cannot queue script event\n");
 }

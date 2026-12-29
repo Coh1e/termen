@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TERMOLE_CVIEW_CLASS L"TermoleViewWindow"
+#define TERMOLE_CVIEW_CLASS L"TermenViewWindow"
 #define TERMOLE_CVIEW_TIMER 1
 #define TERMOLE_EDGE_TIMER 2
 
@@ -1303,8 +1303,8 @@ static void paint(termole_cview* view, HWND target, HDC hdc,bool incremental)
     bool inline_paste=view->paste.text && !view->paste.osc52_target && !view->dialog;
     if (view->standalone_effect && view->paste_indicator!=inline_paste) {
         HWND root=GetAncestor(view->window,GA_ROOT);
-        if (inline_paste) SetPropW(root,L"Termole.Confirmation",(HANDLE)4);
-        else RemovePropW(root,L"Termole.Confirmation");
+        if (inline_paste) SetPropW(root,L"Termen.Confirmation",(HANDLE)4);
+        else RemovePropW(root,L"Termen.Confirmation");
         view->paste_indicator=inline_paste;
     }
     if (incremental) termole_gdi_update(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
@@ -1651,7 +1651,7 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     }
     case WM_NCDESTROY:
         if (view) {
-            if (view->paste_indicator) RemovePropW(GetAncestor(window,GA_ROOT),L"Termole.Confirmation");
+            if (view->paste_indicator) RemovePropW(GetAncestor(window,GA_ROOT),L"Termen.Confirmation");
             termole_view_notify(view->session,window,VIEW_DETACH);
             view->window=NULL;
             SetWindowLongPtrW(window,GWLP_USERDATA,0);

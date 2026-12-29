@@ -218,7 +218,7 @@ int main(int argc,char **argv)
     CHECK(argc==2 || visible || recovery);
     if (visible && !sandbox()) return 125;
     D3D_DRIVER_TYPE driver=!strcmp(argv[1],"warp") ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
-    HWND window=CreateWindowW(L"STATIC",L"Termole glyph probe",WS_POPUP,
+    HWND window=CreateWindowW(L"STATIC",L"Termen glyph probe",WS_POPUP,
                               0,0,320,180,NULL,NULL,GetModuleHandleW(NULL),NULL);
     CHECK(window);
     win_surface surface={0};

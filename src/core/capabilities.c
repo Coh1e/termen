@@ -2,7 +2,7 @@
 #include "gui/keyboard.h"
 #include <string.h>
 
-// Termole v0.2.9 terminal descriptions. Parameterized strings are returned
+// Termen v0.2.9 terminal descriptions. Parameterized strings are returned
 // literally for the client to expand, never executed by the query handler.
 static const struct { const char *name, *value; } fixed[] = {
 #if defined(_WIN32)
@@ -161,7 +161,7 @@ static const struct { const char *name, *value; } fixed[] = {
     {"vpa", "\033[%i%p1%dd"},
     {"xenl", ""},
     {"xm", "\033[<%i%p3%d;%p1%d;%p2%d;%?%p4%tM%em%;"},
-    {"xr", "\033P>\\|Termole\\([0-9]+\\.[0-9]+\\.[0-9]+\\)\033\\\\"},
+    {"xr", "\033P>\\|Termen\\([0-9]+\\.[0-9]+\\.[0-9]+\\)\033\\\\"},
 };
 
 static int modified_key(const char *name, unsigned *mods)

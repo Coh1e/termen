@@ -42,7 +42,7 @@ static const startup_config defaults = {
     .long_press_delay = 400,
     .scroll_multiplier = 3,
     .selection_target = TERMOLE_SELECTION_PRIMARY,
-    .title = "Termole", .columns = 80, .rows = 24,
+    .title = "Termen", .columns = 80, .rows = 24,
     .foreground = 0xcccccc, .background = 0x0c0c0c
 };
 
@@ -570,7 +570,7 @@ bool config_valid_settings(const startup_config *cfg)
     grid_layout checked;
     if (!grid_scale(cfg->layout,96,&checked)) return false;
     if (cfg->render_upper_ns && cfg->render_lower_ns>=cfg->render_upper_ns) {
-        app_log(APP_ERROR,"termole: delayed-render-lower must be below delayed-render-upper when enabled\n");
+        app_log(APP_ERROR,"termen: delayed-render-lower must be below delayed-render-upper when enabled\n");
         return false;
     }
     for (unsigned i=0;i<cfg->rules.count;i++)
@@ -584,13 +584,13 @@ bool config_valid_shortcuts(const startup_config *cfg)
         const mouse_binding *b=&cfg->mouse.entries[i];
         if (termole_regex_action(b->action) && !regex_bound_valid(&cfg->rules,b->action)) return false;
         if (b->mods&cfg->mouse.reserved) {
-            app_log(APP_ERROR,"termole: reserved mouse modifier\n");
+            app_log(APP_ERROR,"termen: reserved mouse modifier\n");
             return false;
         }
         for (unsigned j=0;j<i;++j) {
             const mouse_binding *other=&cfg->mouse.entries[j];
             if (b->button==other->button && b->mods==other->mods && b->count==other->count) {
-                app_log(APP_ERROR,"termole: duplicate mouse binding\n");
+                app_log(APP_ERROR,"termen: duplicate mouse binding\n");
                 return false;
             }
         }
@@ -600,7 +600,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
         if (!a) continue;
         if (termole_regex_action(a) && !regex_bound_valid(&cfg->rules,a)) return false;
         if (!termole_target_action(a) && (a & (a-1))) {
-            app_log(APP_ERROR,"termole: conflicting key bindings\n");
+            app_log(APP_ERROR,"termen: conflicting key bindings\n");
             return false;
         }
     }
@@ -608,7 +608,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
     for (unsigned i=0;i<keys->modes.count;++i) {
         const termole_mode_binding *b=&keys->modes.bindings[i];
         if (termole_mode_lookup(keys,b->op>=MODE_URL_CANCEL,b->key,b->mods)<0) {
-            app_log(APP_ERROR,"termole: conflicting modal key bindings\n");
+            app_log(APP_ERROR,"termen: conflicting modal key bindings\n");
             return false;
         }
     }
@@ -616,7 +616,7 @@ bool config_valid_shortcuts(const startup_config *cfg)
         const termole_text_binding *b=&keys->text[i];
         if (termole_bound_action(keys,b->key,b->mods) ||
             termole_shortcut(keys,b->key,b->mods)!=TERMOLE_TEXT_ACTION+i) {
-            app_log(APP_ERROR,"termole: conflicting text binding\n");
+            app_log(APP_ERROR,"termen: conflicting text binding\n");
             return false;
         }
     }
@@ -1444,7 +1444,7 @@ static bool include_path(config_loader *loader, const char *text, unsigned depth
     bool ok = file && load_file(loader, file, path, depth);
     if (file) fclose(file);
     free(path);
-    if (!ok) app_log(APP_ERROR,"termole: cannot include %s\n", text);
+    if (!ok) app_log(APP_ERROR,"termen: cannot include %s\n", text);
     return ok;
 }
 
@@ -1458,20 +1458,20 @@ static bool collect(config_loader *loader, const char *bytes, size_t length, uns
 {
     if (length > FILE_LIMIT || loader->bytes + length > 8 * FILE_LIMIT ||
         loader->files >= MAX_FILES || depth >= MAX_DEPTH) {
-        app_log(APP_ERROR,"termole: configuration import limit exceeded\n");
+        app_log(APP_ERROR,"termen: configuration import limit exceeded\n");
         return false;
     }
     ++loader->files;
     loader->bytes += length;
     toml_result_t result = toml_parse(bytes, (int)length);
     if (!result.ok) {
-        app_log(APP_ERROR,"termole: TOML: %s\n", result.errmsg);
+        app_log(APP_ERROR,"termen: TOML: %s\n", result.errmsg);
         toml_free(result);
         return false;
     }
     if (toml_seek(result.toptab,"main.initial-window-size-chars").type!=TOML_UNKNOWN &&
         toml_seek(result.toptab,"main.initial-window-size-pixels").type!=TOML_UNKNOWN) {
-        app_log(APP_ERROR,"termole: conflicting initial window sizes\n");
+        app_log(APP_ERROR,"termen: conflicting initial window sizes\n");
         toml_free(result);
         return false;
     }
@@ -1485,7 +1485,7 @@ static bool collect(config_loader *loader, const char *bytes, size_t length, uns
     if (choice.type != TOML_UNKNOWN) {
         if (choice.type != TOML_STRING || strlen(choice.u.s) != (size_t)choice.u.str.len ||
             (strcmp(choice.u.s, "dark") && strcmp(choice.u.s, "light"))) {
-            app_log(APP_ERROR,"termole: invalid main.initial-color-theme\n");
+            app_log(APP_ERROR,"termen: invalid main.initial-color-theme\n");
             ok = false;
         } else loader->theme = !strcmp(choice.u.s, "light") ? "colors-light" : "colors-dark";
     }
@@ -1501,7 +1501,7 @@ static bool load_file(config_loader *loader, FILE *file, const config_char *path
     if (path && !name) return false;
     for (unsigned i = 0; name && i < depth; ++i) {
         if (loader->active[i] && !strcmp(name, loader->active[i])) {
-            app_log(APP_ERROR,"termole: configuration include cycle\n");
+            app_log(APP_ERROR,"termen: configuration include cycle\n");
             free(name);
             return false;
         }
@@ -1570,7 +1570,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
              strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
              strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
              strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
-            app_log(APP_ERROR,"termole: unsupported configuration section '%s'\n", section);
+            app_log(APP_ERROR,"termen: unsupported configuration section '%s'\n", section);
             ok = false;
             break;
         }
@@ -1579,7 +1579,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                 const char *key=table.u.tab.key[j];
                 if (strlen(key)!=(size_t)table.u.tab.len[j] ||
                     !confirmation_path(next,source,key,table.u.tab.value[j])) {
-                    app_log(APP_ERROR,"termole: invalid tui.%s path\n",key);
+                    app_log(APP_ERROR,"termen: invalid tui.%s path\n",key);
                     return false;
                 }
             }
@@ -1662,7 +1662,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                         else next->render_upper_ns=(uint32_t)ns;
                         continue;
                     }
-                    app_log(APP_ERROR,"termole: %s must be an integer from 0 to 16666666 ns\n",key);
+                    app_log(APP_ERROR,"termen: %s must be an integer from 0 to 16666666 ns\n",key);
                     return false;
                 }
                 if (!strcmp(section,"tweak") && !strcmp(key,"box-drawing-base-thickness")) {
@@ -1689,7 +1689,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                         next->scrollback_lines = (uint32_t)n;
                         continue;
                     }
-                    app_log(APP_ERROR,"termole: scrollback.lines must be an unsigned 32-bit whole number\n");
+                    app_log(APP_ERROR,"termen: scrollback.lines must be an unsigned 32-bit whole number\n");
                     ok = false;
                     break;
                 }
@@ -1700,7 +1700,7 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                         next->scroll_multiplier = (float)n;
                         continue;
                     }
-                    app_log(APP_ERROR,"termole: scrollback.multiplier must be a number from 0 to 1000\n");
+                    app_log(APP_ERROR,"termen: scrollback.multiplier must be a number from 0 to 1000\n");
                     ok = false;
                     break;
                 }
@@ -1732,10 +1732,10 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
                 // Boolean options have no value parser. A boolean that no
                 // handler accepts is not a supported switch for this section.
                 if (reloading && val.type==TOML_BOOLEAN)
-                    app_log(APP_ERROR,"termole: reload failed (UnknownSetting)\n");
+                    app_log(APP_ERROR,"termen: reload failed (UnknownSetting)\n");
                 else if (reloading && !strcmp(section,"url") && !strcmp(key,"launch"))
-                    app_log(APP_ERROR,"termole: reload failed (InvalidCommand)\n");
-                else app_log(APP_ERROR,"termole: invalid or unsupported option %s.%s\n", section, key);
+                    app_log(APP_ERROR,"termen: reload failed (InvalidCommand)\n");
+                else app_log(APP_ERROR,"termen: invalid or unsupported option %s.%s\n", section, key);
                 ok = false;
                 break;
             }
@@ -1811,7 +1811,7 @@ static int read_path(const config_char *path, bool optional, startup_config *out
 #endif
     if (!file) {
         if (optional && errno == ENOENT) return 0;
-        perror("termole: configuration");
+        perror("termen: configuration");
         return -1;
     }
     bool ok = read_config(file, path, NULL, out,reloading);
@@ -1837,13 +1837,19 @@ static bool load_settings(const config_char *path, startup_config *out,bool relo
 {
     if (path) return read_path(path, false, out,reloading) == 1;
     const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
-    const config_char *suffix = PATH_TEXT("/termole/termole.toml");
+    const config_char *legacy = PATH_TEXT("/termole/termole.toml");
+    const config_char *suffix = PATH_TEXT("/termen/termen.toml");
     if (!config_path_absolute(root)) {
         root = path_env(PATH_TEXT("HOME"));
         if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
-        suffix = PATH_TEXT("/.config/termole/termole.toml");
+        legacy = PATH_TEXT("/.config/termole/termole.toml");
+        suffix = PATH_TEXT("/.config/termen/termen.toml");
     }
     int result = read_default(root, suffix, out,reloading);
+#ifdef _WIN32
+    if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termen/termen.toml", out,reloading);
+#endif
+    if (!result) result = read_default(root, legacy, out,reloading);
 #ifdef _WIN32
     if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termole/termole.toml", out,reloading);
 #endif
@@ -1907,7 +1913,7 @@ bool config_resolve_directory(startup_config *cfg)
     cfg->directory_pending=false;
     return true;
 invalid:
-    app_log(APP_ERROR,"termole: invalid working directory\n");
+    app_log(APP_ERROR,"termen: invalid working directory\n");
     return false;
 }
 
@@ -2040,7 +2046,7 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
     startup_config candidate;
     if (!load_settings(path,&candidate,previous!=NULL)) return false;
     if (previous && previous->file_loaded && !candidate.file_loaded) {
-        app_log(APP_ERROR,"termole: configuration disappeared, keeping previous settings\n");
+        app_log(APP_ERROR,"termen: configuration disappeared, keeping previous settings\n");
         return false;
     }
     // A hosted session inherits its caller's directory even without a script.
@@ -2054,7 +2060,7 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
     script_host *loaded=NULL;
     if (script && !script_load_candidate(active,script,&candidate,&loaded,previous!=NULL)) return false;
     if (!script_can_transfer(active,host ? loaded : NULL)) {
-        app_log(APP_ERROR,"termole: cannot reload without a script context while Pipe tasks are active\n");
+        app_log(APP_ERROR,"termen: cannot reload without a script context while Pipe tasks are active\n");
         script_close(loaded);
         return false;
     }
@@ -2062,7 +2068,7 @@ bool config_prepare_options(const config_char *path, const config_char *script, 
     candidate.override_count=count;
     for (size_t i=0;i<count;++i) {
         if (!override_item(&candidate,items[i])) {
-            app_log(APP_ERROR,"termole: invalid override #%zu\n",i+1);
+            app_log(APP_ERROR,"termen: invalid override #%zu\n",i+1);
             script_close(loaded);
             return false;
         }

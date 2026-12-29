@@ -98,7 +98,7 @@ const char *script_replace_file(const char *path,const char *bytes,size_t size)
     const char *slash=strrchr(path,'/');
     if (!slash || !slash[1]) return "InvalidFilePath";
     size_t dir=(size_t)(slash+1-path);
-    const char suffix[]=".termole-XXXXXX";
+    const char suffix[]=".termen-XXXXXX";
     char *temp=malloc(dir+sizeof suffix);
     if (!temp) return "OutOfMemory";
     memcpy(temp,path,dir);

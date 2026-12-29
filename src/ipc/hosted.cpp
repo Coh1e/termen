@@ -336,7 +336,7 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         if (!std::filesystem::path(directory).is_absolute()) return;
         offset+=client_base_tag.size()+TextView(directory).size()+1;
     }
-    std::vector<Text> args{ARG("termole")};
+    std::vector<Text> args{ARG("termen")};
     while (offset<data.size()) {
         if (args.size()>=4096) return;
         args.emplace_back(data.data()+offset);
@@ -376,7 +376,7 @@ int launch(int argc,share_char **argv,bool local=false)
 {
     // Report only local argument errors. A launched child may also exit with 2.
     auto invalid=[local]() {
-        if (!local) std::fputs("Usage: termole --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [OPTIONS] -- PROGRAM [ARGS...]\n",stderr);
+        if (!local) std::fputs("Usage: termen --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [OPTIONS] -- PROGRAM [ARGS...]\n",stderr);
         return 2;
     };
     if (argc<2) return invalid();

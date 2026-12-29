@@ -1,5 +1,5 @@
 // Reuse the v0.1.1 launcher probes and their helper entry points. The old
-// standalone detach and console rejection cases use Termole's current policy.
+// standalone detach and console rejection cases use Termen's current policy.
 #define wmain original_launcher_main
 #include "launcher_streams.inc"
 #undef wmain

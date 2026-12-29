@@ -6,7 +6,7 @@
 int main(void)
 {
     if (!GetEnvironmentVariableW(L"TERMOLE_CHECK_LEASE",NULL,0)) {
-        fprintf(stderr,"Run termole_check instead of windows_input_batch directly\n");
+        fprintf(stderr,"Run termen_check instead of windows_input_batch directly\n");
         return 1;
     }
     SetEnvironmentVariableW(L"TERMOLE_TEST_DESKTOP",NULL);

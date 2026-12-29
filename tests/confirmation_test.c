@@ -57,7 +57,7 @@ int main(void)
             "let data=''; stdin.onData(s=>data+=s); stdin.onEnd(()=>{"
             "const r=JSON.parse(data);"
             "if(r.type!=='%s'||!r.title||r.preview!=='%s'||r.lines!==%d||r.bytes!==%d||"
-            "typeof termole!=='undefined'||globalThis.used) exit(1);"
+            "typeof termen!=='undefined'||globalThis.used) exit(1);"
             "globalThis.used=true; exit(0)})",
             names[i],empty ? "" : "␛[31m中\\nB␇",empty ? 0 : 2,empty ? 0 : 15);
         CHECK(!run(script,i,empty ? "do not disclose" : "\033[31m中\r\nB\a",1));

@@ -125,7 +125,7 @@ static void reap_launchers(bell_state *state,bool closing)
             continue;
         }
         if (wait==WAIT_OBJECT_0 && GetExitCodeProcess(child->process,&code) && code)
-            app_log(APP_WARNING,"termole: pipe process exited (%lu)\n",(unsigned long)code);
+            app_log(APP_WARNING,"termen: pipe process exited (%lu)\n",(unsigned long)code);
         *slot=child->next;
         CloseHandle(child->process);
         free(child);
@@ -168,7 +168,7 @@ void bell_reap(bell_state *state)
         int status=0;
         pid_t result=waitpid(child->pid,&status,WNOHANG);
         if (result==child->pid && child->report_exit && WIFEXITED(status) && WEXITSTATUS(status))
-            app_log(APP_WARNING,"termole: pipe process exited (%d)\n",WEXITSTATUS(status));
+            app_log(APP_WARNING,"termen: pipe process exited (%d)\n",WEXITSTATUS(status));
         if (result==child->pid || (result<0 && errno==ECHILD)) {
             *slot=child->next;
             free(child);
@@ -325,7 +325,7 @@ bool notice_start(notice_helper *h,const startup_config *cfg,const termole_notif
     }
 #endif
     launch_free(&cmd);
-    if (!h->active) app_log(APP_WARNING,"termole: cannot start notification command\n");
+    if (!h->active) app_log(APP_WARNING,"termen: cannot start notification command\n");
     return h->active;
 }
 
@@ -435,5 +435,5 @@ void bell_dispatch(bell_state *state,const startup_config *cfg,unsigned effects)
     bell_reap(state);
     pipe_jobs_reap(&state->pipes,false);
     if ((effects&BELL_COMMAND) && !launch(state,cfg->bell_command))
-        app_log(APP_WARNING,"termole: failed to launch bell.command\n");
+        app_log(APP_WARNING,"termen: failed to launch bell.command\n");
 }

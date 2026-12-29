@@ -187,7 +187,7 @@ static int standalone(const wchar_t *app,const wchar_t *work,const wchar_t *scri
     int ok=0;
     HWND view=NULL;
     HANDLE job=NULL;
-    swprintf(title,80,L"Termole fzf %lu",GetCurrentProcessId());
+    swprintf(title,80,L"Termen fzf %lu",GetCurrentProcessId());
     swprintf(config,MAX_PATH,L"%ls\\isolated.toml",work);
     swprintf(result,MAX_PATH,L"%ls\\choice.txt",work);
     FILE *file=_wfopen(config,L"wb");
@@ -211,7 +211,7 @@ static int standalone(const wchar_t *app,const wchar_t *work,const wchar_t *scri
         HWND parent=FindWindowW(NULL,title);
         DWORD pid=0;
         if (parent && IsWindowVisible(parent)) GetWindowThreadProcessId(parent,&pid);
-        if (pid==pi.dwProcessId) view=FindWindowExW(parent,NULL,L"TermoleViewWindow",NULL);
+        if (pid==pi.dwProcessId) view=FindWindowExW(parent,NULL,L"TermenViewWindow",NULL);
     }
     REQUIRE(view && wait_capture(view,"fz-app-main.bmp",MAIN,0,0));
     PostMessageW(view,WM_KEYDOWN,VK_RETURN,0x1c0001);
@@ -281,7 +281,7 @@ int wmain(int argc,wchar_t **argv)
     SetEnvironmentVariableW(L"FZF_DEFAULT_OPTS_FILE",NULL);
     DWORD n=GetTempPathW(MAX_PATH,dir);
     REQUIRE(n && n<MAX_PATH-48);
-    REQUIRE(swprintf(work,MAX_PATH,L"%lstermole-fzf-%lu",dir,GetCurrentProcessId())>0);
+    REQUIRE(swprintf(work,MAX_PATH,L"%lstermen-fzf-%lu",dir,GetCurrentProcessId())>0);
     REQUIRE(CreateDirectoryW(work,NULL));
     created=1;
     REQUIRE(swprintf(script,MAX_PATH,L"%ls\\run.cmd",work)>0);
@@ -322,7 +322,7 @@ int wmain(int argc,wchar_t **argv)
     opts.rows=20;
     REQUIRE(!termole_session_create(&opts,&s));
     if (embedded) {
-        parent=CreateWindowExW(0,L"STATIC",L"Termole fzf",WS_POPUP,0,0,900,600,
+        parent=CreateWindowExW(0,L"STATIC",L"Termen fzf",WS_POPUP,0,0,900,600,
                                NULL,NULL,GetModuleHandleW(NULL),NULL);
         termole_cview_options vo=TERMOLE_CVIEW_OPTIONS_INIT;
         vo.style.unfocused_cursor=1;

@@ -2,10 +2,10 @@ add_executable(legacy_report "${TERMOLE_LEGACY_TEST_ROOT}/tests/cli_report_helpe
 if(MINGW)
   target_link_options(legacy_report PRIVATE -municode)
 endif()
-add_test(NAME t13_cli_applet COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+add_test(NAME t13_cli_applet COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termen>"
   "-DHELPER=$<TARGET_FILE:legacy_report>" "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/legacy-cli-applet"
   -P "${TERMOLE_LEGACY_TEST_ROOT}/tests/run_cli_applet.cmake")
-add_test(NAME t14_cli_config COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+add_test(NAME t14_cli_config COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termen>"
   "-DHELPER=$<TARGET_FILE:legacy_report>" "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/legacy-cli-config"
   -P "${TERMOLE_LEGACY_TEST_ROOT}/tests/run_cli_config.cmake")
 set_tests_properties(t13_cli_applet t14_cli_config PROPERTIES TIMEOUT 100 LABELS desktop)
@@ -82,7 +82,7 @@ target_link_libraries(legacy_launcher_streams PRIVATE gdi32 user32)
 if(MINGW)
   target_link_options(legacy_launcher_streams PRIVATE -municode)
 endif()
-add_test(NAME t26_launcher_streams COMMAND legacy_launcher_streams $<TARGET_FILE:termole>
+add_test(NAME t26_launcher_streams COMMAND legacy_launcher_streams $<TARGET_FILE:termen>
   $<TARGET_FILE:legacy_report> "${CMAKE_CURRENT_BINARY_DIR}/legacy-launcher")
 set_tests_properties(t26_launcher_streams PROPERTIES TIMEOUT 120 LABELS desktop RUN_SERIAL TRUE)
 
@@ -94,7 +94,7 @@ if(MINGW)
   target_link_options(legacy_pipe_helper PRIVATE -municode)
   target_link_options(legacy_pipe_e2e PRIVATE -municode)
 endif()
-add_test(NAME t25_pipe_e2e COMMAND legacy_pipe_e2e $<TARGET_FILE:termole>
+add_test(NAME t25_pipe_e2e COMMAND legacy_pipe_e2e $<TARGET_FILE:termen>
   $<TARGET_FILE:legacy_pipe_helper> "${CMAKE_CURRENT_BINARY_DIR}/legacy-pipe-e2e")
 set_tests_properties(t25_pipe_e2e PROPERTIES TIMEOUT 120 LABELS desktop)
 
@@ -123,7 +123,7 @@ add_test(NAME cgui_smoke COMMAND legacy_cgui --smoke)
 add_test(NAME t01_host_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:legacy_host>"
   "-DRESULT=${CMAKE_CURRENT_BINARY_DIR}/host-smoke.txt" -P "${old}/tests/run_smoke.cmake")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/smoke-empty.toml" "[main]\n")
-add_test(NAME t01_standalone_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termole>"
+add_test(NAME t01_standalone_smoke COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:termen>"
   "-DAPP_ARGS=--gui -c smoke-empty.toml --script \"${CMAKE_CURRENT_SOURCE_DIR}/tests/standalone_smoke.js\""
   "-DRESULT=${CMAKE_CURRENT_BINARY_DIR}/standalone-smoke.txt" -P "${old}/tests/run_smoke.cmake")
 set_tests_properties(cgui_smoke t01_host_smoke t01_standalone_smoke PROPERTIES TIMEOUT 55 LABELS desktop)
@@ -155,6 +155,6 @@ if(MINGW AND TERMOLE_TEST_WINDOWS_SANDBOX)
   add_test(NAME windows_legacy_input COMMAND "${TERMOLE_PWSH}" -NoProfile -File
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_input.ps1"
     -Probe $<TARGET_FILE:legacy_input_view> -Child $<TARGET_FILE:legacy_input_child>
-    -App $<TARGET_FILE:termole> -Capture "${old}/scripts/capture-window.ps1")
+    -App $<TARGET_FILE:termen> -Capture "${old}/scripts/capture-window.ps1")
   set_tests_properties(windows_legacy_input PROPERTIES RUN_SERIAL TRUE TIMEOUT 720 LABELS desktop)
 endif()

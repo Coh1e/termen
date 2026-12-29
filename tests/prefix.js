@@ -1,1 +1,1 @@
-export const prefix = "Termole";
+export const prefix = "Termen";

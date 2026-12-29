@@ -429,7 +429,7 @@ static void collect_time(void *context,const char *line,size_t bytes)
     int *count=context;
     double us;
     int end=0;
-    if (sscanf(line,"termole: frame rendered in %lf us\n%n",&us,&end)==1 &&
+    if (sscanf(line,"termen: frame rendered in %lf us\n%n",&us,&end)==1 &&
         us>=0 && end==(int)bytes) ++*count;
 }
 

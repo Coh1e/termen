@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Termole VERSION 0.3.1 LANGUAGES C CXX)
+project(Termen VERSION 0.3.1 LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 20)
@@ -128,18 +128,18 @@ if(BUILD_TESTING AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
   if(EXISTS "${ancestor}/.git")
     set(test_workspace "${ancestor}")
   endif()
-  add_executable(termole_check tests/test_runner.cpp)
-  target_compile_definitions(termole_check PRIVATE
+  add_executable(termen_check tests/test_runner.cpp)
+  target_compile_definitions(termen_check PRIVATE
     CHECK_ROOT="${test_workspace}" CHECK_BUILD="${CMAKE_BINARY_DIR}"
     CHECK_CTEST="${CMAKE_CTEST_COMMAND}" CHECK_CMAKE="${CMAKE_COMMAND}")
   if(WIN32)
-    target_link_libraries(termole_check PRIVATE user32)
+    target_link_libraries(termen_check PRIVATE user32)
     if(MINGW)
-      target_link_options(termole_check PRIVATE -municode)
+      target_link_options(termen_check PRIVATE -municode)
     endif()
   endif()
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/test-access-$<CONFIG>.cmake"
-    CONTENT "set(runner [==[$<TARGET_FILE:termole_check>]==])\ninclude([==[${CMAKE_SOURCE_DIR}/tests/test_access.cmake]==])\n")
+    CONTENT "set(runner [==[$<TARGET_FILE:termen_check>]==])\ninclude([==[${CMAKE_SOURCE_DIR}/tests/test_access.cmake]==])\n")
   if(CMAKE_CONFIGURATION_TYPES)
     file(WRITE "${CMAKE_BINARY_DIR}/test-access.cmake"
       "include(\"${CMAKE_BINARY_DIR}/test-access-\${CTEST_CONFIGURATION_TYPE}.cmake\")\n")
@@ -286,8 +286,8 @@ if(WIN32)
     target_sources(termole_pty INTERFACE "${conpty_rc}")
   endif()
   target_sources(termole_pty PRIVATE src/platform/conpty_runtime.cpp)
-  add_executable(termole apps/cgui/main.c apps/cgui/tray.c)
-  target_link_libraries(termole PRIVATE termole_session termole_gdi imm32 shell32 uuid)
+  add_executable(termen apps/cgui/main.c apps/cgui/tray.c)
+  target_link_libraries(termen PRIVATE termole_session termole_gdi imm32 shell32 uuid)
   if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-file-name=default-manifest.o
       OUTPUT_VARIABLE default_manifest OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -295,22 +295,22 @@ if(WIN32)
   if(EXISTS "${default_manifest}")
     # GCC automatically links default-manifest.o. Supply our own resource
     # object in that slot so the PE contains exactly one process manifest.
-    set(resource_dir "${CMAKE_CURRENT_BINARY_DIR}/termole-resources")
+    set(resource_dir "${CMAKE_CURRENT_BINARY_DIR}/termen-resources")
     set(resource "${resource_dir}/default-manifest.o")
     add_custom_command(OUTPUT "${resource}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${resource_dir}"
-      COMMAND "${CMAKE_RC_COMPILER}" -O coff -i termole.rc -o "${resource}"
+      COMMAND "${CMAKE_RC_COMPILER}" -O coff -i termen.rc -o "${resource}"
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src"
-      DEPENDS src/termole.rc src/termole.ico src/termole.manifest VERBATIM)
+      DEPENDS src/termen.rc src/termen.ico src/termen.manifest VERBATIM)
     add_custom_target(termole_resources DEPENDS "${resource}")
-    add_dependencies(termole termole_resources)
-    set_property(TARGET termole APPEND PROPERTY LINK_DEPENDS "${resource}")
-    target_link_options(termole PRIVATE "-B${resource_dir}/")
+    add_dependencies(termen termole_resources)
+    set_property(TARGET termen APPEND PROPERTY LINK_DEPENDS "${resource}")
+    target_link_options(termen PRIVATE "-B${resource_dir}/")
   else()
-    target_sources(termole PRIVATE src/termole.rc)
+    target_sources(termen PRIVATE src/termen.rc)
   endif()
   if(MINGW)
-    target_link_options(termole PRIVATE -municode)
+    target_link_options(termen PRIVATE -municode)
   endif()
 else()
   add_library(termole_posix_pty STATIC src/platform/posix_pty.c)
@@ -395,7 +395,7 @@ if(BUILD_TESTING)
     add_test(NAME windows_queued_input COMMAND windows_shell window-input)
     set_tests_properties(windows_queued_input PROPERTIES TIMEOUT 15 LABELS application)
     add_test(NAME windows_launch_retry COMMAND windows_shell retry)
-    add_test(NAME windows_log_color COMMAND windows_shell log $<TARGET_FILE:termole>
+    add_test(NAME windows_log_color COMMAND windows_shell log $<TARGET_FILE:termen>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
     set_tests_properties(windows_log_color PROPERTIES TIMEOUT 20 LABELS application)
     set_tests_properties(windows_interactive_conpty windows_launch_retry PROPERTIES TIMEOUT 15 LABELS application)
@@ -423,22 +423,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_target_properties(HarfBuzz::HarfBuzz PROPERTIES IMPORTED_LOCATION "${HARFBUZZ_LIBRARY}"
     INTERFACE_INCLUDE_DIRECTORIES "${HARFBUZZ_INCLUDE_DIR}")
   find_package(Fontconfig REQUIRED)
-  add_executable(termole apps/cgui/x11.c apps/cgui/x11_confirmation.c apps/cgui/ft_font.c apps/cgui/desktop.c)
-  target_link_libraries(termole PRIVATE ${CMAKE_DL_LIBS})
+  add_executable(termen apps/cgui/x11.c apps/cgui/x11_confirmation.c apps/cgui/ft_font.c apps/cgui/desktop.c)
+  target_link_libraries(termen PRIVATE ${CMAKE_DL_LIBS})
   if(BUILD_TESTING)
     add_executable(ft_font_test tests/ft_font_test.c apps/cgui/ft_font.c)
     target_include_directories(ft_font_test PRIVATE apps/cgui src)
     target_link_libraries(ft_font_test PRIVATE termole_core termole_config Freetype::Freetype Fontconfig::Fontconfig HarfBuzz::HarfBuzz)
     add_test(NAME ft_font COMMAND ft_font_test)
   endif()
-  target_link_libraries(termole PRIVATE termole_session X11::X11 PkgConfig::XKBCOMMON Freetype::Freetype Fontconfig::Fontconfig HarfBuzz::HarfBuzz)
+  target_link_libraries(termen PRIVATE termole_session X11::X11 PkgConfig::XKBCOMMON Freetype::Freetype Fontconfig::Fontconfig HarfBuzz::HarfBuzz)
   if(TARGET X11::Xrender)
-    target_link_libraries(termole PRIVATE X11::Xrender)
-    target_compile_definitions(termole PRIVATE TERMOLE_XRENDER)
+    target_link_libraries(termen PRIVATE X11::Xrender)
+    target_compile_definitions(termen PRIVATE TERMOLE_XRENDER)
   endif()
   if(TARGET X11::Xrandr)
-    target_link_libraries(termole PRIVATE X11::Xrandr)
-    target_compile_definitions(termole PRIVATE TERMOLE_XRANDR)
+    target_link_libraries(termen PRIVATE X11::Xrandr)
+    target_compile_definitions(termen PRIVATE TERMOLE_XRANDR)
   endif()
 endif()
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -449,7 +449,7 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(termole_gl PUBLIC src ${GL_HEADERS})
     target_compile_definitions(termole_gl PUBLIC TERMOLE_GPU_GLYPHS=1)
     target_link_libraries(termole_gl PUBLIC termole_core X11::X11 ${GL_LIBRARY})
-    target_link_libraries(termole PRIVATE termole_gl)
+    target_link_libraries(termen PRIVATE termole_gl)
     if(TERMOLE_GL_PROBE)
       target_compile_definitions(termole_gl PUBLIC TERMOLE_GL_PROBE=1)
     endif()
@@ -473,58 +473,58 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_executable(x11_wm tests/x11_wm.c)
       target_link_libraries(x11_wm PRIVATE X11::X11)
       add_test(NAME x11_window_manager COMMAND ${XVFB_RUN} -a sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11_wm.sh"
-        "${TERMOLE_FLUXBOX}" $<TARGET_FILE:termole> $<TARGET_FILE:x11_wm> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml")
+        "${TERMOLE_FLUXBOX}" $<TARGET_FILE:termen> $<TARGET_FILE:x11_wm> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml")
       set_tests_properties(x11_window_manager PROPERTIES TIMEOUT 30 LABELS desktop)
     endif()
     add_executable(x11_child tests/x11_child.c)
     target_link_libraries(x11_child PRIVATE X11::X11)
-    add_test(NAME x11_fetch_replay COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_fetch_replay COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.toml" -e $<TARGET_FILE:x11_child> fetch-replay)
     set_tests_properties(x11_fetch_replay PROPERTIES TIMEOUT 10 LABELS desktop)
-    add_test(NAME x11_sixel COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_sixel COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> sixel)
     set_tests_properties(x11_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
-    add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -e $<TARGET_FILE:x11_child> padding)
-    add_test(NAME x11_border COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_border COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" -o csd.border-width=3 -o csd.border-color=112233 -e $<TARGET_FILE:x11_child> border)
-    add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/padding.toml" --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-pixels.js"
       -e $<TARGET_FILE:x11_child> client)
-    add_test(NAME x11_fullscreen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_fullscreen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" -e $<TARGET_FILE:x11_child> fullscreen)
-    add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -e $<TARGET_FILE:x11_child> maximized)
-    add_test(NAME x11_hidden COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_hidden COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.hide-when-maximized=true -e $<TARGET_FILE:x11_child> hidden)
-    add_test(NAME x11_undecorated COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_undecorated COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" --maximized -o csd.preferred=none -e $<TARGET_FILE:x11_child> undecorated)
     set_tests_properties(x11_padding x11_border x11_client_size x11_fullscreen x11_maximized x11_hidden x11_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
-    add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termole>
+    add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
     set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
     find_program(XCOMPMGR xcompmgr)
     if(TARGET X11::Xrender AND XCOMPMGR)
       add_test(NAME x11_opacity COMMAND ${XVFB_RUN} -a sh -ec
         [=["$1" -n & manager=$!; trap 'kill "$manager" 2>/dev/null || true' EXIT; shift; sleep 0.2; "$@"]=]
-        sh "${XCOMPMGR}" $<TARGET_FILE:termole> -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml"
+        sh "${XCOMPMGR}" $<TARGET_FILE:termen> -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml"
         -o colors.alpha=0.5 -o colors.alpha-mode=matching -o colors.blur=yes -e $<TARGET_FILE:x11_child> opacity)
       set_tests_properties(x11_opacity PROPERTIES TIMEOUT 12 LABELS desktop)
     endif()
-    add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child>)
-    add_test(NAME x11_legacy_render COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_legacy_render COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child> legacy-render)
     set_tests_properties(x11_legacy_render PROPERTIES TIMEOUT 15 LABELS visual)
-    add_test(NAME x11_damage COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_damage COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_child> damage)
     set_tests_properties(x11_damage PROPERTIES TIMEOUT 15 LABELS visual)
-    add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" -e $<TARGET_FILE:x11_child> locked)
-    add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js" -e $<TARGET_FILE:x11_child> timer)
-    add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/before-script.toml"
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js" -e $<TARGET_FILE:x11_child>)
     add_executable(x11_selection tests/x11_selection.c)
@@ -539,12 +539,12 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       endif()
       file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml"
         "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='primary'\n[colors]\nscrollback-indicator='ffffff 0a821e'\nbackground='123456'\n[tui]\npaste='${dialog_script}'\n")
-      add_test(NAME x11_${mode} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      add_test(NAME x11_${mode} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
         -c "${CMAKE_CURRENT_BINARY_DIR}/${mode}.toml" -e $<TARGET_FILE:x11_selection> ${mode})
       set_tests_properties(x11_${mode} PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     endforeach()
     add_test(NAME x11_dialog_close COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_selection>
-      close-owner $<TARGET_FILE:termole> "${CMAKE_CURRENT_BINARY_DIR}/dialog.toml")
+      close-owner $<TARGET_FILE:termen> "${CMAKE_CURRENT_BINARY_DIR}/dialog.toml")
     set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml"
       "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${CMAKE_CURRENT_SOURCE_DIR}/examples/tui/paste.js'\n")
@@ -562,23 +562,23 @@ regex='rev:([0-9a-f]+)'
 [tui]
 command='regex-command.js'
 ]=])
-    add_test(NAME x11_regex COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_regex COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_BINARY_DIR}/regex-window.toml" -e $<TARGET_FILE:x11_selection> regex)
     set_tests_properties(x11_regex PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    add_test(NAME x11_osc52_dialog COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_osc52_dialog COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_BINARY_DIR}/osc-dialog.toml" -o security.osc52=enabled
       -e $<TARGET_FILE:x11_selection> osc52_dialog)
     set_tests_properties(x11_osc52_dialog PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    add_test(NAME x11_script_clipboard COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_script_clipboard COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
       --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11-clipboard.js"
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> script-clipboard)
     set_tests_properties(x11_script_clipboard PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> osc52)
     set_tests_properties(x11_osc52 PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection>)
     set_tests_properties(x11_selection PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     string(REPEAT "中" 60 long_commit)
@@ -586,7 +586,7 @@ command='regex-command.js'
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/search.compose"
       "<q> <x> : \"中\"\n<q> <y> : \"${long_commit}尾\"\n"
       "<q> <a> : \"${boundary_commit}ö\"\n<q> <b> : \"${boundary_commit}尾\"\n")
-    add_test(NAME x11_search_ime COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME x11_search_ime COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -e $<TARGET_FILE:x11_selection> search-ime)
     set_tests_properties(x11_search_ime PROPERTIES TIMEOUT 15 ENVIRONMENT
       "TERMOLE_TEST_PRIVATE_XVFB=1;LC_ALL=C.UTF-8;XMODIFIERS=@im=none;XCOMPOSEFILE=${CMAKE_CURRENT_BINARY_DIR}/search.compose")
@@ -602,7 +602,7 @@ command='regex-command.js'
       endif()
       file(GENERATE OUTPUT "${selection_config}" CONTENT
         "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='${target}'\n${paste_keys}")
-      add_test(NAME x11_target_${target} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+      add_test(NAME x11_target_${target} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
         -c "${selection_config}" -e $<TARGET_FILE:x11_selection> ${target})
       set_tests_properties(x11_target_${target} PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     endforeach()
@@ -612,36 +612,36 @@ command='regex-command.js'
     endif()
     target_link_libraries(x11_latency PRIVATE X11::X11)
     add_test(NAME x11_latency COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_latency>
-      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
     set_tests_properties(x11_latency PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_executable(x11_readline tests/x11_readline.c)
     target_link_libraries(x11_readline PRIVATE X11::X11)
     add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --raw)
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --raw)
     set_tests_properties(x11_keys PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/keys.compose"
       "<grave> <A> : \"aa\" A\n<grave> <B> : \"🙂\" B\n<grave> <C> : \"Z\" C\n")
     add_test(NAME x11_modified_compose COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --compose)
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --compose)
     set_tests_properties(x11_modified_compose PROPERTIES TIMEOUT 10 ENVIRONMENT
       "TERMOLE_TEST_PRIVATE_XVFB=1;LC_ALL=C.UTF-8;XMODIFIERS=@im=none;XCOMPOSEFILE=${CMAKE_CURRENT_BINARY_DIR}/keys.compose")
     find_program(SETXKBMAP setxkbmap)
     if(SETXKBMAP)
       add_test(NAME x11_layout COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -noreset"
         sh -ec [=["$1" -layout us,ru && shift && exec "$@"]=] sh "${SETXKBMAP}"
-        $<TARGET_FILE:x11_readline> $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --layout)
+        $<TARGET_FILE:x11_readline> $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --layout)
       set_tests_properties(x11_layout PROPERTIES TIMEOUT 10)
     endif()
     find_program(BASH_PROGRAM bash)
     if(BASH_PROGRAM)
       add_test(NAME x11_readline COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-        $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" "${BASH_PROGRAM}")
+        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" "${BASH_PROGRAM}")
       set_tests_properties(x11_readline PROPERTIES TIMEOUT 10)
     endif()
     find_program(ZSH_PROGRAM zsh)
     if(ZSH_PROGRAM)
       add_test(NAME x11_zsh_history COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-        $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" "${ZSH_PROGRAM}" --zsh)
+        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" "${ZSH_PROGRAM}" --zsh)
       set_tests_properties(x11_zsh_history PROPERTIES TIMEOUT 10)
     endif()
     add_executable(x11_reload tests/x11_reload.c)
@@ -651,14 +651,14 @@ command='regex-command.js'
       target_compile_definitions(x11_reload PRIVATE TEST_CURSOR_IMAGE=1)
     endif()
     add_test(NAME x11_physical_reload COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -dpi 192"
-      $<TARGET_FILE:x11_reload> $<TARGET_FILE:termole> dpi)
+      $<TARGET_FILE:x11_reload> $<TARGET_FILE:termen> dpi)
     set_tests_properties(x11_physical_reload PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_reload_window COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
-      $<TARGET_FILE:termole> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
     add_test(NAME x11_wheel_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
-      $<TARGET_FILE:termole> wheel)
+      $<TARGET_FILE:termen> wheel)
     add_test(NAME x11_overlay_palette COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
-      $<TARGET_FILE:termole> wheel)
+      $<TARGET_FILE:termen> wheel)
     set_tests_properties(x11_overlay_palette PROPERTIES TIMEOUT 15 ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=;TERMOLE_TEST_OSC_OVERLAYS=1")
     set_tests_properties(x11_wheel_reload PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=")
     find_program(DBUS_RUN_SESSION dbus-run-session)
@@ -670,14 +670,14 @@ command='regex-command.js'
       if(FCITX5_PROGRAM AND FCITX5_REMOTE AND XDOTOOL_PROGRAM AND FCITX5_PINYIN)
         add_test(NAME x11_pinyin COMMAND ${XVFB_RUN} -a ${DBUS_RUN_SESSION} --
           /usr/bin/python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11_pinyin.py" --isolated
-          $<TARGET_FILE:termole> "${FCITX5_PROGRAM}" "${FCITX5_REMOTE}" "${XDOTOOL_PROGRAM}")
+          $<TARGET_FILE:termen> "${FCITX5_PROGRAM}" "${FCITX5_REMOTE}" "${XDOTOOL_PROGRAM}")
         set_tests_properties(x11_pinyin PROPERTIES TIMEOUT 40 LABELS desktop)
       endif()
       execute_process(COMMAND /usr/bin/python3 -c "import dbus,gi;from gi.repository import GLib;import ctypes;ctypes.CDLL('libsystemd.so.0')"
                       RESULT_VARIABLE notice_dependencies ERROR_QUIET)
       if(notice_dependencies EQUAL 0)
         add_test(NAME x11_notification COMMAND ${DBUS_RUN_SESSION} -- ${XVFB_RUN} -a
-          /usr/bin/python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11_notification.py" $<TARGET_FILE:termole>)
+          /usr/bin/python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/x11_notification.py" $<TARGET_FILE:termen>)
         set_tests_properties(x11_notification PROPERTIES TIMEOUT 15)
       endif()
     endif()
@@ -690,15 +690,15 @@ if(APPLE)
   find_library(CORE_TEXT CoreText REQUIRED)
   find_library(CORE_GRAPHICS CoreGraphics REQUIRED)
   find_library(CORE_FOUNDATION CoreFoundation REQUIRED)
-  add_executable(termole apps/cgui/macos.c)
-  target_link_libraries(termole PRIVATE termole_session objc
+  add_executable(termen apps/cgui/macos.c)
+  target_link_libraries(termen PRIVATE termole_session objc
     ${APPKIT} ${CORE_TEXT} ${CORE_GRAPHICS} ${CORE_FOUNDATION})
 endif()
 
 
 add_library(termole_config STATIC src/gui/regex_rules.c apps/cgui/notice_file.c apps/cgui/notice_command.c apps/cgui/launch.c apps/cgui/pipe_job.c apps/cgui/http_task.c apps/cgui/spawn.c apps/cgui/bell.c apps/cgui/config.c apps/cgui/script.c apps/cgui/script_files.c apps/cgui/modules.c apps/cgui/module_url.c third_party/tomlc17/src/tomlc17.c)
 target_include_directories(termole_config PUBLIC apps/cgui include src PRIVATE third_party/tomlc17/src)
-target_link_libraries(termole PRIVATE termole_config)
+target_link_libraries(termen PRIVATE termole_config)
 if(BUILD_TESTING)
   if(WIN32 OR XVFB_RUN)
     add_executable(pipe_stream_test tests/pipe_stream.c)
@@ -709,7 +709,7 @@ if(BUILD_TESTING)
       target_link_libraries(pipe_stream_test PRIVATE X11::X11)
       set(pipe_display ${XVFB_RUN} -a)
     endif()
-    add_test(NAME pipe_stream COMMAND ${pipe_display} $<TARGET_FILE:pipe_stream_test> $<TARGET_FILE:termole>
+    add_test(NAME pipe_stream COMMAND ${pipe_display} $<TARGET_FILE:pipe_stream_test> $<TARGET_FILE:termen>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pipe_stream.js")
     set_tests_properties(pipe_stream PROPERTIES TIMEOUT 20 LABELS desktop)
   endif()
@@ -718,19 +718,19 @@ if(BUILD_TESTING)
   file(WRITE "${include_test_dir}/工作 目录/cwd.marker" "child")
   file(WRITE "${include_test_dir}/基本.toml" "[environment]\nFROM='base'\n[scrollback]\nmultiplier=3")
   file(WRITE "${include_test_dir}/directory.toml" "[main]\nworking-directory='src'\nterm='xterm-256color'\n[environment]\nTERMOLE_ENV_TEST='toml'\nCONFIG_VAR='中文=1'\nCONFIG_EMPTY=''\nSCRIPT_VAR='before'\n")
-  file(WRITE "${include_test_dir}/directory.js" "termole.set('main.working-directory','tests');\ntermole.set('environment.SCRIPT_VAR','after');\n")
+  file(WRITE "${include_test_dir}/directory.js" "termen.set('main.working-directory','tests');\ntermen.set('environment.SCRIPT_VAR','after');\n")
   if(WIN32)
-    add_test(NAME child_directory COMMAND windows_title $<TARGET_FILE:termole> directory.toml directory)
+    add_test(NAME child_directory COMMAND windows_title $<TARGET_FILE:termen> directory.toml directory)
     set_tests_properties(child_directory PROPERTIES LABELS desktop)
   elseif(XVFB_RUN)
-    add_test(NAME child_directory COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termole>
+    add_test(NAME child_directory COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
       -c directory.toml --script directory.js "--working-directory=工作 目录" --env TERMOLE_ENV_TEST=old --env "TERMOLE_ENV_TEST=中文 a=b"
       -e /bin/sh -c "test -f cwd.marker && test \"$TERMOLE_ENV_TEST\" = '中文 a=b' && test \"$CONFIG_VAR\" = '中文=1' && test \"\${CONFIG_EMPTY-unset}\" = '' && test \"$TERM\" = 'xterm-256color' && test \"$SCRIPT_VAR\" = 'after'")
   endif()
   if(TEST child_directory)
     set_tests_properties(child_directory PROPERTIES WORKING_DIRECTORY "${include_test_dir}" TIMEOUT 10)
   endif()
-  add_test(NAME invalid_directory COMMAND termole -C -c directory.toml --working-directory directory.toml)
+  add_test(NAME invalid_directory COMMAND termen -C -c directory.toml --working-directory directory.toml)
   set_tests_properties(invalid_directory PROPERTIES WORKING_DIRECTORY "${include_test_dir}" WILL_FAIL TRUE TIMEOUT 5)
   if(WIN32 OR XVFB_RUN)
     add_executable(login_probe tests/login_probe.c)
@@ -744,13 +744,13 @@ if(BUILD_TESTING)
     endif()
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discovery-test")
     add_test(NAME config_discovery COMMAND ${login_runner} "${CMAKE_COMMAND}"
-      "-Dexe=$<TARGET_FILE:termole>" "-Dprobe=$<TARGET_FILE:login_probe>"
+      "-Dexe=$<TARGET_FILE:termen>" "-Dprobe=$<TARGET_FILE:login_probe>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/config_discovery.cmake")
     set_tests_properties(config_discovery PROPERTIES TIMEOUT 100 LABELS desktop
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discovery-test")
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/login-test")
     add_test(NAME login_shell COMMAND ${login_runner} "${CMAKE_COMMAND}"
-      "-Dexe=$<TARGET_FILE:termole>" "-Dprobe=$<TARGET_FILE:login_probe>"
+      "-Dexe=$<TARGET_FILE:termen>" "-Dprobe=$<TARGET_FILE:login_probe>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/login_shell.cmake")
     set_tests_properties(login_shell PROPERTIES TIMEOUT 60 LABELS desktop
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/login-test")
@@ -760,18 +760,18 @@ if(BUILD_TESTING)
   add_test(NAME config_include COMMAND config_include)
   set_tests_properties(config_include PROPERTIES WORKING_DIRECTORY "${include_test_dir}"
     ENVIRONMENT "HOME=${include_test_dir}" TIMEOUT 15)
-  add_test(NAME config_cli COMMAND termole --check-config -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
-  add_test(NAME config_cli_app_id COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml"
-    -a Termole.One --class Termole.Two --app-id=Termole.Three --class=Termole.Four)
-  add_test(NAME config_cli_invalid_id COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --app-id "two words")
+  add_test(NAME config_cli COMMAND termen --check-config -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
+  add_test(NAME config_cli_app_id COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml"
+    -a Termen.One --class Termen.Two --app-id=Termen.Three --class=Termen.Four)
+  add_test(NAME config_cli_invalid_id COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --app-id "two words")
   set_tests_properties(config_cli_invalid_id PROPERTIES WILL_FAIL TRUE)
-  add_test(NAME config_cli_inactive COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/inactive.toml")
+  add_test(NAME config_cli_inactive COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/inactive.toml")
   set_tests_properties(config_cli_inactive PROPERTIES TIMEOUT 5
     FAIL_REGULAR_EXPRESSION "inactive option|invalid or unsupported")
-  add_test(NAME config_cli_invalid COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js")
-  add_test(NAME config_cli_pixels COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-pixels=1280x720)
-  add_test(NAME config_cli_chars COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-chars=80x24)
-  add_test(NAME config_cli_size_conflict COMMAND termole -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -w 720x400 -W 80x24)
+  add_test(NAME config_cli_invalid COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.js")
+  add_test(NAME config_cli_pixels COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-pixels=1280x720)
+  add_test(NAME config_cli_chars COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" --window-size-chars=80x24)
+  add_test(NAME config_cli_size_conflict COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" -w 720x400 -W 80x24)
   set_tests_properties(config_cli_invalid config_cli_size_conflict PROPERTIES WILL_FAIL TRUE)
   set_tests_properties(config_cli config_cli_invalid PROPERTIES TIMEOUT 5)
   add_executable(pipe_job_test tests/pipe_job_test.c)
@@ -796,7 +796,7 @@ command='"$<TARGET_FILE:notice_command_test>" --show ${title} ${body} ${replace-
 command-action-argument='${action-name}:${action-label}'
 close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
 ]=])
-    add_test(NAME notice_helper COMMAND ${notice_runner} $<TARGET_FILE:termole>
+    add_test(NAME notice_helper COMMAND ${notice_runner} $<TARGET_FILE:termen>
       -c "${CMAKE_CURRENT_BINARY_DIR}/notice-helper.toml" -e $<TARGET_FILE:notice_command_test> --client)
     set_tests_properties(notice_helper PROPERTIES TIMEOUT 12 LABELS desktop)
   endif()
@@ -817,7 +817,7 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
   file(WRITE "${module_fixture}/lib/theme.js"
     "if(import.meta.main!==false||!import.meta.url.endsWith('/lib/theme.js'))throw Error('nested');export {n} from '../value.js';")
   file(WRITE "${module_fixture}/lib/色 #%.js"
-    "if(termole.readTextFile(import.meta.dirname+'/配色.txt')!=='blue')throw Error('resource');export const location=import.meta;")
+    "if(termen.readTextFile(import.meta.dirname+'/配色.txt')!=='blue')throw Error('resource');export const location=import.meta;")
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-files/entry")
   configure_file(tests/script_files.js "${CMAKE_CURRENT_BINARY_DIR}/script-files/entry/init.js" COPYONLY)
   add_executable(script_files_test tests/script_files_test.c)
@@ -830,7 +830,7 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
   set_tests_properties(module_imports PROPERTIES TIMEOUT 12
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module-test")
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-diagnostics")
-  add_test(NAME script_diagnostics COMMAND "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE:termole>"
+  add_test(NAME script_diagnostics COMMAND "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE:termen>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/script_diagnostics.cmake")
   set_tests_properties(script_diagnostics PROPERTIES TIMEOUT 30
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script-diagnostics")
@@ -854,7 +854,7 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
     configure_file(tests/stream.js.in stream.js @ONLY)
     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/stream.toml" CONTENT "[main]\ninitial-window-size-chars='80x24'\n")
     add_executable(process_reload_test tests/process_reload.c)
-    add_dependencies(process_reload_test termole)
+    add_dependencies(process_reload_test termen)
     add_executable(transfer_test tests/transfer_test.c)
     target_link_libraries(transfer_test PRIVATE termole_config termole_core)
     add_dependencies(transfer_test process_reload_test)
@@ -862,11 +862,11 @@ close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
     add_test(NAME pending_alerts COMMAND transfer_test alerts)
     set_tests_properties(failed_transfer pending_alerts PROPERTIES TIMEOUT 12)
     if(WIN32)
-      add_test(NAME process_reload COMMAND process_reload_test driver $<TARGET_FILE:termole>)
-      add_test(NAME process_reload_shell COMMAND process_reload_test shell $<TARGET_FILE:termole>)
+      add_test(NAME process_reload COMMAND process_reload_test driver $<TARGET_FILE:termen>)
+      add_test(NAME process_reload_shell COMMAND process_reload_test shell $<TARGET_FILE:termen>)
     else()
-      add_test(NAME process_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> driver $<TARGET_FILE:termole>)
-      add_test(NAME process_reload_shell COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> shell $<TARGET_FILE:termole>)
+      add_test(NAME process_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> driver $<TARGET_FILE:termen>)
+      add_test(NAME process_reload_shell COMMAND ${XVFB_RUN} -a $<TARGET_FILE:process_reload_test> shell $<TARGET_FILE:termen>)
     endif()
     set_tests_properties(process_reload process_reload_shell PROPERTIES TIMEOUT 25 LABELS desktop
       ENVIRONMENT "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/empty-config;APPDATA=${CMAKE_CURRENT_BINARY_DIR}/empty-config")
@@ -979,9 +979,9 @@ int termole_context_job(JSContext *ctx, int discard)
     return 0;
 }
 ]=])
-file(CONFIGURE OUTPUT "${quickjs_dir}/termole-quickjs.c" CONTENT "@engine@" @ONLY)
+file(CONFIGURE OUTPUT "${quickjs_dir}/termen-quickjs.c" CONTENT "@engine@" @ONLY)
 add_library(termole_quickjs STATIC
-  "${quickjs_dir}/termole-quickjs.c"
+  "${quickjs_dir}/termen-quickjs.c"
   "${quickjs_dir}/dtoa.c"
   "${quickjs_dir}/libregexp.c")
 add_library(termole_unicode_tables STATIC
@@ -1016,9 +1016,9 @@ string(REPLACE "if (cptr1_start && cptr1_end) {"
 string(REPLACE "assert(val2 < s->capture_count);"
   "assert(val2 < s->capture_count);
                 if (termole_re_ere_refs(s->opaque)) break;" matcher "${matcher}")
-file(CONFIGURE OUTPUT "${quickjs_dir}/termole-regexp.c"
+file(CONFIGURE OUTPUT "${quickjs_dir}/termen-regexp.c"
   CONTENT "extern int termole_re_ere_refs(void *);\n@matcher@" @ONLY)
-add_library(termole_regex STATIC "${quickjs_dir}/termole-regexp.c"
+add_library(termole_regex STATIC "${quickjs_dir}/termen-regexp.c"
   src/core/regex.cpp src/core/regex_pattern.cpp)
 set_target_properties(termole_regex PROPERTIES C_EXTENSIONS ON)
 target_include_directories(termole_regex PRIVATE src)
@@ -1060,12 +1060,12 @@ foreach(notice IN ITEMS LICENSE third_party/tomlc17/LICENSE third_party/conpty/1
 endforeach()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/termole_licenses.h"
   CONTENT "${license_header}0};\n")
-target_include_directories(termole PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-target_compile_definitions(termole PRIVATE TERMOLE_VERSION="${PROJECT_VERSION}")
+target_include_directories(termen PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(termen PRIVATE TERMOLE_VERSION="${PROJECT_VERSION}")
 if(BUILD_TESTING)
-  add_test(NAME version COMMAND termole --version)
-  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Termole ${PROJECT_VERSION}")
-  add_test(NAME licenses COMMAND termole --licenses)
+  add_test(NAME version COMMAND termen --version)
+  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Termen ${PROJECT_VERSION}")
+  add_test(NAME licenses COMMAND termen --licenses)
   set_tests_properties(licenses PROPERTIES PASS_REGULAR_EXPRESSION "Fabrice Bellard")
 endif()
 
@@ -1073,9 +1073,9 @@ endif()
 if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"))
   set(asset_dir "${CMAKE_CURRENT_BINARY_DIR}/dist")
   if(WIN32)
-    set(asset_name "termole.exe")
+    set(asset_name "termen.exe")
   else()
-    set(asset_name "termole-linux-x86_64.tar.gz")
+    set(asset_name "termen-linux-x86_64.tar.gz")
   endif()
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/make-asset.cmake" CONTENT [=[
 cmake_minimum_required(VERSION 3.20)
@@ -1095,10 +1095,10 @@ message(STATUS "${asset}  SHA256 ${digest}")
 ]=])
   add_custom_target(release_artifact
     COMMAND "${CMAKE_COMMAND}" "-Dconfig=$<CONFIG>" "-Ddest=${asset_dir}" "-Dname=${asset_name}"
-      "-Dexe=$<TARGET_FILE_NAME:termole>" -P "${CMAKE_CURRENT_BINARY_DIR}/make-asset.cmake"
-    WORKING_DIRECTORY "$<TARGET_FILE_DIR:termole>"
+      "-Dexe=$<TARGET_FILE_NAME:termen>" -P "${CMAKE_CURRENT_BINARY_DIR}/make-asset.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:termen>"
     BYPRODUCTS "${asset_dir}/${asset_name}" "${asset_dir}/${asset_name}.sha256"
-    DEPENDS termole VERBATIM)
+    DEPENDS termen VERBATIM)
 endif()
 
 add_library(termole_tui STATIC apps/cgui/tui.c)
@@ -1137,7 +1137,7 @@ if(WIN32)
 else()
   target_sources(termole_share PRIVATE src/ipc/local_transport_posix.cpp)
 endif()
-target_link_libraries(termole PRIVATE termole_share)
+target_link_libraries(termen PRIVATE termole_share)
 if(BUILD_TESTING)
   add_executable(share_test tests/share_test.c)
   target_link_libraries(share_test PRIVATE termole_share)
@@ -1150,23 +1150,23 @@ if(BUILD_TESTING)
     if(TERMOLE_PWSH)
       add_test(NAME hosted_geometry COMMAND "${TERMOLE_PWSH}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -GeometryOnly
-        -Exe $<TARGET_FILE:termole> -WindowProbe $<TARGET_FILE:hosted_window>)
+        -Exe $<TARGET_FILE:termen> -WindowProbe $<TARGET_FILE:hosted_window>)
       set_tests_properties(hosted_geometry PROPERTIES TIMEOUT 110 LABELS desktop)
       add_test(NAME hosted_io COMMAND "${TERMOLE_PWSH}" -NoProfile -File
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termole>
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.ps1" -ConsoleProbe $<TARGET_FILE:windows_pty_contract> -Exe $<TARGET_FILE:termen>
         -WindowProbe $<TARGET_FILE:hosted_window> -LoginProbe $<TARGET_FILE:login_probe> -StreamProbe $<TARGET_FILE:process_reload_test>
         -StreamScript "${CMAKE_CURRENT_BINARY_DIR}/stream.js")
       add_test(NAME server_ready COMMAND "${TERMOLE_PWSH}" -NoProfile -File
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.ps1" -Exe $<TARGET_FILE:termole>)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.ps1" -Exe $<TARGET_FILE:termen>)
     endif()
   else()
     if(TARGET process_reload_test AND XVFB_RUN AND EXISTS "/usr/bin/python3")
       add_test(NAME hosted_io COMMAND ${XVFB_RUN} -a /usr/bin/python3
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.py" $<TARGET_FILE:termole> $<TARGET_FILE:hosted_window>
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hosted_io.py" $<TARGET_FILE:termen> $<TARGET_FILE:hosted_window>
         $<TARGET_FILE:process_reload_test> "${CMAKE_CURRENT_BINARY_DIR}/stream.js" $<TARGET_FILE:login_probe>)
     endif()
     add_test(NAME server_ready COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_ready.sh"
-      $<TARGET_FILE:termole>)
+      $<TARGET_FILE:termen>)
   endif()
   if(TEST hosted_io)
     add_executable(hosted_window tests/hosted_window.cpp)
@@ -1206,8 +1206,8 @@ if(BUILD_TESTING AND WIN32)
     "[window]\nwidth=1200\nheight=800\ncolumns=100\nrows=30\ntitle='Window Probe'\ncenter=true\ndecorations=false\nopacity=70\n")
   configure_file(examples/markdown-quote.js "${legacy_dir}/markdown-quote.js" COPYONLY)
   file(WRITE "${legacy_dir}/fail.js" [=[
-termole.registerCommand("Reject & preserve", () => {
-    termole.writeClipboard("partial");
+termen.registerCommand("Reject & preserve", () => {
+    termen.writeClipboard("partial");
     throw Error("rollback");
 });
 ]=])
@@ -1238,12 +1238,12 @@ args=[4]
   if(MINGW)
     target_link_options(legacy_window_test PRIVATE -municode)
   endif()
-  add_test(NAME windows_plugin_popup COMMAND legacy_window_test $<TARGET_FILE:termole> --popup)
+  add_test(NAME windows_plugin_popup COMMAND legacy_window_test $<TARGET_FILE:termen> --popup)
   set_tests_properties(windows_plugin_popup PROPERTIES TIMEOUT 15 WORKING_DIRECTORY "${legacy_dir}" LABELS desktop)
-  add_test(NAME legacy_window COMMAND legacy_window_test $<TARGET_FILE:termole>)
-  add_test(NAME cgui_product_smoke COMMAND termole --c-gui --smoke)
-  add_test(NAME cgui_product_options COMMAND termole --c-gui --smoke --title=C-GUI-Probe --width=900 --height=600 --font-size=24 --theme=light)
-  add_test(NAME cgui_product_program COMMAND termole --c-gui --smoke --program=cmd.exe -- /c echo C-GUI-PROBE)
+  add_test(NAME legacy_window COMMAND legacy_window_test $<TARGET_FILE:termen>)
+  add_test(NAME cgui_product_smoke COMMAND termen --c-gui --smoke)
+  add_test(NAME cgui_product_options COMMAND termen --c-gui --smoke --title=C-GUI-Probe --width=900 --height=600 --font-size=24 --theme=light)
+  add_test(NAME cgui_product_program COMMAND termen --c-gui --smoke --program=cmd.exe -- /c echo C-GUI-PROBE)
   set_tests_properties(legacy_window cgui_product_smoke cgui_product_options cgui_product_program
     PROPERTIES TIMEOUT 20 LABELS desktop WORKING_DIRECTORY "${legacy_dir}")
   add_executable(windows_opacity tests/windows_opacity.c)
@@ -1251,71 +1251,71 @@ args=[4]
   if(MINGW)
     target_link_options(windows_opacity PRIVATE -municode)
   endif()
-  add_test(NAME windows_opacity COMMAND windows_opacity $<TARGET_FILE:termole>
+  add_test(NAME windows_opacity COMMAND windows_opacity $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
-  termole_desktop_test(windows_composition windows_opacity desktop 25 $<TARGET_FILE:termole>
+  termole_desktop_test(windows_composition windows_opacity desktop 25 $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml")
   set_tests_properties(windows_opacity PROPERTIES TIMEOUT 25 RUN_SERIAL TRUE LABELS desktop)
   add_executable(windows_title tests/windows_title.c)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='1x3x16x18 center'\n")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/mouse-wire.toml" "[main]\nfont='Consolas:pixelsize=16'\npad='0x0'\nselection-target='none'\n")
-  add_test(NAME windows_mouse_wire COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_mouse_wire COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_BINARY_DIR}/mouse-wire.toml" mouse)
   set_tests_properties(windows_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
-  add_test(NAME windows_default_grid COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_default_grid COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_BINARY_DIR}/default-grid.toml" grid)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml" "[main]\nfont='Consolas:pixelsize=36'\n")
-  add_test(NAME windows_large_grid COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_large_grid COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml" large)
   add_test(NAME windows_oversize_grid COMMAND ${CMAKE_COMMAND}
-    "-DAPP=$<TARGET_FILE:termole>" "-DCONFIG=${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml"
+    "-DAPP=$<TARGET_FILE:termen>" "-DCONFIG=${CMAKE_CURRENT_BINARY_DIR}/large-grid.toml"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/oversize_grid.cmake")
   target_link_libraries(windows_title PRIVATE termole_gdi termole_session)
   add_test(NAME windows_host_mouse_wire COMMAND windows_title host-mouse)
   set_tests_properties(windows_host_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
-  add_test(NAME windows_client_size COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_client_size COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" client)
   file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edge_settings)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/depth-grid.toml" "${edge_settings}\n[tweak]\nsurface-bit-depth='10-bit'\n")
-  add_test(NAME windows_depth_grid COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_depth_grid COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_BINARY_DIR}/depth-grid.toml" edges)
   set_tests_properties(windows_depth_grid PROPERTIES TIMEOUT 15 LABELS desktop)
-  add_test(NAME windows_sixel COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_sixel COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" sixel "${CMAKE_CURRENT_SOURCE_DIR}/tests/sixel-window.js")
-  add_test(NAME windows_console_sixel COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_console_sixel COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" console-sixel)
   set_tests_properties(windows_sixel windows_console_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
   find_program(TERMOLE_FASTFETCH fastfetch)
   if(TERMOLE_FASTFETCH)
     foreach(mode fetch fetch-mono)
-      add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
+      add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termen>
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.toml" ${mode})
       set_tests_properties(windows_${mode} PROPERTIES TIMEOUT 12 LABELS desktop
         ENVIRONMENT "FETCH_EXE=${TERMOLE_FASTFETCH};FETCH_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/fastfetch.jsonc")
     endforeach()
   endif()
-  add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_grid_edges COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_edges.toml" edges)
-  add_test(NAME windows_custom_caption COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_custom_caption COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/custom-caption.toml" custom)
   set_tests_properties(windows_custom_caption PROPERTIES TIMEOUT 10 LABELS desktop)
   foreach(mode fullscreen maximized keyboard_mode caption hidden undecorated)
-    add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termole>
+    add_test(NAME windows_${mode} COMMAND windows_title $<TARGET_FILE:termen>
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-mode.toml" ${mode})
   endforeach()
   set_tests_properties(windows_default_grid windows_large_grid windows_grid_edges windows_client_size windows_fullscreen windows_maximized windows_keyboard_mode windows_caption windows_hidden windows_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
-  add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_script_timer COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" timer "${CMAKE_CURRENT_SOURCE_DIR}/tests/window-timer.js")
-  add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_dynamic_title COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/window.toml" dynamic)
-  add_test(NAME windows_locked_title COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_locked_title COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/locked.toml" locked)
-  add_test(NAME windows_cmd_quotes COMMAND windows_title $<TARGET_FILE:termole>
+  add_test(NAME windows_cmd_quotes COMMAND windows_title $<TARGET_FILE:termen>
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmd_quotes.toml" quotes)
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   set_tests_properties(windows_script_timer windows_dynamic_title windows_locked_title PROPERTIES TIMEOUT 10 LABELS desktop)
   add_executable(windows_input_batch tests/windows_input_batch.c)
-  add_dependencies(termole_check windows_input_batch)
+  add_dependencies(termen_check windows_input_batch)
   target_compile_definitions(windows_input_batch PRIVATE TERMOLE_CTEST_PATH=L"${CMAKE_CTEST_COMMAND}")
   target_link_libraries(windows_input_batch PRIVATE user32)
   add_test(NAME windows_regex COMMAND control_keys --regex)
@@ -1350,7 +1350,7 @@ args=[4]
   add_executable(windows_dialog tests/windows_dialog.c)
   target_link_libraries(windows_dialog PRIVATE termole_session termole_config)
   add_test(NAME windows_dialog COMMAND windows_dialog)
-  add_test(NAME windows_dialog_app COMMAND windows_dialog standalone $<TARGET_FILE:termole>)
+  add_test(NAME windows_dialog_app COMMAND windows_dialog standalone $<TARGET_FILE:termen>)
   set_tests_properties(windows_dialog windows_dialog_app PROPERTIES TIMEOUT 15 LABELS desktop)
   add_executable(windows_words tests/windows_words.c)
   target_link_libraries(windows_words PRIVATE termole_session termole_config)
@@ -1365,7 +1365,7 @@ args=[4]
       add_test(NAME windows_history_${shell}_exe COMMAND windows_clink --package ${shell}.exe)
       add_test(NAME windows_history_${shell}_exe_bound COMMAND windows_clink --package ${shell}.exe bound)
       set_tests_properties(windows_history_${shell}_exe windows_history_${shell}_exe_bound PROPERTIES
-        ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termole>" TIMEOUT 45 LABELS desktop)
+        ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termen>" TIMEOUT 45 LABELS desktop)
       add_test(NAME windows_history_${shell}_bound COMMAND windows_clink ${shell}.exe bound)
       add_test(NAME windows_history_${shell}_queued COMMAND windows_clink --queued ${shell}.exe)
       add_test(NAME windows_history_${shell}_queued_bound COMMAND windows_clink --queued ${shell}.exe bound)
@@ -1376,7 +1376,7 @@ args=[4]
   if(TERMOLE_CLINK)
     add_test(NAME windows_clink COMMAND windows_clink)
     add_test(NAME windows_clink_exe COMMAND windows_clink --package)
-    set_tests_properties(windows_clink_exe PROPERTIES ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termole>"
+    set_tests_properties(windows_clink_exe PROPERTIES ENVIRONMENT "TERMOLE_HISTORY_EXE=$<TARGET_FILE:termen>"
       TIMEOUT 35 LABELS desktop)
     add_test(NAME windows_clink_queued COMMAND windows_clink --queued)
     set_tests_properties(windows_clink windows_clink_queued PROPERTIES TIMEOUT 35 LABELS desktop)
@@ -1390,7 +1390,7 @@ args=[4]
     endif()
     add_test(NAME t06_fzf COMMAND windows_fzf "${TERMOLE_FZF}" session)
     add_test(NAME visual_fzf_interaction COMMAND windows_fzf "${TERMOLE_FZF}" view)
-    add_test(NAME visual_fzf_standalone COMMAND windows_fzf "${TERMOLE_FZF}" standalone $<TARGET_FILE:termole>)
+    add_test(NAME visual_fzf_standalone COMMAND windows_fzf "${TERMOLE_FZF}" standalone $<TARGET_FILE:termen>)
     set_tests_properties(t06_fzf visual_fzf_interaction visual_fzf_standalone PROPERTIES TIMEOUT 60)
     set_tests_properties(visual_fzf_interaction visual_fzf_standalone PROPERTIES LABELS desktop)
   endif()
@@ -1400,7 +1400,7 @@ args=[4]
     target_link_options(windows_latency PRIVATE -municode)
   endif()
   add_test(NAME visual_t21_latency COMMAND windows_latency embedded)
-  add_test(NAME visual_t21_latency-standalone COMMAND windows_latency $<TARGET_FILE:termole>)
+  add_test(NAME visual_t21_latency-standalone COMMAND windows_latency $<TARGET_FILE:termen>)
   set_tests_properties(visual_t21_latency visual_t21_latency-standalone
     PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS desktop)
   foreach(probe IN ITEMS cview_test control_keys)

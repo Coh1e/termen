@@ -531,7 +531,7 @@ static int wheel_probe(Display *d, Window win)
     XSetInputFocus(d,win,RevertToParent,CurrentTime);
     XSync(d,False);
     if (!sized_ink(d,win)) return 128;
-    fputs("\033]4;3;#17ac59;1;#7239ae\a\033[H\033]8;;https://termole.invalid\aLink\033]8;;\a\033[5n",stdout);
+    fputs("\033]4;3;#17ac59;1;#7239ae\a\033[H\033]8;;https://termen.invalid\aLink\033]8;;\a\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 114;
     if (!send_chord(d,win,XK_r,ControlMask|ShiftMask) || !wait_box(d,win,match) ||
@@ -563,12 +563,12 @@ static int wheel_probe(Display *d, Window win)
     if (!launcher_decision(d,win,dynamic,jump,0,0)) return 124;
     if (!launcher_decision(d,win,dynamic,jump,1,0)) return 128;
     if (!link_click(d,win,Button3) || !send_chord(d,win,XK_v,ControlMask|ShiftMask) ||
-        !expect_reply("https://termole.invalid")) return 125;
+        !expect_reply("https://termen.invalid")) return 125;
     fputs("\033[?1002l\033[?1006l\033[5n",stdout);
     fflush(stdout);
     if (!expect_reply("\033[0n")) return 127;
     if (!send_chord(d,win,XK_F9,0) || !wait_text(d,win,jump,60) ||
-        !send_chord(d,win,XK_a,ShiftMask) || !expect_reply("https://termole.invalid")) return 123;
+        !send_chord(d,win,XK_a,ShiftMask) || !expect_reply("https://termen.invalid")) return 123;
     if (XGetSelectionOwner(d,XInternAtom(d,"CLIPBOARD",False))!=win) return 122;
     fputs("\033[H\033[2K",stdout);
     fflush(stdout);
@@ -664,7 +664,7 @@ static int wait_class(Display *d,Window win,const char *expected)
     for (int attempt=0;attempt<100;++attempt) {
         XClassHint hint={0};
         if (XGetClassHint(d,win,&hint)) {
-            int ok=!strcmp(hint.res_name,"termole") && !strcmp(hint.res_class,expected);
+            int ok=!strcmp(hint.res_name,"termen") && !strcmp(hint.res_class,expected);
             XFree(hint.res_name);
             XFree(hint.res_class);
             if (ok) return 1;
@@ -733,14 +733,14 @@ static int probe(int wheel)
             seen = matches(d, win, pass ? "After" : "Before", pass ? 0x123456 : 0x080808);
         }
         if (!seen) return 4 + pass;
-        if (!wait_class(d,win,pass ? "Termole.Override" : "Termole.Start")) return 11;
-        printf("\033]176;%s\a",pass ? "" : "Termole.Override");
+        if (!wait_class(d,win,pass ? "Termen.Override" : "Termen.Start")) return 11;
+        printf("\033]176;%s\a",pass ? "" : "Termen.Override");
         fflush(stdout);
-        if (!wait_class(d,win,pass ? "Termole.After" : "Termole.Override")) return 12;
+        if (!wait_class(d,win,pass ? "Termen.After" : "Termen.Override")) return 12;
         if (!pass) {
-            if (!save("theme.js", "termole.set('main.app-id','Termole.After');termole.set('main.title','After');"
-                                  "termole.set('colors.background','123456');")) return 6;
-        } else if (!save("theme.js", "termole.set('main.title','Broken');throw Error('bad theme');"))
+            if (!save("theme.js", "termen.set('main.app-id','Termen.After');termen.set('main.title','After');"
+                                  "termen.set('colors.background','123456');")) return 6;
+        } else if (!save("theme.js", "termen.set('main.title','Broken');throw Error('bad theme');"))
             return 7;
         if (!reload(d,win,XK_F5)) return 8;
     }
@@ -757,7 +757,7 @@ static int probe(int wheel)
         int painted = XGetPixel(edge, 0, 0) == 0x123456;
         XDestroyImage(edge);
         if (painted && matches(d, win, "After", 0x123456)) {
-            if (!save("theme.js","termole.set('main.title','Cleared');termole.set('colors.background','123456');") ||
+            if (!save("theme.js","termen.set('main.title','Cleared');termen.set('colors.background','123456');") ||
                 !reload(d,win,XK_F5)) return 13;
             for (int j=0;j<100 && !matches(d,win,"Cleared",0x123456);++j)
                 nanosleep(&(struct timespec){0,20000000},NULL);
@@ -773,18 +773,18 @@ static int probe(int wheel)
 int main(int argc, char **argv)
 {
     if (argc==3 && !strcmp(argv[1],"--url-probe"))
-        return strcmp(argv[2],"https://termole.invalid") || !save("url.result",argv[2]);
+        return strcmp(argv[2],"https://termen.invalid") || !save("url.result",argv[2]);
     if (argc == 1) return probe(0);
     if (argc == 2 && !strcmp(argv[1],"wheel-child")) return probe(1);
     if (argc==2 && !strcmp(argv[1],"dpi-child")) return probe(2);
     int dpi=argc==3 && !strcmp(argv[2],"dpi");
     int wheel = argc == 3 && !strcmp(argv[2],"wheel");
-    char folder[] = "/tmp/termole-reload-XXXXXX";
+    char folder[] = "/tmp/termen-reload-XXXXXX";
     if (!mkdtemp(folder) || chdir(folder)) return 11;
     if (dpi && !dpi_config(0)) return 79;
     if (!save("app.js", "import './theme.js';") ||
-        !save("theme.js", "termole.set('main.app-id','Termole.Start');termole.set('main.title','Before');"
-                          "termole.set('colors.background','080808');")) return 12;
+        !save("theme.js", "termen.set('main.app-id','Termen.Start');termen.set('main.title','Before');"
+                          "termen.set('colors.background','080808');")) return 12;
     const char *overlay=getenv("TERMOLE_TEST_OSC_OVERLAYS") ? "" :
         "jump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\n"
         "search-box-no-match='ffffff ab2345'\nscrollback-indicator='ffffff ff00ff'\n";
@@ -797,26 +797,26 @@ int main(int argc, char **argv)
         if (size<0 || (size_t)size>=sizeof settings ||
             !save("launcher.js","let s='',ok=false;stdin.onData(x=>s+=x);stdin.onEnd(()=>{"
                   "let q=JSON.parse(s);if(q.type!=='launcher'||!q.preview.includes('--url-probe')||"
-                  "!q.preview.includes('https://termole.invalid'))exit(1)});"
+                  "!q.preview.includes('https://termen.invalid'))exit(1)});"
                   "tty.onKey(k=>{if(k==='Escape')exit(1);if(k==='Tab')ok=true;if(k==='Enter')exit(ok?0:1)})")) return 129;
         size+=snprintf(settings+size,sizeof settings-size,"\n[tui]\nlauncher='launcher.js'\n");
     }
     if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
     if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
     if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
-        "termole.on('commandStart',e=>{started=e.command==='echo ok'});"
-        "termole.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
-        "termole.on('bell',()=>{bell=true});"
-        "termole.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termole.send('Y')}"
-        "else if(e.title==='suppressed')termole.send('X');"
+        "termen.on('commandStart',e=>{started=e.command==='echo ok'});"
+        "termen.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
+        "termen.on('bell',()=>{bell=true});"
+        "termen.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termen.send('Y')}"
+        "else if(e.title==='suppressed')termen.send('X');"
         "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
-        "termole.bind('F6',()=>termole.selectBlock(4,22,5,22));termole.bind('F7',()=>termole.select());"
-        "termole.registerCommand('test.input',()=>termole.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
-        "termole.bind('Shift+Control+j',()=>termole.executeCommand('test.input'));"
-        "termole.set('cursor.blink',false);termole.on('reload',async e=>{await 0;"
-        "termole.selectBlock(2,3,0,3);const selected=termole.text('selected');termole.select();"
-        "if(e.cols>0 && e.rows>0 && selected==='dir' && termole.text().includes('dir/file:abc') && "
-        "termole.text('selected')===null)termole.send(termole.text('command-output'));else termole.send('!');});")) return 42;
+        "termen.bind('F6',()=>termen.selectBlock(4,22,5,22));termen.bind('F7',()=>termen.select());"
+        "termen.registerCommand('test.input',()=>termen.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
+        "termen.bind('Shift+Control+j',()=>termen.executeCommand('test.input'));"
+        "termen.set('cursor.blink',false);termen.on('reload',async e=>{await 0;"
+        "termen.selectBlock(2,3,0,3);const selected=termen.text('selected');termen.select();"
+        "if(e.cols>0 && e.rows>0 && selected==='dir' && termen.text().includes('dir/file:abc') && "
+        "termen.text('selected')===null)termen.send(termen.text('command-output'));else termen.send('!');});")) return 42;
     pid_t child = fork();
     if (child == 0) {
         if (dpi) execl(argv[1],argv[1],"-c","dpi.toml","-e",argv[0],"dpi-child",(char *)NULL);

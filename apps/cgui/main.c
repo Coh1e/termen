@@ -36,7 +36,7 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
     for (unsigned i=0;i<3;i++) {
         HRESULT hr=DwmSetWindowAttribute(window,attributes[i],&cfg->frame_colors[i],sizeof(COLORREF));
         if (FAILED(hr) && cfg->frame_colors[i]!=UINT32_MAX)
-            app_log(APP_WARNING,"termole: cannot set frame attribute %lu (0x%08lx)\n",attributes[i],(unsigned long)hr);
+            app_log(APP_WARNING,"termen: cannot set frame attribute %lu (0x%08lx)\n",attributes[i],(unsigned long)hr);
     }
 }
 enum { CLOSE_ON_EXIT, KEEP_FAILED, HOLD_OUTPUT };
@@ -51,7 +51,7 @@ static bool pipe_caller_gone(void)
 static bool open_url(void *context,const launch_command *cmd)
 {
     bool ok=launch_prepared(context,cmd);
-    if (!ok) app_log(APP_ERROR,"termole: cannot launch URL handler\n");
+    if (!ok) app_log(APP_ERROR,"termen: cannot launch URL handler\n");
     return ok;
 }
 
@@ -106,7 +106,7 @@ static bool approve_reload(void *context)
 
 static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
 {
-    if (!script_queue(host,event,cols,rows)) app_log(APP_WARNING,"termole: cannot queue script event\n");
+    if (!script_queue(host,event,cols,rows)) app_log(APP_WARNING,"termen: cannot queue script event\n");
 }
 
 static void env_text(const wchar_t* name, wchar_t* out, size_t capacity)
@@ -378,7 +378,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         }
         return 0;
     case WM_NCDESTROY: {
-        HICON icon=(HICON)RemovePropW(window,L"Termole.WindowIcon");
+        HICON icon=(HICON)RemovePropW(window,L"Termen.WindowIcon");
         LRESULT result=DefWindowProcW(window,message,wparam,lparam);
         if (icon) DestroyIcon(icon);
         return result;
@@ -386,7 +386,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_DESTROY:
         caption_release(&caption);
         caption.pressed=0;
-        if (GetPropW(window,L"Termole.AppId")) set_window_app_id(window,"");
+        if (GetPropW(window,L"Termen.AppId")) set_window_app_id(window,"");
         PostQuitMessage(0);
         return 0;
     default:
@@ -411,13 +411,16 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
+    window_class.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(100));
+    window_class.hIconSm = (HICON)LoadImageW(instance, MAKEINTRESOURCEW(100), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
     window_class.hCursor = LoadCursorW(NULL, IDC_IBEAM);
-    window_class.lpszClassName = L"TermoleCGui";
+    window_class.lpszClassName = L"TermenCGui";
     if (!RegisterClassExW(&window_class) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) return 1;
 
     wchar_t title[128];
     env_text(L"TERMOLE_CGUI_TITLE", title, sizeof(title) / sizeof(title[0]));
-    if (!title[0]) wcscpy(title, L"Termole");
+    if (!title[0]) wcscpy(title, L"Termen");
     int width = options->width ? options->width : env_int(L"TERMOLE_CGUI_WIDTH", 0);
     int height = options->height ? options->height : env_int(L"TERMOLE_CGUI_HEIGHT", 0);
     bool use_grid = options->config.has_size || (!width && !height);
@@ -428,15 +431,15 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     configure_frame(&options->config,options->borderless);
     fullscreen=(fullscreen_state){0};
     in_fullscreen=false;
-    HWND window = CreateWindowExW(0, L"TermoleCGui", options->title ? options->title : title,
+    HWND window = CreateWindowExW(0, L"TermenCGui", options->title ? options->title : title,
                                   options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                   CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
     if (!window) return 1;
     if (options->legacy.icon) {
         HICON icon=(HICON)LoadImageW(NULL,options->legacy.icon,IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE);
-        if (!icon || !SetPropW(window,L"Termole.WindowIcon",icon)) {
+        if (!icon || !SetPropW(window,L"Termen.WindowIcon",icon)) {
             if (icon) DestroyIcon(icon);
-            fputs("termole: cannot load --icon file\n",stderr);
+            fputs("termen: cannot load --icon file\n",stderr);
             DestroyWindow(window);
             return 2;
         }
@@ -446,7 +449,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     sync_frame(window,false);
     apply_native_frame(window,&options->config);
     if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
-        app_log(APP_ERROR,"termole: cannot set window app-id\n");
+        app_log(APP_ERROR,"termen: cannot set window app-id\n");
         DestroyWindow(window);
         return 1;
     }
@@ -509,7 +512,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             !termole_gdi_client_rect(prepared,layout,dpi,pixels,
                 pixels ? cfg->client_width : session_options.columns,
                 pixels ? cfg->client_height : session_options.rows,&area)) {
-            app_log(APP_ERROR,"termole: invalid initial client size (expected 1..32767 pixels per side)\n");
+            app_log(APP_ERROR,"termen: invalid initial client size (expected 1..32767 pixels per side)\n");
             termole_gdi_destroy(prepared);
             DestroyWindow(window);
             return 1;
@@ -539,7 +542,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     graphics.initial_cell_height=(uint16_t)termole_gdi_cell_height(prepared);
     if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,graphics,hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
-        app_log(APP_ERROR,"termole: %s\n", termole_last_error());
+        app_log(APP_ERROR,"termen: %s\n", termole_last_error());
         DestroyWindow(window);
         return 1;
     }
@@ -556,7 +559,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
     if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &faces, &prepared, &g_view) != TERMOLE_STATUS_OK) {
         termole_gdi_destroy(prepared);
-        app_log(APP_ERROR,"termole: cannot create window\n");
+        app_log(APP_ERROR,"termen: cannot create window\n");
         termole_session_destroy(g_session);
         g_session=NULL;
         DestroyWindow(window);
@@ -643,7 +646,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
     if (hosted_mode && hosted_mode->streams) hosted_mode->inherited(hosted_mode->context);
-    app_log(APP_INFO,"termole: %s started\n",(options->session.stdin_handle || (options->session.tui && options->session.tui->pipe_io)) ? "pipe" : "terminal");
+    app_log(APP_INFO,"termen: %s started\n",(options->session.stdin_handle || (options->session.tui && options->session.tui->pipe_io)) ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     wchar_t dynamic_title[2049] = {0};
     wchar_t initial_title[1024];
@@ -672,7 +675,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             char id[TERMOLE_APP_ID_BYTES];
             if (termole_session_take_app_id(g_session,id)) {
                 if (set_window_app_id(window,*id ? id : current.app_id)) app_override=*id!=0;
-                else app_log(APP_ERROR,"termole: cannot apply OSC 176\n");
+                else app_log(APP_ERROR,"termen: cannot apply OSC 176\n");
             }
             bool active=GetFocus()==termole_cview_hwnd(g_view);
             uint64_t now=GetTickCount64();
@@ -705,7 +708,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
                 if (!spawn_terminal(&bell,&current,uri,options->path,NULL,options->grid,options->grid_pixels,
                                     options->mode_override,hosted_mode ? server_spawn : NULL,launch))
-                    app_log(APP_ERROR,"termole: cannot open new terminal\n");
+                    app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 free(launch);
             }
             if (script_window_take(&endpoint,&mode)) {
@@ -835,7 +838,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
                 if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,NULL))
-                    app_log(APP_ERROR,"termole: cannot open new terminal\n");
+                    app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 continue;
             }
             script_host *replacement=NULL;
@@ -870,7 +873,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (change_id && !set_window_app_id(window,next.app_id)) {
                 if (remote) { reload_vote(&request,false); reload_done(&request,false); }
                 script_close(replacement);
-                app_log(APP_ERROR,"termole: cannot reload app-id\n");
+                app_log(APP_ERROR,"termen: cannot reload app-id\n");
                 continue;
             }
             if (cview_commit_layout(g_view,&style,&next.layout,&next.face_sizes,next.zoom,
@@ -880,11 +883,11 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 script_close(replacement);
                 if (change_id) set_window_app_id(window,current.app_id);
                 if (remote) reload_done(&request,false);
-                if (!rejected) app_log(APP_ERROR,"termole: reload failed (FontMetrics)\n");
+                if (!rejected) app_log(APP_ERROR,"termen: reload failed (FontMetrics)\n");
                 continue;
             }
             if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&next))!=TERMOLE_STATUS_OK)
-                app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
+                app_log(APP_ERROR,"termen: cannot reload word delimiters\n");
             termole_session_set_cursor_default(g_session,config_cursor_code(&next));
             cview_background(g_view,next.effect);
             termole_tray_colors(g_session,config_colors(&next),config_graphics(&next));

@@ -522,8 +522,8 @@ void pipe_jobs_reap(pipe_job **jobs,bool closing)
         bool written;
         uint32_t status;
         if (pipe_job_poll(job,&status,&written)) {
-            if (!written) app_log(APP_WARNING,"termole: incomplete pipe write\n");
-            if (status) app_log(APP_WARNING,"termole: pipe process exited (%u)\n",status);
+            if (!written) app_log(APP_WARNING,"termen: incomplete pipe write\n");
+            if (status) app_log(APP_WARNING,"termen: pipe process exited (%u)\n",status);
         } else if (closing) {
             // The application is exiting. Close stdin but leave the tool independent.
             pipe_job_cancel(job);
@@ -547,7 +547,7 @@ void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t 
     const char *error=NULL;
     config_char path[4096];
     pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path),false,false);
-    if (!job) { app_log(APP_ERROR,"termole: %s\n",error); return; }
+    if (!job) { app_log(APP_ERROR,"termen: %s\n",error); return; }
     job->next=*jobs;
     *jobs=job;
 }

@@ -13,14 +13,14 @@ static BOOL CALLBACK locate(HWND w,LPARAM unused)
     wchar_t cls[64];
     (void)unused;
     GetWindowThreadProcessId(w,&id);
-    if (id!=pid || !IsWindowVisible(w) || !GetClassNameW(w,cls,64) || wcscmp(cls,L"TermoleCGui")) return TRUE;
+    if (id!=pid || !IsWindowVisible(w) || !GetClassNameW(w,cls,64) || wcscmp(cls,L"TermenCGui")) return TRUE;
     root=w;
     return FALSE;
 }
 
 static int surface(int mode)
 {
-    HWND view=FindWindowExW(root,NULL,L"TermoleViewWindow",NULL);
+    HWND view=FindWindowExW(root,NULL,L"TermenViewWindow",NULL);
     RECT area;
     if (!view || !GetClientRect(view,&area) || area.right<100 || area.bottom<100) return 0;
     BITMAPINFO info={0};
@@ -102,7 +102,7 @@ static int contrast(HWND bg,int mode,int expected)
     Sleep(400);
     DwmFlush();
     POINT origin={0};
-    HWND view=FindWindowExW(root,NULL,L"TermoleViewWindow",NULL);
+    HWND view=FindWindowExW(root,NULL,L"TermenViewWindow",NULL);
     RECT rect;
     if (!view || !ClientToScreen(view,&origin) || !GetClientRect(view,&rect) ||
         rect.right<255 || rect.bottom<130) return 0;
@@ -197,7 +197,7 @@ int wmain(int argc,wchar_t **argv)
         fprintf(stderr,"composition case %u\n",test);
         /* Each terminal gets a fresh owner with no inherited topmost state. */
         pattern_origin=(POINT){0};
-        HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termole contrast",WS_POPUP,
+        HWND bg=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Termen contrast",WS_POPUP,
             40,40,800,600,NULL,NULL,GetModuleHandleW(NULL),NULL);
         if (!bg) return 3;
         if (desktop) ShowWindow(bg,SW_SHOW);

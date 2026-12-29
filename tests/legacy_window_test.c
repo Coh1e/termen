@@ -15,7 +15,7 @@ static BOOL CALLBACK locate(HWND hwnd,LPARAM data)
     GetWindowThreadProcessId(hwnd,&pid);
     wchar_t cls[64];
     if (pid!=p->pid || !IsWindowVisible(hwnd) ||
-        !GetClassNameW(hwnd,cls,64) || wcscmp(cls,L"TermoleCGui")) return TRUE;
+        !GetClassNameW(hwnd,cls,64) || wcscmp(cls,L"TermenCGui")) return TRUE;
     p->window=hwnd;
     return FALSE;
 }
@@ -46,7 +46,7 @@ static bool rendered(HWND window)
 static int popup_probe(const wchar_t *exe)
 {
     CHECK(isolate_test_desktop());
-    wchar_t line[]=L"termole --gui --config=plugins.toml -- cmd.exe /d /q /c \"echo PLUGIN-MENU-SELECTION-PROBE & ping -n 10 127.0.0.1 >nul\"";
+    wchar_t line[]=L"termen --gui --config=plugins.toml -- cmd.exe /d /q /c \"echo PLUGIN-MENU-SELECTION-PROBE & ping -n 10 127.0.0.1 >nul\"";
     STARTUPINFOW startup={.cb=sizeof startup,.lpDesktop=desktop_name};
     PROCESS_INFORMATION process;
     CHECK(CreateProcessW(exe,line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));
@@ -57,7 +57,7 @@ static int popup_probe(const wchar_t *exe)
     for (int i=0;i<80 && WaitForSingleObject(process.hProcess,50)==WAIT_TIMEOUT;++i) {
         if (!p.window) EnumWindows(locate,(LPARAM)&p);
         if (!p.window) continue;
-        view=FindWindowExW(p.window,NULL,L"TermoleViewWindow",NULL);
+        view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
         if (!view) continue;
         GUITHREADINFO info={.cbSize=sizeof info};
         if (GetGUIThreadInfo(GetWindowThreadProcessId(view,NULL),&info) &&
@@ -119,7 +119,7 @@ int wmain(int argc,wchar_t **argv)
     args[2]=L"--config=invalid.toml";
     CHECK(!parse_legacy_window(3,args,&w,&cfg,&first));
 
-    wchar_t line[]=L"termole --c-gui --config=visual.toml --program=cmd.exe -- /d /q /c \"echo C-GUI-VISIBLE & ping -n 8 127.0.0.1 >nul\"";
+    wchar_t line[]=L"termen --c-gui --config=visual.toml --program=cmd.exe -- /d /q /c \"echo C-GUI-VISIBLE & ping -n 8 127.0.0.1 >nul\"";
     STARTUPINFOW startup={.cb=sizeof startup};
     PROCESS_INFORMATION process;
     CHECK(CreateProcessW(argv[1],line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));

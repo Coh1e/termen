@@ -1,6 +1,6 @@
-/* Run under termole_check. The orchestrator must verify its lease with
-   termole_check --verify before launching the isolated terminal and redirect
-   stderr to a separate CSV. Pass CHECK_ROOT as for termole_check to check
+/* Run under termen_check. The orchestrator must verify its lease with
+   termen_check --verify before launching the isolated terminal and redirect
+   stderr to a separate CSV. Pass CHECK_ROOT as for termen_check to check
    the checkout's owner file here too. Never start a terminal from this tool.
 
    escape_writer [--pty] MODE [RECORD_BYTES [RECORDS [CHUNK_BYTES]]]
@@ -37,7 +37,7 @@ static int admitted(void)
     const char *token=getenv("TERMOLE_CHECK_LEASE");
     if (!token || !*token) return 0;
 #ifdef CHECK_ROOT
-    FILE *owner=fopen(CHECK_ROOT "/build/.termole-test-lock/owner","r");
+    FILE *owner=fopen(CHECK_ROOT "/build/.termen-test-lock/owner","r");
     if (!owner) return 0;
     char value[128];
     int ok=fscanf(owner,"%127s",value)==1 && !strcmp(value,token);
@@ -84,7 +84,7 @@ static int prepare(int pty)
     CONSOLE_SCREEN_BUFFER_INFO info;
     if (!GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,
                                    desktop,sizeof desktop,&used) ||
-        (wcsncmp(desktop,L"TermoleCheck-",13) && wcsncmp(desktop,L"TermoleInput-",13)) ||
+        (wcsncmp(desktop,L"TermenCheck-",sizeof(L"TermenCheck-")/sizeof(wchar_t)-1) && wcsncmp(desktop,L"TermenInput-",sizeof(L"TermenInput-")/sizeof(wchar_t)-1)) ||
         !GetConsoleMode(output,&old_mode) || !GetConsoleScreenBufferInfo(output,&info) ||
         info.dwSize.X!=80 || info.srWindow.Right-info.srWindow.Left+1!=80 ||
         info.srWindow.Bottom-info.srWindow.Top+1!=24) return 0;

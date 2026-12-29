@@ -18,7 +18,7 @@ static const escape_workload escape_workloads[] = {
     {"csi",    108, 10000, NULL, NULL},
     {"osc",   8029, 1024, "\033]99991;", "\033\\"},
     {"dcs",   8029, 1024, "\033P?999z", "\033\\"},
-    {"osc8",  8029, 1024, "\033]8;;urn:termole:", "\033\\\033]8;;\033\\"}
+    {"osc8",  8029, 1024, "\033]8;;urn:termen:", "\033\\\033]8;;\033\\"}
 };
 
 static inline const escape_workload *escape_lookup(const char *name)

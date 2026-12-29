@@ -73,7 +73,7 @@ bool pipe_identity(std::string_view name, std::wstring& path, std::wstring& sid,
         error = win::system_error("ProcessIdToSessionId", ::GetLastError()).message;
         return false;
     }
-    path = L"\\\\.\\pipe\\termole-" + sid + L"-" + std::to_wstring(login) + L"-";
+    path = L"\\\\.\\pipe\\termen-" + sid + L"-" + std::to_wstring(login) + L"-";
     path.append(name.begin(), name.end());
     return true;
 }
@@ -84,13 +84,13 @@ bool same_server_user(HANDLE pipe, const std::wstring& sid, DWORD login, std::st
     ULONG process_id = 0;
     if (!::GetNamedPipeServerSessionId(pipe, &session) || session != login ||
         !::GetNamedPipeServerProcessId(pipe, &process_id)) {
-        error = "Termole pipe does not belong to the current logon session";
+        error = "Termen pipe does not belong to the current logon session";
         return false;
     }
     win::unique_handle process(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id));
     std::wstring server_sid;
     if (!process || !process_user_sid(process.get(), server_sid, error) || server_sid != sid) {
-        error = "Termole pipe does not belong to the current user";
+        error = "Termen pipe does not belong to the current user";
         return false;
     }
     return true;
@@ -146,7 +146,7 @@ LocalHandle connect_local(std::string_view name, std::string& error)
         pipe.reset(open_pipe());
     }
     if (pipe.get() == INVALID_HANDLE_VALUE) {
-        error = win::system_error("connect to Termole", ::GetLastError()).message;
+        error = win::system_error("connect to Termen", ::GetLastError()).message;
         return invalid_handle;
     }
     if (!same_server_user(pipe.get(), sid, login, error)) return invalid_handle;
@@ -178,12 +178,12 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
     };
     auto pipe=make_pipe(FILE_FLAG_FIRST_PIPE_INSTANCE);
     if (pipe.get() == INVALID_HANDLE_VALUE) {
-        error = win::system_error("create Termole pipe", ::GetLastError()).message;
+        error = win::system_error("create Termen pipe", ::GetLastError()).message;
         return false;
     }
     win::unique_handle event(::CreateEventW(nullptr, TRUE, FALSE, nullptr));
     if (!event) {
-        error = win::system_error("create Termole pipe event", ::GetLastError()).message;
+        error = win::system_error("create Termen pipe event", ::GetLastError()).message;
         return false;
     }
     ready();
@@ -206,7 +206,7 @@ bool run_local_listener(std::string_view name, const ServeClient& serve,
                 ::DisconnectNamedPipe(pipe.get());
                 continue;
             } else if (code != ERROR_PIPE_CONNECTED) {
-                error = win::system_error("accept Termole connection", code).message;
+                error = win::system_error("accept Termen connection", code).message;
                 return false;
             }
         }

@@ -56,7 +56,7 @@ static int retry_snapshot(void)
 {
     char snapshot[]="42\r\n";
     const char *error=NULL;
-    const char *missing="termole-missing-pipe-recipient.exe";
+    const char *missing="termen-missing-pipe-recipient.exe";
     CHECK(!pipe_job_start("",snapshot,4,&error) && error);
     CHECK(!memcmp(snapshot,"42\r\n",5));
     pipe_job *job=pipe_job_start(missing,snapshot,4,&error);
@@ -96,7 +96,7 @@ int main(int argc,char **argv)
     const char *error;
     CHECK(!pipe_job_start("",payload,sizeof payload-1,&error) && error);
 #ifdef _WIN32
-    CHECK(!pipe_job_start("termole-missing-pipe-recipient.exe",payload,sizeof payload-1,&error));
+    CHECK(!pipe_job_start("termen-missing-pipe-recipient.exe",payload,sizeof payload-1,&error));
     CHECK(error && strstr(error,"could not start"));
 #endif
     const char *modes[]={"normal","empty","large","early","stall"};
@@ -105,7 +105,7 @@ int main(int argc,char **argv)
     CHECK(data);
     for (size_t i=0;i<LARGE;++i) data[i]=(unsigned char)i;
 #ifdef _WIN32
-    CHECK(!pipe_job_start("termole-missing-pipe-recipient.exe",data,LARGE,&error) &&
+    CHECK(!pipe_job_start("termen-missing-pipe-recipient.exe",data,LARGE,&error) &&
           error && strstr(error,"could not start"));
     CHECK(!pipe_job_start("",data,LARGE,&error) && error && strstr(error,"invalid pipe command"));
 #endif

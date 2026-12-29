@@ -1,5 +1,5 @@
 // Run manually from the repository root with an extracted Unicode 18 UCD directory.
-// The generated data are checked in. Node is not needed to build Termole.
+// The generated data are checked in. Node is not needed to build Termen.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";

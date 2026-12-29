@@ -170,7 +170,7 @@ static void probe_launch_owners()
         check(false,"wait for exited owner");
         return;
     }
-    const auto name=L"Local\\TermoleLaunch-"+std::to_wstring(GetCurrentProcessId());
+    const auto name=L"Local\\TermenLaunch-"+std::to_wstring(GetCurrentProcessId());
     termole::win::unique_handle ran(CreateEventW(nullptr,TRUE,FALSE,name.c_str()));
     if (!ran || GetLastError()==ERROR_ALREADY_EXISTS) { check(false,"create launch marker"); return; }
     // The application supplies one liveness callback. Model both historical
@@ -254,7 +254,7 @@ int main(int argc, char **argv)
         namespace fs = std::filesystem;
         const auto cache = fs::current_path() / ("conpty-invalid-" + std::to_string(GetCurrentProcessId()) +
                                                   "-" + std::to_string(GetTickCount64()));
-        const auto folder = cache / "Termole" / "conpty-1.25.261109001";
+        const auto folder = cache / "Termen" / "conpty-1.25.261109001";
         if (!fs::create_directory(cache) || !fs::create_directories(folder) ||
             !SetEnvironmentVariableW(L"LOCALAPPDATA",cache.c_str())) return 1;
         const auto dll = folder / "conpty.dll";
@@ -270,7 +270,7 @@ int main(int argc, char **argv)
               "leave unrelated cache contents intact");
         fs::remove(dll);
         fs::remove(folder);
-        fs::remove(cache / "Termole");
+        fs::remove(cache / "Termen");
         fs::remove(cache);
         return failures != 0;
     }

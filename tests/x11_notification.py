@@ -132,10 +132,10 @@ with tempfile.TemporaryDirectory() as folder:
     os.chdir(folder)
     pathlib.Path("window.toml").write_text("[desktop-notifications]\ninhibit-when-focused=false\n")
     pathlib.Path("window.js").write_text("""
-termole.on("notification", e => {if (e.title==="标题") termole.send("ready");});
-termole.on("notificationClick", e => {
+termen.on("notification", e => {if (e.title==="标题") termen.send("ready");});
+termen.on("notificationClick", e => {
     if (e.button===2 && e.buttons[1]==="打开🦀" && e.cols>0 && e.rows>0 && e.title==="标题")
-        termole.send("clicked");
+        termen.send("clicked");
 });
 """)
     process = subprocess.Popen([sys.argv[1], "-c", "window.toml", "--script", "window.js",

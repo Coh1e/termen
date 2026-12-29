@@ -191,10 +191,10 @@ win_confirmation *win_confirmation_open(HWND canvas,const wchar_t *path,
     int code;
     if (!tui_poll(d->app,&code)) return d;
     WNDCLASSW wc={.lpfnWndProc=dialog_proc,.hInstance=GetModuleHandleW(NULL),
-                  .hCursor=LoadCursorW(NULL,IDC_ARROW),.lpszClassName=L"TermoleConfirmation"};
+                  .hCursor=LoadCursorW(NULL,IDC_ARROW),.lpszClassName=L"TermenConfirmation"};
     if (!RegisterClassW(&wc) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) goto reject;
     int width=d->cw*d->cols,height=d->ch*d->rows;
-    if (!CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termole",WS_POPUP,
+    if (!CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Termen",WS_POPUP,
             rect.left+(rect.right-rect.left-width)/2,rect.top+(rect.bottom-rect.top-height)/2,
             width,height,d->owner,NULL,wc.hInstance,d)) goto reject;
     return d;

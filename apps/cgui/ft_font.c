@@ -318,7 +318,7 @@ bool load_font(typeface *f, const startup_config *config,unsigned dpi)
             if (!index || FT_Load_Glyph(primary,index,FT_LOAD_NO_SCALE)) continue;
             FT_Pos width=primary->glyph->metrics.horiAdvance;
             if (advance && advance!=width) {
-                app_log(APP_WARNING,"termole: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",
+                app_log(APP_WARNING,"termen: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",
                         primary->family_name ? primary->family_name : "font");
                 break;
             }

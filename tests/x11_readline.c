@@ -284,7 +284,7 @@ int main(int argc, char **argv)
     int zsh = argc == 5 && !strcmp(argv[4], "--zsh");
     if (argc != 4 && !zsh) return 1;
     int raw = layout || compose || !strcmp(argv[3], "--raw");
-    char dir[] = "/tmp/termole-readline-XXXXXX";
+    char dir[] = "/tmp/termen-readline-XXXXXX";
     if (!mkdtemp(dir)) return 2;
     char setup[128],ready[128];
     snprintf(setup,sizeof setup,"%s/setup",dir);
@@ -472,13 +472,13 @@ int main(int argc, char **argv)
         char keys[192];
         long id=(long)getpid();
         if (zsh) type_keys(d,win,"source setup\n");
-        snprintf(keys,sizeof keys,"echo termole%ld >>log\n",id);
+        snprintf(keys,sizeof keys,"echo termen%ld >>log\n",id);
         type_keys(d,win,keys);
         prompts_ok &= zsh ? wait_zle(ready,2) : wait_readline(d,win,2);
-        snprintf(keys,sizeof keys,"\022termole%ld\007echo cancel >>log\n",id);
+        snprintf(keys,sizeof keys,"\022termen%ld\007echo cancel >>log\n",id);
         type_keys(d,win,keys);
         prompts_ok &= zsh ? wait_zle(ready,3) : wait_readline(d,win,3);
-        snprintf(keys,sizeof keys,"\022termole%ld\necho done >>log\n",id);
+        snprintf(keys,sizeof keys,"\022termen%ld\necho done >>log\n",id);
         type_keys(d,win,keys);
         for (const char *p = zsh ? "print -s exit 37" : "history -s exit 37"; *p; ++p)
             send_key(d, win, (KeySym)*p, 0);
@@ -507,7 +507,7 @@ int main(int argc, char **argv)
     if (!raw) {
         char path[128],actual[128]={0},expected[128];
         snprintf(path,sizeof path,"%s/log",dir);
-        snprintf(expected,sizeof expected,"termole%ld\ncancel\ntermole%ld\ndone\n",
+        snprintf(expected,sizeof expected,"termen%ld\ncancel\ntermen%ld\ndone\n",
                  (long)getpid(),(long)getpid());
         FILE *f=fopen(path,"r");
         size_t n=f ? fread(actual,1,sizeof actual-1,f) : 0;

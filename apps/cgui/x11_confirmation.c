@@ -56,7 +56,7 @@ void x11_confirmation_start(Display *d,Window owner,x11_confirmation *p,const ch
     p->window=XCreateSimpleWindow(d,a.root,x,y,p->width,p->height,0,0,0);
     Window win=p->window;
     XSetTransientForHint(d,win,owner);
-    XStoreName(d,win,"Termole");
+    XStoreName(d,win,"Termen");
     XSetWMProtocols(d,win,&close,1);
     Atom modal=XInternAtom(d,"_NET_WM_STATE_MODAL",False);
     XChangeProperty(d,win,XInternAtom(d,"_NET_WM_STATE",False),XA_ATOM,32,PropModeReplace,

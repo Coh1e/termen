@@ -26,16 +26,16 @@ $cases = foreach ($name in $names) {
     $limit = ($test[0].properties | Where-Object name -eq TIMEOUT).value
     if (!$command -or !$limit) { throw "Missing command or timeout for $name" }
     $arguments = foreach ($arg in ($command | Select-Object -Skip 1)) {
-        if ([IO.Path]::GetFileName($arg) -eq 'termole.exe') { 'C:\Windows\Temp\termole.exe' }
+        if ([IO.Path]::GetFileName($arg) -eq 'termen.exe') { 'C:\Windows\Temp\termen.exe' }
         else { $arg }
     }
     [pscustomobject]@{Name=$name; Image=$command[0]; Arguments=@($arguments); Limit=$limit}
 }
 $dir = Split-Path $cases[0].Image
-if (!$Package) { $Package = Join-Path $dir 'termole.exe' }
+if (!$Package) { $Package = Join-Path $dir 'termen.exe' }
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
-$stage = [IO.Directory]::CreateTempSubdirectory('termole-input-').FullName
+$stage = [IO.Directory]::CreateTempSubdirectory('termen-input-').FullName
 $started = $false
 function Invoke-GuestProbe([string]$Command) {
     $reply = & $cli exec --id $id -r ExistingLogin -c $Command --raw
@@ -48,8 +48,8 @@ try {
     foreach ($image in ($cases.Image | Sort-Object -Unique)) {
         Copy-Item -LiteralPath $image -Destination $stage
     }
-    Copy-Item -LiteralPath $Package -Destination "$stage/termole.exe"
-    Write-Output "Termole SHA256 $((Get-FileHash "$stage/termole.exe").Hash)"
+    Copy-Item -LiteralPath $Package -Destination "$stage/termen.exe"
+    Write-Output "Termen SHA256 $((Get-FileHash "$stage/termen.exe").Hash)"
     foreach ($file in 'osc-decision.js','dialog-error.js') {
         Copy-Item -LiteralPath "$Build/$file" -Destination $stage
     }
@@ -68,7 +68,7 @@ param([int]$Index)
 $ErrorActionPreference = 'Stop'
 Set-Location C:\Windows\Temp
 $env:PATH = "$PWD;$PWD\ps;$env:PATH"
-$env:TERMOLE_HISTORY_EXE = "$PWD\termole.exe"
+$env:TERMOLE_HISTORY_EXE = "$PWD\termen.exe"
 $case = (Get-Content cases.json -Raw | ConvertFrom-Json)[$Index]
 $si = [Diagnostics.ProcessStartInfo]::new("$PWD\$($case.Image)")
 $si.WorkingDirectory = $PWD.Path
@@ -87,9 +87,9 @@ exit 0
     if ($LASTEXITCODE) { throw 'Sandbox startup failed' }
     $started = $true
     Start-Process -FilePath $cli -ArgumentList @('connect','--id',$id) -WindowStyle Hidden
-    & $cli share --id $id -f $stage -s C:\TermoleTests
+    & $cli share --id $id -f $stage -s C:\TermenTests
     if ($LASTEXITCODE) { throw 'Probe share failed' }
-    & $cli share --id $id -f $PSHOME -s C:\TermolePowerShell
+    & $cli share --id $id -f $PSHOME -s C:\TermenPowerShell
     if ($LASTEXITCODE) { throw 'PowerShell runtime share failed' }
     for ($i=0; $i -lt 30; ++$i) {
         Start-Sleep -Seconds 2
@@ -97,7 +97,7 @@ exit 0
         if (!$LASTEXITCODE) { break }
     }
     if ($LASTEXITCODE) { throw 'Sandbox login timed out' }
-    $copy = 'cmd.exe /d /c cd /d C:\Windows\Temp && copy /y C:\TermoleTests\* . && xcopy /q /y /i /e C:\TermolePowerShell ps'
+    $copy = 'cmd.exe /d /c cd /d C:\Windows\Temp && copy /y C:\TermenTests\* . && xcopy /q /y /i /e C:\TermenPowerShell ps'
     if ((Invoke-GuestProbe $copy) -ne 0) { throw 'Guest staging failed' }
     $failed = 0
     for ($i=0; $i -lt $cases.Count; ++$i) {

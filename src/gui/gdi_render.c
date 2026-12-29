@@ -325,7 +325,7 @@ static UINT32 digit_advance(font_family *family, bool warn)
             if (metrics[first].advanceWidth!=metrics[i].advanceWidth) {
                 char name[4*LF_FACESIZE]={0};
                 WideCharToMultiByte(CP_UTF8,0,family->name,-1,name,sizeof name,NULL,NULL);
-                app_log(APP_WARNING,"termole: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",name);
+                app_log(APP_WARNING,"termen: %s: primary font appears proportional (disable with tweak.font-monospace-warn=false)\n",name);
                 break;
             }
         }

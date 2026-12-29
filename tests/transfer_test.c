@@ -44,7 +44,7 @@ static int pending_alerts(void)
     FILE *file=fopen("alerts-next.js","wb");
     CHECK(file);
     fputs("['bell','notification','promptStart','notificationClick'].forEach("
-          "(name,i)=>termole.on(name,()=>termole.send(String(i))));",file);
+          "(name,i)=>termen.on(name,()=>termen.send(String(i))));",file);
     CHECK(!fclose(file));
     CHECK(config_read_text("",&cfg) && script_load(PATH("alerts-next.js"),&cfg,&old));
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
@@ -91,9 +91,9 @@ int main(int argc,char **argv)
     const script_io io={0};
     FILE *file=fopen("transfer.js","wb");
     CHECK(file);
-    fputs("let id; termole.on('ready',()=>{id=termole.run('" CHILD "',{pipe:true},()=>{});});"
-          "termole.on('bell',()=>{if(termole.writeTask(id,'live',true))"
-          "termole.set('scrollback.multiplier',17);});",file);
+    fputs("let id; termen.on('ready',()=>{id=termen.run('" CHILD "',{pipe:true},()=>{});});"
+          "termen.on('bell',()=>{if(termen.writeTask(id,'live',true))"
+          "termen.set('scrollback.multiplier',17);});",file);
     CHECK(!fclose(file));
     file=fopen("transfer.toml","wb");
     CHECK(file);

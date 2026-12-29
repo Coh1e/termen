@@ -534,7 +534,7 @@ static int answer_search_paste(Display *d,Window owner,Atom selection,const char
 
 static int search_title(Display *d,Window win)
 {
-    const char expected[]="Termole configuration test";
+    const char expected[]="Termen configuration test";
     char *name=NULL;
     int ok=XFetchName(d,win,&name) && name && !strcmp(name,expected);
     if (name) XFree(name);

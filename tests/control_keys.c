@@ -459,7 +459,7 @@ static int child(void)
     if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 2;
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD written;
-    const char pos[] = "\033[?1h\033[?66h\033[?1035l\033[Hhello primary\033[2;1Hhttps://termole.invalid\033[5;1H\033[38;2;255;0;0m\033]66;w=7;        X\a\033[0m\033[3;4HX\033[?25l";
+    const char pos[] = "\033[?1h\033[?66h\033[?1035l\033[Hhello primary\033[2;1Hhttps://termen.invalid\033[5;1H\033[38;2;255;0;0m\033]66;w=7;        X\a\033[0m\033[3;4HX\033[?25l";
     if (!SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
         !WriteFile(out, pos, sizeof pos - 1, &written, NULL)) return 5;
     static const wchar_t expected[] = L"\xd83d\xde0d丈\0a" L"\x12\x01\x05\x08\x09\r"
@@ -758,7 +758,7 @@ static bool script_permissions(termole_cview *v,HWND hwnd,HDC mem)
 static int scripted_osc;
 static int osc_window(termole_session *s,termole_cview *v,HWND hwnd)
 {
-    WNDCLASSW wc={.lpfnWndProc=owner_proc,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"TermoleDelayedOwner"};
+    WNDCLASSW wc={.lpfnWndProc=owner_proc,.hInstance=GetModuleHandleW(NULL),.lpszClassName=L"TermenDelayedOwner"};
     if (!RegisterClassW(&wc)) return 1;
     delayed_owner=CreateWindowW(wc.lpszClassName,L"",WS_POPUP,0,0,1,1,NULL,NULL,wc.hInstance,NULL);
     if (!delayed_owner) return 1;
@@ -1161,7 +1161,7 @@ static int regex_window(termole_session *session,termole_cview *view,const wchar
     static startup_config cfg;
     char toml[4096],exe[2048],name[96];
     if (!WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
-    snprintf(name,sizeof name,"Local\\Termole-Match-%lu",GetCurrentProcessId());
+    snprintf(name,sizeof name,"Local\\Termen-Match-%lu",GetCurrentProcessId());
     HANDLE event=CreateEventA(NULL,TRUE,FALSE,name);
     if (!event) return 1;
     snprintf(toml,sizeof toml,"[key-bindings]\nregex-copy=['[issue] F6 F7','[hash] F8']\n"
@@ -1277,7 +1277,7 @@ int main(int argc, char **argv)
         int count=0;
         wchar_t **args=CommandLineToArgvW(GetCommandLineW(),&count);
         int ok=args && count==4 && !wcscmp(args[3],!strcmp(argv[1],"--match-probe") ? L"XY-7" : !strcmp(argv[1],"--url-probe") ?
-            L"https://termole.invalid" : L"中文 \" --extra \\");
+            L"https://termen.invalid" : L"中文 \" --extra \\");
         if (args) LocalFree(args);
         if (argc!=4 || !ok) return 1;
         HANDLE event=OpenEventA(EVENT_MODIFY_STATE,FALSE,argv[2]);
@@ -1482,7 +1482,7 @@ int main(int argc, char **argv)
     SendMessageW(hwnd,WM_RBUTTONDOWN,MK_RBUTTON|MK_CONTROL|MK_SHIFT,link_point);
     SendMessageW(hwnd,WM_RBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
     const wchar_t *uri=block ? GlobalLock(block) : NULL;
-    if (!uri || wcscmp(uri,L"https://termole.invalid") || writes!=1 || invalid || opened) {
+    if (!uri || wcscmp(uri,L"https://termen.invalid") || writes!=1 || invalid || opened) {
         fprintf(stderr,"mouse link clipboard mismatch\n");
         valid=0;
     }
@@ -1496,7 +1496,7 @@ int main(int argc, char **argv)
     if (GetPixel(memory,area.right-MulDiv(7,GetDpiForWindow(hwnd),96)-1,
                  area.bottom-MulDiv(5,GetDpiForWindow(hwnd),96)-1)!=RGB(246,201,130)) valid=0;
     char pattern[4096],exe[3072],event_name[64];
-    snprintf(event_name,sizeof event_name,"Local\\Termole-URL-%lu",(unsigned long)GetCurrentProcessId());
+    snprintf(event_name,sizeof event_name,"Local\\Termen-URL-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE launched=CreateEventA(NULL,TRUE,FALSE,event_name);
     if (!launched || !WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
     snprintf(pattern,sizeof pattern,"\"%s\" --url-probe %s ${url}",exe,event_name);

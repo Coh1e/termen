@@ -1098,7 +1098,7 @@ void Terminal::dispatch_csi(char32_t final)
     }
     if (private_marker_ == U'>' && final == U'q' && param(0, 0) == 0) {
         char identity[64];
-        std::snprintf(identity, sizeof identity, "\033P>|Termole(%d.%d.%d)\033\\",
+        std::snprintf(identity, sizeof identity, "\033P>|Termen(%d.%d.%d)\033\\",
                       TERMOLE_MAJOR, TERMOLE_MINOR, TERMOLE_PATCH);
         respond(identity);
         return;

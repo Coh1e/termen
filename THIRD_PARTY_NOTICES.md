@@ -1,6 +1,6 @@
 # Third-party code and dependencies
 
-The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType, Fontconfig and [HarfBuzz](https://harfbuzz.github.io/). Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes tomlc17 and QuickJS. Run `termole --licenses` for the license texts. Historical entries below are retained for provenance.
+The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType, Fontconfig and [HarfBuzz](https://harfbuzz.github.io/). Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes tomlc17 and QuickJS. Run `termen --licenses` for the license texts. Historical entries below are retained for provenance.
 
 Script HTTP requests use Windows WinHTTP or the system [libcurl](https://curl.se/libcurl/) on Linux and macOS. No libcurl sources or binaries are bundled.
 
@@ -73,10 +73,7 @@ The [source pins](third_party/libghostty-vt/SOURCE.txt) and licenses document a 
 
 - MinGW-w64 runtime: linked statically; no runtime DLL is shipped.
 
-## Termole application icon
+## Termen application icon
 
-The Digby icon in `src/termole.ico` comes from Coh1e/artwork,
-tag `artwork-2026-11-13`, path `delivery/termole/icon-c.ico`.
-The project code license does not grant rights to the artwork.
-Third-party copying, modification, redistribution or commercial use
-requires explicit permission from Coh1e. See `delivery/usage.md` in that repository.
+The Termen seal icon in `src/termen.ico` was generated with OpenAI image generation
+for this project. The project code license does not cover the artwork.

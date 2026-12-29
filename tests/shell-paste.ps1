@@ -43,7 +43,7 @@ function Get-PastePrompt {
         $fg = [PasteUI]::GetForegroundWindow()
         return $fg -ne 0 -and [PasteUI]::GetWindow($fg,4) -eq $hwnd -and ![PasteUI]::IsWindowEnabled($hwnd)
     }
-    [PasteUI]::GetProp($hwnd, 'Termole.Confirmation').ToInt64() -eq 4
+    [PasteUI]::GetProp($hwnd, 'Termen.Confirmation').ToInt64() -eq 4
 }
 function Get-PreviewPixels {
     $r = [int[]]::new(4)
@@ -104,7 +104,7 @@ let data = "";
 stdin.onData(s => data += s);
 stdin.onEnd(() => {
     const r = JSON.parse(data);
-    if (typeof termole !== "undefined" || typeof setTimeout !== "function" ||
+    if (typeof termen !== "undefined" || typeof setTimeout !== "function" ||
         r.type !== "paste" || r.lines !== 2 || r.preview !== "echo PasteFirst 中文 ★\necho PasteSecond" ||
         r.bytes !== 43) throw Error("invalid payload");
     tty.write("Checking original snapshot\r\n".repeat(9));
@@ -177,7 +177,7 @@ tty.onKey(key => {
                 else { [void][PasteUI]::PostMessage($popup,16,0,0) }
                 Wait-ForCondition { [PasteUI]::GetForegroundWindow() -eq $hwnd } 'owner focus'
                 Start-Sleep -Milliseconds 300
-                if ([IO.File]::Exists($first) -or [PasteUI]::GetProp($hwnd,'Termole.Confirmation') -ne 0) { throw "$name leaked or reprompted" }
+                if ([IO.File]::Exists($first) -or [PasteUI]::GetProp($hwnd,'Termen.Confirmation') -ne 0) { throw "$name leaked or reprompted" }
                 "$name passed"
                 return
             }
@@ -227,22 +227,22 @@ tty.onKey(key => {
 }
 $app = (Resolve-Path $Exe).Path
 $null = Get-Command clink
-$dir = [IO.Directory]::CreateTempSubdirectory('termole-paste-').FullName
+$dir = [IO.Directory]::CreateTempSubdirectory('termen-paste-').FullName
 $seq = $null
 # CopyFromScreen samples physical pixels. Use matching geometry for the window and pointer.
 $oldDpi = [PasteUI]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
     if (!$oldDpi) { throw "Cannot read physical screen coordinates" }
-    Copy-Item -LiteralPath $app -Destination (Join-Path $dir 'termole.exe')
-    $app = Join-Path $dir 'termole.exe'
+    Copy-Item -LiteralPath $app -Destination (Join-Path $dir 'termen.exe')
+    $app = Join-Path $dir 'termen.exe'
     [IO.File]::WriteAllText((Join-Path $dir 'probe.js'), @"
-termole.on("ready", () => {
+termen.on("ready", () => {
     const markers = {ready: "PasteReady>", first: "PasteFirst", second: "PasteSecond"};
     setInterval(() => {
-        const text = termole.text("visible");
+        const text = termen.text("visible");
         for (const key of Object.keys(markers)) {
             if (!text.includes(markers[key])) continue;
-            termole.writeFile("./" + key, "ok");
+            termen.writeFile("./" + key, "ok");
             delete markers[key];
         }
     }, 50);

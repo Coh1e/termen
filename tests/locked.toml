@@ -1,6 +1,6 @@
 [main]
 locked-title = true
-title = "Termole configuration test"
+title = "Termen configuration test"
 initial-window-size-chars = "93x27"
 font = "monospace:pixelsize=18"
 

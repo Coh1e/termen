@@ -1,1 +1,1 @@
-termole.sharedSet("__proto__", false);
+termen.sharedSet("__proto__", false);

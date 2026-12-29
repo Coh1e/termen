@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot/require_schedule.ps1"
 $cli = Join-Path (Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation 'wsb.exe'
 $id = [guid]::NewGuid().ToString()
-$stage = [IO.Directory]::CreateTempSubdirectory('termole-clipboard-').FullName
+$stage = [IO.Directory]::CreateTempSubdirectory('termen-clipboard-').FullName
 $config = '<Configuration><Networking>Disable</Networking><ClipboardRedirection>Disable</ClipboardRedirection><AudioInput>Disable</AudioInput><VideoInput>Disable</VideoInput></Configuration>'
 $started = $false
 try {
@@ -18,7 +18,7 @@ try {
     if ($Visual) {
         $config = $config.Replace('<Configuration>', '<Configuration><VGpu>Enable</VGpu>')
         if ($Visual -eq 'desktop') {
-            Copy-Item -LiteralPath $App -Destination "$stage/termole.exe"
+            Copy-Item -LiteralPath $App -Destination "$stage/termen.exe"
             Copy-Item -LiteralPath $WindowConfig -Destination "$stage/window.toml"
         }
     }
@@ -26,7 +26,7 @@ try {
     if ($LASTEXITCODE) { throw 'Could not start Windows Sandbox' }
     $started = $true
     Start-Process -FilePath $cli -ArgumentList @('connect','--id',$id) -WindowStyle Hidden
-    & $cli share --id $id -f $stage -s C:\TermoleTests
+    & $cli share --id $id -f $stage -s C:\TermenTests
     if ($LASTEXITCODE) { throw 'Could not share the read-only probe folder' }
 
     # ExistingLogin is unavailable until the first desktop connection completes.
@@ -37,17 +37,17 @@ try {
     }
     if ($LASTEXITCODE) { throw 'Sandbox login timed out' }
     # Execute from local storage, not the restricted mapped folder.
-    $command = 'cmd.exe /d /c copy /y C:\TermoleTests\probe.exe C:\Windows\Temp\probe.exe && C:\Windows\Temp\probe.exe'
+    $command = 'cmd.exe /d /c copy /y C:\TermenTests\probe.exe C:\Windows\Temp\probe.exe && C:\Windows\Temp\probe.exe'
     if ($Layout) { $command += ' --layout' }
     if ($Visual) {
         # Dismiss the guest shell overlay only inside the new VM.
         & $cli exec --id $id -r ExistingLogin -c 'powershell.exe -NoProfile -NonInteractive -Command "(New-Object -ComObject WScript.Shell).SendKeys(''{ESC}'')"' --raw
         if ($LASTEXITCODE) { throw 'Guest desktop unavailable' }
-        $arguments = if ($Visual -eq 'desktop') { 'termole.exe window.toml desktop' } else { $Visual }
+        $arguments = if ($Visual -eq 'desktop') { 'termen.exe window.toml desktop' } else { $Visual }
         $timeout = if ($Visual -eq 'desktop') { 25000 } else { 30000 }
         $guest = @"
 Set-Location C:\Windows\Temp
-Copy-Item C:\TermoleTests\* .
+Copy-Item C:\TermenTests\* .
 `$p = Start-Process .\probe.exe -ArgumentList '$arguments' -PassThru -NoNewWindow
 if (-not `$p.WaitForExit($timeout)) { exit 124 }
 exit `$p.ExitCode
@@ -70,7 +70,7 @@ exit `$p.ExitCode
     }
     Remove-Item -LiteralPath "$stage/probe.exe" -ErrorAction SilentlyContinue
     if ($Visual -eq 'desktop') {
-        Remove-Item -LiteralPath "$stage/termole.exe","$stage/window.toml" -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "$stage/termen.exe","$stage/window.toml" -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $stage
 }

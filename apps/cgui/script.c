@@ -243,9 +243,9 @@ static void report_error(JSContext *ctx,JSValue error)
     diagnostic_text(clean,sizeof clean-1,text,length);
     script_host *host=JS_GetContextOpaque(ctx);
     if (host && host->evaluating_reload)
-        app_log(APP_ERROR,"termole: reload failed (ScriptEvaluation%s%s)\n",*clean ? ": " : "",clean);
+        app_log(APP_ERROR,"termen: reload failed (ScriptEvaluation%s%s)\n",*clean ? ": " : "",clean);
     else
-        app_log(APP_ERROR,"termole: ScriptEvaluation%s%s\n",*clean ? ": " : "",clean);
+        app_log(APP_ERROR,"termen: ScriptEvaluation%s%s\n",*clean ? ": " : "",clean);
     if (text) JS_FreeCString(ctx,text);
     JS_FreeValue(ctx,message);
     JS_FreeValue(ctx,error);
@@ -421,7 +421,7 @@ static bool validate_script_keys(script_host *host,const startup_config *cfg)
 {
     for (listener *p=host->listeners;p;p=p->next) {
         if (p->key && taken(cfg,p->key,p->mods)) {
-            app_log(APP_ERROR,"termole: conflicting script shortcut\n");
+            app_log(APP_ERROR,"termen: conflicting script shortcut\n");
             return false;
         }
     }
@@ -1584,7 +1584,7 @@ static JSValue set_option(JSContext *ctx, JSValueConst receiver, int argc, JSVal
         return JS_UNDEFINED;
     }
     if (argc != 2 || !JS_IsString(argv[0]) || !JS_IsString(argv[1]))
-        return JS_ThrowTypeError(ctx, "termole.set expects a string key and value");
+        return JS_ThrowTypeError(ctx, "termen.set expects a string key and value");
     size_t n, m;
     const char *key = JS_ToCStringLen(ctx, &n, argv[0]);
     if (!key) return JS_EXCEPTION;
@@ -1680,7 +1680,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         JS_SetPropertyStr(ctx,api,"httpGet",JS_NewCFunction(ctx,http_get,"httpGet",2))>=0 &&
         JS_SetPropertyStr(ctx,api,"cancelHttp",JS_NewCFunctionMagic(ctx,cancel_task,"cancelHttp",1,JS_CFUNC_generic_magic,1))>=0 &&
         JS_SetPropertyStr(ctx,api,"send",JS_NewCFunction(ctx,send_text,"send",1))>=0;
-    if (ok) ok = JS_SetPropertyStr(ctx, global, "termole", api) >= 0;
+    if (ok) ok = JS_SetPropertyStr(ctx, global, "termole", JS_DupValue(ctx, api)) >= 0;
+    if (ok) ok = JS_SetPropertyStr(ctx, global, "termen", api) >= 0;
     else JS_FreeValue(ctx, api);
     JS_FreeValue(ctx, global);
     if (!ok) return false;
@@ -1690,8 +1691,8 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         while ((pending = termole_context_job(ctx,0)) > 0) {
             if (interrupt_eval(rt, JS_GetRuntimeOpaque(rt))) {
                 script_host *host=JS_GetContextOpaque(ctx);
-                app_log(APP_ERROR,host->evaluating_reload ? "termole: reload failed (ScriptTimeout)\n" :
-                                                           "termole: startup script timed out\n");
+                app_log(APP_ERROR,host->evaluating_reload ? "termen: reload failed (ScriptTimeout)\n" :
+                                                           "termen: startup script timed out\n");
                 JS_FreeValue(ctx, result);
                 return false;
             }
@@ -1704,11 +1705,11 @@ static bool evaluate(JSContext *ctx, const char *source, size_t length, const ch
         script_host *host=JS_GetContextOpaque(ctx);
         if (host->evaluating_reload && interrupt_eval(rt,JS_GetRuntimeOpaque(rt))) {
             JS_FreeValue(ctx,exception);
-            app_log(APP_ERROR,"termole: reload failed (ScriptTimeout)\n");
+            app_log(APP_ERROR,"termen: reload failed (ScriptTimeout)\n");
         } else report_error(ctx,exception);
         ok = false;
     } else if (JS_PromiseState(ctx, result) == JS_PROMISE_PENDING) {
-        app_log(APP_ERROR,"termole: unresolved startup promise\n");
+        app_log(APP_ERROR,"termen: unresolved startup promise\n");
         ok = false;
     }
     JS_FreeValue(ctx, result);
@@ -1859,7 +1860,7 @@ static void invoke(script_host *host,const script_io *io,JSValue callback,
     }
     if (now_ms()>=host->runtime->deadline) {
         discard_jobs(ctx);
-        app_log(APP_ERROR,"termole: script callback failed (ScriptTimeout)\n");
+        app_log(APP_ERROR,"termen: script callback failed (ScriptTimeout)\n");
         ok=false;
     }
     if (!check_rejections(host,ok)) ok=false;
@@ -2062,7 +2063,7 @@ void script_shell_events(script_host *host,const termole_shell_batch *batch,int 
     for (unsigned i=0;i<batch->count;++i) {
         const termole_shell_event *item=&batch->items[i];
         if (!queue_event(host,names[item->kind],cols,rows,item,batch->bytes,NULL))
-            app_log(APP_WARNING,"termole: cannot queue shell event\n");
+            app_log(APP_WARNING,"termen: cannot queue shell event\n");
     }
     if (batch->script_ring) {
         uint64_t now=now_ms();
@@ -2073,7 +2074,7 @@ void script_shell_events(script_host *host,const termole_shell_batch *batch,int 
     }
     for (unsigned i=batch->script_start;i<batch->notification_count;++i) {
         if (!queue_event(host,"notification",cols,rows,NULL,NULL,&batch->notifications[i]))
-            app_log(APP_WARNING,"termole: cannot queue notification\n");
+            app_log(APP_WARNING,"termen: cannot queue notification\n");
     }
 }
 
@@ -2099,7 +2100,7 @@ bool script_load_candidate(script_host *peer,const config_char *path,startup_con
     size_t length;
     char *source = name ? script_source(name, &length) : NULL;
     if (!source) {
-        app_log(APP_ERROR,"termole: unreadable, oversized or invalid script\n");
+        app_log(APP_ERROR,"termen: unreadable, oversized or invalid script\n");
         free(name);
         return false;
     }

@@ -34,7 +34,7 @@ bool open_endpoint(std::string_view name, Endpoint& endpoint, std::string& error
         error = "endpoint name must have 1–32 letters, digits, hyphens or underscores";
         return false;
     }
-    const std::string directory = "/tmp/termole-" + std::to_string(::geteuid());
+    const std::string directory = "/tmp/termen-" + std::to_string(::geteuid());
     if (::mkdir(directory.c_str(), 0700) != 0 && errno != EEXIST) {
         error = std::strerror(errno);
         return false;

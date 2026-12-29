@@ -155,7 +155,7 @@ def check_reload(root, env, server):
 
     def reload_pid(code, message=b""):
         result = sp.run([exe, "reload", pid], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
-        expected = b"termole: " + message + b"\n" if message else b""
+        expected = b"termen: " + message + b"\n" if message else b""
         assert result.returncode == code and result.stderr == expected, result
 
     def diagnostic(index, expected):
@@ -163,9 +163,9 @@ def check_reload(root, env, server):
         assert select.select([stream], [], [], 3)[0], expected
         line = stream.readline()
         if expected == "TOML":
-            assert line.startswith(b"termole: TOML:"), line
+            assert line.startswith(b"termen: TOML:"), line
         else:
-            assert line == f"termole: reload failed ({expected})\n".encode(), (expected, line)
+            assert line == f"termen: reload failed ({expected})\n".encode(), (expected, line)
 
     def config(key, version):
         label = "awaiting-peer" if key == "b" else f"atomic-{key}-{version}"
@@ -249,7 +249,7 @@ def check_reload(root, env, server):
         assert shortcut(active, "F7") == handle
         errors = clients[1].stderr
         assert select.select([errors], [], [], 4)[0], "F7 timeout diagnostic missing"
-        assert errors.readline() == b"termole: script callback failed (ScriptTimeout)\n"
+        assert errors.readline() == b"termen: script callback failed (ScriptTimeout)\n"
         assert b"atomic-b-1" in titles()
         resume = Path(__file__).with_name("hosted_resume.js").resolve()
         result = sp.run([exe, "--client", pid, "--script", resume, "--", "/bin/sh"],
@@ -377,12 +377,12 @@ with tempfile.TemporaryDirectory() as directory:
         check_session_modes(root, env, server)
         check_controller(root, env, server)
         # -E forwards the client's environment only to the child.
-        profile = root / "termole" / "termole.toml"
+        profile = root / "termen" / "termen.toml"
         profile.parent.mkdir()
         profile.write_text("[main]\nlocked-title=true\ntitle='discovery-active'")
         other = root / "client"
-        (other / "termole").mkdir(parents=True)
-        (other / "termole" / "termole.toml").write_text("broken = [")
+        (other / "termen").mkdir(parents=True)
+        (other / "termen" / "termen.toml").write_text("broken = [")
         discovery = sp.Popen([exe, "--client", str(server.pid), "-E", "--", "/bin/sh", "-c",
                               'test "$XDG_CONFIG_HOME" = "$PWD/client" || exit 51; '
                               'while ! test -e discovered; do sleep .03; done; exit 37'],
@@ -400,7 +400,7 @@ with tempfile.TemporaryDirectory() as directory:
         window = discovery_id("discovery-active")
         profile.unlink()
         result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
-        assert result.returncode == 1 and result.stderr == b"termole: ReloadFailed\n", result
+        assert result.returncode == 1 and result.stderr == b"termen: ReloadFailed\n", result
         assert window and discovery_id("discovery-active") == window
         profile.write_text("[main]\nlocked-title=true\ntitle='discovery-updated'")
         result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
@@ -478,9 +478,9 @@ sys.exit(12 if input() == 'exit' else 13)
                     args += ["-c", "geometry.toml", "-T", title, "-o", "locked-title=true"] + flags
                     option = {"normal": "-a", "maximized": "--app-id", "fullscreen": "--class"}[mode]
                     if pipe and option != "-a":
-                        args.append(option + "=Termole.Geometry")
+                        args.append(option + "=Termen.Geometry")
                     else:
-                        args += [option, "Termole.Geometry"]
+                        args += [option, "Termen.Geometry"]
                     if pipe:
                         args.append("--pipe")
                     args += ["--", "/bin/sh", "-c", 'while ! test -e "$1"; do sleep .03; done; exit 37',
@@ -531,10 +531,10 @@ sys.exit(12 if input() == 'exit' else 13)
                          cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
         clients.append(timed)
         assert select.select([timed.stderr], [], [], 4)[0], "no live frame timing"
-        assert timed.stderr.readline().startswith(b"termole: frame rendered in ")
+        assert timed.stderr.readline().startswith(b"termen: frame rendered in ")
         out, err = timed.communicate(b"\x00\xffraw", timeout=4)
         assert timed.returncode == 39 and out == b"\x00\xffraw"
-        assert all(line.startswith(b"termole: frame rendered in ") for line in err.splitlines())
+        assert all(line.startswith(b"termen: frame rendered in ") for line in err.splitlines())
         work = root / "目录 space"
         work.mkdir()
         (work / "marker").touch()
@@ -572,18 +572,18 @@ sys.exit(12 if input() == 'exit' else 13)
             assert result.returncode == 38, (hosted, result.returncode, result.stderr)
         checked = sp.run([exe, "-dinfo", "-C", "-o", "title=1024", "--override=locked-title=true"],
                          cwd=root, env=env, capture_output=True, timeout=3)
-        assert checked.returncode == 0 and checked.stderr == b"termole: configuration valid\n" and not checked.stdout
+        assert checked.returncode == 0 and checked.stderr == b"termen: configuration valid\n" and not checked.stdout
         for flag in ("--log-colorize=auto","-lnever","--log-colorize=always"):
             check = sp.run([exe, "-C", "-dinfo", flag], cwd=root, env=dict(env,NO_COLOR="1"),
                            capture_output=True, timeout=3, check=True)
-            label = b"\033[36mtermole:\033[0m" if flag.endswith("always") else b"termole:"
+            label = b"\033[36mtermen:\033[0m" if flag.endswith("always") else b"termen:"
             assert check.stderr == label + b" configuration valid\n" and not check.stdout
         (root / "broken.toml").write_text("[main")
         for flags in (("-lnever", "-lalways"), ("-lalways", "-l"), ("-lalways", "-lnever")):
             bad = sp.run([exe, "-C", "-c", "broken.toml", "-derror", *flags],
                          cwd=root, env=env, capture_output=True, timeout=3)
             assert bad.returncode == 230 and not bad.stdout
-            prefix = b"\033[31mtermole:\033[0m " if flags[-1] == "-lalways" else b"termole: "
+            prefix = b"\033[31mtermen:\033[0m " if flags[-1] == "-lalways" else b"termen: "
             assert bad.stderr.startswith(prefix + b"TOML: ") and bad.stderr.endswith(b"\n")
             body = bad.stderr[len(prefix + b"TOML: "):-1]
             assert body and not any(c in body for c in (b"\r", b"\n", b"\033"))
@@ -605,7 +605,7 @@ sys.exit(12 if input() == 'exit' else 13)
                     sp.run(args, cwd=root, env=child_env, stdout=sp.PIPE, stderr=slave, timeout=4, check=True)
                     assert select.select([master], [], [], 2)[0]
                     result = os.read(master, 1024)
-                    label = b"\033[36mtermole:\033[0m" if tinted else b"termole:"
+                    label = b"\033[36mtermen:\033[0m" if tinted else b"termen:"
                     text = b" terminal started" if hosted else b" configuration valid"
                     assert result == label + text + b"\r\n", result
                 finally:
@@ -620,7 +620,7 @@ sys.exit(12 if input() == 'exit' else 13)
                            'test -f marker && test "$HOSTED_TEST" = value && '
                            'test "$1" = "中文 space" && exit 19', "test", "中文 space"],
                           env=env, cwd=root, timeout=5, capture_output=True)
-        assert external.stderr.strip() == b"termole: terminal started", external.stderr
+        assert external.stderr.strip() == b"termen: terminal started", external.stderr
         assert external.returncode == 19, external.returncode
         prefix = [exe, "--client", str(server.pid)]
         (work / "cwd.cmd").write_text("exit 42\n")
@@ -655,8 +655,8 @@ sys.exit(12 if input() == 'exit' else 13)
             "[environment]\nTERMOLE_OVERRIDE='config'\nTERMOLE_FROM_SCRIPT='base'\nTERMOLE_FROM_CLI='base'\n"
             "TERMOLE_EMPTY=''\nTERMOLE_VALUE='中文=a=b'\n")
         (root / "settings.js").write_text(
-            "termole.set('environment.TERMOLE_FROM_SCRIPT','script');"
-            "termole.set('environment.TERMOLE_FROM_CLI','script');")
+            "termen.set('environment.TERMOLE_FROM_SCRIPT','script');"
+            "termen.set('environment.TERMOLE_FROM_CLI','script');")
         client_env["TERMOLE_CLIENT_MARK"] = "second"
         for flags, expected in [(["--client-environment"], "second|absent"), ([], "server|yes")]:
             probe = sp.run(prefix + flags + ["-c", "settings.toml", "--script", "settings.js",
@@ -675,7 +675,7 @@ sys.exit(12 if input() == 'exit' else 13)
             time.sleep(.03)
         else:
             raise AssertionError("detached process lost")
-        for bad in (["-N", "--", "missing-termole-18b77"],
+        for bad in (["-N", "--", "missing-termen-18b77"],
                     ["-e"], ["--pipe", "--pipe", "/bin/true"],
                     ["--pipe", "--stderr", "--stderr", "/bin/true"],
                     ["--pipe", "-N", "--", "/bin/true"]):
@@ -683,7 +683,7 @@ sys.exit(12 if input() == 'exit' else 13)
             assert rejected.returncode != 0
             if bad[0] != "-N":
                 assert rejected.returncode == 2 and not rejected.stdout
-                assert rejected.stderr.startswith(b"Usage: termole --client PID ")
+                assert rejected.stderr.startswith(b"Usage: termen --client PID ")
         two = sp.run(prefix + ["--", "/bin/sh", "-c", "exit 2"], cwd=root, env=env,
                      timeout=5, capture_output=True)
         assert two.returncode == 2 and not two.stderr

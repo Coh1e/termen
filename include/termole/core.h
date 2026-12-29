@@ -1,5 +1,5 @@
 /*
- * Termole core VT ABI (C).
+ * Termen core VT ABI (C).
  *
  * This is the replaceable boundary between the C terminal core and any UI
  * layer. No C++ types cross this header.

@@ -12,7 +12,7 @@ int failures;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); ++failures; } } while (0)
 
 // Source line, expression, subject, first capture and whole-match cursor.
-// The vectors are from Termole v0.2.9 src/regex.zig, with UTF-16 offsets.
+// The vectors are from Termen v0.2.9 src/regex.zig, with UTF-16 offsets.
 struct Case { int line; const char *pattern; Text subject; int start,end,cursor; };
 constexpr Case cases[]={
     {479,"(a|abc$)",u"abc",0,3,-1},

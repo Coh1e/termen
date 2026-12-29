@@ -170,7 +170,7 @@ static void error_value(tui_program *app, JSValue exception)
 {
     /* A thrown value may contain a private paste preview. */
     const char *message = app->confirmation ? NULL : JS_ToCString(app->ctx, exception);
-    app_log(APP_ERROR,"termole: TUI: %s\n", message ? message : "script error");
+    app_log(APP_ERROR,"termen: TUI: %s\n", message ? message : "script error");
     if (message) JS_FreeCString(app->ctx, message);
     JS_FreeValue(app->ctx, exception);
     app->code = 1;

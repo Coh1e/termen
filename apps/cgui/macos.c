@@ -574,7 +574,7 @@ int main(int argc, char **argv)
                     posix_set_alternate_scroll(v, !next.disable_alternate_scroll);
                 if (options.config.scroll_multiplier != next.scroll_multiplier) wheel = (wheel_state){0};
                 if (!posix_set_word_delimiters(v,config_word_delimiters(&next)))
-                    app_log(APP_ERROR,"termole: cannot reload word delimiters\n");
+                    app_log(APP_ERROR,"termen: cannot reload word delimiters\n");
                 posix_set_cursor_default(v,config_cursor_code(&next));
                 posix_set_colors(v,config_colors(&next),config_graphics(&next));
                 if (update==SCRIPT_SETTINGS) posix_set_light_theme(v,next.light);

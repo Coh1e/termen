@@ -11,16 +11,16 @@ public static class ControlWindows {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr w,uint msg,uint wp,IntPtr lp);
     public static bool Ready(uint pid,string title,bool close) {
-        IntPtr w=FindWindow("TermoleCGui",title);
+        IntPtr w=FindWindow("TermenCGui",title);
         uint actual;
         return w!=IntPtr.Zero && GetWindowThreadProcessId(w,out actual)!=0 && pid==actual &&
-            IsWindowVisible(FindWindowEx(w,IntPtr.Zero,"TermoleViewWindow",null)) &&
+            IsWindowVisible(FindWindowEx(w,IntPtr.Zero,"TermenViewWindow",null)) &&
             (!close || PostMessageW(w,16,0,IntPtr.Zero));
     }
 }
 '@
 $Exe=(Resolve-Path $Exe).Path
-$lab=[IO.Directory]::CreateTempSubdirectory('termole-controller-').FullName
+$lab=[IO.Directory]::CreateTempSubdirectory('termen-controller-').FullName
 $children=[Collections.Generic.List[Diagnostics.Process]]::new()
 function Start-ControlProbe([string[]]$Arguments) {
     $si=[Diagnostics.ProcessStartInfo]::new($Exe)

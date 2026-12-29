@@ -579,7 +579,7 @@ try {
         termole_vt_set_cursor_default(view->vt, cursor_code);
         view->app = tui_open(tui, view->vt, cols, rows);
         if (!view->app) {
-            app_log(APP_ERROR,"termole: TUI load failed\n");
+            app_log(APP_ERROR,"termen: TUI load failed\n");
             return nullptr;
         }
         return view.release();
@@ -590,7 +590,7 @@ try {
     opts.login_shell = login_shell && !pipe_io;
     if (configured_shell && opts.login_shell) {
         if (!login_arguments(configured_shell, opts.arguments)) {
-            app_log(APP_ERROR,"termole: invalid login shell command\n");
+            app_log(APP_ERROR,"termen: invalid login shell command\n");
             return nullptr;
         }
     } else if (configured_shell) opts.arguments = {"/bin/sh", "-c", configured_shell};
@@ -620,7 +620,7 @@ try {
     std::string error;
     view->session = termole::platform::PosixSession::create(opts, error);
     if (!view->session) {
-        app_log(APP_ERROR,"termole: %s\n", error.c_str());
+        app_log(APP_ERROR,"termen: %s\n", error.c_str());
         return nullptr;
     }
     return view.release();

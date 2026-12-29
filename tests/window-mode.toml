@@ -1,5 +1,5 @@
 [main]
-title = "Termole configuration test"
+title = "Termen configuration test"
 initial-window-mode = "fullscreen"
 initial-window-size-chars = "93x27"
 font = "Consolas:pixelsize=16"

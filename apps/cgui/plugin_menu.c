@@ -35,12 +35,12 @@ void plugins_menu(void *context,HWND owner,POINT point,const char *text,size_t l
     char *result=NULL,*error=NULL;
     if (id!=1) {
         if (termole_plugin_invoke(plugins->items[id-2],text,length,&result,&error)!=TERMOLE_STATUS_OK)
-            fprintf(stderr,"termole: %s\n",error ? error : "plugin command failed");
+            fprintf(stderr,"termen: %s\n",error ? error : "plugin command failed");
         text=result;
         length=result ? strlen(result) : 0;
     }
     if (text && !cview_write_clipboard(owner,text,length))
-        fprintf(stderr,"termole: clipboard write failed\n");
+        fprintf(stderr,"termen: clipboard write failed\n");
     termole_free(error);
     termole_free(result);
 }

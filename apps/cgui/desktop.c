@@ -220,8 +220,8 @@ static void submit(desktop_state *s)
         else body[used++]=*p;
     }
     body[used]=0;
-    if (api.message_append(m,"susss",*n->app_name?n->app_name:"Termole",0u,*s->file.name?s->file.name:"utilities-terminal",
-                           *n->title?n->title:"Termole",body)<0 ||
+    if (api.message_append(m,"susss",*n->app_name?n->app_name:"Termen",0u,*s->file.name?s->file.name:"utilities-terminal",
+                           *n->title?n->title:"Termen",body)<0 ||
         api.message_open_container(m,'a',"s")<0 || api.message_append(m,"ss","default","Open")<0) goto done;
     for (unsigned i=0;i<n->button_count;++i) {
         char key[]={(char)('1'+i),0};

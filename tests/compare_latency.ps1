@@ -37,7 +37,7 @@ foreach ($dir in $Directory) {
     if ($seen.ContainsKey($run)) { throw "Duplicate run $root" }
     $seen[$run] = $true
     $stage = Join-Path $folder.Parent.FullName $run
-    foreach ($file in 'old.exe','zig.exe','termole.exe','bench.exe','run.cmd') {
+    foreach ($file in 'old.exe','zig.exe','termen.exe','bench.exe','run.cmd') {
         $hash = (Get-FileHash -LiteralPath "$stage/$file" -Algorithm SHA256).Hash
         if ($binaries.ContainsKey($file) -and $binaries[$file] -ne $hash) {
             throw "Inconsistent $file in $stage"

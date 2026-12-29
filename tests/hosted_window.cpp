@@ -127,10 +127,10 @@ static int redirected_pid(const wchar_t *exe,const wchar_t *path)
 
 static bool sample(uint32_t pid,const char *title,bool red,char key)
 {
-    HWND parent=FindWindowA("TermoleCGui",title);
+    HWND parent=FindWindowA("TermenCGui",title);
     DWORD owner=0;
     if (!parent || !GetWindowThreadProcessId(parent,&owner) || owner!=pid || !IsWindowVisible(parent)) return false;
-    HWND view=FindWindowExW(parent,nullptr,L"TermoleViewWindow",nullptr);
+    HWND view=FindWindowExW(parent,nullptr,L"TermenViewWindow",nullptr);
     if (!view) return false;
     HDC dc=GetDC(view),copy=CreateCompatibleDC(dc);
     HBITMAP bitmap=CreateCompatibleBitmap(dc,241,81);
@@ -205,8 +205,8 @@ static int geometry(const char *title,std::string_view mode)
         if (data) XFree(data);
         XClassHint hint{};
         if (!XGetClassHint(display,view,&hint)) return 9;
-        ok=ok && hint.res_name && hint.res_class && std::string_view(hint.res_name)=="termole" &&
-            std::string_view(hint.res_class)=="Termole.Geometry";
+        ok=ok && hint.res_name && hint.res_class && std::string_view(hint.res_name)=="termen" &&
+            std::string_view(hint.res_class)=="Termen.Geometry";
         XFree(hint.res_name);
         XFree(hint.res_class);
         std::fprintf(stderr,"%s %dx%d state count=%lu\n",title,attr.width,attr.height,count);
@@ -258,7 +258,7 @@ static bool geometry_app_id(HWND window)
     if (FAILED(SHGetPropertyStoreForWindow(window,IID_PPV_ARGS(&store)))) return false;
     PROPVARIANT id{};
     bool ok=SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID,&id)) && id.vt==VT_LPWSTR &&
-        id.pwszVal && std::wstring_view(id.pwszVal)==L"Termole.Geometry";
+        id.pwszVal && std::wstring_view(id.pwszVal)==L"Termen.Geometry";
     PropVariantClear(&id);
     store->Release();
     return ok;
@@ -366,11 +366,11 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
     int width=0,height=0;
     for (int i=0;i<200;i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        HWND window=FindWindowA("TermoleCGui",title);
+        HWND window=FindWindowA("TermenCGui",title);
         DWORD owner=0;
         if (!window || !IsWindowVisible(window) || !GetWindowThreadProcessId(window,&owner) || owner!=pid)
             continue;
-        HWND view=FindWindowExW(window,nullptr,L"TermoleViewWindow",nullptr);
+        HWND view=FindWindowExW(window,nullptr,L"TermenViewWindow",nullptr);
         UINT dpi=GetDpiForWindow(window);
         if (!view || !dpi || !GetWindowRect(window,&bounds) || !GetClientRect(window,&client)) continue;
         bool full=!(GetWindowLongW(window,GWL_STYLE)&WS_SYSMENU);
@@ -416,11 +416,11 @@ static int shortcut(uint32_t pid,const char *title,std::string_view key)
 #endif
     ) return 4;
 #ifdef _WIN32
-    HWND window=FindWindowA("TermoleCGui",title);
+    HWND window=FindWindowA("TermenCGui",title);
     DWORD owner=0;
     DWORD thread=window ? GetWindowThreadProcessId(window,&owner) : 0;
     if (!thread || owner!=pid) return 5;
-    HWND view=FindWindowExW(window,nullptr,L"TermoleViewWindow",nullptr);
+    HWND view=FindWindowExW(window,nullptr,L"TermenViewWindow",nullptr);
     if (!view) return 6;
     if (key=="identity") {
         if (!geometry_app_id(window)) return 9;
@@ -440,7 +440,7 @@ static int shortcut(uint32_t pid,const char *title,std::string_view key)
     if (window && key=="identity") {
         XClassHint hint{};
         if (XGetClassHint(display,window,&hint)) {
-            ok=hint.res_class && std::string_view(hint.res_class)=="Termole.Geometry";
+            ok=hint.res_class && std::string_view(hint.res_class)=="Termen.Geometry";
             XFree(hint.res_name);
             XFree(hint.res_class);
         }

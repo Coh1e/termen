@@ -146,7 +146,7 @@ bool notice_expand(launch_command *out,const startup_config *cfg,const termole_n
     snprintf(number,sizeof number,"%u",(unsigned)id);
     snprintf(timeout,sizeof timeout,"%d",(int)m->timeout_ms);
     expansion e={.cmd=out,.values={
-        *m->app_name ? m->app_name : *cfg->app_id ? cfg->app_id : "Termole",window,m->title,m->body,
+        *m->app_name ? m->app_name : *cfg->app_id ? cfg->app_id : "Termen",window,m->title,m->body,
         m->category,m->urgency==2 ? "critical" : m->urgency ? "normal" : "low",
         !*m->sound_name || !strcmp(m->sound_name,"silent") ? "true" : "false",
         notice_sound(m->sound_name),icon,timeout,number,NULL,NULL,number}};
