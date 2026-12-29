@@ -2,9 +2,11 @@
 
 Termen 是一个使用原生窗口的终端模拟器。当前实现以 C 为主入口，复用项目历史中的 C++ 终端状态机和会话管理代码。三个平台共用 C 软件渲染器。Windows x64 优先使用内嵌的 Microsoft ConPTY 1.25.261109001，Linux 和 macOS 使用 POSIX PTY。Windows 首次启动会话时将运行库释放到 `%LOCALAPPDATA%\Termen\conpty-1.25.261109001`，加载前核对两个文件的内容。缓存不可用或内容不符时回退到系统 ConPTY，部分系统版本会自行应答或丢弃终端查询。实测 Windows 11 的系统 ConPTY 未转发 XTGETTCAP 查询（DCS +q5846），等待应答的程序会超时。遇到这种情况，请检查上述缓存目录是否可写、运行库文件是否完整。
 
+[朱砂红方印](docs/icons/red.svg) · [墨黑方印](docs/icons/black.svg)。Windows 默认使用朱砂红方印。
+
 ## 下载与启动
 
-[v0.3.1](https://github.com/Coh1e/termen/releases/tag/v0.3.1) 的文件名仍为 `termole.exe` 和 `termole-linux-x86_64.tar.gz`，命令名为 `termole`。以下示例适用于改名后的源码构建。未找到新版默认配置时，继续查找旧版 `termole/termole.toml`（Windows 也查找 `%APPDATA%\Termole\termole.toml`）。QuickJS 保留 `termole` 作为 `termen` 的别名。
+[v0.3.1](https://github.com/Coh1e/termen/releases/tag/v0.3.1) 的文件名仍为 `termole.exe` 和 `termole-linux-x86_64.tar.gz`，命令名为 `termole`。从 v0.3.2 起，命令名改为 `termen`。未找到新版默认配置时，继续查找旧版 `termole/termole.toml`（Windows 也查找 `%APPDATA%\Termole\termole.toml`）。QuickJS 保留 `termole` 作为 `termen` 的别名。
 
 从 [GitHub Releases](https://github.com/Coh1e/termen/releases/latest) 下载。Windows x64 直接运行 `termen.exe`。Linux x86-64 解压 `termen-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termen`，需要 Xlib、libxkbcommon、FreeType、Fontconfig、HarfBuzz 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termen --version` 查看版本。
 

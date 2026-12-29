@@ -75,5 +75,5 @@ The [source pins](third_party/libghostty-vt/SOURCE.txt) and licenses document a 
 
 ## Termen application icon
 
-The Termen seal icon in `src/termen.ico` was generated with OpenAI image generation
-for this project. The project code license does not cover the artwork.
+The Termen seal artwork in docs/icons, docs/termen.png and src/termen.ico
+was designed for this project. The code license does not cover the artwork.
