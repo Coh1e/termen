@@ -232,7 +232,7 @@ static void confirmation_width(void)
     }
 }
 
-int main(void) {
+int links_test(int argc,char **argv) {
     confirmation_width();
     toggle_detail();
     regex_links();

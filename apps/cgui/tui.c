@@ -1,7 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "common/diagnostic.h"
 #include <termole/tui.h>
-#include "modules.h"
+#include "script_files.h"
+#include <quickjs.h>
 #include "confirmation.h"
 #include "gui/paste.h"
 #include "core/unicode.h"

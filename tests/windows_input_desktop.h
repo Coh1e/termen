@@ -14,8 +14,10 @@ static int isolate_test_desktop(void)
         wchar_t extra;
         if (count>=ARRAYSIZE(desktop_name) ||
             swscanf(desktop_name,L"TermenInput-%lu-%llu%lc",&owner,&stamp,&extra)!=2) return 0;
-        HDESK shared=OpenDesktopW(desktop_name,0,FALSE,GENERIC_ALL);
-        if (!shared || !SetThreadDesktop(shared)) return 0;
+        wchar_t actual[ARRAYSIZE(desktop_name)];
+        DWORD bytes;
+        if (!GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,
+                actual,sizeof actual,&bytes) || wcscmp(actual,desktop_name)) return 0;
         DWORD pid=0;
         HWND anchor=FindWindowW(L"STATIC",desktop_name);
         if (!anchor || !GetWindowThreadProcessId(anchor,&pid) || pid!=owner) return 0;

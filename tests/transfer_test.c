@@ -1,4 +1,4 @@
-#include "config.h"
+#include "host.h"
 #include "bell.h"
 #include "core/frame_text.h"
 #include <stdio.h>
@@ -46,12 +46,11 @@ static int pending_alerts(void)
     fputs("['bell','notification','promptStart','notificationClick'].forEach("
           "(name,i)=>termen.on(name,()=>termen.send(String(i))));",file);
     CHECK(!fclose(file));
-    CHECK(config_read_text("",&cfg) && script_load(PATH("alerts-next.js"),&cfg,&old));
+    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("alerts-next.js"),&cfg,&old));
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     termole_vt_reset_shell_events(vt,1);
     CHECK(termole_vt_feed(vt,events,sizeof events-1)==TERMOLE_CORE_OK);
     CHECK(config_prepare_live(PATH("stream.toml"),PATH("alerts-next.js"),NULL,&cfg,&next,old,&host));
-    script_transfer_streams(old,host);
     script_close(old);
     old=NULL;
     script_bind(host,&next);
@@ -99,7 +98,7 @@ int main(int argc,char **argv)
     CHECK(file);
     fputs("[tweak]\nsixel=false\n",file);
     CHECK(!fclose(file));
-    CHECK(config_read_text("",&cfg) && script_load(PATH("transfer.js"),&cfg,&host));
+    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("transfer.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(config_prepare_live(PATH("transfer.toml"),NULL,NULL,&cfg,&next,host,&replacement));
     CHECK(!replacement && next.disable_sixel);
@@ -123,6 +122,8 @@ int main(int argc,char **argv)
        a dropped first image or an interrupted second DCS is observable. */
     const char start[]="\033[?8452h\033P7q#2!6~\033\\\033P7q#2!6";
     CHECK(termole_vt_feed(vt,start,sizeof start-1)==TERMOLE_CORE_OK);
+    CHECK(!config_prepare_live(PATH("transfer.toml"),PATH("transfer.js"),NULL,&cfg,&next,host,&replacement));
+    CHECK(!replacement && !next.disable_sixel && tiles(vt)==1);
     CHECK(!config_prepare_live(PATH("transfer.toml"),NULL,NULL,&cfg,&next,host,&replacement));
     CHECK(!replacement && !next.disable_sixel && tiles(vt)==1);
     CHECK(termole_vt_feed(vt,"~\033\\",3)==TERMOLE_CORE_OK && tiles(vt)==2);

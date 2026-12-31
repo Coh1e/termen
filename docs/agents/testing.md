@@ -16,19 +16,24 @@ build\termen_check.exe
 
 启动器调用配置时使用的 CTest，强制串行执行，保留各项的时限、断言和退出状态。CTest 和子进程都在私有桌面运行。启动器保持一个隐藏窗口，避免逐项启动和销毁 Windows 文本服务，最后等待窗口销毁并报告耗时。私有桌面不隔离剪贴板。
 
-Windows 原生延迟剪贴板测试 windows_private_clipboard 只访问新建的不可见窗口站。当宿主拒绝创建窗口站时，可在装有 Windows Sandbox CLI 和 pwsh 的机器上配置 -DTERMOLE_TEST_WINDOWS_SANDBOX=ON。此时测试只读映射探针，在禁网、关闭剪贴板重定向的临时沙箱中以普通用户身份复制到来宾本地再执行，检查来宾退出码并关闭该实例。退出码 77 在沙箱模式下也算失败。
+Windows 上用 `termen_check -R "^windows_private_clipboard$" -V` 检查延迟渲染和授权撤销。探针仅访问新建的不可见窗口站。创建被拒绝时退出 77，记录为未验。私有桌面共享宿主剪贴板，禁止回退。不要自动提权。
 
-若私有桌面上的输入和对话框测试集中超时，尤其是历史搜索已通过而关闭窗口失败，可用 Windows Sandbox 对照复测。先完整构建包含 Clink、两代 PowerShell 和输入探针的 Windows 测试套件。使用 PowerShell 7.3 或更高版本，传入包含 `clink_x64.exe` 的目录。省略 `-Package` 时使用构建目录中的程序。
+用 `termen_check -R "^(paste|confirmation|tui)$"` 检查粘贴字节和确认逻辑。真实 Shell 粘贴、键盘布局切换、前台输入法、可见呈现与恢复须另行记录人工结果。每次前台操作须先明确范围、时间并取得批准。
 
-```powershell
-build\termen_check.exe -- pwsh -NoProfile -File tests/sandbox_text_services.ps1 -Build build -ClinkDir C:\Tools\clink -Package build\dist\termen.exe
-```
+### Windows 可见桌面人工验收
 
-脚本从 CTest 读取 12 项的命令和时限，只读映射测试夹具与当前 PowerShell 安装目录，在禁网且关闭剪贴板重定向的来宾中运行。来宾进程自然退出后核对耗时，超过原时限即使返回 0 也判失败。保留宿主结果并单列来宾结果。私有桌面的 `DestroyWindow` 曾在 Windows 文本服务清理期间阻塞，应用输入断言通过不能证明正常退出。
+以下四项读取实际屏幕或检查可见交换链，只供已获批准的人工验收。私有桌面无法证明窗口在显示器上可见。默认 CTest 继续运行 `gdi_render`、`windows_recovery_offscreen` 和 `windows_opacity`。
 
-MinGW 同时指定 `-DTERMOLE_LEGACY_TEST_ROOT=<v0.1.1 源码绝对路径>` 和 `-DTERMOLE_TEST_WINDOWS_SANDBOX=ON` 后，全量构建并运行 `<构建目录>/termen_check -R "^windows_legacy_input$" -V`。配置阶段用 Git 在构建目录应用 `tests/legacy-input.patch`，原始源码保持不变。原宿主使用 ABI 3 头文件链接当前库，独立窗口通过 CLI 绑定 Shift+Insert 到系统剪贴板。宿主保留 Shift+Insert 的主选区绑定，另用 Ctrl+V 触发系统粘贴。两种入口都必须确认多行粘贴，检查括号模式 LF、普通模式 CR 及完整输入边界。测试禁用沙箱网络和剪贴板重定向，仅新建的结果目录允许写回。按日志中的 artifacts 路径查找两个入口各自的 27 张截图、断言报告及 ConPTY 输入记录。该测试记录适配后的行为，旧版无确认直发 CRLF 的结果另见历史测试映射。
+| 原用例 | 探针及参数 | 核对内容 |
+|---|---|---|
+| `windows_font_desktop` | `gdi_render_test.exe desktop-fonts` | 字体屏幕像素与参考帧一致，局部更新范围正确 |
+| `windows_recovery_warp` | `presentation_test.exe warp` | WARP 可见呈现、调整大小及故障恢复 |
+| `windows_recovery_hardware` | `presentation_test.exe hardware` | 硬件驱动可见呈现、调整大小及故障恢复 |
+| `windows_composition` | `windows_opacity.exe <termen.exe> <tests/window.toml> desktop` | 屏幕合成像素、透明度和模糊效果 |
 
-Windows 可在配置 CMake 时传入 `-DTERMOLE_LEGACY_TEST_ROOT=<v0.1.1 源码绝对路径>`，再构建并运行 `<构建目录>/termen_check -R "^(cgui_smoke|t01_host_smoke|t01_standalone_smoke|t13_cli_applet|t14_cli_config|script_abi_stub|conventions_quickjs_size|legacy_window|cgui_product_.*)$" --output-on-failure`。前两个目标用旧头文件和宿主源码链接当前实现。`t13_cli_applet` 和 `t14_cli_config` 编译旧版 `cli_report_helper.cpp` 并用原 CMake 脚本检查当前程序，分别覆盖窗口参数与档案优先级、管道绑定诊断和错误回退。独立程序通过测试脚本向默认 Shell 输入拆分的标记，使用旧版 run_smoke.cmake 检查屏幕快照。`script_abi_stub` 使用原头文件、示例和 C 测试并启用 QuickJS，Release 下 `conventions_quickjs_size` 用原脚本检查该测试程序的 8 MiB 上限。常规 `script_abi` 使用当前头文件在 Windows 和 Linux 运行。`windows_plugins` 用隔离的剪贴板和确定的菜单选择验证右键、菜单键、复制结果、取消与异常回滚。`windows_plugin_popup` 在独立桌面运行当前 GUI，确认拖选和右键后目标线程进入原生菜单，再取消。独立桌面仍共享系统剪贴板，弹窗测试不执行复制。旧驱动按标题查找窗口，手工复跑该驱动时应先排除同名窗口。仓库自带的 legacy_window 按进程 ID 查找窗口并检查客户区像素。
+使用同一构建的程序，将占位符替换为绝对路径。在已解锁且窗口无遮挡的桌面上逐项记录构建、驱动、退出码和诊断。退出码 0 表示通过，77 表示未验，其他值表示失败。
+
+Windows 上用 `termen_check -R "^(c_session|session_contract|script_abi|windows_render)$"` 验证当前调用方。`windows_plugins` 用隔离的剪贴板和确定的菜单选择验证右键、菜单键、复制结果、取消与异常回滚。`windows_plugin_popup` 在独立桌面运行当前 GUI，确认拖选和右键后目标线程进入原生菜单，再取消。独立桌面仍共享系统剪贴板，弹窗测试不执行复制。仓库自带的 windows_render 按进程 ID 查找窗口并检查客户区像素。
 
 1. 修复缺陷前尽量复现。行为变化用现有测试框架补充正常、边界和失败路径。
 2. 最后一次修改后检查格式、构建受影响目标并运行相关测试。按 [README](../../README.md) 使用 CMake 构建和 CTest 验证。
@@ -41,3 +46,13 @@ Windows 可在配置 CMake 时传入 `-DTERMOLE_LEGACY_TEST_ROOT=<v0.1.1 源码�
 Windows 工作区带低完整性标签时，先用 `icacls` 检查生成的程序。若仅通过终端启动 WSL 或 winget 失败，在用户临时目录新建独立 CMake 构建树，对照同一探针。工作区内的编辑器夹具也可能只能写入工作区，将测试进程的 TEMP 和 TMP 指向夹具可写目录。不要修改系统完整性标签。记录构建路径和实际跳过项。
 
 先报告结果，再列出实际执行的检查及未验证事项。验收证据齐全后才能声明相应功能通过。
+
+## Windows 托管与粘贴回归
+
+在同一构建目录，用 `termen_check --build --target termen hosted_process login_probe process_reload_test windows_pty_contract` 构建，再用 `termen_check -R "^(hosted_.*|spawn_.*|server_ready|windows_tui)$" --output-on-failure`。测试通过真实窗口、子进程和控制台观察结果，PowerShell 仅作为被测 Shell。
+
+## Windows 本地 CI
+
+新建 Ninja Release 目录，使用 x64 MinGW-w64 GCC 15 或更新版本。只引导构建 termen_check 后，在仓库根用 PowerShell 7.3 以上运行 `./tests/windows_ci.ps1 -Build build/ci`。该入口负责依次调用调度器，不能再套一层调度。先单独构建和验证解析器，再做默认构建、CLI、集成与分发检查。核对 parser.xml、fast.xml、integration.xml、contract.json、build.log 与 dist/termen.exe.sha256。CTest 标签决定测试范围。关键用例缺失、报告为空、名称重复、跳过或失败均不通过。
+
+截图工具按需用 `build/ci/termen_check.exe --build --target termen_capture` 构建。脚本从 TERMOLE_CHECK_RUNNER 所在目录查找工具。

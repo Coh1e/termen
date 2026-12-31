@@ -1,4 +1,5 @@
 #include "common/diagnostic.h"
+#include "host.h"
 #include "common/render_batch.h"
 #include "common/render_trace.h"
 #include "common/win_pipe_caller.h"
@@ -39,7 +40,6 @@ static void apply_native_frame(HWND window,const startup_config *cfg)
             app_log(APP_WARNING,"termen: cannot set frame attribute %lu (0x%08lx)\n",attributes[i],(unsigned long)hr);
     }
 }
-enum { CLOSE_ON_EXIT, KEEP_FAILED, HOLD_OUTPUT };
 static _Thread_local bool closed_by_user;
 static _Thread_local HANDLE pipe_caller;
 
@@ -107,21 +107,6 @@ static bool approve_reload(void *context)
 static void emit_window(script_host *host,const char *event,uint16_t cols,uint16_t rows)
 {
     if (!script_queue(host,event,cols,rows)) app_log(APP_WARNING,"termen: cannot queue script event\n");
-}
-
-static void env_text(const wchar_t* name, wchar_t* out, size_t capacity)
-{
-    if (!capacity) return;
-    out[0] = L'\0';
-    const DWORD length = GetEnvironmentVariableW(name, out, (DWORD)capacity);
-    if (length == 0 || length >= capacity) out[0] = L'\0';
-}
-
-static int env_int(const wchar_t* name, int fallback)
-{
-    wchar_t buffer[32];
-    env_text(name, buffer, sizeof(buffer) / sizeof(buffer[0]));
-    return buffer[0] ? (int)wcstol(buffer, NULL, 10) : fallback;
 }
 
 /* Preserve requested rows and columns. A grid larger than the work area
@@ -402,7 +387,18 @@ static void default_face_size(termole_face_sizes *sizes)
     if (!face->pixels && !face->points) face->points=16.37*72.0/96.0;
 }
 
-int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, int show)
+static void apply_input_settings(termole_cview *view,const startup_config *cfg)
+{
+    termole_cview_set_shortcuts(view,&cfg->shortcuts);
+    cview_mouse_bindings(view,&cfg->mouse);
+    cview_touch_delay(view,cfg->long_press_delay);
+    termole_cview_set_selection_target(view, cfg->selection_target);
+    cview_osc52_policy(view,cfg->osc52);
+    termole_cview_hide_when_typing(view,cfg->hide_when_typing);
+    termole_cview_set_scroll_multiplier(view, cfg->scroll_multiplier);
+}
+
+int termole_cgui_run(HINSTANCE instance, window_settings *settings, const termole_cgui_options* options, int show)
 {
     closed_by_user=false;
     WNDCLASSEXW window_class;
@@ -418,25 +414,16 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     window_class.lpszClassName = L"TermenCGui";
     if (!RegisterClassExW(&window_class) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) return 1;
 
-    wchar_t title[128];
-    env_text(L"TERMOLE_CGUI_TITLE", title, sizeof(title) / sizeof(title[0]));
-    if (!title[0]) wcscpy(title, L"Termen");
-    int width = options->width ? options->width : env_int(L"TERMOLE_CGUI_WIDTH", 0);
-    int height = options->height ? options->height : env_int(L"TERMOLE_CGUI_HEIGHT", 0);
-    bool use_grid = options->config.has_size || (!width && !height);
-    if (!width) width = 1000;
-    if (!height) height = 640;
-    if (width < 200) width = 200;
-    if (height < 120) height = 120;
-    configure_frame(&options->config,options->borderless);
+    const wchar_t *title=L"Termen";
+    configure_frame(&settings->config,settings->borderless);
     fullscreen=(fullscreen_state){0};
     in_fullscreen=false;
     HWND window = CreateWindowExW(0, L"TermenCGui", options->title ? options->title : title,
-                                  options->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-                                  CW_USEDEFAULT, width, height, NULL, NULL, instance, NULL);
+                                  settings->borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+                                  CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, NULL, NULL, instance, NULL);
     if (!window) return 1;
-    if (options->legacy.icon) {
-        HICON icon=(HICON)LoadImageW(NULL,options->legacy.icon,IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE);
+    if (settings->icon) {
+        HICON icon=(HICON)LoadImageW(NULL,settings->icon,IMAGE_ICON,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE);
         if (!icon || !SetPropW(window,L"Termen.WindowIcon",icon)) {
             if (icon) DestroyIcon(icon);
             fputs("termen: cannot load --icon file\n",stderr);
@@ -447,63 +434,45 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         SendMessageW(window,WM_SETICON,ICON_SMALL,(LPARAM)icon);
     }
     sync_frame(window,false);
-    apply_native_frame(window,&options->config);
-    if (options->config.app_id[0] && !set_window_app_id(window,options->config.app_id)) {
+    apply_native_frame(window,&settings->config);
+    termole_gdi_renderer *prepared=NULL;
+    if (settings->config.app_id[0] && !set_window_app_id(window,settings->config.app_id)) {
         app_log(APP_ERROR,"termen: cannot set window app-id\n");
-        DestroyWindow(window);
-        return 1;
+        goto startup_failed;
     }
     termole_session_options session_options = options->session;
-    session_options.width_policy = options->config.width_policy;
-    session_options.light_theme = options->config.light;
-    termole_color_defaults colors = config_colors(&options->config);
+    session_options.width_policy = settings->config.width_policy;
+    session_options.light_theme = settings->config.light;
+    termole_color_defaults colors = config_colors(&settings->config);
     session_options.colors = &colors;
-    session_options.cursor_default = config_cursor_code(&options->config);
-    session_options.shell_events = options->host && *options->host;
-    session_options.scrollback_lines = options->config.scrollback_lines;
-    session_options.disable_alternate_scroll = options->config.disable_alternate_scroll;
+    session_options.cursor_default = config_cursor_code(&settings->config);
+    session_options.shell_events = settings->host!=NULL;
+    session_options.scrollback_lines = settings->config.scrollback_lines;
+    session_options.disable_alternate_scroll = settings->config.disable_alternate_scroll;
     if (!session_options.columns)
-        session_options.columns = (uint16_t)env_int(L"TERMOLE_CGUI_COLUMNS", 80);
+        session_options.columns = (uint16_t)settings->config.columns;
     if (!session_options.rows)
-        session_options.rows = (uint16_t)env_int(L"TERMOLE_CGUI_ROWS", 24);
+        session_options.rows = (uint16_t)settings->config.rows;
     termole_cview_options view_options = TERMOLE_CVIEW_OPTIONS_INIT;
-    wchar_t font[64];
-    env_text(L"TERMOLE_CGUI_FONT", font, sizeof(font) / sizeof(font[0]));
-    view_options.font_family = options->font ? options->font : (font[0] ? font : L"Consolas");
-    const int fallback_size = env_int(L"TERMOLE_CGUI_FONT_SIZE", 0);
-    bool default_size=!options->legacy.enabled && (fallback_size<8 || fallback_size>96);
-    termole_face_sizes faces=options->config.face_sizes;
-    if (default_size && !options->font_size && !options->config.points) default_face_size(&faces);
-    view_options.font_size = options->font_size ? options->font_size :
-        (uint32_t)(fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
-    wchar_t theme[16];
-    env_text(L"TERMOLE_CGUI_THEME", theme, sizeof(theme) / sizeof(theme[0]));
+    view_options.font_family = options->font ? options->font : L"Consolas";
+    const unsigned fallback_size=20;
+    termole_face_sizes faces=settings->config.face_sizes;
+    if (!options->font_size && !settings->config.points) default_face_size(&faces);
+    view_options.font_size = options->font_size ? options->font_size : fallback_size;
     view_options.tui = options->session.tui != NULL;
-    view_options.theme = options->theme ? options->theme == TERMOLE_THEME_LIGHT :
-        wcscmp(theme, L"light") == 0;
-    // The v0.1.1 launcher measured the outer frame in 96-DPI units.
-    // Keep per-monitor rendering and convert only that launcher's dimensions.
-    if (options->legacy.enabled) {
-        UINT dpi=GetDpiForWindow(window);
-        if (!SetWindowPos(window,NULL,0,0,MulDiv(width,dpi,96),MulDiv(height,dpi,96),
-                          SWP_NOZORDER|SWP_NOMOVE|SWP_NOACTIVATE)) {
-            DestroyWindow(window);
-            return 1;
-        }
-    }
+    view_options.theme = settings->config.light;
     HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    termole_gdi_renderer *prepared=NULL;
     {
-        const startup_config *cfg=&options->config;
+        const startup_config *cfg=&settings->config;
         UINT dpi=GetDpiForWindow(window);
         double base=cfg->points ? cfg->points*96.0/72 : view_options.font_size;
         UINT font_dpi=termole_gdi_font_dpi(window,dpi,&cfg->face_sizes);
         prepared=termole_gdi_create_sized(view_options.font_family,
             termole_font_pixels(cfg->zoom,base,font_dpi),view_options.theme,&faces,cfg->zoom,font_dpi);
-        if (!prepared) { DestroyWindow(window); return 1; }
+        if (!prepared) goto startup_failed;
     }
-    if (use_grid || options->config.client_width) {
-        const startup_config *cfg=&options->config;
+    {
+        const startup_config *cfg=&settings->config;
         UINT dpi=GetDpiForWindow(window);
         bool pixels=cfg->client_width!=0;
         RECT area;
@@ -513,17 +482,13 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 pixels ? cfg->client_width : session_options.columns,
                 pixels ? cfg->client_height : session_options.rows,&area)) {
             app_log(APP_ERROR,"termen: invalid initial client size (expected 1..32767 pixels per side)\n");
-            termole_gdi_destroy(prepared);
-            DestroyWindow(window);
-            return 1;
+            goto startup_failed;
         }
         if (!AdjustWindowRectExForDpi(&area,(DWORD)GetWindowLongPtrW(window,GWL_STYLE),FALSE,
                                       (DWORD)GetWindowLongPtrW(window,GWL_EXSTYLE),dpi) ||
             !SetWindowPos(window,NULL,0,0,area.right-area.left,area.bottom-area.top,
                           SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE) || !GetClientRect(window,&area)) {
-            termole_gdi_destroy(prepared);
-            DestroyWindow(window);
-            return 1;
+            goto startup_failed;
         }
         if (pixels) {
             session_options.columns=grid_cells(area.right-grid_horizontal(layout),(int)termole_gdi_cell_width(prepared));
@@ -532,59 +497,37 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     }
     // The caller can exit while the startup script or window initialization runs.
     if (pipe_caller_gone()) {
-        termole_gdi_destroy(prepared);
-        DestroyWindow(window);
-        return 1;
+        goto startup_failed;
     }
     /* The child may emit Sixel before the view's first WM_SIZE. */
-    vt_graphics_config graphics=config_graphics(&options->config);
+    vt_graphics_config graphics=config_graphics(&settings->config);
     graphics.initial_cell_width=(uint16_t)termole_gdi_cell_width(prepared);
     graphics.initial_cell_height=(uint16_t)termole_gdi_cell_height(prepared);
-    if (termole_create_tray_session(&session_options, &g_session, options->config.login_shell && !session_options.stdin_handle && !session_options.tui,graphics,hosted_mode,options->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
-        termole_gdi_destroy(prepared);
+    if (termole_create_tray_session(&session_options, &g_session, settings->config.login_shell && !session_options.stdin_handle && !session_options.tui,graphics,hosted_mode,settings->config.allow_focused_notifications) != TERMOLE_STATUS_OK) {
         app_log(APP_ERROR,"termen: %s\n", termole_last_error());
-        DestroyWindow(window);
-        return 1;
+        goto startup_failed;
     }
-    if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&options->config))!=TERMOLE_STATUS_OK) {
-        termole_gdi_destroy(prepared);
-        termole_session_destroy(g_session);
-        g_session=NULL;
-        DestroyWindow(window);
-        return 1;
+    if (termole_session_set_word_delimiters(g_session,config_word_delimiters(&settings->config))!=TERMOLE_STATUS_OK) {
+        goto startup_failed;
     }
-    view_options.style = options->config.style;
-    view_options.font_points = options->config.points;
-    view_options.foreground = options->config.has_foreground ? options->config.foreground : UINT32_MAX;
-    view_options.background = options->config.has_background ? options->config.background : UINT32_MAX;
-    if (cview_create_layout(window, g_session, &view_options, &options->config.layout, &faces, &prepared, &g_view) != TERMOLE_STATUS_OK) {
-        termole_gdi_destroy(prepared);
+    view_options.style = settings->config.style;
+    view_options.font_points = settings->config.points;
+    view_options.foreground = settings->config.has_foreground ? settings->config.foreground : UINT32_MAX;
+    view_options.background = settings->config.has_background ? settings->config.background : UINT32_MAX;
+    if (cview_create_layout(window, g_session, &view_options, &settings->config.layout, &faces, &prepared, &g_view) != TERMOLE_STATUS_OK) {
         app_log(APP_ERROR,"termen: cannot create window\n");
-        termole_session_destroy(g_session);
-        g_session=NULL;
-        DestroyWindow(window);
-        return 1;
+        goto startup_failed;
     }
 
-    cview_background(g_view,options->config.effect);
-    if (options->plugins) cview_selection_menu(g_view,plugins_menu,options->plugins);
-    termole_cview_set_shortcuts(g_view,&options->config.shortcuts);
-    cview_mouse_bindings(g_view,&options->config.mouse);
-    cview_touch_delay(g_view,options->config.long_press_delay);
-    termole_cview_set_selection_target(g_view, options->config.selection_target);
-    cview_osc52_policy(g_view,options->config.osc52);
-    termole_cview_hide_when_typing(g_view,options->config.hide_when_typing);
-    termole_cview_set_scroll_multiplier(g_view, options->config.scroll_multiplier);
+    cview_background(g_view,settings->config.effect);
+    plugins_activate(&settings->plugins);
+    if (settings->plugins.count) cview_selection_menu(g_view,plugins_menu,&settings->plugins);
+    apply_input_settings(g_view,&settings->config);
     position_canvas(window);
-    if ((!hosted_mode && !share_listen())) {
-        termole_cview_destroy(g_view);
-        g_view=NULL;
-        termole_session_destroy(g_session);
-        g_session=NULL;
-        DestroyWindow(window);
-        return 1;
+    if (!hosted_mode && !share_listen()) {
+        goto startup_failed;
     }
-    if (options->legacy.center) {
+    if (settings->config.center) {
         MONITORINFO info={.cbSize=sizeof info};
         RECT rect;
         if (GetMonitorInfoW(monitor,&info) && GetWindowRect(window,&rect)) {
@@ -593,38 +536,33 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 (area.top+area.bottom-rect.bottom+rect.top)/2,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
         }
     }
-    if (options->legacy.opacity && options->legacy.opacity<100) {
+    if (settings->config.opacity && settings->config.opacity<100) {
         SetWindowLongPtrW(window,GWL_EXSTYLE,GetWindowLongPtrW(window,GWL_EXSTYLE)|WS_EX_LAYERED);
-        SetLayeredWindowAttributes(window,0,(BYTE)((options->legacy.opacity*255+50)/100),LWA_ALPHA);
+        SetLayeredWindowAttributes(window,0,(BYTE)((settings->config.opacity*255+50)/100),LWA_ALPHA);
     }
     place_initial_window(window, monitor);
-    if (options->legacy.has_x || options->legacy.has_y) {
+    if (settings->has_x || settings->has_y) {
         RECT rect;
         if (GetWindowRect(window,&rect))
-            SetWindowPos(window,NULL,options->legacy.has_x ? options->legacy.x : rect.left,
-                options->legacy.has_y ? options->legacy.y : rect.top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+            SetWindowPos(window,NULL,settings->has_x ? settings->x : rect.left,
+                settings->has_y ? settings->y : rect.top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
     }
     update_pixels(window);
     ShowWindow(window, show);
     if (show!=SW_HIDE && !IsIconic(window)) {
-        if (options->config.initial_mode==START_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
-        else if (options->config.initial_mode==START_MAXIMIZED) ShowWindow(window,SW_MAXIMIZE);
+        if (settings->config.initial_mode==START_FULLSCREEN) toggle_fullscreen(window,&fullscreen);
+        else if (settings->config.initial_mode==START_MAXIMIZED) ShowWindow(window,SW_MAXIMIZE);
     }
-    SetWindowLongPtrW(window,GWLP_USERDATA,options->hold ? HOLD_OUTPUT : options->keep_failed ? KEEP_FAILED : CLOSE_ON_EXIT);
+    SetWindowLongPtrW(window,GWLP_USERDATA,settings->retention);
     if (!SetTimer(window, 1, 50, NULL)) {
-        termole_cview_destroy(g_view);
-        g_view=NULL;
-        termole_session_destroy(g_session);
-        g_session=NULL;
-        DestroyWindow(window);
-        return 1;
+        goto startup_failed;
     }
     if (show != SW_HIDE) SetFocus(termole_cview_hwnd(g_view));
-    script_host *host=options->host ? *options->host : NULL;
+    script_host *host=settings->host;
     uint16_t cols=0,rows=0;
     termole_session_get_size(g_session,&cols,&rows);
     bool focused=GetFocus()==termole_cview_hwnd(g_view);
-    startup_config current = options->config;
+    startup_config current = settings->config;
     current.face_sizes=faces;
     if (!view_options.tui) {
         cview_regex_rules(g_view,&current.rules,current.confirmations[CONFIRM_COMMAND]);
@@ -640,8 +578,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         .pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
     reload_window request;
-    reload_attach(&request,!options->legacy.enabled && !options->profile_active &&
-        (options->path || options->script || current.file_loaded || current.override_count));
+    reload_attach(&request,settings->path || settings->script || current.file_loaded || current.override_count);
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
@@ -654,7 +591,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     MSG message;
     tray_state tray={.config=&current,.window=window,.session=g_session,
                      .notify=options->notify_icon ? options->notify_icon : Shell_NotifyIconW};
-    ULONGLONG smoke_end=options->legacy.smoke ? GetTickCount64()+1200 : 0;
     HANDLE render_timer=CreateWaitableTimerExW(NULL,NULL,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if (!render_timer) render_timer=CreateWaitableTimerW(NULL,FALSE,NULL);
     HWND canvas=termole_cview_hwnd(g_view);
@@ -706,8 +642,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (launch) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,NULL,options->grid,options->grid_pixels,
-                                    options->mode_override,hosted_mode ? server_spawn : NULL,launch))
+                if (!spawn_terminal(&bell,&current,uri,settings->path,NULL,settings->grid,settings->grid_pixels,
+                                    settings->mode_override,hosted_mode ? server_spawn : NULL,launch))
                     app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 free(launch);
             }
@@ -770,10 +706,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             continue;
         }
         if (message.message == WM_TIMER && message.hwnd == window) {
-            if (smoke_end && GetTickCount64()>=smoke_end) {
-                smoke_end=0;
-                PostMessageW(window,WM_CLOSE,0,0);
-            }
             if (host) {
                 uint16_t c=0,r=0;
                 if (termole_session_get_size(g_session,&c,&r)==TERMOLE_STATUS_OK && (c!=cols || r!=rows)) {
@@ -801,43 +733,22 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         }
         if (message.message==TERMOLE_CVIEW_ACTION && message.hwnd==termole_cview_hwnd(g_view)) {
             enum config_action action=(enum config_action)message.wParam;
-            if ((options->legacy.enabled || options->profile_active) && action==ACTION_RELOAD) continue;
             if (action==ACTION_QUIT) { PostMessageW(window,WM_CLOSE,0,0); continue; }
             if (termole_pipe_action(action)) {
                 size_t size=0;
-                char *data=NULL;
                 unsigned source=termole_pipe_source(action);
-                /* v0.1.1 [pipe.scrollback] excludes the live screen. */
-                if (options->profile_active && source==SCRIPT_SCROLLBACK)
-                    termole_session_get_scrollback_text(g_session,&data,&size);
-                else if (options->profile_active && source==SCRIPT_SELECTED)
-                    cview_legacy_selection(g_view,&data,&size);
-                else data=script_snapshot(g_view,(enum script_text)source,&size);
+                char *data=script_snapshot(g_view,(enum script_text)source,&size);
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
                 const char *command=config_pipe_command(&current,action);
-                char shell[TERMOLE_PIPE_BYTES+MAX_PATH*4+32];
-                if (options->profile_active && command) {
-                    /* v0.1.1 [pipe.*] commands use the Windows shell. */
-                    wchar_t dir[MAX_PATH];
-                    char system_dir[MAX_PATH*4];
-                    UINT n=GetSystemDirectoryW(dir,MAX_PATH);
-                    if (!n || n>=MAX_PATH ||
-                        !WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,dir,-1,system_dir,sizeof system_dir,NULL,NULL)) {
-                        termole_free(data);
-                        continue;
-                    }
-                    snprintf(shell,sizeof shell,"\"%s\\cmd.exe\" /d /s /c \"%s\"",system_dir,command);
-                    command=shell;
-                }
-                pipe_jobs_send(&bell.pipes,command,data,size,&current,uri);
+                send_snapshot(&bell.pipes,command,data,size,&current,uri);
                 termole_free(data);
                 continue;
             }
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,options->path,options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,NULL))
+                if (!spawn_terminal(&bell,&current,uri,settings->path,settings->script,settings->grid,settings->grid_pixels,settings->mode_override,hosted_mode ? server_spawn : NULL,NULL))
                     app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 continue;
             }
@@ -846,9 +757,9 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             if (action!=ACTION_RELOAD) {
                 next=current;
                 zooming=config_zoom_action(&next,action,termole_gdi_font_dpi(window,GetDpiForWindow(window),&next.face_sizes),
-                    fallback_size>=8 && fallback_size<=96 ? (unsigned)fallback_size : 20);
+                    fallback_size);
                 if (!zooming && !config_theme_action(&next,action)) continue;
-            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(options->path,options->script,options->directory,&current,&next,host,&replacement)) {
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(settings->path,settings->script,settings->directory,&current,&next,host,&replacement)) {
                 if (remote) { reload_vote(&request,false); reload_done(&request,false); }
                 continue;
             }
@@ -861,12 +772,12 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             }
             termole_cview_options style = TERMOLE_CVIEW_OPTIONS_INIT;
             style.theme = view_options.theme;
-            style.font_family = new_font[0] ? new_font : (font[0] ? font : L"Consolas");
+            style.font_family = new_font[0] ? new_font : L"Consolas";
             style.font_size = next.pixels ? (int)next.pixels :
-                (fallback_size >= 8 && fallback_size <= 96 ? fallback_size : 20);
+                fallback_size;
             style.style = next.style;
             style.font_points = next.points;
-            if (default_size && !next.pixels && !next.points) default_face_size(&next.face_sizes);
+            if (!next.pixels && !next.points) default_face_size(&next.face_sizes);
             style.foreground = next.has_foreground ? next.foreground : UINT32_MAX;
             style.background = next.has_background ? next.background : UINT32_MAX;
             bool change_id=!app_override && strcmp(current.app_id,next.app_id)!=0;
@@ -910,14 +821,8 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 InvalidateRect(canvas,NULL,FALSE);
             }
             termole_view_delay(g_session,canvas,true,next.render_lower_ns,next.render_upper_ns);
-            termole_cview_set_shortcuts(g_view,&next.shortcuts);
-            cview_mouse_bindings(g_view,&next.mouse);
-            cview_touch_delay(g_view,next.long_press_delay);
-            termole_cview_set_selection_target(g_view, next.selection_target);
-            cview_osc52_policy(g_view,next.osc52);
-            termole_cview_hide_when_typing(g_view,next.hide_when_typing);
-            termole_cview_set_scroll_multiplier(g_view, next.scroll_multiplier);
-            configure_frame(&next,options->borderless);
+            apply_input_settings(g_view,&next);
+            configure_frame(&next,settings->borderless);
             sync_frame(window,next.resize_keep_grid);
             apply_native_frame(window,&next);
             position_canvas(window);
@@ -927,7 +832,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
             termole_cview_set_key_handler(g_view,replacement ? script_shortcut : NULL,replacement);
             if (!tray.helper.active) tray_clear(&tray,true);
             else tray.scripted=false;
-            script_transfer_streams(host,replacement);
             script_close(host);
             host=replacement;
             termole_session_reset_shell_events(g_session,host!=NULL);
@@ -937,7 +841,7 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
                 else if (endpoint.id) script_clear_server(endpoint.id);
             }
             script_bind(host,&current);
-            if (options->host) *options->host=host;
+            settings->host=host;
             // A child can answer the theme report immediately with OSC 133.
             // Publish only after installing the width policy and resetting the event queue.
             termole_session_set_light_theme(g_session,next.light);
@@ -965,7 +869,6 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
     if (render_timer) CloseHandle(render_timer);
     tray_clear(&tray,false);
     bell_close(&bell);
-    if (!options->host) script_close(host);
     termole_cview_destroy(g_view);
     g_view = NULL;
     int32_t code = 1;
@@ -974,35 +877,29 @@ int termole_cgui_run(HINSTANCE instance, const termole_cgui_options* options, in
         code=130;
     termole_session_destroy(g_session);
     g_session = NULL;
-    return options->legacy.enabled && closed_by_user ? 0 : code;
+    return code;
+
+startup_failed:
+    // The view clears prepared when it takes ownership of the renderer.
+    termole_gdi_destroy(prepared);
+    termole_cview_destroy(g_view);
+    g_view=NULL;
+    termole_session_destroy(g_session);
+    g_session=NULL;
+    DestroyWindow(window);
+    return 1;
 }
 
 
-static int run_cli(int argc,wchar_t **argv,cli_options *cli)
+static int run_cli(int argc,wchar_t **argv,cli_options *launch)
 {
+    window_settings *cli=launch->window;
+    const cli_request *request=launch->request;
+    const int first=(int)request->first;
     termole_cgui_options options = { .session = TERMOLE_SESSION_OPTIONS_INIT };
-    options.host=&cli->host;
-    options.legacy=cli->legacy;
-    options.profile_active=cli->profile.active;
-    if (cli->profile.plugins.count) options.plugins=&cli->profile.plugins;
-    if (cli->legacy.enabled) {
-        options.width=(int)cli->legacy.width;
-        options.height=(int)cli->legacy.height;
-        options.theme=cli->config.light ? TERMOLE_THEME_LIGHT : TERMOLE_THEME_DARK;
-    }
-    options.config = cli->config;
-    options.session.environment = cli->environment;
-    options.session.environment_count = (uint32_t)cli->environment_count;
+    options.session.environment = launch->environment;
+    options.session.environment_count = (uint32_t)launch->environment_count;
     if (cli->config.has_directory) options.session.working_directory=cli->config.directory;
-    options.borderless = cli->borderless;
-    options.keep_failed = cli->keep_failed;
-    options.hold = cli->hold;
-    options.path = cli->path;
-    options.script = cli->script;
-    options.directory = cli->directory;
-    options.grid = cli->grid;
-    options.grid_pixels = cli->grid_pixels;
-    options.mode_override = cli->mode_override;
     wchar_t title[1024], family[256];
     if (cli->config.has_title) {
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.title, -1, title, 1024)) return 2;
@@ -1013,30 +910,20 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
         options.font = family;
     }
     options.font_size = cli->config.pixels;
-    if (cli->profile.active && !options.font_size && !cli->config.points)
-        options.font_size=16; /* Match the ABI 3 View's default DIP size. */
-    if (cli->config.has_size || cli->legacy.enabled) {
-        options.session.columns = cli->config.columns;
-        options.session.rows = cli->config.rows;
-    }
     if (cli->tui.path) options.session.tui = &cli->tui;
-    if (!cli->tui.path && cli->pipe_io) {
+    if (!cli->tui.path && request->pipe_io) {
         void *const *streams=hosted_mode ? hosted_mode->streams : NULL;
         options.session.stdin_handle = streams ? streams[0] : GetStdHandle(STD_INPUT_HANDLE);
         options.session.stdout_handle = streams ? streams[1] : GetStdHandle(STD_OUTPUT_HANDLE);
         if (!options.session.stdin_handle || !options.session.stdout_handle) return 1;
-        if (cli->pipe_error) {
+        if (request->pipe_error) {
             options.session.stderr_handle = streams ? streams[2] : GetStdHandle(STD_ERROR_HANDLE);
             if (!options.session.stderr_handle) return 1;
         }
     }
     wchar_t shell[4096];
     wchar_t **shell_args = NULL;
-    if (cli->first==argc && cli->profile.program[0]) {
-        options.session.program=cli->profile.program;
-        options.session.arguments=cli->profile.args;
-        options.session.argument_count=cli->profile.count;
-    } else if (!cli->tui.path && cli->first == argc && cli->config.shell[0]) {
+    if (!cli->tui.path && first == argc && cli->config.shell[0]) {
         int count = 0;
         if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, cli->config.shell, -1, shell, 4096)) return 2;
         if (cli->config.login_shell) {
@@ -1049,53 +936,52 @@ static int run_cli(int argc,wchar_t **argv,cli_options *cli)
             memmove(shell,start,(wcslen(start)+1)*sizeof *shell);
         }
         shell_args = CommandLineToArgvW(shell, &count);
-        if (!shell_args || !count) return 2;
+        if (!shell_args) return 2;
+        if (!count) { LocalFree(shell_args); return 2; }
         options.session.program = shell_args[0];
         /* Resolve only the executable. Reassembling the tokens strips quotes
            that cmd.exe needs for SET, redirection and command chaining. */
         options.session.command_line = shell;
     }
-    if (!cli->tui.path && (cli->legacy.program || cli->first < argc)) {
-        options.session.program = cli->legacy.program ? cli->legacy.program : argv[cli->first++];
-        options.session.arguments = (const wchar_t* const*)(argv + cli->first);
-        options.session.argument_count = (uint32_t)(argc - cli->first);
+    if (!cli->tui.path && first < argc) {
+        options.session.program = argv[first];
+        options.session.arguments = (const wchar_t* const*)(argv + first + 1);
+        options.session.argument_count = (uint32_t)(argc - first - 1);
     }
     STARTUPINFOW startup = {0};
     GetStartupInfoW(&startup);
     int show = startup.dwFlags & STARTF_USESHOWWINDOW ? startup.wShowWindow : SW_SHOWNORMAL;
-    if (!hosted_mode && cli->pipe_io) {
-        pipe_caller=win_pipe_caller();
-        if (!pipe_caller) {
-            if (shell_args) LocalFree(shell_args);
-            return 1;
-        }
-    }
-    int result = termole_cgui_run(GetModuleHandleW(NULL), &options, show);
+    bool track_caller=!hosted_mode && request->pipe_io;
+    if (track_caller) pipe_caller=win_pipe_caller();
+    int result=track_caller && !pipe_caller ? 1 :
+        termole_cgui_run(GetModuleHandleW(NULL),cli,&options,show);
     if (pipe_caller) {
         CloseHandle(pipe_caller);
         pipe_caller=NULL;
     }
-    if (!hosted_mode) share_stop();
     if (shell_args) LocalFree(shell_args);
     return result;
 }
 
-static int window_entry(int argc,wchar_t **argv)
+int window_entry(int argc,wchar_t **argv)
 {
-    cli_options *cli=calloc(1,sizeof *cli);
+    window_settings *cli=calloc(1,sizeof *cli);
     if (!cli) return 1;
-    int status=parse_cli(argc,argv,cli);
-    if (cli->launch_window) {
-        status=run_cli(argc,argv,cli);
-        free(cli->owned_environment);
+    cli_options launch={.window=cli};
+    int status=parse_cli(argc,argv,&launch);
+    if (launch.disposition==CLI_START_WINDOW) {
+        status=run_cli(argc,argv,&launch);
+        if (!hosted_mode) share_stop();
+        free(launch.owned_environment);
         script_close(cli->host);
     }
-    plugins_close(&cli->profile.plugins);
+    if (!hosted_mode) cli_release(launch.request);
+    plugins_close(&cli->plugins);
     free(cli);
     return status;
 }
 
-static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
+int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 {
     hosted_mode=io;
     config_client_directory(io->client_directory);
@@ -1105,22 +991,4 @@ static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
     config_client_directory(NULL);
     hosted_mode=NULL;
     return result;
-}
-
-int wmain(int argc,wchar_t **argv)
-{
-    // The detached manifest avoids allocating a console when Explorer launches
-    // us. Reconnect to a calling shell without losing its redirected streams.
-    const DWORD ids[]={STD_INPUT_HANDLE,STD_OUTPUT_HANDLE,STD_ERROR_HANDLE};
-    HANDLE saved[3]={0};
-    for (unsigned i=0;i<3;++i) {
-        HANDLE h=GetStdHandle(ids[i]);
-        if (h && h!=INVALID_HANDLE_VALUE && GetFileType(h)!=FILE_TYPE_UNKNOWN) saved[i]=h;
-    }
-    if (AttachConsole(ATTACH_PARENT_PROCESS))
-        for (unsigned i=0;i<3;++i) if (saved[i]) SetStdHandle(ids[i],saved[i]);
-    app_log_begin_pipe();
-    int status=window_entry(argc,argv);
-    app_log_finish_pipe();
-    return status;
 }

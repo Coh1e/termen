@@ -3,9 +3,9 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "paste failure at %d\n", __LINE__); return 1; } } while (0)
+#include "check.h"
 
-int main(void)
+int paste_test(int argc,char **argv)
 {
     termole_vt *vt = NULL;
     CHECK(termole_vt_create(80, 24, &vt) == TERMOLE_CORE_OK);

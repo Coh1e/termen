@@ -6,8 +6,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
+#include <system_error>
 #ifdef _WIN32
 #include <windows.h>
+#include <stdexcept>
 #include <shellapi.h>
 #include <propsys.h>
 #include <propkey.h>
@@ -33,7 +35,7 @@ static bool grid(int cols,int rows)
 #endif
 }
 
-static int child()
+int child()
 {
 #ifdef _WIN32
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE),out=GetStdHandle(STD_OUTPUT_HANDLE);
@@ -84,47 +86,6 @@ static bool protocol(uint32_t pid)
 }
 
 #ifdef _WIN32
-// A managed redirect can put a pipe between the child and the output file.
-// Pass the file handle directly and require exclusive access while still live.
-static int redirected_pid(const wchar_t *exe,const wchar_t *path)
-{
-    SECURITY_ATTRIBUTES attr{sizeof attr,nullptr,TRUE};
-    HANDLE file=CreateFileW(path,GENERIC_WRITE,0,&attr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-    if (file==INVALID_HANDLE_VALUE) return 20;
-    HANDLE sink=CreateFileW(L"NUL",GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
-                            &attr,OPEN_EXISTING,0,nullptr);
-    if (sink==INVALID_HANDLE_VALUE) { CloseHandle(file); return 21; }
-    STARTUPINFOW startup{sizeof startup};
-    startup.dwFlags=STARTF_USESTDHANDLES;
-    startup.hStdInput=startup.hStdError=sink;
-    startup.hStdOutput=file;
-    PROCESS_INFORMATION process{};
-    std::wstring args=L"\""+std::wstring(exe)+L"\" -s -p 1";
-    BOOL started=CreateProcessW(exe,args.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,
-                                nullptr,nullptr,&startup,&process);
-    CloseHandle(file);
-    CloseHandle(sink);
-    if (!started) return 22;
-    CloseHandle(process.hThread);
-    const auto expected=std::to_string(process.dwProcessId)+"\n";
-    int result=23;
-    for (int i=0;i<200;i++) {
-        if (WaitForSingleObject(process.hProcess,10)!=WAIT_TIMEOUT) { result=24; break; }
-        file=CreateFileW(path,GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
-        if (file==INVALID_HANDLE_VALUE) continue;
-        char bytes[32];
-        DWORD n=0;
-        result=ReadFile(file,bytes,sizeof bytes,&n,nullptr) && std::string_view(bytes,n)==expected &&
-               WaitForSingleObject(process.hProcess,0)==WAIT_TIMEOUT ? 0 : 25;
-        CloseHandle(file);
-        break;
-    }
-    TerminateProcess(process.hProcess,0);
-    if (WaitForSingleObject(process.hProcess,5000)!=WAIT_OBJECT_0) result=26;
-    CloseHandle(process.hProcess);
-    return result;
-}
-
 static bool sample(uint32_t pid,const char *title,bool red,char key)
 {
     HWND parent=FindWindowA("TermenCGui",title);
@@ -359,7 +320,7 @@ static bool window_keys(HWND window,HWND view,const char *title)
     return true;
 }
 
-static int geometry(DWORD pid,const char *title,std::string_view mode)
+int geometry(DWORD pid,const char *title,std::string_view mode)
 {
     bool restored=false;
     RECT client{},bounds{};
@@ -406,33 +367,79 @@ static int geometry(DWORD pid,const char *title,std::string_view mode)
 }
 #endif
 
-// Return the original top-level handle so the caller can verify that a
-// failed reload and a timed-out shortcut never replaced the window.
+int visual(uint32_t pid,const char* title) {
+    for (bool red : {false,true}) {
+        bool ok=false;
+        for (int i=0;i<150 && !ok;i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ok=sample(pid,title,red,red ? 'q' : 'a');
+        }
+        if (!ok) return red ? 11 : 10;
+        if (!red && !protocol(pid)) return 12;
+    }
+    return 0;
+}
+
+#ifdef _WIN32
+HWND ready(DWORD pid,const std::string& title,int key,bool identity,int timeout) {
+    const auto deadline=GetTickCount64()+timeout;
+    const char *reason="window missing";
+    do {
+        HWND w=FindWindowA("TermenCGui",title.c_str());
+        DWORD owner=0;
+        DWORD thread=w ? GetWindowThreadProcessId(w,&owner) : 0;
+        HWND view=w ? FindWindowExW(w,nullptr,L"TermenViewWindow",nullptr) : nullptr;
+        if (!w) reason="window missing";
+        else if (owner!=pid) reason="wrong window owner";
+        else if (!IsWindowVisible(w)) reason="hidden window";
+        else if (!view) reason="view missing";
+        else if (!IsWindowVisible(view)) reason="hidden view";
+        else {
+            if (identity && !geometry_app_id(w)) throw std::runtime_error("app ID mismatch: "+title);
+            if (!key) return w;
+            UINT scan=MapVirtualKeyExW(key,MAPVK_VK_TO_VSC,GetKeyboardLayout(thread));
+            if (!scan) throw std::runtime_error("no shortcut scan code: "+title);
+            LPARAM bits=1|((scan&255)<<16);
+            if (!PostMessageW(view,WM_KEYDOWN,key,bits))
+                throw std::system_error(GetLastError(),std::system_category(),"shortcut down "+title);
+            if (!PostMessageW(view,WM_KEYUP,key,bits|0xc0000000)) {
+                const DWORD error=GetLastError();
+                // This binding quits on key down. The caller still checks the child exit code.
+                if (key!=VK_F9 || title!="interactive-output" ||
+                    error!=ERROR_INVALID_WINDOW_HANDLE || IsWindow(view))
+                    throw std::system_error(error,std::system_category(),"shortcut up "+title);
+            }
+            return w;
+        }
+        Sleep(20);
+    } while (GetTickCount64()<deadline);
+    throw std::runtime_error(reason+std::string(": ")+title+" pid="+std::to_string(pid));
+}
+
+bool applet(DWORD pid,int x,int y) {
+    for (int i=0;i<150;++i) {
+        HWND w=FindWindowA("TermenCGui","applet");
+        DWORD owner=0;
+        if (w) GetWindowThreadProcessId(w,&owner);
+        if (owner==pid && IsWindowVisible(w)) {
+            RECT r{};
+            auto icon=[w](WPARAM size) {
+                DWORD_PTR result=0;
+                return SendMessageTimeoutW(w,WM_GETICON,size,0,SMTO_ABORTIFHUNG,200,&result) && result;
+            };
+            if (GetWindowRect(w,&r) && (x==INT_MIN || x==r.left) && (y==INT_MIN || y==r.top)
+                && icon(ICON_SMALL) && icon(ICON_BIG)) return true;
+        }
+        Sleep(20);
+    }
+    return false;
+}
+#else
 static int shortcut(uint32_t pid,const char *title,std::string_view key)
 {
     if (key!="F6" && key!="F7" && key!="F8" && key!="F9" && key!="id" && key!="identity"
-#ifndef _WIN32
         && key!="close"
-#endif
     ) return 4;
-#ifdef _WIN32
-    HWND window=FindWindowA("TermenCGui",title);
-    DWORD owner=0;
-    DWORD thread=window ? GetWindowThreadProcessId(window,&owner) : 0;
-    if (!thread || owner!=pid) return 5;
-    HWND view=FindWindowExW(window,nullptr,L"TermenViewWindow",nullptr);
-    if (!view) return 6;
-    if (key=="identity") {
-        if (!geometry_app_id(window)) return 9;
-    } else if (key!="id") {
-        UINT vk=VK_F6+(key[1]-'6');
-        UINT scan=MapVirtualKeyExW(vk,MAPVK_VK_TO_VSC,GetKeyboardLayout(thread));
-        LPARAM bits=1|((scan&255)<<16);
-        if (!scan || !PostMessageW(view,WM_KEYDOWN,vk,bits) ||
-            !PostMessageW(view,WM_KEYUP,vk,bits|0xc0000000)) return 7;
-    }
-    std::printf("%p\n",static_cast<void *>(window));
-#else
     (void)pid;
     if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
     Window window=named_window(title);
@@ -457,7 +464,6 @@ static int shortcut(uint32_t pid,const char *title,std::string_view key)
     XCloseDisplay(display);
     if (!ok) return 7;
     std::printf("%lu\n",window);
-#endif
     return 0;
 }
 
@@ -466,45 +472,17 @@ int main(int argc,char **argv)
     if (argc==5 && std::string_view(argv[1])=="--shortcut")
         return shortcut(std::strtoul(argv[2],nullptr,10),argv[3],argv[4]);
     if (argc==2 && std::string_view(argv[1])=="--child") return child();
-#ifdef _WIN32
-    if (argc==4 && std::string_view(argv[1])=="--pid-file") {
-        int count=0;
-        auto args=CommandLineToArgvW(GetCommandLineW(),&count);
-        int result=args && count==4 ? redirected_pid(args[2],args[3]) : 27;
-        if (args) LocalFree(args);
-        return result;
-    }
-    if (argc==5 && std::string_view(argv[1])=="--geometry") {
-        if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 5;
-        return geometry(std::strtoul(argv[2],nullptr,10),argv[3],argv[4]);
-    }
-#else
     if (argc==4 && std::string_view(argv[1])=="--geometry") {
         if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
         int result=geometry(argv[2],argv[3]);
         XCloseDisplay(display);
         return result;
     }
-#endif
     if (argc!=3) return 4;
     auto pid=static_cast<uint32_t>(std::strtoul(argv[1],nullptr,10));
-#ifdef _WIN32
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#else
     if (!std::getenv("TERMOLE_TEST_PRIVATE_XVFB") || !(display=XOpenDisplay(nullptr))) return 5;
-#endif
-    for (bool red : {false,true}) {
-        bool ok=false;
-        for (int i=0;i<150 && !ok;i++) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            ok=sample(pid,argv[2],red,red ? 'q' : 'a');
-        }
-        if (!ok) return red ? 11 : 10;
-        if (!red && !protocol(pid)) return 12;
-    }
-#ifndef _WIN32
+    int result=visual(pid,argv[2]);
     XCloseDisplay(display);
-#endif
-    std::puts("80x24 blue -> resize + a -> 100x30 red -> q, incompatible peer rejected");
-    return 0;
+    return result;
 }
+#endif

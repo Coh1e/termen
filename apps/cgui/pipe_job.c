@@ -3,7 +3,6 @@
 #endif
 #include "common/diagnostic.h"
 #include "pipe_job.h"
-#include "terminal_spawn.h"
 #include "gui/launch_command.h"
 #include <stdlib.h>
 #include <stdatomic.h>
@@ -106,7 +105,7 @@ void pipe_job_cancel(pipe_job *job)
     job->joined=true;
 }
 
-static bool capture_start(pipe_job *,const char *,const startup_config *,
+static bool capture_start(pipe_job *,const char *,const child_context *,
 #ifdef _WIN32
                           HANDLE
 #else
@@ -114,7 +113,7 @@ static bool capture_start(pipe_job *,const char *,const startup_config *,
 #endif
                           );
 static pipe_job *start_in(const char *command,const void *data,size_t size,const char **error,
-                          const startup_config *cfg,const config_char *cwd,bool capture,bool stream)
+                          const child_context *cfg,bool capture,bool stream)
 {
     *error="invalid pipe command or snapshot";
     if (!command || !*command || (!data && size) || size>SIZE_MAX-sizeof(pipe_job)) return NULL;
@@ -131,7 +130,7 @@ static pipe_job *start_in(const char *command,const void *data,size_t size,const
     if (!CreatePipe(&reader,&job->writer,NULL,0)) goto fail;
     if (!SetHandleInformation(reader,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT) ||
         (!stream && !(job->thread=CreateThread(NULL,0,deliver,job,0,NULL)))) { CloseHandle(reader); CloseHandle(job->writer); goto fail; }
-    bool ok=capture ? capture_start(job,command,cfg,reader) : gui_spawn_hidden(command,reader,&job->process,cfg,cwd);
+    bool ok=capture ? capture_start(job,command,cfg,reader) : gui_spawn_hidden(command,reader,&job->process,cfg);
     CloseHandle(reader);
 #else
     atomic_init(&job->stop,false);
@@ -149,7 +148,7 @@ static pipe_job *start_in(const char *command,const void *data,size_t size,const
         close(fd[0]); close(fd[1]); goto fail;
     }
     char *args[]={"sh","-c",(char *)command,NULL};
-    bool ok=capture ? capture_start(job,command,cfg,fd[0]) : gui_spawn_redirected(&job->process,"/bin/sh",args,fd[0],cfg,cwd);
+    bool ok=capture ? capture_start(job,command,cfg,fd[0]) : gui_spawn_redirected(&job->process,"/bin/sh",args,fd[0],cfg);
     close(fd[0]);
 #endif
     if (!ok) {
@@ -165,13 +164,8 @@ fail:
     return NULL;
 }
 
-static const config_char *process_directory(const startup_config *cfg)
-{
-    return cfg && cfg->has_directory && !cfg->directory_pending ? cfg->directory : NULL;
-}
-
 #ifdef _WIN32
-static bool capture_start(pipe_job *job,const char *command,const startup_config *cfg,HANDLE input)
+static bool capture_start(pipe_job *job,const char *command,const child_context *cfg,HANDLE input)
 {
     job->group=CreateJobObjectW(NULL,NULL);
     if (!job->group) return false;
@@ -182,7 +176,7 @@ static bool capture_start(pipe_job *job,const char *command,const startup_config
     for (int i=0;i<2 && ok;i++)
         ok=CreatePipe(&job->readers[i],&writers[i],NULL,65536) &&
            SetHandleInformation(writers[i],HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT);
-    if (ok) ok=gui_spawn_streams(command,input,writers[0],writers[1],job->group,&job->process,cfg,process_directory(cfg));
+    if (ok) ok=gui_spawn_streams(command,input,writers[0],writers[1],job->group,&job->process,cfg);
     for (int i=0;i<2;i++) {
         if (writers[i]) CloseHandle(writers[i]);
         if (!ok && job->readers[i]) CloseHandle(job->readers[i]);
@@ -191,7 +185,7 @@ static bool capture_start(pipe_job *job,const char *command,const startup_config
     return ok;
 }
 #else
-static bool capture_start(pipe_job *job,const char *command,const startup_config *cfg,int input)
+static bool capture_start(pipe_job *job,const char *command,const child_context *cfg,int input)
 {
     launch_command cmd;
     if (!launch_split(&cmd,command)) return false;
@@ -210,7 +204,7 @@ static bool capture_start(pipe_job *job,const char *command,const startup_config
         writers[i]=fd[1];
         ok=ok && fcntl(fd[0],F_SETFL,O_NONBLOCK)>=0;
     }
-    if (ok) ok=gui_spawn_streams(&job->process,cmd.argv[0],cmd.argv,input,writers[0],writers[1],cfg,process_directory(cfg));
+    if (ok) ok=gui_spawn_streams(&job->process,cmd.argv[0],cmd.argv,input,writers[0],writers[1],cfg);
     launch_free(&cmd);
     for (int i=0;i<2;i++) {
         if (writers[i]>=0) close(writers[i]);
@@ -222,10 +216,10 @@ static bool capture_start(pipe_job *job,const char *command,const startup_config
 
 enum { PROCESS_LIMIT=4*1024*1024 };
 
-pipe_job *process_start(const char *command,const void *input,size_t size,const startup_config *cfg)
+pipe_job *process_start(const char *command,const void *input,size_t size,const child_context *cfg)
 {
     const char *error;
-    return size>PROCESS_LIMIT ? NULL : start_in(command,input,size,&error,cfg,NULL,true,false);
+    return size>PROCESS_LIMIT ? NULL : start_in(command,input,size,&error,cfg,true,false);
 }
 
 #ifdef _WIN32
@@ -256,10 +250,10 @@ static DWORD WINAPI watch_stream(void *opaque)
 }
 #endif
 
-pipe_job *stream_start(const char *command,const startup_config *cfg)
+pipe_job *stream_start(const char *command,const child_context *cfg)
 {
     const char *error;
-    pipe_job *job=start_in(command,NULL,0,&error,cfg,NULL,true,true);
+    pipe_job *job=start_in(command,NULL,0,&error,cfg,true,true);
 #ifdef _WIN32
     if (job) {
         job->wake=CreateEventW(NULL,TRUE,FALSE,NULL);
@@ -493,7 +487,7 @@ bool process_poll(pipe_job *job,process_result *result)
 
 pipe_job *pipe_job_start(const char *command,const void *data,size_t size,const char **error)
 {
-    return start_in(command,data,size,error,NULL,NULL,false,false);
+    return start_in(command,data,size,error,NULL,false,false);
 }
 
 bool pipe_job_poll(pipe_job *job,uint32_t *status,bool *written)
@@ -540,13 +534,12 @@ void pipe_jobs_reap(pipe_job **jobs,bool closing)
 }
 
 void pipe_jobs_send(pipe_job **jobs,const char *command,const char *data,size_t size,
-                    const startup_config *cfg,const char *uri)
+                    const child_context *cfg)
 {
     if (!data || !*command) return;
     pipe_jobs_reap(jobs,false);
     const char *error=NULL;
-    config_char path[4096];
-    pipe_job *job=start_in(command,data,size,&error,cfg,receiver_directory(cfg,uri,path),false,false);
+    pipe_job *job=start_in(command,data,size,&error,cfg,false,false);
     if (!job) { app_log(APP_ERROR,"termen: %s\n",error); return; }
     job->next=*jobs;
     *jobs=job;

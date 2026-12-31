@@ -37,7 +37,7 @@ static void expect(const char *s, int line)
     expect(s ? s : "",__LINE__); \
 } while (0)
 
-int main(void)
+int mouse_test(int argc,char **argv)
 {
     touch_state touch={2,200,100,100,TOUCH_HELD};
     int cols,rows;

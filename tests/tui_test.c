@@ -8,7 +8,7 @@
 #else
 #define PATH_TEXT(s) s
 #endif
-#define CHECK(test) do { if (!(test)) { fprintf(stderr, "failed: %s\n", #test); return 1; } } while (0)
+#include "check.h"
 
 static bool contains(termole_vt *vt, const char *expected)
 {
@@ -18,7 +18,7 @@ static bool contains(termole_vt *vt, const char *expected)
            strstr(text, expected) != NULL;
 }
 
-int main(void)
+int tui_test(int argc,char **argv)
 {
     termole_vt *vt = NULL;
     CHECK(termole_vt_create(80, 24, &vt) == TERMOLE_CORE_OK);

@@ -13,7 +13,7 @@ trap cleanup EXIT
 for mode in file stdout stderr replacement; do
     case $mode in
         file|replacement) "$app" -p "$file" -s & ;;
-        stdout) "$app" --server -S --print-pid=1 >"$dir/stream" & ;;
+        stdout) "$app" --server --print-pid=1 >"$dir/stream" & ;;
         stderr) "$app" --server --print-pid 2 2>"$dir/stream" & ;;
     esac
     owner=$!

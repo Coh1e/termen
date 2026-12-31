@@ -15,7 +15,6 @@ static void check(int condition, const char* what)
     }
 }
 
-#ifdef TERMOLE_WITH_QUICKJS
 static void check_plugin(const char* path)
 {
     FILE* file = fopen(path, "rb");
@@ -90,7 +89,6 @@ static void check_plugin(const char* path)
     termole_free(error);
     termole_script_destroy(plugin);
 }
-#endif
 
 int main(int argc, char** argv)
 {
@@ -105,7 +103,6 @@ int main(int argc, char** argv)
           "wrong script ABI rejected");
 
     options = (termole_script_options)TERMOLE_SCRIPT_OPTIONS_INIT;
-#ifdef TERMOLE_WITH_QUICKJS
     check(termole_script_create(&options, &script) == TERMOLE_STATUS_OK && script != NULL,
           "enabled build creates a script context");
     if (!script) return 1;
@@ -137,16 +134,6 @@ int main(int argc, char** argv)
     termole_script_destroy(script);
     if (argc == 2) check_plugin(argv[1]);
     else check(0, "example script path supplied");
-#else
-    (void)argc;
-    (void)argv;
-    check(termole_script_create(&options, &script) == TERMOLE_STATUS_UNSUPPORTED,
-          "default build reports QuickJS unsupported");
-    check(script == NULL, "unsupported create clears out");
-    check(termole_plugin_load("disabled", "", 0, &script, NULL) == TERMOLE_STATUS_UNSUPPORTED &&
-              !script,
-          "disabled build does not load a plugin");
-#endif
 
     check(termole_script_eval(NULL, "1", 1, NULL) == TERMOLE_STATUS_INVALID_ARGUMENT,
           "null script rejected");

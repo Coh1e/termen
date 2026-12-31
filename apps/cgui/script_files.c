@@ -1,4 +1,5 @@
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
+#include "module_url.h"
 #include "script_files.h"
 #include <stdlib.h>
 #include <string.h>
@@ -90,7 +91,6 @@ const char *script_replace_file(const char *path,const char *bytes,size_t size)
 }
 #else
 #include <errno.h>
-#include <stdio.h>
 #include <unistd.h>
 
 const char *script_replace_file(const char *path,const char *bytes,size_t size)
@@ -122,3 +122,83 @@ const char *script_replace_file(const char *path,const char *bytes,size_t size)
     return error;
 }
 #endif
+
+#ifdef _WIN32
+wchar_t *script_wide_path(const char *name)
+{
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, NULL, 0);
+    if (!n) return NULL;
+    wchar_t *path = malloc((size_t)n * sizeof(*path));
+    if (!path) return NULL;
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, path, n)) {
+        free(path);
+        return NULL;
+    }
+    for (int i = 0; i < n; ++i) if (path[i] == '/') path[i] = L'\\';
+    return path;
+}
+#endif
+
+/* Use the filesystem spelling for cache keys, including the entry module. */
+#ifdef _WIN32
+char *script_path(const wchar_t *path)
+#else
+char *script_path(const char *path)
+#endif
+{
+#ifdef _WIN32
+    wchar_t *full=_wfullpath(NULL,path,32768);
+    if (!full) return NULL;
+    wchar_t *absolute=script_extended_path(full);
+    free(full);
+    if (!absolute) return NULL;
+    HANDLE file = CreateFileW(absolute, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE |
+        FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    free(absolute);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
+    DWORD cap = GetFinalPathNameByHandleW(file, NULL, 0, 0);
+    wchar_t *final = cap ? malloc((size_t)cap * sizeof(*final)) : NULL;
+    DWORD size = final ? GetFinalPathNameByHandleW(file, final, cap, 0) : 0;
+    CloseHandle(file);
+    if (!size || size >= cap) { free(final); return NULL; }
+    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, final, -1, NULL, 0, NULL, NULL);
+    char *name = n ? malloc(n) : NULL;
+    if (name && !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, final, -1, name, n, NULL, NULL)) {
+        free(name);
+        name = NULL;
+    }
+    free(final);
+    if (name) for (char *p = name; *p; ++p) if (*p == '\\') *p = '/';
+    return name;
+#else
+    return realpath(path, NULL);
+#endif
+}
+
+FILE *script_open_source(const char *name)
+{
+#ifdef _WIN32
+    wchar_t *path = script_wide_path(name);
+    if (!path) return NULL;
+    FILE *file = _wfopen(path, L"rb");
+    free(path);
+#else
+    FILE *file = fopen(name, "rb");
+#endif
+    return file;
+}
+
+char *script_source(const char *name, size_t *length)
+{
+    FILE *file=script_open_source(name);
+    if (!file) return NULL;
+    const size_t cap = 1024 * 1024 + 1;
+    char *source = malloc(cap);
+    if (!source) { fclose(file); return NULL; }
+    *length = fread(source, 1, cap, file);
+    bool ok = !ferror(file) && *length < cap && !memchr(source, 0, *length) && module_utf8(source,*length);
+    fclose(file);
+    if (!ok) { free(source); return NULL; }
+    source[*length] = 0;
+    return source;
+}

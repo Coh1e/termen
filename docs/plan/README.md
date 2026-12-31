@@ -1,4 +1,97 @@
-# Termole 执行计划
+# Termen 执行计划
+
+[Configuration decoupling and script lifecycle](configuration-decoupling.md) — stages 00–13 complete within scope
+
+[Configuration boundaries and product contracts](configuration-boundaries.md) — stages 00–12 complete within scope
+
+## [Product contracts, retirement and dependencies](product-retirement.md)
+
+Stages 00–12 complete within scope. D01–D14 retired. R01–R07 retained. See the audit for residual dependencies and unverified Windows checks.
+
+## [Architecture convergence and product behavior contracts](architecture-convergence.md)
+
+Stages 00–11 complete within scope. See the maintenance trials, Windows audit and outstanding desktop checks.
+
+## [Production architecture and product contracts](production-contracts.md)
+
+Stages 00–11 completed. See the final audit for the Windows results, skipped checks and maintenance comparison.
+
+## [Windows-first simplification](simplification.md)
+
+Stages 00–10 passed both gates. [Final review and four pending manual checks](simplification.md#10--final-review).
+
+## [行为契约收敛与历史机制退役](contracts.md)
+
+Stages 00–11 passed both reviews. See the [costs and limitations](contracts.md#whole-tree-review) and [measurements](contracts.md#release-measurements).
+
+## Windows 优先架构重建
+
+[已批准的 00–12 阶段、双重验收与证据](reconstruction.md)。00–12 已完成架构与 Windows 双验收。三类代码净减 698 行，CMake 总量和默认链接目标未达到观察目标，详见最终成本表。
+
+## Windows 优先 · 架构精简与复杂度消减
+
+[十阶段任务、双重验收与证据](reduction.md)。每关两项均通过后再推进。
+
+- [x] 0 冻结基准
+- [x] 1 参数定义
+- [x] 2 值与诊断
+- [x] 3 请求所有权
+- [x] 4 执行与 IPC
+- [x] 5 GNU 文档
+- [x] 6 历史测试归并
+- [x] 7 Windows 原生测试
+- [x] 8 CMake 与依赖
+- [x] 9 CI 与最终验收
+
+## Windows 优先 · 架构收敛 · 本地验收通过
+
+[八阶段任务、验收与证据](convergence.md)。按顺序执行，每阶段 Windows 实机通过后才进入下一阶段。保留上一轮基准，不覆盖已有工作。
+
+- [x] 0 冻结工作区、构建、性能和 Windows 行为基准
+- [x] 1 修复 CLI 契约和诊断
+- [x] 2 收敛参数定义与文档生成
+- [x] 3 收敛请求、解析和所有权
+- [x] 4 精简 PowerShell，复用 Windows 原生测试
+- [x] 5 精简根 CMake 与构建依赖
+- [x] 6 收敛测试、CI 和目录
+- [x] 7 GNU 品质复核与最终实机验收
+
+选定基准 52/52、制品调用 49 次、生命周期 5 项各 3 轮。删除两份 CLI 语义生成物和两次重复解析。脚本与 CMake 行数降幅低于观察目标，见[规模与性能对照](convergence.md#规模与性能对照)。未发布。
+
+## Windows 优先重构 · 本地验收通过
+
+[九阶段路线与验收记录](refactoring.md) · [整改前的 Windows 基准](windows-cli-baseline.md)
+
+- [x] 01–03 建立基准、统一原生文本与诊断、分离只读 CLI 解析。
+- [x] 04–06 分离配置与启动、核对 GNU 帮助和手册、拆分平台测试。
+- [x] 07–09 验证构建依赖、本地 CI 流程与 Windows 候选制品。
+
+Windows x64 Release 0.3.2，52/52 通过，5 个生命周期场景各重复 3 次通过，制品 43 次调用通过。远端 Actions 未触发，非 Windows 未实测，未发布。
+
+## Termen 命令行文档质量整改
+
+以运行结果和源码为准。帮助能指导首次调用，单一手册能独立解释行为与边界，示例可复现。保留合法调用、共享表、80 列和现有分发方式。
+
+- [x] 建立 CLI 行为基准，核实平台差异、优先级与退出状态。
+- [x] 修复各层帮助识别和用法诊断，验证参数边界与无副作用。
+- [x] 改造共享定义，分别生成换行的简述与去重的手册详述。
+- [x] 重写各层英文帮助，实读检查导航、默认行为和限制。
+- [x] 重构 termen(1)，覆盖运行模型、命令、配置、信号和退出状态。
+- [x] 验证可执行示例和完整的会话操作。
+- [x] 回归检查覆盖、排版、示例、安装与制品，最后核对 README。
+
+Windows 私有桌面 15 项、Linux Xvfb 14 项相关测试通过。已验证客户端带选项查帮助、会话查询和重载、子程序及脚本参数透传。Linux 的 38 条选项定义各出现一次，groff 严格渲染无告警，临时安装与随包手册一致。两端 SHA-256 校验通过。macOS 未实测。
+
+## Termen 命令行帮助与手册
+
+目标是让用户按模式查询帮助，安装或解包后离线查阅完整的 termen(1)。保持合法命令及子程序参数语义。
+
+- [x] 核对各平台解析入口，建立共享选项表。
+- [x] 实现分层帮助、版本信息和用法诊断。验证 80 列纯文本、输出流、退出状态、参数透传及无窗口查询。
+- [x] 生成选项条目并编写完整手册，渲染后核对覆盖范围。
+- [x] 验证临时安装、Linux 随包手册、Windows 单文件制品、校验和与回归，更新 README。
+
+Windows 私有桌面和 Linux Xvfb 各通过 13 项相关测试。Linux 验证了独立和托管会话的参数透传、手册渲染、安装查找及解包阅读。两端制品 SHA-256 校验通过。macOS 未实测。
 
 ## v0.3.1 已收尾
 

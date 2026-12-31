@@ -1,5 +1,6 @@
 import ctypes as ct
 import os
+import json
 import select
 import signal
 from pathlib import Path
@@ -92,6 +93,47 @@ def check_spawn(root, env, server):
             if child.poll() is None:
                 child.kill()
                 child.wait()
+
+
+def check_manual_examples(root, env, server):
+    def run(*args, data=b""):
+        return sp.run([exe, *args], cwd=root, env=env, input=data, capture_output=True,
+                      check=True, timeout=8)
+
+    assert run("cli", "list", "--server", str(server.pid)).stdout == b"[]\n"
+    assert b"configuration valid" in run("-C", "-d", "info", "-o", "locked-title=true").stderr
+    assert run("-D", "/tmp", "--pipe", "--", "pwd").stdout == b"/tmp\n"
+    assert run("--pipe", "--", "cat", data=b"hello\n").stdout == b"hello\n"
+    diagnostic = run("--pipe", "--stderr", "--", "sh", "-c", "echo diagnostic >&2")
+    assert diagnostic.stderr == b"diagnostic\n" and not diagnostic.stdout
+    (root / "show.js").write_text("stdout.write(args[0]); exit(0);")
+    assert run("--pipe", "--js", "./show.js", "--", "--help").stdout == b"--help"
+
+    # Hold the shared window alive until both queries and reload have completed.
+    config = root / "manual.toml"
+    config.write_text("[main]\nlocked-title=true\n")
+    with sp.Popen([exe, "--share", "-c", config, "--pipe", "--", "sh", "-c",
+                   'read start; "$1" cli info --current; read stop', "sh", exe],
+                  cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as host:
+        try:
+            pid = str(host.pid)
+            for _ in range(150):
+                result = sp.run([exe, "cli", "list", "--server", pid], cwd=root, env=env,
+                                timeout=3, capture_output=True)
+                if result.returncode == 0:
+                    break
+                assert host.poll() is None
+                time.sleep(.02)
+            result.check_returncode()
+            session, = json.loads(result.stdout)
+            assert session["pipe"] is True
+            assert json.loads(run("cli", "info", "--server", pid, "--id", session["id"]).stdout) == session
+            run("reload", pid)
+            out, _ = host.communicate(b"start\nstop\n", timeout=6)
+            assert host.returncode == 0 and json.loads(out) == session
+        finally:
+            if host.poll() is None:
+                host.kill()
 
 
 def check_hold(root, env, server):
@@ -371,6 +413,7 @@ with tempfile.TemporaryDirectory() as directory:
         first = sp.run([exe, "--client", str(server.pid), "--", "/bin/sh", "-c", "exit 19"],
                        cwd=root, env=env, timeout=10)
         assert first.returncode == 19 and server.poll() is None
+        check_manual_examples(root, env, server)
         check_reload(root, env, server)
         check_hold(root, env, server)
         check_spawn(root, env, server)
@@ -683,7 +726,16 @@ sys.exit(12 if input() == 'exit' else 13)
             assert rejected.returncode != 0
             if bad[0] != "-N":
                 assert rejected.returncode == 2 and not rejected.stdout
-                assert rejected.stderr.startswith(b"Usage: termen --client PID ")
+                assert rejected.stderr.startswith(b"termen: ")
+                assert b"Try 'termen --client --help'" in rejected.stderr
+        # Neither the local parser nor the hosted parser owns these arguments.
+        (root / "help-args.js").write_text('exit(args.length === 1 && args[0] === "--help" ? 36 : 1)')
+        for base in ([exe], prefix):
+            for tail in (["--", "/bin/sh", "-c", 'test "$1" = --help && exit 36', "sh", "--help"],
+                         ["-e", "/bin/sh", "-c", 'test "$1" = --help && exit 36', "sh", "--help"],
+                         ["--js", "help-args.js", "--", "--help"]):
+                passed = sp.run(base + ["--pipe"] + tail, cwd=root, env=env, timeout=5, capture_output=True)
+                assert passed.returncode == 36 and not passed.stdout, passed
         two = sp.run(prefix + ["--", "/bin/sh", "-c", "exit 2"], cwd=root, env=env,
                      timeout=5, capture_output=True)
         assert two.returncode == 2 and not two.stderr

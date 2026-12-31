@@ -1,4 +1,4 @@
-#include "config.h"
+#include "host.h"
 #include "common/diagnostic.h"
 #include <string.h>
 #include <stdlib.h>
@@ -7,7 +7,7 @@
 #else
 #define PATH(s) s
 #endif
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+#include "check.h"
 static int sends;
 static char diagnostic[256];
 static void record(void *unused,const char *data,size_t size)
@@ -36,13 +36,13 @@ static bool copy_text(void *opaque,const char *text,size_t size)
     return true;
 }
 
-int main(void)
+int timer_script(int argc,char **argv)
 {
     startup_config cfg={0},next;
     cfg.scroll_multiplier=3;
     script_host *host=NULL,*candidate=NULL;
     const script_io io={.send=capture};
-    CHECK(script_load(PATH("timer-script.js"),&cfg,&host));
+    CHECK(script_load_peer(NULL,PATH("timer-script.js"),&cfg,&host));
     static const char env[]="TEST.name=中文\0TERM=original";
     CHECK(cfg.child_env_count==2 && !memcmp(cfg.child_env,env,sizeof env));
     CHECK(cfg.style.beam==1 && !cfg.style.beam_points);
@@ -142,7 +142,7 @@ int main(void)
     script_window window={.clipboard_context=&copies,.clipboard_write=copy_text};
     script_io clip={.visible=true,.window=&window,.send=capture};
     sends=0;
-    CHECK(script_load(PATH("clipboard-script.js"),&cfg,&host));
+    CHECK(script_load_peer(NULL,PATH("clipboard-script.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(script_queue(host,"ready",80,24));
     script_tick(host,&clip);

@@ -392,10 +392,10 @@ done:
 
 // The child keeps the PTY open until the parent has verified the rendered
 // pixels. Process exit alone does not guarantee that ConPTY has painted.
-static HANDLE fetch_event(DWORD pid,const wchar_t *phase,int create)
+static HANDLE probe_event(DWORD pid,const wchar_t *phase,int create)
 {
     wchar_t name[80];
-    swprintf(name,ARRAYSIZE(name),L"Local\\Termen.Fetch.%lu.%ls",pid,phase);
+    swprintf(name,ARRAYSIZE(name),L"Local\\Termen.Probe.%lu.%ls",pid,phase);
     if (!create) return OpenEventW(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,name);
     HANDLE event=CreateEventW(NULL,TRUE,FALSE,name);
     if (event && GetLastError()==ERROR_ALREADY_EXISTS) {
@@ -423,8 +423,8 @@ static int run_fastfetch(DWORD parent)
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     if (code) return (int)code;
-    HANDLE ready=fetch_event(parent,L"ready",0);
-    HANDLE captured=fetch_event(parent,L"captured",0);
+    HANDLE ready=probe_event(parent,L"ready",0);
+    HANDLE captured=probe_event(parent,L"captured",0);
     int verified=ready && captured && SetEvent(ready) &&
         WaitForSingleObject(captured,4000)==WAIT_OBJECT_0;
     if (ready) CloseHandle(ready);
@@ -528,16 +528,31 @@ static int custom_bar(HWND window,int phase)
     return 1;
 }
 
+static int toggle_probe(HWND view)
+{
+    if (!PostMessageW(view,WM_KEYDOWN,VK_F9,1)) {
+        fprintf(stderr,"fullscreen key down failed %lu\n",GetLastError());
+        return 0;
+    }
+    if (!PostMessageW(view,WM_KEYUP,VK_F9,1L<<30)) {
+        fprintf(stderr,"fullscreen key up failed %lu\n",GetLastError());
+        return 0;
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"host-mouse")) return isolate_test_desktop() ? host_mouse() : 5;
     if (argc==2 && !strcmp(argv[1],"verify-mouse")) return verify_mouse();
-    if (argc==2 && !strcmp(argv[1],"verify-mode")) {
+    if ((argc==2 || argc==3) && !strcmp(argv[1],"verify-mode")) {
+        HANDLE restored=argc==3 ? probe_event(strtoul(argv[2],NULL,10),L"restored",0) : NULL;
+        if (argc==3 && !restored) return 35;
         HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD flags;
         if (!GetConsoleMode(out,&flags) || !SetConsoleMode(out,flags|ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return 26;
         int old_cols=0, old_rows=0;
-        for (int i=0;i<120;i++) {
+        for (int i=0;restored || i<120;i++) {
             CONSOLE_SCREEN_BUFFER_INFO info;
             if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE),&info)) return 24;
             wchar_t title[64];
@@ -551,7 +566,11 @@ int main(int argc, char **argv)
                 old_rows=rows;
             }
             if (!SetConsoleTitleW(title)) return 25;
-            Sleep(20);
+            if (restored) {
+                DWORD state=WaitForSingleObject(restored,20);
+                if (state==WAIT_OBJECT_0) { CloseHandle(restored); return 0; }
+                if (state!=WAIT_TIMEOUT) return 35;
+            } else Sleep(20);
         }
         return 0;
     }
@@ -638,8 +657,8 @@ int main(int argc, char **argv)
     HANDLE ready=NULL,captured=NULL;
     if (fetch) {
         DWORD parent=GetCurrentProcessId();
-        ready=fetch_event(parent,L"ready",1);
-        captured=fetch_event(parent,L"captured",1);
+        ready=probe_event(parent,L"ready",1);
+        captured=probe_event(parent,L"captured",1);
         if (!ready || !captured) return 35;
         SetEnvironmentVariableW(L"NO_COLOR",mono ? L"1" : NULL);
         size_t used=wcslen(command);
@@ -678,6 +697,13 @@ int main(int argc, char **argv)
     if (custom || full || maximized) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c \"%ls\" %ls -e \"%ls\" verify-mode",exe,config,hidden ? L"-m -o csd.hide-when-maximized=true -o csd.border-width=3" :
         undecorated ? L"-m -o csd.preferred=none" : caption ? L"-m -o csd.double-click-to-maximize=true" : maximized ? L"-m" : L"",child);
+    if (full) {
+        DWORD parent=GetCurrentProcessId();
+        captured=probe_event(parent,L"restored",1);
+        if (!captured) return 35;
+        size_t used=wcslen(command);
+        swprintf(command+used,ARRAYSIZE(command)-used,L" %lu",parent);
+    }
     if (directory) swprintf(command,ARRAYSIZE(command),
         L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
@@ -746,11 +772,15 @@ int main(int argc, char **argv)
                 wcsncmp(p.title,L"Mode ",5)) continue;
             int is_full=!IsZoomed(p.window) && EqualRect(&bounds,&mi.rcMonitor) && !(GetWindowLongPtrW(p.window,GWL_STYLE)&WS_CAPTION);
             static DWORD last_style;
+            static RECT last_bounds;
+            static wchar_t last_title[64];
             DWORD actual_style=(DWORD)GetWindowLongPtrW(p.window,GWL_STYLE);
-            if (actual_style!=last_style) {
+            if (actual_style!=last_style || !EqualRect(&last_bounds,&bounds) || wcscmp(last_title,p.title)) {
                 fprintf(stderr,"style=%lx bounds=%ldx%ld title=%ls\n",actual_style,
                     bounds.right-bounds.left,bounds.bottom-bounds.top,p.title);
                 last_style=actual_style;
+                last_bounds=bounds;
+                wcsncpy(last_title,p.title,ARRAYSIZE(last_title)-1);
             }
             if (samples==changed && samples<2 && (full ? is_full : IsZoomed(p.window)) && wcscmp(p.title,L"Mode 93x27")) {
                 HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
@@ -759,8 +789,7 @@ int main(int argc, char **argv)
                     !check_edges(p.window,cols,rows,1,full,0)) continue;
                 ++samples;
                 if (full) {
-                    PostMessageW(view,WM_KEYDOWN,VK_F9,1);
-                    PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
+                    if (!toggle_probe(view)) { samples=-1; break; }
                 } else {
                     DWORD style=(DWORD)GetWindowLongPtrW(p.window,GWL_STYLE);
                     if (!!(style&WS_CAPTION)==(hidden || undecorated) || !!(style&WS_POPUP)!=undecorated) {
@@ -785,8 +814,7 @@ int main(int argc, char **argv)
                 if (++changed==1) {
                     if (full) {
                         HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
-                        PostMessageW(view,WM_KEYDOWN,VK_F9,1);
-                        PostMessageW(view,WM_KEYUP,VK_F9,1L<<30);
+                        if (!toggle_probe(view)) { samples=-1; break; }
                     } else if (keyboard_mode) {
                         HWND view=FindWindowExW(p.window,NULL,L"TermenViewWindow",NULL);
                         PostMessageW(view,WM_KEYDOWN,VK_F8,1);
@@ -799,7 +827,7 @@ int main(int argc, char **argv)
                         PostMessageW(view,WM_KEYDOWN,VK_F7,1);
                         PostMessageW(view,WM_KEYUP,VK_F7,1L<<30);
                     } else PostMessageW(p.window,WM_SYSCOMMAND,SC_MAXIMIZE,0);
-                }
+                } else if (full && !SetEvent(captured)) { samples=-1; break; }
             }
             continue;
         }
@@ -844,6 +872,7 @@ int main(int argc, char **argv)
     CloseHandle(pi.hProcess);
     fprintf(stderr, "exit=%lu initial=%d changed=%d placed=%d\n", code, samples, changed, p.placed);
     if (custom) return code!=130 || samples!=5;
+    if (full) CloseHandle(captured);
     if (full || maximized) return code || samples!=2 || changed!=2;
     if (fetch) {
         fprintf(stderr,"fastfetch ready=%d captures=%d verified=%d\n",

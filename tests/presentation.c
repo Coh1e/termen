@@ -35,7 +35,7 @@ typedef struct {
 static bool paint(scene *s,const termole_frame *frame)
 {
     termole_gdi_present(s->renderer,s->window,s->target,frame,1,s->width,s->height);
-    if (!s->desktop && !termole_gdi_surface(s->renderer)->failed &&
+    if (!s->desktop && termole_gdi_surface(s->renderer)->synced &&
         !termole_gdi_replay(s->renderer,s->target,s->width,s->height)) return false;
     GdiFlush();
     if (s->desktop) DwmFlush();
@@ -171,13 +171,17 @@ int main(int argc,char **argv)
     termole_cell stripes[]={cell,cell,cell};
     termole_frame rows={.columns=1,.rows=3,.cells=stripes};
     REQUIRE(ch>1 && 3*ch<=s.height && paint(&s,&rows));
+    // An unsynchronized back buffer cannot preserve the unchanged rows.
+    bool partial=s.desktop || surface->synced;
     stripes[1].background_is_default=0;
     stripes[1].background=0x44cc88;
-    REQUIRE(paint(&s,&rows) && surface->partial && surface->band.top==ch &&
-            surface->band.bottom==2*ch && surface->synced);
+    REQUIRE(paint(&s,&rows));
+    REQUIRE(surface->partial);
+    if (s.desktop) REQUIRE(surface->synced);
+    REQUIRE(surface->band.top==(partial ? ch : 0));
+    REQUIRE(surface->band.bottom==(partial ? 2*ch : s.height));
     REQUIRE(pixel(&s,1,ch+1,RGB(68,204,136)) && pixel(&s,1,ch-1,RGB(16,32,64)) &&
             pixel(&s,1,2*ch,RGB(16,32,64)));
-    fprintf(stderr,"Present1 middle row %d..%d, adjacent pixels intact\n",ch,2*ch-1);
     REQUIRE(overlays(&s));
     s.width=240;
     s.height=126;

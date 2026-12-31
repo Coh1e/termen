@@ -433,7 +433,7 @@ struct SearchCacheProbe {
 };
 }
 
-int main() {
+int search_test(int,char**) {
     termole::SearchCacheProbe::verify();
     configured_words();
     repeat_search();
@@ -550,4 +550,5 @@ int main() {
     CHECK(h.r.scroll_offset == 1);
     CHECK(termole_vt_search(h.vt, TERMOLE_SEARCH_UPDATE, "\xc3", 1, -1, &h.r)
           == TERMOLE_CORE_INVALID_ARGUMENT);
+    return 0;
 }

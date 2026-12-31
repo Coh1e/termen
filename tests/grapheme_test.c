@@ -10,7 +10,7 @@ static const struct { uint32_t cp; bool separate; } cases[]={
 #include "grapheme_cases.inc"
 };
 
-int main(void)
+int grapheme_test(int argc,char **argv)
 {
     unsigned count=0,failed=0;
     termole_grapheme state={0};

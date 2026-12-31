@@ -187,7 +187,7 @@ public:
     [[nodiscard]] const std::string& command_output() const { return commands_[alternate_].last; }
     [[nodiscard]] std::string scrollback_text() const;
     [[nodiscard]] std::string selection_text(int start_row, int start_column, int end_row,
-                                             int end_column, bool block = false, bool pad = false) const;
+                                             int end_column, bool block = false) const;
     [[nodiscard]] uint64_t screen_generation() const noexcept { return generation_; }
     [[nodiscard]] uint64_t evicted_lines() const noexcept { return evicted_; }
     [[nodiscard]] size_t scrollback_line_count() const noexcept { return alternate_ ? 0 : scrollback_.size(); }

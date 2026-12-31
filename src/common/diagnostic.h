@@ -16,6 +16,8 @@ void app_log_route(app_log_sink sink,void *context);
 bool app_log_auto_color(void);
 void app_log_color(bool enabled);
 void app_log_threshold(app_log_level level);
+// Write one UTF-8 record without filtering or coloring it.
+void app_diagnostic(const char *line, size_t size);
 void app_log(app_log_level level,const char *format,...);
 #ifdef __cplusplus
 }

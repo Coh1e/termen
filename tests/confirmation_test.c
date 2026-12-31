@@ -11,7 +11,7 @@
 #include <time.h>
 #define PATH_TEXT(s) s
 #endif
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"confirmation line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+#include "check.h"
 #define SCRIPT "confirmation-request-test.js"
 #define CONFIG "confirmation-request-test.toml"
 static startup_config config;
@@ -40,7 +40,7 @@ static int run(const char *source,enum confirmation_kind kind,const char *detail
     return 0;
 }
 
-int main(void)
+int confirmation_test(int argc,char **argv)
 {
     const char *names[]={"paste","url","launcher","command","clipboard","primary"};
     FILE *file=fopen(CONFIG,"wbx");

@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while (0)
+#include "check.h"
 
 struct Probe {
     std::thread::id caller=std::this_thread::get_id();
@@ -65,7 +65,7 @@ static int depth_test()
     return 0;
 }
 
-int main()
+int bitmap_test(int,char**)
 {
     CHECK(!depth_test());
     for (unsigned workers : {0u,1u,2u,4u,render_cpus(),UINT32_MAX}) {

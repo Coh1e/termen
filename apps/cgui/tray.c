@@ -1,4 +1,5 @@
 #include "tray.h"
+#include "host.h"
 #include "session/tray_session.h"
 #include <string.h>
 #include <stdio.h>

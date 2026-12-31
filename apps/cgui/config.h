@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "host.h"
+
 #include "confirmation.h"
 #include "core/sixel.h"
 #include <termole/core.h>
@@ -19,6 +19,9 @@ typedef wchar_t config_char;
 #else
 typedef char config_char;
 #endif
+
+typedef struct script_host script_host;
+typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
 
 typedef struct {
     uint32_t rgb;
@@ -92,8 +95,12 @@ typedef struct {
     float scroll_multiplier;
     bool disable_alternate_scroll,hide_when_typing;
     termole_width_policy width_policy;
-    bool file_loaded;
-    bool login_shell, locked_title, has_title, has_size, has_foreground, has_background;
+    bool file_loaded, no_config;
+#ifdef _WIN32
+    bool center;
+    unsigned opacity;
+#endif
+    bool login_shell, locked_title, has_title, has_foreground, has_background;
 } startup_config;
 
 bool config_mouse_targets(startup_config *cfg,const char *key,const char *const *items,size_t count);
@@ -143,9 +150,6 @@ static inline uint8_t config_cursor_code(const startup_config *cfg)
     return (uint8_t)((shape == 1 ? 6 : shape == 2 ? 4 : shape == 4 ? 8 : 2) - !!cfg->style.blink);
 }
 
-enum script_update { SCRIPT_NONE, SCRIPT_SETTINGS, SCRIPT_RELOAD };
-void script_bind(script_host *host,const startup_config *current);
-enum script_update script_take(script_host *host,startup_config *next);
 bool config_valid_shortcuts(const startup_config *cfg);
 bool config_valid_settings(const startup_config *cfg);
 void config_set_theme(startup_config *cfg, bool light);
@@ -163,19 +167,28 @@ bool config_load(const config_char *path, startup_config *out);
 bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods);
 unsigned config_key(const char *name,unsigned *mods);
 bool config_window_identity(startup_config *cfg,const config_char *title,const config_char *app_id);
+void config_grid(startup_config *cfg,unsigned columns,unsigned rows);
+static inline unsigned config_dimension_limit(bool pixels) { return pixels ? 32767 : 1000; }
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
-bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
-bool script_load_candidate(script_host *peer,const config_char *path,startup_config *out,script_host **keep,
-                           bool reloading);
-bool script_load(const config_char *path, startup_config *out, script_host **host);
 bool config_resolve_directory(startup_config *cfg);
 void config_client_directory(const config_char *base);
 bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host);
-bool config_prepare_options(const config_char *path, const config_char *script, const config_char *directory,
+typedef struct {
+    const config_char *path;
+    bool no_config, checking;
+#ifdef _WIN32
+    struct selection_plugins *plugins;
+#endif
+} config_source;
+
+bool config_begin(config_source source,const startup_config *previous,startup_config *candidate);
+bool config_finish(startup_config *candidate,const startup_config *previous,const config_char *directory,
+                   const config_char *const *items,size_t count);
+
+bool config_prepare_options(config_source source, const config_char *script, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host,
                          const config_char *const *items, size_t count);
-bool config_script(const config_char *path, startup_config *out);
 bool config_prepare(const config_char *path, const config_char *script,
                     const startup_config *previous, startup_config *next);
 bool config_read_text(const char *text, startup_config *out);

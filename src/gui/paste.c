@@ -61,15 +61,6 @@ static void label(termole_cell *row, int width, const char *s, bool selected)
     for (int i = 0; i < width && s[i]; ++i) cell(row + i, s[i], 1, selected);
 }
 
-uint32_t paste_preview_character(uint32_t cp)
-{
-    if (cp<32) return 0x2400+cp;
-    if (cp==127) return 0x2421;
-    if ((cp>=128 && cp<=159) || cp==0x61c || cp==0x200e || cp==0x200f ||
-        (cp>=0x2028 && cp<=0x202e) || (cp>=0x2066 && cp<=0x2069)) return 0xfffd;
-    return cp;
-}
-
 /* Measure and draw with the same byte boundaries. Never change the payload. */
 static size_t preview_line(const paste_prompt *p,size_t start,int span,termole_cell *line,int *used)
 {

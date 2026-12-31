@@ -300,7 +300,7 @@ static void check_ascii_history(void)
     termole_vt_free(vt);
 }
 
-int main(void)
+int vt_chunks(int argc,char **argv)
 {
     check_ascii_history();
     check_repeat_scroll();

@@ -14,7 +14,7 @@ void check(bool condition, const char* what)
 }
 } // namespace
 
-int main()
+int terminal_unicode_test(int,char**)
 {
     {
         termole::Terminal terminal(10, 2);

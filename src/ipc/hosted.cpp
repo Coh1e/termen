@@ -1,4 +1,6 @@
 #include "ipc/hosted.h"
+#include "cli/usage.h"
+#include "cli/parser.h"
 #include "common/diagnostic.h"
 #include "ipc/hosted_streams.h"
 #include "platform/terminal_environment.h"
@@ -28,8 +30,8 @@
 
 namespace termole::ipc {
 namespace {
-using Text=std::basic_string<share_char>;
-using TextView=std::basic_string_view<share_char>;
+using Text=NativeText;
+using TextView=NativeView;
 using Header=std::array<uint8_t,TERMOLE_IPC_HEADER_SIZE>;
 constexpr size_t chunk=16384, max_request=1024*1024;
 enum : uint8_t { input=0x34, output, diagnostic, credit, result, log_message };
@@ -141,78 +143,8 @@ bool self_client(LocalHandle peer)
 }
 
 constexpr TextView client_base_tag=ARG("--client-base=");
-bool validate_window(std::vector<Text>& args,bool& pipe,bool& errors,size_t& detach,size_t& forward,bool& external_pipe,bool resolve,bool local)
-{
-    bool hold=false;
-    auto path=[&](Text& value) {
-        if (value.empty()) return false;
-        if (resolve) value=std::filesystem::absolute(value).native();
-        return std::filesystem::path(value).is_absolute();
-    };
-    for (size_t i=1;i<args.size();++i) {
-        const auto& arg=args[i];
-        if (arg==ARG("--hold") || arg==ARG("-H")) {
-            if (pipe) return false;
-            hold=true;
-        } else if (arg==ARG("--pipe")) {
-            if (pipe || hold) return false;
-            pipe=true;
-        } else if (arg==ARG("--stderr")) {
-            if (errors) return false;
-            errors=true;
-        }
-        else if (arg==ARG("--borderless") || arg==ARG("-L") || arg==ARG("--login-shell") ||
-                 arg==ARG("-m") || arg==ARG("--maximized") ||
-                 arg==ARG("-F") || arg==ARG("--fullscreen")) continue;
-        else if (arg==ARG("-E") || arg==ARG("--client-environment")) {
-            if (forward) return false;
-            forward=i;
-        }
-        else if (arg==ARG("-N") || arg==ARG("--no-wait")) {
-            if (detach) return false;
-            detach=i;
-        }
-        else if (arg==ARG("--") || arg==ARG("-e")) {
-            external_pipe=pipe;
-            return (!errors || pipe) && (!pipe || !detach) && i+1<args.size() && !args[i+1].empty();
-        }
-        else if (arg==ARG("-D") || arg==ARG("--working-directory") ||
-                 arg==ARG("-c") || arg==ARG("--config") || arg==ARG("--script")) {
-            if (++i==args.size() || !path(args[i])) return false;
-        }
-        else if (arg.starts_with(ARG("--working-directory=")) || arg.starts_with(ARG("--config="))) {
-            const auto start=arg.find('=')+1;
-            Text value=arg.substr(start);
-            if (!path(value)) return false;
-            if (resolve) args[i].replace(start,Text::npos,value);
-        }
-        else if (arg==ARG("-l") || arg==ARG("--log-colorize") ||
-                 arg==ARG("-lauto") || arg==ARG("--log-colorize=auto")) {
-            if (resolve) args[i]=app_log_auto_color() ? ARG("-lalways") : ARG("-lnever");
-        }
-        else if (arg==ARG("-lalways") || arg==ARG("-lnever") ||
-                 arg==ARG("--log-colorize=always") || arg==ARG("--log-colorize=never")) continue;
-        else if (arg==ARG("-d") || arg==ARG("--log-level")) ++i;
-        else if (arg.starts_with(ARG("-d")) || arg.starts_with(ARG("--log-level="))) continue;
-        else if (arg==ARG("--env") || arg==ARG("-t") || arg==ARG("--term") || arg==ARG("-o") || arg==ARG("--override")) ++i;
-        else if (arg.starts_with(ARG("--override=")) || arg.starts_with(ARG("--term="))) continue;
-        else if (arg==ARG("-a") || arg==ARG("--app-id") || arg==ARG("--class") ||
-                 arg==ARG("-T") || arg==ARG("--title") || arg==ARG("-W") || arg==ARG("-w") ||
-                 arg==ARG("--window-size-chars") || arg==ARG("--window-size-pixels")) ++i;
-        else if (arg.starts_with(ARG("--app-id=")) || arg.starts_with(ARG("--class=")) ||
-                 arg.starts_with(ARG("--window-size-chars=")) ||
-                 arg.starts_with(ARG("--window-size-pixels="))) continue;
-        else if (!arg.empty() && arg.front()!='-' && arg!=ARG("cli")) {
-            external_pipe=pipe;
-            return (!errors || pipe) && (!pipe || !detach);
-        }
-        else if (!hold && !detach && !forward && arg==ARG("--js") && i+1<args.size() && !args[i+1].empty() &&
-                 (i+2==args.size() || args[i+2]==ARG("--")) && (!errors || pipe)) return path(args[i+1]);
-        else return false;
-    }
-    return local && detach && !pipe && !errors;
-}
-
+// Received tokens are untrusted even when a local client used the same grammar.
+// Only the sender resolves relative paths and automatic color against its process.
 int read_stdin(uint8_t *buffer)
 {
 #ifdef _WIN32
@@ -336,32 +268,29 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
         if (!std::filesystem::path(directory).is_absolute()) return;
         offset+=client_base_tag.size()+TextView(directory).size()+1;
     }
-    std::vector<Text> args{ARG("termen")};
+    share_char program[]=ARG("termen");
+    std::vector<share_char*> argv{program};
     while (offset<data.size()) {
-        if (args.size()>=4096) return;
-        args.emplace_back(data.data()+offset);
-        offset+=args.back().size()+1;
+        if (argv.size()>=4096) return;
+        argv.push_back(data.data()+offset);
+        offset+=TextView(argv.back()).size()+1;
     }
-    bool pipe=false,errors=false,external_pipe=false;
-    size_t detach=0,forward=0;
-    if (!validate_window(args,pipe,errors,detach,forward,external_pipe,false,self_client(peer)) ||
-        snapshot!=(forward!=0)) return;
-    for (auto i : {std::max(detach,forward),std::min(detach,forward)})
-        if (i) args.erase(args.begin()+i);
+    cli::Request request(argv,self_client(peer) ? cli::Origin::local_client : cli::Origin::client);
+    if (!request.valid || request.action || snapshot!=request.forward) return;
+    for (const auto& arg:request.forwarded_args())
+        if (arg.path && !std::filesystem::path(arg.path).is_absolute()) return;
     platform::ScopedClientEnvironment scope(base);
-    std::vector<share_char*> argv;
-    for (auto& arg:args) argv.push_back(arg.data());
     argv.push_back(nullptr);
     Channel channel{peer,stopping};
-    if (external_pipe && !channel.streams.acquire(peer,errors ? 3 : 2)) return;
+    if (request.external_pipe && !channel.streams.acquire(peer,request.pipe_error ? 3 : 2)) return;
     const hosted_io io{&channel,Channel::read,Channel::write,Channel::alive,
-                       detach ? Channel::detach_ready : nullptr,
-                       external_pipe ? channel.streams.handles : nullptr,Channel::inherited,directory};
+                       request.detach ? Channel::detach_ready : nullptr,
+                       request.external_pipe ? channel.streams.handles : nullptr,Channel::inherited,directory,&request};
     app_log_route(Channel::log,&channel);
-    int status=entry(static_cast<int>(args.size()),argv.data(),&io);
+    int status=entry(static_cast<int>(argv.size()-1),argv.data(),&io);
     app_log_route(nullptr,nullptr);
     if (channel.detached || channel.failed) return;
-    if (detach && !status) status=1; // No window reached readiness.
+    if (request.detach && !status) status=1; // No window reached readiness.
     uint8_t bytes[4];
     termole_ipc_store_u32(bytes,static_cast<uint32_t>(status));
     if (channel.failed || !send_frame(peer,result,bytes,4)) return;
@@ -372,25 +301,52 @@ void run_hosted(LocalHandle peer,uint32_t size,hosted_entry entry,const std::ato
     }
 }
 
-int launch(int argc,share_char **argv,bool local=false)
+bool append_forwarded(cli::Arguments args,const cli::Request& request,Text& output,cli_error& failure)
 {
-    // Report only local argument errors. A launched child may also exit with 2.
-    auto invalid=[local]() {
-        if (!local) std::fputs("Usage: termen --client PID [-N|--no-wait] [-H|--pipe [--stderr]] [-E|--client-environment] [OPTIONS] -- PROGRAM [ARGS...]\n",stderr);
-        return 2;
+    if (!request.valid || request.action) { failure=request.error; return false; }
+    constexpr auto limit=max_request/sizeof(share_char);
+    const auto forwarding=request.forwarded_args();
+    const bool color_enabled=app_log_auto_color();
+    auto color_flag=[&](bool on) {
+        std::string_view flag=on ? "-lalways" : "-lnever";
+        output.append(flag.begin(),flag.end());
+        output.push_back(0);
     };
-    if (argc<2) return invalid();
-    uint32_t pid=0;
-    for (auto c:Text(argv[0])) {
-        if (c<'0' || c>'9' || pid>(UINT32_MAX-(c-'0'))/10) return invalid();
-        pid=pid*10+c-'0';
+    // The server has its own stderr. Explicit options still take precedence.
+    if (color_enabled) color_flag(true);
+    auto next=forwarding.begin();
+    for (size_t i=1;i<args.size();++i) {
+        if (i==request.client_index) { ++i; continue; }
+        if (next==forwarding.end() || next->index!=i) {
+            output+=args[i];
+            output.push_back(0);
+        } else if (!next->path) {
+            color_flag(color_enabled);
+            ++next;
+        } else {
+            std::error_code ec;
+            auto absolute=std::filesystem::absolute(next->path,ec);
+            if (ec || !absolute.is_absolute()) {
+                failure={"invalid path for",args[i]};
+                return false;
+            }
+            output.append(args[i],next->offset);
+            output+=absolute.native();
+            output.push_back(0);
+            ++next;
+        }
+        if (output.size()>limit) return false;
     }
-    std::vector<Text> args(argv,argv+argc);
-    bool pipe=false,errors=false,external_pipe=false;
-    size_t detach=0,forward=0;
-    if (!pid || argc>4096 || !validate_window(args,pipe,errors,detach,forward,external_pipe,true,local)) return invalid();
+    return output.size()<=limit;
+}
+
+int launch(cli::Arguments args,const cli::Request& request,bool local)
+{
+    const auto pid=local ? self_pid() : request.pid;
+    if (args.size()>(local ? 4096u : 4098u))
+        return local ? 2 : usage_error(" --client","too many arguments",nullptr);
     Text payload;
-    if (forward) {
+    if (request.forward) {
         payload.push_back(0);
 #ifdef _WIN32
         auto raw=GetEnvironmentStringsW();
@@ -414,26 +370,23 @@ int launch(int argc,share_char **argv,bool local=false)
     payload+=client_base_tag;
     payload+=std::filesystem::current_path().native();
     payload.push_back(0);
-    // The server has a different stderr and may have a different NO_COLOR.
-    // Prefix the default before explicit flags so the last option wins.
-    if (app_log_auto_color()) {
-        payload+=ARG("-lalways");
-        payload.push_back(0);
+    cli_error error{};
+    if (!append_forwarded(args,request,payload,error))
+        return local || !error.argument ? 2 : report_cli_error(" --client",error);
+    std::string connection_error;
+    auto peer=connect_local(host_endpoint(pid),connection_error);
+    if (peer==invalid_handle) {
+        if (local) return 1;
+        auto reason="cannot connect to server process "+std::to_string(pid);
+        if (!connection_error.empty()) reason+=": "+connection_error;
+        return report_cli_error(nullptr,{reason.c_str(),nullptr});
     }
-    for (int i=1;i<argc;i++) {
-        payload+=args[i];
-        payload.push_back(0);
-        if (payload.size()>max_request/sizeof(share_char)) return 2;
-    }
-    std::string error;
-    auto peer=connect_local(host_endpoint(pid),error);
-    if (peer==invalid_handle) return 1;
     struct Owner { LocalHandle peer; ~Owner(){close_local(peer);} } owner{peer};
     if (!expected_peer(peer,pid) ||
         !send_frame(peer,open_window,payload.data(),payload.size()*sizeof(share_char))) return 1;
-    if (external_pipe) return relay_streams(peer,errors ? 3 : 2,
+    if (request.external_pipe) return relay_streams(peer,request.pipe_error ? 3 : 2,
         [](LocalHandle handle) { return relay(handle,false,false,true); });
-    return relay(peer,pipe,errors);
+    return relay(peer,request.pipe_io,request.pipe_error);
 }
 }
 
@@ -447,21 +400,19 @@ try {
         return task.wait_for(std::chrono::seconds(0))==std::future_status::ready;
     });
     if (pending.size()>=32) return false;
-#ifdef _WIN32
-    std::vector<Text> args{std::to_wstring(self_pid()),L"-N"};
-#else
-    std::vector<Text> args{std::to_string(self_pid()),"-N"};
-#endif
+    std::vector<Text> args{ARG("termen"),ARG("-N")};
     args.insert(args.end(),argv,argv+argc);
     pending.emplace_back(std::async(std::launch::async,[args=std::move(args)]() mutable {
         std::vector<share_char*> raw;
         for (auto& arg:args) raw.push_back(arg.data());
-        return launch(static_cast<int>(raw.size()),raw.data(),true);
+        termole::cli::Request request(raw,termole::cli::Origin::local_client);
+        return launch(raw,request,true);
     }));
     return true;
 } catch (...) { return false; }
 
-int server_client(int argc,share_char **argv)
+int server_client(int argc,share_char **argv,const cli_request *request)
 try {
-    return termole::ipc::launch(argc,argv);
+    if (!request || !request->client_index || request->client_index+1>=static_cast<size_t>(argc)) return 2;
+    return termole::ipc::launch({argv,static_cast<size_t>(argc)},static_cast<const termole::cli::Request&>(*request),false);
 } catch (...) { return 1; }

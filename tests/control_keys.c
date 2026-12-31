@@ -5,7 +5,7 @@
 #include <wchar.h>
 #include "gui/win_clipboard.h"
 #include "gui/cview_layout.h"
-#include "legacy_window.h"
+#include "plugins.h"
 #include "launch.h"
 #include "windows_input_desktop.h"
 
@@ -93,10 +93,13 @@ static BOOL WINAPI track_menu(HMENU menu,UINT flags,int x,int y,int reserved,HWN
 static int check_plugins(termole_cview *view,HWND hwnd)
 {
     static startup_config config;
-    static legacy_profile p;
-    if (!load_legacy_profile(L"plugins.toml",NULL,&p,&config) || p.plugins.count!=2 || config.columns!=90) return 0;
-    p.plugins.track=track_menu;
-    cview_selection_menu(view,plugins_menu,&p.plugins);
+    static selection_plugins plugins;
+    config_source source={.path=L"plugins.toml",.plugins=&plugins};
+    if (!config_prepare_options(source,NULL,NULL,NULL,&config,NULL,NULL,NULL,0) || plugins.count || config.columns!=90) return 0;
+    plugins_activate(&plugins);
+    if (plugins.count!=2 || plugins.paths) return 0;
+    plugins.track=track_menu;
+    cview_selection_menu(view,plugins_menu,&plugins);
     int before=writes;
     menu_id=2;
     SendMessageW(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
@@ -124,7 +127,7 @@ static int check_plugins(termole_cview *view,HWND hwnd)
     SendMessageW(hwnd,WM_CONTEXTMENU,(WPARAM)hwnd,-1);
     if (menu_count!=4) ok=0;
     cview_selection_menu(view,NULL,NULL);
-    plugins_close(&p.plugins);
+    plugins_close(&plugins);
     if (!ok) fprintf(stderr,"plugin selection menu count=%d writes=%d\n",menu_count,writes-before);
     return ok;
 }
@@ -282,31 +285,6 @@ static int clipboard_probe(termole_cview *view,int w)
     return ok && !invalid && !opened;
 }
 
-static int layout_child(void)
-{
-    HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
-    const char plain[] = "\033[>1u";
-    const char kitty[] = "\033[>31u";
-    DWORD n;
-    if (!SetConsoleMode(in, ENABLE_VIRTUAL_TERMINAL_INPUT) ||
-        !SetConsoleMode(out, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
-        !WriteFile(out, plain, sizeof plain - 1, &n, NULL)) return 2;
-    for (const wchar_t *p = L".,"; *p; ++p) {
-        wchar_t ch;
-        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != *p) return 15;
-    }
-    if (!WriteFile(out, kitty, sizeof kitty - 1, &n, NULL)) return 16;
-    const wchar_t *expected =
-        L"\033[97;;97u\033[57409;129;46u\033[57409;129:2;46u\033[57409;129:3u"
-        L"\033[1092::97;;1092u\033[57409;129;44u\033[57409;129:2;44u\033[57409;129:3u"
-        L"\033[1092:1060:97;2;1060u\033[97;;97u.";
-    for (int i = 0; expected[i]; ++i) {
-        wchar_t ch;
-        if (!ReadConsoleW(in, &ch, 1, &n, NULL) || n != 1 || ch != expected[i]) return 100 + i;
-    }
-    return 0;
-}
-
 static int wait_kitty_flags(termole_session *s, unsigned flags)
 {
     termole_modes modes = {0};
@@ -398,60 +376,6 @@ static int system_window(termole_session *s, termole_cview *view)
     if (result) return result;
     return input_child_exit(s);
 }
-
-static int layout_window(termole_session *s, termole_cview *view)
-{
-    if (!wait_kitty_flags(s, 1)) return 3;
-    BYTE original[256];
-    if (!GetKeyboardState(original)) return 4;
-    HKL initial = GetKeyboardLayout(0);
-    HKL ru = LoadKeyboardLayoutW(L"00000419", 0);
-    if (!ru || ru == initial) return 5;
-    HWND hwnd = termole_cview_hwnd(view);
-    MSG a = {hwnd, WM_KEYDOWN, 'A', 0x001e0001};
-    int result = 0;
-    /* With disambiguation alone, TranslateMessage owns keypad text. */
-    for (int i = 0; i < 2; ++i) {
-        BYTE state[256] = {0};
-        state[VK_NUMLOCK] = 1;
-        MSG decimal = {hwnd, WM_KEYDOWN, VK_DECIMAL, 0x00530001};
-        if (!ActivateKeyboardLayout(i ? ru : initial, 0) || !SetKeyboardState(state) ||
-            termole_cview_filter_key(view, &decimal) || !TranslateMessage(&decimal)) {
-            result = 17;
-            break;
-        }
-        DispatchMessageW(&decimal);
-        while (PeekMessageW(&decimal, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)) DispatchMessageW(&decimal);
-    }
-    if (!result && !wait_kitty_flags(s, 31)) result = 18;
-    for (int i = 0; !result && i < 4; ++i) {
-        HKL target = i == 1 || i == 2 ? ru : initial;
-        BYTE state[256] = {0};
-        if (i == 2) state[VK_SHIFT] = 0x80;
-        if (!ActivateKeyboardLayout(target, 0) || GetKeyboardLayout(0) != target ||
-            !SetKeyboardState(state) || !termole_cview_filter_key(view, &a)) {
-            result = 6 + i;
-            break;
-        }
-        if (i < 2) {
-            state[VK_NUMLOCK] = 1;
-            MSG decimal = {hwnd, WM_KEYDOWN, VK_DECIMAL, 0x00530001};
-            if (!SetKeyboardState(state) || !termole_cview_filter_key(view, &decimal)) result = 12;
-            decimal.lParam |= 1L << 30;
-            if (!termole_cview_filter_key(view, &decimal)) result = 13;
-            decimal.message = WM_KEYUP;
-            decimal.lParam = (LPARAM)0xc0530001u;
-            if (!termole_cview_filter_key(view, &decimal)) result = 14;
-            if (result) break;
-        }
-    }
-    if (!ActivateKeyboardLayout(initial, 0)) result = 10;
-    if (!SetKeyboardState(original)) return 10;
-    if (result) return result;
-    SendMessageW(hwnd, WM_CHAR, '.', 1);
-    return input_child_exit(s);
-}
-
 
 static int child(void)
 {
@@ -1290,21 +1214,18 @@ int main(int argc, char **argv)
     if (argc>1 && !strcmp(argv[1],"osc-child")) return osc_child();
     scripted_osc=argc>1 && !strcmp(argv[1],"--osc52-dialog");
     int test_osc=scripted_osc || (argc>1 && !strcmp(argv[1],"--osc52"));
-    if (argc > 1 && !strcmp(argv[1], "layout-child")) return layout_child();
-    int test_layout = argc > 1 && !strcmp(argv[1], "--layout");
     if (argc > 1 && !strcmp(argv[1], "system-child")) return system_child();
     int test_system = argc > 1 && !strcmp(argv[1], "--system-keys");
     if (argc > 1 && !strcmp(argv[1], "child")) return child();
     test_plugins=argc>1 && !strcmp(argv[1],"--plugins");
     int test_ime = argc > 1 && !strcmp(argv[1], "--ime");
     /* Physical modifiers must not alter the synthetic keyboard state. */
-    if ((argc == 1 || test_system || test_layout || test_ime || test_osc) && !isolate_test_desktop()) return 1;
+    if ((argc == 1 || test_system || test_ime || test_osc) && !isolate_test_desktop()) return 1;
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 1;
     const wchar_t *args[] = {test_wheel ? L"wheel-child" : test_touch ? L"touch-child" : test_hint ? L"hint-child" : test_regex ? L"regex-child" : test_osc ? L"osc-child" : test_ime ? L"ime-child" : L"child"};
     termole_session_options o = TERMOLE_SESSION_OPTIONS_INIT;
     o.program = path;
-    if (test_layout) args[0] = L"layout-child";
     if (test_system) args[0] = L"system-child";
     o.arguments = args;
     o.argument_count = 1;
@@ -1335,9 +1256,8 @@ int main(int argc, char **argv)
     if (termole_cview_create(parent, s, &options, &view) != TERMOLE_STATUS_OK) return 1;
     HWND hwnd = termole_cview_hwnd(view);
     if (test_ime && !ime_reset(s,view)) return 1;
-    if (test_system || test_layout || test_wheel || test_touch || test_regex || test_hint) {
+    if (test_system || test_wheel || test_touch || test_regex || test_hint) {
         int rc = test_system ? system_window(s, view) :
-                 test_layout ? layout_window(s, view) :
                  test_wheel ? wheel_window(s, view) :
                  test_touch ? touch_window(s, view) :
                  test_hint ? hint_window(s, view, options) : regex_window(s, view, path, options);

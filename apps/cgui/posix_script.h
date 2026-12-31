@@ -28,7 +28,7 @@ static void pipe_snapshot(posix_view *v,bell_state *bell,const startup_config *c
     char *data=script_snapshot(v,(enum script_text)source,&size);
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
-    pipe_jobs_send(&bell->pipes,config_pipe_command(cfg,action),data,size,cfg,uri);
+    send_snapshot(&bell->pipes,config_pipe_command(cfg,action),data,size,cfg,uri);
     free(data);
 }
 
@@ -42,7 +42,7 @@ static bool script_select(void *v,const int *coords,bool block)
     return posix_select_visible(v,coords,block);
 }
 
-static void open_terminal(posix_view *v,bell_state *bell,const cli_options *options,const char *command)
+static void open_terminal(posix_view *v,bell_state *bell,const window_settings *options,const char *command)
 {
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;

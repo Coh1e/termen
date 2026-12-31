@@ -606,7 +606,7 @@ static void minimal_probe(void)
     termole_vt_free(vt);
 }
 
-int main(void)
+int vt_adapter_test(int argc,char **argv)
 {
     minimal_probe();
     interrupted_queries();

@@ -1,4 +1,4 @@
-#include "config.h"
+#include "host.h"
 #include <string.h>
 #ifdef _WIN32
 #include <direct.h>
@@ -7,7 +7,7 @@
 #include <unistd.h>
 #endif
 
-#define CHECK(e) do { if (!(e)) { fprintf(stderr, "line %d: %s\n", __LINE__, #e); return 1; } } while (0)
+#include "check.h"
 
 static bool save(const char *name, const char *text)
 {
@@ -17,7 +17,7 @@ static bool save(const char *name, const char *text)
     return fclose(f) == 0 && written >= 0;
 }
 
-int main(void)
+int config_include(int argc,char **argv)
 {
     startup_config cfg = {0};
     CHECK(config_read_text("[csd]",&cfg) && cfg.double_click_maximize);
@@ -85,18 +85,18 @@ int main(void)
     CHECK(save("delay.toml","[tweak]\ndelayed-render-lower=9000000\ndelayed-render-upper=10000000"));
     const config_char *effects[]={PATH_ARG("colors-light.alpha=0.75"),PATH_ARG("colors-dark.alpha=0.5"),
                                   PATH_ARG("colors-light.blur=yes"),PATH_ARG("colors-light.flash-alpha=0.25")};
-    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,effects,4));
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("delay.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,effects,4));
     CHECK(!cfg.light && background_opacity(cfg.effect,NULL)==0.5f && !cfg.effect.blur && !cfg.flash.has_alpha);
     config_set_theme(&cfg,true);
     CHECK(background_opacity(cfg.effect,NULL)==0.75f && cfg.effect.blur && cfg.flash.alpha==0.25f);
     const config_char *delays[]={PATH_ARG("tweak.delayed-render-upper=9000000"),
         PATH_ARG("tweak.delayed-render-upper=0"),PATH_ARG("tweak.delayed-render-lower=0")};
     CHECK(config_prepare(PATH_ARG("delay.toml"),NULL,NULL,&cfg));
-    CHECK(!config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,&cfg,&cfg,NULL,NULL,delays,1));
+    CHECK(!config_prepare_options((config_source){.path=PATH_ARG("delay.toml")},NULL,NULL,&cfg,&cfg,NULL,NULL,delays,1));
     CHECK(cfg.render_upper_ns==10000000 && cfg.render_lower_ns==9000000);
-    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,delays,2));
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("delay.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,delays,2));
     CHECK(!cfg.render_upper_ns && cfg.render_lower_ns==9000000);
-    CHECK(config_prepare_options(PATH_ARG("delay.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,delays,3));
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("delay.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,delays,3));
     CHECK(!cfg.render_upper_ns && !cfg.render_lower_ns);
     const config_char *file_path=PATH_ARG("directory.toml"),*script=PATH_ARG("directory.js");
     CHECK(config_prepare(file_path,NULL,NULL,&cfg) && cfg.has_directory);
@@ -198,7 +198,7 @@ int main(void)
                "try {termen.set('main.include','~/merge-bad.toml');}"
                "catch {termen.set('colors.background','443322');}"));
     const config_char *size_override[]={PATH_ARG("main.initial-window-size-chars=44x12")};
-    CHECK(config_prepare_options(PATH_ARG("merge-root.toml"),PATH_ARG("merge.js"),NULL,NULL,
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("merge-root.toml")},PATH_ARG("merge.js"),NULL,NULL,
                                  &cfg,NULL,NULL,size_override,1));
     CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==44 && cfg.rows==12 &&
           cfg.background==0x443322 && cfg.foreground==0xabcdef && cfg.child_env_count==3 &&
@@ -236,7 +236,7 @@ int main(void)
     CHECK(cfg.scroll_multiplier==7 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=base"),"FROM=second"));
     script_close(host);
     const config_char *layers[]={PATH_ARG("main.include=['~/second.toml','~/基本.toml']")};
-    CHECK(config_prepare_options(PATH_ARG("blank.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,layers,1));
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("blank.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,layers,1));
     CHECK(cfg.scroll_multiplier==3 && cfg.child_env_count==2 && !strcmp(cfg.child_env+sizeof("FROM=second"),"FROM=base"));
     CHECK(save("override.toml","[main]\ntitle='file'\nlocked-title=false"));
     CHECK(save("override.js","termen.set('main.title','script');"));
@@ -246,7 +246,7 @@ int main(void)
         PATH_ARG("colors-light.background=abc123"), PATH_ARG("environment.VALUE=one=two"),
         PATH_ARG("main.title=中文 = final")
     };
-    CHECK(config_prepare_options(PATH_ARG("override.toml"),PATH_ARG("override.js"),NULL,NULL,
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("override.toml")},PATH_ARG("override.js"),NULL,NULL,
                                  &cfg,NULL,NULL,items,sizeof items/sizeof items[0]));
     CHECK(!strcmp(cfg.title,"中文 = final") && cfg.locked_title && cfg.scrollback_lines==42);
     CHECK(cfg.foreground==0x123456 && cfg.inactive.background==0xabc123);
@@ -255,7 +255,7 @@ int main(void)
     CHECK(config_prepare(PATH_ARG("override.toml"),PATH_ARG("override.js"),&cfg,&cfg));
     CHECK(!strcmp(cfg.title,"中文 = final") && cfg.locked_title && cfg.override_count==8);
     const config_char *bad[]={PATH_ARG("title=changed"),PATH_ARG("scrollback.lines=-1")};
-    CHECK(!config_prepare_options(PATH_ARG("override.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,bad,2));
+    CHECK(!config_prepare_options((config_source){.path=PATH_ARG("override.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,bad,2));
     CHECK(!strcmp(cfg.title,"中文 = final"));
     CHECK(save("groups.toml","[key-bindings]\npipe-selected=['[file] F1','[file2] F2']"));
     CHECK(save("groups.js","termen.set('key-bindings.pipe-selected',['[script] F3','[script2] F4']);"
@@ -265,21 +265,21 @@ int main(void)
     unsigned action=termole_shortcut(&cfg.shortcuts,115,0);
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"script2"));
     const config_char *groups[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5','[two] F6']")};
-    CHECK(config_prepare_options(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),NULL,NULL,
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("groups.toml")},PATH_ARG("groups.js"),NULL,NULL,
                                  &cfg,NULL,NULL,groups,1));
     CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("groups.js"),&cfg,&cfg));
     CHECK(!termole_shortcut(&cfg.shortcuts,115,0));
     action=termole_shortcut(&cfg.shortcuts,117,0);
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"two"));
     const config_char *injected[]={PATH_ARG("key-bindings.pipe-selected=['[one] F5']\nother=['[two] F6']")};
-    CHECK(!config_prepare_options(PATH_ARG("groups.toml"),NULL,NULL,NULL,&cfg,NULL,NULL,injected,1));
+    CHECK(!config_prepare_options((config_source){.path=PATH_ARG("groups.toml")},NULL,NULL,NULL,&cfg,NULL,NULL,injected,1));
     CHECK(save("mouse.js","termen.set('mouse-bindings.pipe-selected',['[left] BTN_SIDE','[right] BTN_EXTRA']);"
           "try { termen.set('mouse-bindings.pipe-selected',['[bad] BTN_SIDE','[bad2] BTN_SIDE']); } catch {}"));
     CHECK(config_prepare(PATH_ARG("groups.toml"),PATH_ARG("mouse.js"),NULL,&cfg));
     action=mouse_lookup(&cfg.mouse,129,0,1);
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"right"));
     const config_char *mouse[]={PATH_ARG("mouse-bindings.pipe-selected=['[new] Alt+BTN_SIDE']")};
-    CHECK(config_prepare_options(PATH_ARG("groups.toml"),PATH_ARG("mouse.js"),NULL,NULL,&cfg,NULL,NULL,mouse,1));
+    CHECK(config_prepare_options((config_source){.path=PATH_ARG("groups.toml")},PATH_ARG("mouse.js"),NULL,NULL,&cfg,NULL,NULL,mouse,1));
     CHECK(!mouse_lookup(&cfg.mouse,129,0,1));
     action=mouse_lookup(&cfg.mouse,128,2,1);
     CHECK(termole_pipe_action(action) && !strcmp(config_pipe_command(&cfg,action),"new"));

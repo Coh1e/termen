@@ -477,7 +477,7 @@ static void composition_boundaries(void)
     termole_vt_free(vt);
 }
 
-int main(void)
+int sized_text(int argc,char **argv)
 {
     composition_boundaries();
     grid_clusters();

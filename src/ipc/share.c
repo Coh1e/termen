@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "ipc/share.h"
+#include "cli/usage.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,42 +70,21 @@ static uint32_t parse_pid(const char *s, char delimiter)
     return *s == delimiter ? (uint32_t)value : 0;
 }
 
-int reload_cli(int argc,share_char **argv)
+int share_query(bool list,uint32_t server,const share_char *session_id,bool use_current)
 {
-    char arg[16];
-    uint32_t pid;
-    if (argc!=1 || !ascii_arg(argv[0],arg,sizeof arg) || !(pid=parse_pid(arg,0))) {
-        fputs("Usage: termen reload PID\n",stderr);
-        return 2;
-    }
-    return reload_client(pid);
-}
-
-int share_cli(int argc, share_char **argv)
-{
-    char arg[64], id[40] = {0};
-    if (argc < 1 || !ascii_arg(argv[0], arg, sizeof(arg))) goto invalid;
-    bool list = !strcmp(arg, "list");
-    if (!list && strcmp(arg, "info")) goto invalid;
-    uint32_t server = 0;
-    bool use_current = false;
-    for (int i = 1; i < argc; ++i) {
-        if (!ascii_arg(argv[i], arg, sizeof(arg))) goto invalid;
-        if (!strcmp(arg, "--server") && !server && ++i < argc) {
-            if (!ascii_arg(argv[i], arg, sizeof(arg)) || !(server = parse_pid(arg, 0))) goto invalid;
-        } else if (!strcmp(arg, "--id") && !id[0] && ++i < argc) {
-            if (!ascii_arg(argv[i], id, sizeof(id)) || !id[0]) goto invalid;
-        } else if (!strcmp(arg, "--current") && !use_current) use_current = true;
-        else goto invalid;
-    }
+    char id[40]={0};
+    const char *topic=list ? " cli list" : " cli info";
+    if (session_id && (!ascii_arg(session_id,id,sizeof id) || !id[0]))
+        return usage_error(topic,"invalid session ID",session_id);
     if (use_current) {
-        if (list || server || id[0]) goto invalid;
+        if (server || id[0]) return usage_error(topic,"--current conflicts with --server or --id",NULL);
         const char *hint = getenv("TERMOLE_SESSION_ID");
         if (!hint || strlen(hint) >= sizeof(id)) return 1;
         strcpy(id, hint);
         server = parse_pid(id, '-');
     }
-    if (!server || list == (id[0] != 0)) goto invalid;
+    if (!server) return usage_error(topic,"missing --server PID",NULL);
+    if (!list && !id[0]) return usage_error(topic,"missing --id ID",NULL);
     share_identity found;
     if (list && server_list(server)) return 0;
     if (!metadata_query(server, &found)) {
@@ -120,7 +100,4 @@ int share_cli(int argc, share_char **argv)
     printf("%s{\"id\":\"%s\",\"pipe\":%s}%s\n", list ? "[" : "", live,
            found.pipe_io ? "true" : "false", list ? "]" : "");
     return 0;
-invalid:
-    fputs("Usage: termen cli list --server PID | cli info (--server PID --id ID | --current)\n", stderr);
-    return 2;
 }

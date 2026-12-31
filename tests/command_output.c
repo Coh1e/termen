@@ -92,7 +92,7 @@ static void prompt(int direction,const char *expected)
     }
 }
 
-int main(void)
+int command_output(int argc,char **argv)
 {
     session_titles();
     grid(16,2,100);

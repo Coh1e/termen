@@ -238,7 +238,7 @@ static int clipboard_sequences()
     return 0;
 }
 
-int main()
+int terminal_modes_test(int,char**)
 {
     int failures = control_sequences()+capabilities()+clipboard_sequences();
     termole::Terminal t(40, 5);

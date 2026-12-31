@@ -8,7 +8,7 @@ extern "C" {
 #include <thread>
 #include <string_view>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#x); return 1; } } while (0)
+#include "check.h"
 #define IMG "\033P7q#2!7~\033\\"
 
 namespace termole {
@@ -444,7 +444,7 @@ static int gamma_overflow()
     return 0;
 }
 
-int main()
+int sixel_frame_test(int,char**)
 {
     CHECK(!gamma_overflow());
     CHECK(!screen_changes());

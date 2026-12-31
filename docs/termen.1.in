@@ -1,0 +1,346 @@
+.TH TERMEN 1 "" "Termen @PROJECT_VERSION@" "User Commands"
+.SH NAME
+termen \- run a shell, program or JavaScript application in a terminal window
+.SH SYNOPSIS
+.B termen
+.RI [ OPTION ]...
+.RB [[ \-\- " | " \-e ]
+.IR PROGRAM " [" ARG ]... ]
+.br
+.B termen
+.RI [ OPTION ]...
+.B \-\-js
+.I FILE
+.RB [ \-\-
+.IR ARG ...]
+.br
+.B termen \-\-check\-config
+.RI [ OPTION ]...
+.br
+.B termen \-\-server
+.RB [ \-\-print\-pid
+.IR DEST ]
+.br
+.B termen \-\-client
+.I PID
+.RI [ OPTION ]...
+.B \-\-
+.I PROGRAM
+.RI [ ARG ]...
+.br
+.B termen \-\-client
+.I PID
+.RI [ OPTION ]...
+.B \-\-js
+.I FILE
+.RB [ \-\-
+.IR ARG ...]
+.br
+.B termen cli list \-\-server
+.I PID
+.br
+.B termen cli info
+.RB ( \-\-current " | " \-\-server
+.I PID
+.B \-\-id
+.IR ID )
+.br
+.B termen reload
+.I PID
+.SH DESCRIPTION
+Termen runs a program in a graphical terminal. An independent invocation
+owns its window and normally waits for the child to exit.
+A server can own several windows on behalf of separate clients.
+Sharing a window allows inspection of its metadata, not control of its input.
+.PP
+Without a program, Termen uses the configured shell. If none is configured,
+POSIX systems use SHELL, falling back to /bin/sh if it is empty or unset.
+Windows looks for PowerShell 7, then Windows PowerShell.
+An explicit program is launched directly. To interpret shell syntax such
+as redirection, invoke a shell explicitly.
+.SH GETTING STARTED
+Run
+.B termen
+to open a shell, or
+.B termen \-\-hold \-\- ls \-la
+to inspect the output of a short command on a POSIX system.
+Use
+.B termen \-\-help
+for an overview. Append
+.B \-\-help
+to a mode or command, for example
+.BR "termen cli info \-\-help" .
+No running server is required to read client help.
+.PP
+Use an independent window for an ordinary command. Choose
+.B \-\-share
+when another process needs to identify that window.
+Choose
+.B \-\-server
+when multiple callers should create windows in one long-running process.
+.SH OPTIONS
+Place options before the program. Required arguments to long options
+are also required for their short forms. Where shown with an equals sign,
+a required value may also follow as a separate argument.
+Use a space for options shown without an equals sign, such as
+.BR "\-\-env NAME=VALUE" .
+Only log color takes an optional argument.
+.PP
+A required value consumes the next word, even if that word is
+.BR \-\-help .
+One exception is a final
+.BR "\-\-js \-\-help" .
+It prints script help locally, even after
+.BR "\-\-client PID" .
+Use
+.B ./\-\-help
+to name a script literally, or put \-\-help after the script's
+.B \-\-
+separator to pass it as an argument.
+An invalid log level before a help request is an error.
+After the first program name, \-e or \-\-, remaining arguments belong
+to the child. Put \-\- before a program named cli or reload.
+.PP
+Use \-\-help on a specific mode to see its accepted options.
+The server accepts \-p. A client accepts program, window,
+stream and configuration options as well as \-N and \-E, but cannot
+itself share a hosted window. Windows placement
+options apply to independent windows and do not change exit behavior.
+With \-\-pipe they require \-\-gui. They cannot be used with \-\-js or
+\-\-check\-config. On macOS the server can answer
+metadata queries but does not host client windows.
+@man_options@
+.SH COMMANDS
+.SS "cli list \-\-server PID"
+Query a Termen process owned by the same user. For an independent
+window started with \-\-share, the result is a JSON array containing
+an object with an opaque string
+.B id
+and a boolean
+.B pipe
+indicating pipe mode. For a server the result is
+.B []
+even while hosted windows are open. Their metadata is private.
+.SS "cli info"
+Supply the same \-\-server PID and the exact \-\-id returned by list.
+The result is one JSON object rather than an array.
+Inside a shared window use \-\-current instead. A process ID identifies
+a host, not a session. Reusing an ID after its window closes can fail.
+.SS "reload PID"
+Request a reload from an independent window or a server owned by the
+same user. Sharing is unnecessary. Windows with a configuration source
+participate together. Validation failure keeps the old settings.
+Effects already produced by scripts outside Termen cannot be rolled back.
+An unavailable process, no configuration source or a rejected reload
+returns a failure status.
+.SH SERVER AND CLIENT
+.SS "Lifetime"
+On Linux and Windows, start a server in one terminal, then use its PID
+in another. The server opens no window until a client requests one.
+The announcement is a readiness notification, not the exit of the server.
+With a redirected PID stream, the server releases the stream after writing.
+.PP
+A waiting client stays connected and receives the session status.
+Losing this connection closes the associated window.
+Use \-\-no\-wait for a program that must outlive its client.
+The server owns the window even after a detached client exits.
+Stopping the server ends all its hosted sessions.
+.SS "Paths and environment"
+The client resolves explicit working directories, configuration paths,
+startup scripts and JavaScript application paths relative to its own
+directory. Without a configured directory, the session starts in the
+client's directory.
+.PP
+By default a hosted program uses the server's environment.
+With \-\-client\-environment the client's environment replaces that base.
+Server-only variables are not merged into the snapshot.
+Termen still prepares the terminal environment and applies configuration,
+script changes and explicit \-\-env assignments.
+.SH STANDARD STREAMS
+Normally the child reads from and writes to the terminal.
+With \-\-pipe, the caller supplies standard input and receives standard
+output. Standard error remains in the window unless \-\-stderr is also set.
+A program or JavaScript file is required. The window is still graphical.
+.PP
+For a JavaScript application, writes to the forwarded streams go to the
+caller. Arguments after the script separator are available in the
+.B args
+array. To run a file named \-\-help, spell its path ./\-\-help.
+A startup script supplied with \-\-script has a different role:
+it prepares a window's configuration.
+.PP
+The end of the input stream is distinct from the death of the calling
+process. When the pipe caller disappears, Termen stops the associated task.
+.SH CONFIGURATION
+Use \-c to select a specific TOML file. Otherwise Termen searches the
+locations below, falling back to built-in settings if no file exists.
+An invalid file is an error.
+.PP
+Termen loads settings, runs the startup script, applies repeated \-o
+overrides in order and applies dedicated options such as \-D.
+For a child variable, an explicit \-\-env assignment wins over a value
+set by the startup script. A configuration check runs startup code,
+but rejects external process creation. Use only scripts you trust.
+.PP
+A check with \-C validates the terminal type, directory, title, application
+identity and either grid or pixel dimensions. It creates no window.
+Window state flags such as \-m and \-F have no visible effect during a check.
+Omit the program, \-\-pipe, \-\-js, \-\-env, \-\-hold and \-\-share.
+An invalid value of a setting can fail before a window is requested.
+.PP
+On Windows, choose a file with \-\-config and put window settings in
+[main]. Use initial\-window\-size\-chars for the grid or
+initial\-window\-size\-pixels for the client area. Set center to true
+to center the window. The opacity percentage accepts the same range as
+.BR \-\-opacity .
+The root file can declare plugins. Checks validate paths without running
+plugins. Placement and plugins apply at launch. Reload changes live
+settings only. A failed reload keeps the previous settings.
+.SH ENVIRONMENT
+.TP
+.B SHELL
+Fallback shell on POSIX systems.
+.TP
+.B TERMOLE_SESSION_ID
+Inherited by a child of a shared window. The info command verifies
+this identifier with its host before reporting metadata.
+.TP
+.B XDG_CONFIG_HOME
+Absolute base directory for configuration files. If absent or relative,
+Termen uses .config under an absolute HOME or, failing that, USERPROFILE.
+.TP
+.B APPDATA
+Additional configuration root on Windows.
+.TP
+.B NO_COLOR
+A nonempty value disables automatic diagnostic color.
+.TP
+.B DISPLAY
+X11 display for Linux windows, including pipe mode.
+.SH FILES
+Search order for default settings:
+.IP 1. 4
+.I termen/termen.toml
+under the configuration base, normally
+.IR ~/.config/termen/termen.toml .
+.IP 2.
+.I %APPDATA%\eTermen\etermen.toml
+on Windows.
+.PP
+Older termole files are not discovered. Copy a compatible file to a location
+above or specify its path with
+.BR \-\-config .
+.SH SIGNALS
+Closing an ordinary Linux terminal sends SIGHUP to the foreground and
+terminal process groups. After 30 seconds Termen escalates to SIGTERM
+and, after another 30 seconds, to SIGKILL if necessary.
+This graceful shutdown sequence does not apply to pipe or JavaScript windows.
+On POSIX systems SIGINT and SIGTERM request server shutdown.
+.SH EXIT STATUS
+For a waiting caller, a completed program's exit status can coincide
+with one of Termen's own codes. In particular, a program returning 2
+does not cause a usage diagnostic. With \-\-hold the status is returned
+when the retained window closes.
+.TP
+.B 0
+Successful query, reload, validation or help request. With \-\-no\-wait
+this indicates successful startup only.
+.TP
+.B 1
+Operational failure, such as an unavailable server, an invalid PID file
+destination, a failed session query or a rejected reload.
+.TP
+.B 2
+Invalid command line or a failure preparing ordinary startup settings.
+.TP
+.B 130
+On Windows, closing an ordinary window while its child is still running.
+.TP
+.B 230
+Configuration preparation failed during \-\-check\-config. Malformed
+command-line options can still return 2.
+.PP
+For an ordinary POSIX terminal child killed by a signal, the status
+is normally 128 plus the signal number. During the close sequence
+described under SIGNALS, the signal number itself is used.
+.SH EXAMPLES
+On Windows, use these commands from CMD or PowerShell to check a setting
+and send a literal option through a child process. The second command
+prints \-\-help and exits successfully.
+.PP
+.nf
+termen \-C \-d info \-o locked\-title=true
+termen \-\-pipe \-\- cmd.exe /d /c echo \-\-help
+.fi
+.PP
+The following examples use a POSIX shell. Start in a chosen directory,
+keep a short command visible, or validate a temporary setting:
+.PP
+.nf
+termen \-D /tmp \-\- sh
+termen \-\-hold \-\- ls \-la
+termen \-C \-d info \-o locked\-title=true
+.fi
+.PP
+Send text through a program. The second command forwards the diagnostic
+to the caller's standard error:
+.PP
+.nf
+printf 'hello\\n' | termen \-\-pipe \-\- cat
+termen \-\-pipe \-\-stderr \-\- sh \-c 'echo diagnostic >&2'
+.fi
+.PP
+Start a server on Linux. Leave it running and replace 1234 in the
+other terminal with the printed PID. The first client waits for sh
+to exit. The second returns after startup. The query prints [].
+.PP
+.nf
+termen \-\-server \-\-print\-pid 1
+termen \-\-client 1234 \-\- sh
+termen \-\-client 1234 \-N \-\- sh
+termen cli list \-\-server 1234
+.fi
+.PP
+For inspection, start a separate shared window with a readable
+configuration file. Inside its shell, run the second command:
+.PP
+.nf
+termen \-\-share \-c ./termen.toml \-\- sh
+termen cli info \-\-current
+.fi
+.PP
+From another terminal, replace 5678 with the independent window's process
+ID and ID with the returned session identifier:
+.PP
+.nf
+termen cli list \-\-server 5678
+termen cli info \-\-server 5678 \-\-id ID
+termen reload 5678
+.fi
+.PP
+Run a QuickJS application with a literal option as its first argument.
+For example, save the following line in show.js:
+.PP
+.nf
+stdout.write(args[0]); exit(0);
+.fi
+.PP
+.nf
+termen \-\-pipe \-\-js ./show.js \-\- \-\-help
+.fi
+.SH CAVEATS
+An environment snapshot may include passwords, access tokens and private
+paths. Only use \-\-client\-environment with a trusted server.
+A PID file announces server readiness. Do not use it as a session ID.
+A forced termination on Linux may leave the file behind.
+.SH REPORTING BUGS
+https://github.com/Coh1e/termen/issues
+.SH COPYRIGHT
+Copyright (C) 2026 Termole contributors. MIT license.
+Run termen \-\-licenses for full terms and third party notices.
+.SH SEE ALSO
+.BR env (1),
+.BR sh (1),
+.BR signal (7),
+.BR terminfo (5),
+.BR pty (7)

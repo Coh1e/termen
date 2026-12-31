@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "terminal_spawn.h"
+#include "pipe_job.h"
+#include "spawn_args.h"
 #include "core/unicode.h"
 #include <string.h>
 #include <stdlib.h>
@@ -110,36 +112,6 @@ bool local_directory(const char *uri,const char *host,config_char *path,size_t c
 #endif
 }
 
-#ifdef _WIN32
-/* Path arguments cannot contain quotes. Double trailing slashes before the closing quote. */
-static bool append_path(wchar_t *line,const wchar_t *flag,const wchar_t *path)
-{
-    if (!path) return true;
-    size_t needed=wcslen(line)+wcslen(flag)+wcslen(path)+4;
-    size_t slashes=0;
-    for (const wchar_t *p=path;*p;++p) {
-        if (*p==L'\\') { ++slashes; continue; }
-        if (*p==L'"') needed+=slashes+1;
-        slashes=0;
-    }
-    if (needed+slashes>=32768) return false;
-    wcscat(line,L" ");
-    wcscat(line,flag);
-    wcscat(line,L" \"");
-    wchar_t *out=line+wcslen(line);
-    while (*path) {
-        size_t n=0;
-        while (*path==L'\\') { ++n; ++path; }
-        if (!*path || *path==L'"') n=2*n+(*path!=0);
-        while (n--) *out++=L'\\';
-        if (*path) *out++=*path++;
-    }
-    *out=0;
-    wcscat(line,L"\"");
-    return true;
-}
-#endif
-
 const config_char *receiver_directory(const startup_config *cfg,const char *uri,config_char path[4096])
 {
     char host[256]={0};
@@ -159,6 +131,14 @@ const config_char *receiver_directory(const startup_config *cfg,const char *uri,
     return cfg->has_directory ? cfg->directory : NULL;
 }
 
+void send_snapshot(pipe_job **jobs,const char *command,const char *data,size_t size,
+                   const startup_config *cfg,const char *uri)
+{
+    config_char path[4096];
+    child_context child=child_settings(cfg);
+    child.directory=receiver_directory(cfg,uri,path);
+    pipe_jobs_send(jobs,command,data,size,&child);
+}
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
                     const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
                     bool (*hosted)(int,const config_char **),const char *command)
@@ -175,51 +155,17 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #endif
     } else command=NULL;
     const config_char *directory=receiver_directory(cfg,uri,path);
-    if (hosted) {
-#ifdef _WIN32
-#define OPT(s) L##s
-#else
-#define OPT(s) s
-#endif
-        const config_char **args=calloc(12+2*cfg->override_count,sizeof *args);
-        if (!args) return false;
-        int n=0;
-        if (config) { args[n++]=OPT("--config"); args[n++]=config; }
-        if (script) { args[n++]=OPT("--script"); args[n++]=script; }
-        if (directory) { args[n++]=OPT("-D"); args[n++]=directory; }
-        if (grid) { args[n++]=grid_pixels ? OPT("-w") : OPT("-W"); args[n++]=grid; }
-        if (mode) args[n++]=mode==START_FULLSCREEN ? OPT("-F") : OPT("-m");
-        for (size_t i=0;i<cfg->override_count;++i) {
-            args[n++]=OPT("-o");
-            args[n++]=cfg->overrides[i];
-        }
-        if (command) { args[n++]=OPT("-o"); args[n++]=shell; }
-#undef OPT
-        bool ok=hosted(n,args);
-        free(args);
-        return ok;
-    }
-#ifdef _WIN32
-    (void)children;
-    wchar_t exe[32768],line[32768]=L"termen.exe";
-    DWORD n=GetModuleFileNameW(NULL,exe,ARRAYSIZE(exe));
-    if (!n || n>=ARRAYSIZE(exe) || !append_path(line,L"--config",config) ||
-        !append_path(line,L"--script",script) || !append_path(line,L"-D",directory) ||
-        !append_path(line,grid_pixels ? L"-w" : L"-W",grid)) return false;
-    for (size_t i=0;i<cfg->override_count;++i)
-        if (!append_path(line,L"-o",cfg->overrides[i])) return false;
-    if (command && !append_path(line,L"-o",shell)) return false;
-    if (mode) {
-        if (wcslen(line)+4>ARRAYSIZE(line)) return false;
-        wcscat(line,mode==START_FULLSCREEN ? L" -F" : L" -m");
-    }
-    STARTUPINFOW startup={.cb=sizeof startup};
-    PROCESS_INFORMATION child={0};
-    if (!CreateProcessW(exe,line,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&startup,&child)) return false;
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
-    return true;
-#else
+    const spawn_settings settings={
+        .config=config,.script=script,.directory=directory,.grid=grid,.shell=command ? shell : NULL,
+        .overrides=cfg->overrides,.count=cfg->override_count,.pixels=grid_pixels,
+        .maximized=mode==START_MAXIMIZED,.fullscreen=mode==START_FULLSCREEN
+    };
+    return launch_terminal(&settings,hosted,children);
+}
+
+#ifndef _WIN32
+bool launch_local_terminal(void *children,char **args)
+{
 #ifdef __APPLE__
     char exe[4096];
     uint32_t length=sizeof exe;
@@ -227,23 +173,6 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
 #else
     const char *exe="/proc/self/exe";
 #endif
-    char **args=calloc(13+2*cfg->override_count,sizeof *args);
-    if (!args) return false;
-    args[0]="termen";
-    int n=1;
-    if (config) { args[n++]="--config"; args[n++]=(char *)config; }
-    if (script) { args[n++]="--script"; args[n++]=(char *)script; }
-    if (directory) { args[n++]="-D"; args[n++]=(char *)directory; }
-    if (grid) { args[n++]=grid_pixels ? "-w" : "-W"; args[n++]=(char *)grid; }
-    if (mode) args[n++]=mode==START_FULLSCREEN ? "-F" : "-m";
-    for (size_t i=0;i<cfg->override_count;++i) {
-        args[n++]="-o";
-        args[n++]=(char *)cfg->overrides[i];
-    }
-    if (command) { args[n++]="-o"; args[n++]=shell; }
-    args[n]=NULL;
-    bool ok=gui_spawn_process(children,exe,args);
-    free(args);
-    return ok;
-#endif
+    return gui_spawn_process(children,exe,args);
 }
+#endif

@@ -3,7 +3,7 @@
 #include "common/error.h"
 #include "platform/conpty_runtime.h"
 
-#include <windows.h>
+#include "common/win_handle.h"
 
 #include <memory>
 #include <string>
@@ -11,15 +11,6 @@
 #include <utility>
 
 namespace termole::win {
-
-struct handle_closer {
-    void operator()(void* handle) const noexcept
-    {
-        if (handle && handle != INVALID_HANDLE_VALUE) ::CloseHandle(handle);
-    }
-};
-
-using unique_handle = std::unique_ptr<void, handle_closer>;
 
 struct pseudo_console_closer {
     void operator()(void* pseudo) const noexcept

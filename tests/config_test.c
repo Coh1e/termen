@@ -1,7 +1,7 @@
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include "config.h"
+#include "host.h"
 #include "gui/bitmap.h"
 #include "common/render_batch.h"
 #include "standalone_palette.h"
@@ -821,7 +821,15 @@ int main(int count,char **args)
         CHECK(cfg.style.palette_mask[0]==0xffff && !memcmp(cfg.style.palette,standalone_ansi,sizeof standalone_ansi));
     }
     config_set_theme(&cfg,false);
-    CHECK(cfg.columns == 80 && cfg.rows == 24 && !cfg.has_size);
+#ifdef _WIN32
+    CHECK(config_read_text("[main]\nopacity=10",&cfg) && cfg.opacity==10);
+    CHECK(config_read_text("[main]\nopacity='100'",&cfg) && cfg.opacity==100);
+    CHECK(!config_read_text("[main]\nopacity=9",&cfg));
+    CHECK(!config_read_text("[main]\nopacity='101'",&cfg));
+    CHECK(config_read_text("",&cfg));
+#endif
+    CHECK(cfg.columns == 80 && cfg.rows == 24);
+    const unsigned default_cols=cfg.columns, default_rows=cfg.rows;
     CHECK(cfg.initial_mode==START_WINDOWED && termole_shortcut(&cfg.shortcuts,122,5)==ACTION_FULLSCREEN);
     CHECK(config_read_text("[main]\ninitial-window-mode='maximized'\n[key-bindings]\nfullscreen='F9'",&cfg));
     CHECK(cfg.initial_mode==START_MAXIMIZED && termole_shortcut(&cfg.shortcuts,120,0)==ACTION_FULLSCREEN);
@@ -831,19 +839,30 @@ int main(int count,char **args)
     CHECK(!config_read_text("[main]\ninitial-window-mode='invalid'",&cfg));
     CHECK(config_read_text("[main]\ninitial-window-mode='windowed'",&cfg) && cfg.initial_mode==START_WINDOWED);
     CHECK(config_read_text("[main]\ninitial-window-size-pixels='1920x1080'",&cfg));
-    CHECK(cfg.has_size && cfg.client_width==1920 && cfg.client_height==1080);
+    CHECK(cfg.client_width==1920 && cfg.client_height==1080);
+    CHECK(cfg.columns==default_cols && cfg.rows==default_rows);
     const char *bad_sizes[]={"","80","0x24","4x-1","1x","1x2x3","65536x1","1_2x3"," 1x2","32768x1"};
     for (size_t i=0;i<sizeof bad_sizes/sizeof *bad_sizes;i++) {
         CHECK(!config_assign(&cfg,"main","initial-window-size-pixels",bad_sizes[i]));
         CHECK(!config_assign(&cfg,"main","initial-window-size-chars",bad_sizes[i]));
         CHECK(cfg.client_width==1920 && cfg.client_height==1080);
     }
-    CHECK(!config_read_text("[main]\ninitial-window-size-chars='80x24'\ninitial-window-size-pixels='720x400'",&cfg));
+    for (int cells=0;cells<=1;++cells) {
+        const char *key=cells ? "initial-window-size-chars" : "initial-window-size-pixels";
+        const char *size=cells ? "75x28" : "1920x1080";
+        CHECK(config_assign(&cfg,"main",key,size));
+        config_grid(&cfg,0,17);
+        CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==(cells ? 75 : 80) && cfg.rows==17);
+        CHECK(config_assign(&cfg,"main",key,size));
+        config_grid(&cfg,61,0);
+        CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==61 && cfg.rows==(cells ? 28 : 24));
+    }
+    CHECK(!config_read_text("[main]\ninitial-window-size-chars='80x24\ninitial-window-size-pixels='720x400'",&cfg));
     CHECK(config_assign(&cfg,"main","initial-window-size-chars","93x27"));
     CHECK(!cfg.client_width && !cfg.client_height && cfg.columns==93 && cfg.rows==27);
     CHECK(config_read_text("[main]\ntitle='中文'\ninitial-window-size-chars='93x27'\n"
                     "font='Test Font:size=15'\n[colors]\nforeground='#abcdef'\nbackground='000000'", &cfg));
-    CHECK(cfg.has_size && cfg.columns == 93 && cfg.rows == 27);
+    CHECK(cfg.columns == 93 && cfg.rows == 27);
     CHECK(cfg.has_title && !strcmp(cfg.title, "中文"));
     CHECK(!strcmp(cfg.family, "Test Font") && cfg.pixels == 20);
     CHECK(cfg.has_foreground && cfg.foreground == 0xabcdef && cfg.has_background && !cfg.background);
@@ -893,21 +912,21 @@ int main(int count,char **args)
 #else
 #define FILE_NAME(s) s
 #endif
-    CHECK(config_script(FILE_NAME("window.js"), &cfg));
+    CHECK(script_load_peer(NULL,FILE_NAME("window.js"),&cfg,NULL));
     CHECK(cfg.hide_when_typing && cfg.face_sizes.dpi_aware);
     CHECK(cfg.face_sizes.lists[1].faces[0].pixels==18.5 && cfg.face_sizes.lists[1].faces[0].weight==600);
     CHECK(!cfg.resize_keep_grid && cfg.font_step==0.75 && cfg.step_unit==STEP_POINTS);
     CHECK(cfg.columns == 93 && cfg.rows == 27 && cfg.pixels == 18);
     CHECK(cfg.background == 0x123456 && !strcmp(cfg.title, "Termen configuration test"));
-    CHECK(!config_script(FILE_NAME("modules-nul.js"), &cfg));
-    CHECK(!config_script(FILE_NAME("modules-dynamic-nul.js"), &cfg));
-    CHECK(!config_script(FILE_NAME("modules-missing.js"), &cfg));
+    CHECK(!script_load_peer(NULL,FILE_NAME("modules-nul.js"),&cfg,NULL));
+    CHECK(!script_load_peer(NULL,FILE_NAME("modules-dynamic-nul.js"),&cfg,NULL));
+    CHECK(!script_load_peer(NULL,FILE_NAME("modules-missing.js"),&cfg,NULL));
 #ifdef _WIN32
-    CHECK(config_script(FILE_NAME("modules-case.js"), &cfg));
+    CHECK(script_load_peer(NULL,FILE_NAME("modules-case.js"),&cfg,NULL));
 #endif
-    CHECK(!config_script(FILE_NAME("invalid-config.js"), &cfg));
+    CHECK(!script_load_peer(NULL,FILE_NAME("invalid-config.js"),&cfg,NULL));
     CHECK(!strcmp(cfg.title, "Termen configuration test"));
-    CHECK(!config_script(FILE_NAME("timeout-config.js"), &cfg));
+    CHECK(!script_load_peer(NULL,FILE_NAME("timeout-config.js"),&cfg,NULL));
     CHECK(config_prepare(FILE_NAME("clipboard-swap.toml"),FILE_NAME("clipboard-swap.js"),NULL,&cfg));
     CHECK(termole_shortcut(&cfg.shortcuts,'C',5)==TERMOLE_SHORTCUT_PASTE);
     CHECK(termole_shortcut(&cfg.shortcuts,'V',5)==TERMOLE_SHORTCUT_COPY);

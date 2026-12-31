@@ -1,7 +1,7 @@
-#include "config.h"
+#include "host.h"
 #include <stdlib.h>
 #include <string.h>
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+#include "check.h"
 
 static char *read_snapshot(void *vt,enum script_text source,size_t *size)
 {
@@ -59,9 +59,9 @@ static int registry_test(void)
     startup_config cfg={0};
     script_host *host=NULL;
 #ifdef _WIN32
-    CHECK(script_load(L"session-registry.js",&cfg,&host));
+    CHECK(script_load_peer(NULL,L"session-registry.js",&cfg,&host));
 #else
-    CHECK(script_load("session-registry.js",&cfg,&host));
+    CHECK(script_load_peer(NULL,"session-registry.js",&cfg,&host));
 #endif
     script_window current={0},remote={.pipe=true},solo={0};
     script_io local={.send=capture,.info=alternate_metadata,.cols=20,.rows=2,
@@ -115,7 +115,7 @@ static int registry_test(void)
     return 0;
 }
 
-int main(void)
+int session_script(int argc,char **argv)
 {
     startup_config cfg={0};
     script_host *host=NULL;
@@ -125,7 +125,7 @@ int main(void)
 #else
     const config_char *path="session-script.js";
 #endif
-    CHECK(script_load(path,&cfg,&host));
+    CHECK(script_load_peer(NULL,path,&cfg,&host));
     CHECK(termole_vt_create(20,2,&vt)==TERMOLE_CORE_OK);
     const script_io io={vt,read_snapshot,free,capture,select_cells,false,metadata,20,2,true};
     const char text[]="history\r\nhello 世界\r\nlast";

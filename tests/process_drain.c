@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "pipe_job.h"
-#include "terminal_spawn.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 typedef HANDLE endpoint;
@@ -38,10 +39,10 @@ static bool put(endpoint fd,const char *bytes,int size) { return write(fd,bytes,
 static endpoint retained[3];
 #ifdef _WIN32
 bool observe_streams(const char *cmd,HANDLE in,HANDLE out,HANDLE err,HANDLE group,
-                     HANDLE *child,const startup_config *cfg,const wchar_t *cwd)
+                     HANDLE *child,const child_context *cfg)
 #else
 bool observe_streams(pid_t *pid,const char *program,char *const *args,int in,int out,int err,
-                     const startup_config *cfg,const char *cwd)
+                     const child_context *cfg)
 #endif
 {
     retained[0]=copy_end(in);
@@ -49,9 +50,9 @@ bool observe_streams(pid_t *pid,const char *program,char *const *args,int in,int
     retained[2]=copy_end(err);
     for (int i=0;i<3;i++) if (retained[i]==INVALID) return false;
 #ifdef _WIN32
-    return gui_spawn_streams(cmd,in,out,err,group,child,cfg,cwd);
+    return gui_spawn_streams(cmd,in,out,err,group,child,cfg);
 #else
-    return gui_spawn_streams(pid,program,args,in,out,err,cfg,cwd);
+    return gui_spawn_streams(pid,program,args,in,out,err,cfg);
 #endif
 }
 

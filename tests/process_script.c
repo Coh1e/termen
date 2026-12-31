@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "config.h"
+#include "host.h"
 #include "pipe_job.h"
 #include <stdlib.h>
 #include <string.h>
@@ -142,7 +142,7 @@ int main(int argc,char **argv)
     static startup_config cfg,next;
     script_host *host=NULL;
     script_io io={0};
-    if (!config_read_text("",&cfg) || !script_load(PATH("process-script.js"),&cfg,&host)) return 1;
+    if (!config_read_text("",&cfg) || !script_load_peer(NULL,PATH("process-script.js"),&cfg,&host)) return 1;
     script_bind(host,&cfg);
     if (!script_queue(host,"ready",80,24)) return 2;
     for (int i=0;i<3000;i++) {

@@ -1,4 +1,5 @@
 #include "ipc/share.h"
+#include "cli/parser.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,16 @@
 #endif
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "failed: %s\n", #test); return 1; } } while (0)
+
+static int share_cli(int argc,share_char **args)
+{
+    const native_char *argv[]={TEXT_ARG("termen"),TEXT_ARG("cli"),args[0],args[1]};
+    const cli_request *request=cli_parse(argc+2,argv);
+    if (!request) return 1;
+    int status=request->valid && request->mode==MODE_INFO && request->current && !request->session_id ? share_query(false,0,NULL,true) : 2;
+    cli_release(request);
+    return status;
+}
 
 int main(void)
 {

@@ -1,0 +1,19 @@
+@engine@int termole_context_job(JSContext *ctx, int discard)
+{
+    JSRuntime *rt=JS_GetRuntime(ctx);
+    struct list_head *link;
+    list_for_each(link,&rt->job_list) {
+        JSJobEntry *entry=list_entry(link,JSJobEntry,link);
+        if (entry->realm!=ctx) continue;
+        list_del(link);
+        if (!discard) {
+            list_add(link,&rt->job_list);
+            return JS_ExecutePendingJob(rt,NULL);
+        }
+        for (int i=0;i<entry->argc;++i) JS_FreeValueRT(rt,entry->argv[i]);
+        JS_FreeContext(entry->realm);
+        js_free_rt(rt,entry);
+        return 1;
+    }
+    return 0;
+}

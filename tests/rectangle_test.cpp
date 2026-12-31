@@ -21,7 +21,7 @@ static void feed(Terminal& t, std::string_view bytes)
         d.feed(&c, 1, [&](char32_t cp) { t.input(cp); });
 }
 
-int main()
+int rectangle_test(int,char**)
 {
     for (std::string edge : {"abcd","ab界","abcé","abce\u0301"}) {
         Terminal t(4,4);

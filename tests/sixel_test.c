@@ -3,10 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(test) do { if (!(test)) { fprintf(stderr,"%d: %s\n",__LINE__,#test); return 1; } } while (0)
+#include "check.h"
 #define DECODE(s) sixel_decode(&state,shared,sixel_defaults,bg,(s),strlen(s),&im)
 
-int main(void)
+int sixel_test(int argc,char **argv)
 {
     sixel_state state;
     sixel_init(&state);

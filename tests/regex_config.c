@@ -1,4 +1,4 @@
-#include "config.h"
+#include "host.h"
 #include "gui/keyboard.h"
 #include <string.h>
 #ifdef _WIN32
@@ -6,7 +6,7 @@
 #else
 #define PATH(s) s
 #endif
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+#include "check.h"
 
 static startup_config cfg,next;
 static const char *target(unsigned key)
@@ -16,7 +16,7 @@ static const char *target(unsigned key)
     return rule ? regex_value(&cfg.rules,rule->name) : "";
 }
 
-int main(void)
+int regex_config(int argc,char **argv)
 {
     const char *forward="[key-bindings]\nregex-launch='[hashes] F8'\n"
         "[mouse-bindings]\nregex-copy='[hashes] Alt+BTN_LEFT'\n"
@@ -43,7 +43,7 @@ int main(void)
     memset(&cfg,0,sizeof cfg);
     script_host *host=NULL;
     script_io io={0};
-    CHECK(script_load(PATH("regex-list.js"),&cfg,&host));
+    CHECK(script_load_peer(NULL,PATH("regex-list.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(!strcmp(target(112),"first") && !strcmp(target(113),"second"));
     CHECK(script_queue(host,"ready",80,24));
@@ -60,7 +60,7 @@ int main(void)
     script_close(host);
     host=NULL;
     memset(&cfg,0,sizeof cfg);
-    CHECK(script_load(PATH("regex-update.js"),&cfg,&host));
+    CHECK(script_load_peer(NULL,PATH("regex-update.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(script_queue(host,"ready",80,24));
     script_tick(host,&io);

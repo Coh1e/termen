@@ -101,27 +101,36 @@ void app_log(app_log_level level,const char *format,...)
     if (line && size>=0) {
         size_t n=offset+(size_t)size;
         memcpy(line,prefix,offset);
-        if (receiver) receiver(target,line,n);
 #ifdef _WIN32
-        else if (redirected) app_log_pipe_record(line,n);
-        else if (console) {
-            CONSOLE_SCREEN_BUFFER_INFO screen;
-            DWORD written;
-            if (GetConsoleScreenBufferInfo(console,&screen) && screen.dwCursorPosition.X)
-                WriteConsoleW(console,L"\r\n",2,&written,NULL);
-            bool newline=n && line[n-1]=='\n';
-            if (newline) --n;
-            if (n && n<=INT_MAX) {
-                wchar_t *text=malloc(n*sizeof *text);
-                int count=text ? MultiByteToWideChar(CP_UTF8,0,line,(int)n,text,(int)n) : 0;
-                if (count) WriteConsoleW(console,text,count,&written,NULL);
-                free(text);
-            }
-            if (newline) WriteConsoleW(console,L"\r\n",2,&written,NULL);
-        }
+        // Only runtime logs may be queued and dropped under backpressure.
+        if (!receiver && redirected) app_log_pipe_record(line,n);
+        else
 #endif
-        else fwrite(line,1,n,stderr);
+            app_diagnostic(line,n);
     }
     if (line!=local) free(line);
     va_end(args);
+}
+
+void app_diagnostic(const char *line,size_t n)
+{
+    if (receiver) receiver(target,line,n);
+#ifdef _WIN32
+    else if (console) {
+        CONSOLE_SCREEN_BUFFER_INFO screen;
+        DWORD written;
+        if (GetConsoleScreenBufferInfo(console,&screen) && screen.dwCursorPosition.X)
+            WriteConsoleW(console,L"\r\n",2,&written,NULL);
+        bool newline=n && line[n-1]=='\n';
+        if (newline) --n;
+        if (n && n<=INT_MAX) {
+            wchar_t *text=malloc(n*sizeof *text);
+            int count=text ? MultiByteToWideChar(CP_UTF8,0,line,(int)n,text,(int)n) : 0;
+            if (count) WriteConsoleW(console,text,count,&written,NULL);
+            free(text);
+        }
+        if (newline) WriteConsoleW(console,L"\r\n",2,&written,NULL);
+    }
+#endif
+    else fwrite(line,1,n,stderr);
 }

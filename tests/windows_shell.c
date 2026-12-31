@@ -140,7 +140,19 @@ int wmain(int argc,wchar_t **argv)
     options.rows=24;
     HANDLE reader=NULL,writer=NULL,input=NULL,sender=NULL;
     if (argc==4 && !wcscmp(argv[1],L"log-probe")) return log_probe(argv[2],argv[3]);
-    if (argc==4 && !wcscmp(argv[1],L"log")) {
+    if (argc==3 && !wcscmp(argv[1],L"diagnostic")) {
+        // ConPTY exercises AttachConsole and WriteConsoleW without changing
+        // the code page or borrowing the interactive user's console.
+        const wchar_t *args[]={L"--A\u672a\u77e5Z"};
+        options.program=argv[2];
+        options.arguments=args;
+        options.argument_count=ARRAYSIZE(args);
+        REQUIRE(!termole_session_create(&options,&s));
+        REQUIRE(exited(s,2));
+        // cli_contract checks the exact wording on redirected streams.
+        REQUIRE(wait_screen(s,u8"'--A\u672a\u77e5Z'"));
+        REQUIRE(wait_screen(s,"'termen --help'"));
+    } else if (argc==4 && !wcscmp(argv[1],L"log")) {
         const wchar_t *args[]={L"log-probe",argv[2],argv[3]};
         options.program=argv[0];
         options.arguments=args;

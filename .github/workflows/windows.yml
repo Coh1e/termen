@@ -1,0 +1,60 @@
+name: Windows CLI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Configure native x64 Release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory build/ci -Force | Out-Null
+          & {
+            git rev-parse HEAD
+            "Image $env:ImageVersion"
+            $PSVersionTable.PSVersion.ToString()
+            cmake --version
+            ninja --version
+            gcc --version
+            g++ --version
+            if ((g++ -dumpmachine) -ne 'x86_64-w64-mingw32') { throw 'Need x64 MinGW-w64' }
+            if ([int](g++ -dumpversion).Split('.')[0] -lt 15) { throw 'Need GCC 15 or newer' }
+          } | Tee-Object build/ci/tools.txt
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          cmake --build build/ci --target termen_check --parallel 1
+      - name: Check the parser, Windows contracts and package
+        run: ./tests/windows_ci.ps1
+      - name: Retain reports only
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            build/ci/tools.txt
+            build/ci/build.log
+            build/ci/*.xml
+            build/ci/windows-cli.json
+            build/ci/contract.json
+            build/ci/dist/termen.exe.sha256
+            build/ci/Testing/Temporary/LastTest.log

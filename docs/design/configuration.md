@@ -2,7 +2,7 @@
 
 配置文件采用 TOML，沿用 foot 的分区、命名和动作绑定设计，允许增加 Termen 专属配置。TOML 和 JavaScript 共享配置定义、默认值与校验规则。
 
-显式 `-c` 只加载指定入口。默认配置从宿主的 `$XDG_CONFIG_HOME/termen/termen.toml` 读取，默认根为 `~/.config`。Windows 还会查找 `%APPDATA%\Termen\termen.toml`。新版文件均不存在时，按相同顺序查找旧版 `termole/termole.toml` 和 Windows 的 `%APPDATA%\Termole\termole.toml`，均缺失则使用内置默认值。读取、解析或校验失败须报错。不得自动搜索工作目录或执行 JavaScript。缓存优先使用 `$XDG_CACHE_HOME/termen`，默认位于 `~/.cache/termen`。主目录优先使用 `HOME`，其次 `USERPROFILE`，忽略空值和相对路径。
+显式 `-c` 只加载指定入口。默认配置从宿主的 `$XDG_CONFIG_HOME/termen/termen.toml` 读取，默认根为 `~/.config`。Windows 还会查找 `%APPDATA%\Termen\termen.toml`。这些文件均不存在时使用内置默认值。旧文件须显式指定。读取、解析或校验失败须报错。不得自动搜索工作目录或执行 JavaScript。缓存优先使用 `$XDG_CACHE_HOME/termen`，默认位于 `~/.cache/termen`。主目录优先使用 `HOME`，其次 `USERPROFILE`，忽略空值和相对路径。
 
 启动配置按以下顺序应用，后者覆盖前者对同一项的设置。
 

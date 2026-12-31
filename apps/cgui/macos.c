@@ -253,27 +253,30 @@ static void release_font(mac_font *f)
 
 int main(int argc, char **argv)
 {
-    cli_options options = {0};
-    int status = parse_cli(argc, argv, &options);
-    if (!options.launch_window) return status;
+    window_settings options = {0};
+    cli_options invocation={.window=&options};
+    int status = parse_cli(argc, argv, &invocation);
+    if (invocation.disposition==CLI_FINISHED) return status;
     setenv("TERM", "xterm-256color", 1);
     /* Start the PTY before AppKit initializes background threads. */
-    bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
-    posix_view *v = posix_open(argv + options.first,
-                               argc - options.first, options.config.directory, options.environment, options.environment_count,
+    const int first=(int)invocation.request->first;
+    bool configured = first == argc && options.config.shell[0] && !options.tui.path;
+    posix_view *v = posix_open(argv + first,
+                               argc - first, options.config.directory, invocation.environment, invocation.environment_count,
                                options.config.columns, options.config.rows,
-                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
+                               invocation.request->pipe_io, invocation.request->pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light, options.config.allow_focused_notifications,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config),config_graphics(&options.config), options.host!=NULL, 0, 0, (termole_window_pixels){0}, false, NULL,
                                options.config.login_shell, configured ? options.config.shell : NULL);
-    free(options.owned_environment);
-    if (!v) { script_close(options.host); return 1; }
+    free(invocation.owned_environment);
+    if (!v) { cli_release(invocation.request); script_close(options.host); return 1; }
     wheel_state wheel = {0};
     cursor_timer timer = {0};
     text_timer text_blink = {0};
     if (!posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || !share_listen()) {
         posix_close(v);
         script_close(options.host);
+        cli_release(invocation.request);
         return 1;
     }
     id pool = GET(CLASS("NSAutoreleasePool"), "new");
@@ -281,7 +284,7 @@ int main(int argc, char **argv)
     SEND(BOOL, long)(app, SEL_OF("setActivationPolicy:"), 0);
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     reload_window transaction={0};
-    script_window endpoint={.pipe=options.pipe_io};
+    script_window endpoint={.pipe=invocation.request->pipe_io};
     mac_font font = {0};
     int code = 1;
     bool retained = false, completed = false;
@@ -584,7 +587,6 @@ int main(int argc, char **argv)
                 options.config = next;
                 posix_configure_render(v,next.render_lower_ns,next.render_upper_ns);
                 if (update!=SCRIPT_SETTINGS) {
-                    script_transfer_streams(options.host,replacement);
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);
@@ -676,11 +678,11 @@ int main(int argc, char **argv)
         if (!retained && !posix_running(v)) {
             code = posix_wait(v);
             completed = true;
-            if (!options.hold && (!options.keep_failed || !code)) break;
+            if (options.retention==CLOSE_ON_EXIT || (options.retention==KEEP_FAILED && !code)) break;
             retained = true;
         }
     }
-    if (!completed && !options.pipe_io && !options.tui.path) {
+    if (!completed && !invocation.request->pipe_io && !options.tui.path) {
         SEND(void, id)(window, SEL_OF("orderOut:"), (id)0);
         code=posix_hangup(v);
     }
@@ -691,6 +693,7 @@ cleanup:
     reload_detach(&transaction);
     bell_close(&bell);
     script_close(options.host);
+    cli_release(invocation.request);
     release_font(&font);
     if (rgb) CGColorSpaceRelease(rgb);
     CALL(pool, "drain");

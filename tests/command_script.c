@@ -1,11 +1,11 @@
-#include "config.h"
+#include "host.h"
 #include <string.h>
 #ifdef _WIN32
 #define PATH(s) L##s
 #else
 #define PATH(s) s
 #endif
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (0)
+#include "check.h"
 static char sent[2050];
 static size_t used;
 static bool capture(void *view,const char *data,size_t size)
@@ -24,12 +24,12 @@ static bool binding(startup_config *cfg,unsigned key,const char *bytes,unsigned 
     return actual && length==size && !memcmp(bytes,actual,size);
 }
 
-int main(void)
+int command_script(int argc,char **argv)
 {
     startup_config cfg={.selection_target=TERMOLE_SELECTION_PRIMARY},next,other={0};
     script_host *host=NULL,*peer=NULL;
     const script_io io={.send=capture};
-    CHECK(script_load(PATH("command-script.js"),&cfg,&host));
+    CHECK(script_load_peer(NULL,PATH("command-script.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(!script_load_peer(host,PATH("command-broken.js"),&other,&peer));
     CHECK(script_load_peer(host,PATH("command-peer.js"),&other,&peer));
@@ -90,7 +90,7 @@ int main(void)
     CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==60);
     script_close(host);
 
-    CHECK(script_load(PATH("queue-script.js"),&other,&host));
+    CHECK(script_load_peer(NULL,PATH("queue-script.js"),&other,&host));
     script_bind(host,&other);
     CHECK(script_queue(host,"reload",99,37));
     CHECK(!script_queue(host,"ready",0,0));

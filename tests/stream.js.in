@@ -2,13 +2,8 @@
 Object.defineProperty(Object.prototype, "type", {set() { throw Error("unexpected event setter"); }});
 termen.on("ready", () => {
   const timeout = setTimeout(() => termen.send("timeout\r"), 15000);
-  const windows = "@CMAKE_EXECUTABLE_SUFFIX@" === ".exe";
-  const command = windows
-    ? 'powershell.exe -NoProfile -NonInteractive -Command "$o=[Console]::OpenStandardOutput();$o.WriteByte(255);[Console]::OpenStandardInput().CopyTo($o);[Console]::Error.Write(\'diag\');exit 37"'
-    : './process_reload_test echo';
-  const second = windows
-    ? 'powershell.exe -NoProfile -NonInteractive -Command "[Console]::OpenStandardInput().CopyTo([Console]::OpenStandardOutput());exit 41"'
-    : './process_reload_test identity';
+  const child = "@CMAKE_EXECUTABLE_SUFFIX@" ? "process_reload_test.exe" : "./process_reload_test";
+  const command = child + " echo", second = child + " identity";
   for (const bad of [{pipe:false}, {pipe:true, stderr:1}]) {
     try { termen.run(command, bad, () => {}); throw Error("invalid pipe options accepted"); }
     catch (e) { if (!(e instanceof TypeError)) throw e; }
@@ -26,32 +21,13 @@ termen.on("ready", () => {
     if (!termen.writeTask(id, data.subarray(1, -1), true)) throw Error("first write busy");
     if (termen.writeTask(id, "early", true)) throw Error("missed backpressure");
     data.fill(255);
+    monitor();
     termen.reload();
   });
 });
-termen.on("reload", event => {
-  if (!(event.cols > 0 && event.rows > 0)) throw Error("missing reload dimensions");
-  // Sending the exit command does not confirm that the shell processed it.
-  setTimeout(() => termen.send("timeout\r"), 15000);
+function monitor() {
   const ids = termen.pipeTasks();
-  if (ids.length === 1) {
-    const id = ids[0];
-    let received = 0, writes = 0, diag = "";
-    termen.attachTask(id, result => {
-      if (result.error) throw Error(result.error);
-      if (result.writeComplete) writes++;
-      for (const b of new Uint8Array(result.stdout)) {
-        if (b !== ((id + received++) & 255)) throw Error("second reload binary mismatch");
-      }
-      diag += String.fromCharCode(...new Uint8Array(result.stderr));
-      if (!result.done) return;
-      if (received !== 262144 || writes !== 1 || result.code !== 37 || diag !== "diag")
-        throw Error("second reload lost completion");
-      termen.send(Uint8Array.from("exit 43\r", c => c.charCodeAt(0)).buffer);
-    });
-    return;
-  }
-  if (ids.length !== 2 || ids[0] === ids[1]) throw Error("missing pipe after reload");
+  if (ids.length !== 2 || ids[0] === ids[1]) throw Error("missing pipe");
   let completed = 0, identity = "", identityWrites = 0;
   function finish() {
     if (++completed !== 2) return;
@@ -65,6 +41,7 @@ termen.on("reload", event => {
     let closed = false;
     try { termen.writeTask(id, "bad"); } catch { closed = true; }
     if (!closed) throw Error("accepted input after EOF");
+    finalWrite(id);
     termen.reload();
   }
   termen.attachTask(ids[1], result => {
@@ -77,7 +54,7 @@ termen.on("reload", event => {
   const id = ids[0];
   let received = 0, writes = 0;
   termen.attachTask(id, result => {
-    if (result.error || result.done || result.stderr.byteLength) throw Error("unexpected first reload result");
+    if (result.error || result.done || result.stderr.byteLength) throw Error("unexpected stream result");
     if (result.writeComplete) {
       if (++writes === 1) {
         if (!termen.writeTask(id, new Uint8Array(131072), true)) throw Error("second write busy");
@@ -88,4 +65,25 @@ termen.on("reload", event => {
     }
     if (writes === 2 && received === 327680) finish();
   });
+}
+function finalWrite(id) {
+    let received = 0, writes = 0, diag = "";
+    termen.attachTask(id, result => {
+      if (result.error) throw Error(result.error);
+      if (result.writeComplete) writes++;
+      for (const b of new Uint8Array(result.stdout)) {
+        if (b !== ((id + received++) & 255)) throw Error("final write binary mismatch");
+      }
+      diag += String.fromCharCode(...new Uint8Array(result.stderr));
+      if (!result.done) return;
+      if (received !== 262144 || writes !== 1 || result.code !== 37 || diag !== "diag")
+        throw Error("final write lost completion");
+      termen.reload();
+    });
+}
+termen.on("reload", event => {
+  if (!(event.cols > 0 && event.rows > 0)) throw Error("missing reload dimensions");
+  if (termen.pipeTasks().length) throw Error("replaced busy host");
+  setTimeout(() => termen.send("timeout\r"), 15000);
+  termen.send(Uint8Array.from("exit 43\r", c => c.charCodeAt(0)).buffer);
 });

@@ -2,6 +2,7 @@
 #include "platform/terminal_environment.h"
 
 #include "common/limits.h"
+#include "common/win_command.h"
 
 #include <algorithm>
 #include <array>
@@ -12,34 +13,6 @@
 
 namespace termole::platform {
 namespace {
-
-std::wstring quote_argument(const std::wstring& argument)
-{
-    std::wstring result = L"\"";
-    size_t backslashes = 0;
-    for (const wchar_t character : argument) {
-        if (character == L'\\') {
-            ++backslashes;
-            continue;
-        }
-        result.append(backslashes * (character == L'"' ? 2 : 1), L'\\');
-        backslashes = 0;
-        if (character == L'"') result.push_back(L'\\');
-        result.push_back(character);
-    }
-    result.append(backslashes * 2, L'\\');
-    result.push_back(L'"');
-    return result;
-}
-
-// cmd.exe re-parses its own command line instead of using argv, so adding
-// quotes that are not required silently changes what programs such as
-// `cmd /c ...` execute. Quote only tokens that would otherwise be split or
-// lose characters, and leave plain tokens untouched like a shell would.
-bool needs_quoting(const std::wstring& argument)
-{
-    return argument.empty() || argument.find_first_of(L" \t\"") != std::wstring::npos;
-}
 
 bool file_exists(const std::wstring& path)
 {
@@ -393,20 +366,18 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     HANDLE output_write_raw = nullptr;
     if (!::CreatePipe(&input_read_raw, &input_write_raw, &security, 0))
         return std::unexpected(win::system_error("CreatePipe", ::GetLastError()));
-    // Buffer a burst while the reader is parsing or waiting for the view lock.
-    if (!::CreatePipe(&output_read_raw, &output_write_raw, &security, 64 * 1024)) {
-        ::CloseHandle(input_read_raw);
-        ::CloseHandle(input_write_raw);
-        return std::unexpected(win::system_error("CreatePipe", ::GetLastError()));
-    }
-
     win::unique_handle input_read(input_read_raw);
     win::unique_handle input_write(input_write_raw);
+
+    // Buffer a burst while the reader is parsing or waiting for the view lock.
+    if (!::CreatePipe(&output_read_raw, &output_write_raw, &security, 64 * 1024))
+        return std::unexpected(win::system_error("CreatePipe", ::GetLastError()));
     win::unique_handle output_read(output_read_raw);
     win::unique_handle output_write(output_write_raw);
 
-    ::SetHandleInformation(input_write.get(), HANDLE_FLAG_INHERIT, 0);
-    ::SetHandleInformation(output_read.get(), HANDLE_FLAG_INHERIT, 0);
+    if (!::SetHandleInformation(input_write.get(), HANDLE_FLAG_INHERIT, 0) ||
+        !::SetHandleInformation(output_read.get(), HANDLE_FLAG_INHERIT, 0))
+        return std::unexpected(win::system_error("SetHandleInformation", ::GetLastError()));
 
     HPCON pseudo_raw = nullptr;
     const HRESULT pseudo_status = win::console_api().create(
@@ -442,10 +413,9 @@ Result<std::unique_ptr<WindowsPty>> WindowsPty::spawn_native(const WindowsPtyOpt
     std::wstring command_line = options.command_line;
     if (command_line.empty()) {
         const auto& name = options.login_shell && !options.program.empty() ? options.program : program;
-        command_line = name.find_first_of(L" \t\"") == std::wstring::npos ? name : quote_argument(name);
+        command_line = name.find_first_of(L" \t\"") == std::wstring::npos ? name : win::quote_argument(name);
         for (const auto& argument : options.arguments) {
-            command_line.push_back(L' ');
-            command_line += needs_quoting(argument) ? quote_argument(argument) : argument;
+            win::append_argument(command_line,argument);
         }
     }
 

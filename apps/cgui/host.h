@@ -1,10 +1,6 @@
 #pragma once
-#include <stdbool.h>
-#include <stddef.h>
-#include <termole/core.h>
-#include "core/clipboard.h"
+#include "config.h"
 
-typedef struct script_host script_host;
 /* A notification retained across reload may still be displayed, but its
    eventual click belongs to the script that received the original event. */
 static inline bool script_owns_notification(const termole_shell_batch *batch,int index)
@@ -18,7 +14,6 @@ typedef struct {
     int scroll_offset;
     char title[2049],directory[TERMOLE_DIRECTORY_URI_CAPACITY];
 } script_info;
-typedef enum { START_WINDOWED, START_MAXIMIZED, START_FULLSCREEN } initial_window_mode;
 enum { SCRIPT_MODE_LIMIT=16 };
 typedef struct script_window {
     struct script_window *next;
@@ -58,8 +53,7 @@ typedef struct script_io {
 } script_io;
 
 enum { SCRIPT_HTTP_LIMIT=16, SCRIPT_PROCESS_LIMIT=16 };
-bool script_can_transfer(const script_host *old,const script_host *next);
-void script_transfer_streams(script_host *old,script_host *next);
+bool script_has_streams(const script_host *host);
 #ifdef _WIN32
 unsigned script_stream_handles(script_host *host,void **handles);
 unsigned script_http_handles(script_host *host,void **handles);
@@ -73,3 +67,13 @@ bool script_notification_click(script_host *host,const termole_notification *not
 void script_shell_events(script_host *host,const termole_shell_batch *batch,int cols,int rows);
 bool script_queue(script_host *host,const char *event,int cols,int rows);
 int script_shortcut(void *host,unsigned key,unsigned mods);
+
+enum script_update { SCRIPT_NONE, SCRIPT_SETTINGS, SCRIPT_RELOAD };
+void script_bind(script_host *host,const startup_config *current);
+enum script_update script_take(script_host *host,startup_config *next);
+
+bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
+enum script_load_mode { SCRIPT_START, SCRIPT_RELOADING, SCRIPT_CHECK };
+// Mutates an unpublished candidate. Discard it on failure.
+bool script_load_candidate(script_host *peer,const config_char *path,startup_config *next,script_host **keep,
+                           enum script_load_mode mode);

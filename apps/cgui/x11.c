@@ -7,7 +7,7 @@
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "terminal_spawn.h"
-#include "launch.h"
+#include "invocation.h"
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
@@ -67,7 +67,7 @@ static void deliver_paste(posix_view *view, paste_prompt *p, bool confirmed)
 }
 
 static bool prepare_link(Display *d,Window win,link_mode *links,x11_confirmation *dialog,
-                         const cli_options *options,const termole_font *font,Atom close)
+                         const window_settings *options,const termole_font *font,Atom close)
 {
     const char *preview=link_prepare(links,options->config.url_launch);
     if (!preview || options->tui.path) return false;
@@ -86,7 +86,7 @@ static void launch_link(bell_state *children,link_mode *links)
 }
 
 static void request_paste(Display *d,Window win,posix_view *v,paste_prompt *paste,
-                          x11_confirmation *dialog,const cli_options *options,const termole_font *font,Atom close)
+                          x11_confirmation *dialog,const window_settings *options,const termole_font *font,Atom close)
 {
     deliver_paste(v,paste,false);
     if (paste->text && !options->tui.path) {
@@ -842,11 +842,12 @@ static gl_glyph *finish_gl(gl_startup *job)
 static int window_entry(int argc, char **argv)
 {
     const pid_t caller = getppid();
-    cli_options options = {0};
-    int status = parse_cli(argc, argv, &options);
-    if (!options.launch_window) return status;
+    window_settings options = {0};
+    cli_options invocation={.window=&options};
+    int status = parse_cli(argc, argv, &invocation);
+    if (invocation.disposition==CLI_FINISHED) return status;
     Display *d = XOpenDisplay(NULL);
-    if (!d) { free(options.owned_environment); script_close(options.host); app_log(APP_ERROR,"termen: cannot open X display\n"); return 1; }
+    if (!d) { if (!hosted_mode) cli_release(invocation.request); free(invocation.owned_environment); script_close(options.host); app_log(APP_ERROR,"termen: cannot open X display\n"); return 1; }
     int screen = DefaultScreen(d), code = 1;
     bool retained = false, user_close = false;
     Visual *visual = DefaultVisual(d, screen);
@@ -935,12 +936,13 @@ static int window_entry(int argc, char **argv)
     XIC ic=create_input_context(im,win,&preedit_font);
     XMapWindow(d, win);
     XFlush(d);
-    bool configured = options.first == argc && options.config.shell[0] && !options.tui.path;
+    const int first=(int)invocation.request->first;
+    bool configured = first == argc && options.config.shell[0] && !options.tui.path;
     // A client can exit while configuration scripts or fonts are loading.
-    bool connected = owner_alive(options.pipe_io, caller);
-    posix_view *v = connected ? posix_open(argv + options.first,
-                               argc - options.first, options.config.directory, options.environment, options.environment_count, cols, rows,
-                               options.pipe_io, options.pipe_error, &options.tui, options.config.width_policy,
+    bool connected = owner_alive(invocation.request->pipe_io, caller);
+    posix_view *v = connected ? posix_open(argv + first,
+                               argc - first, options.config.directory, invocation.environment, invocation.environment_count, cols, rows,
+                               invocation.request->pipe_io, invocation.request->pipe_error, &options.tui, options.config.width_policy,
                                options.config.disable_alternate_scroll, options.config.light, options.config.allow_focused_notifications,
                                options.config.scrollback_lines, config_cursor_code(&options.config), config_colors(&options.config),config_graphics(&options.config), options.host!=NULL, f.font.width, f.font.height,
                                window_pixels(d,win,w,h), hosted_mode && hosted_mode->detach_ready,
@@ -981,7 +983,7 @@ static int window_entry(int argc, char **argv)
 #endif
     reload_window transaction={0};
     script_selection script_clip={d,win,&copied,&options.config,&paste};
-    script_window endpoint={.pipe=options.pipe_io,.clipboard_context=&script_clip,
+    script_window endpoint={.pipe=invocation.request->pipe_io,.clipboard_context=&script_clip,
                             .clipboard_write=options.tui.path ? NULL : script_copy};
     bool exposed=true;
     bell_state bell={0};
@@ -993,12 +995,12 @@ static int window_entry(int argc, char **argv)
     reload_attach(&transaction,options.path || options.script || options.config.file_loaded || options.config.override_count);
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
-    app_log(APP_INFO,"termen: %s started\n",options.pipe_io ? "pipe" : "terminal");
+    app_log(APP_INFO,"termen: %s started\n",invocation.request->pipe_io ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
     struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
     while (v) {
-        if (!owner_alive(options.pipe_io, caller)) break;
+        if (!owner_alive(invocation.request->pipe_io, caller)) break;
         for (int i=0;i<transfer_count;++i)
             if (transfers[i].target && monotonic_seconds()-transfers[i].last>=10)
                 finish_transfer(d,&transfers[i],false);
@@ -1523,7 +1525,6 @@ static int window_entry(int argc, char **argv)
                 if (!settings) {
                     if (!desktop.helper.active) desktop_clear(&desktop,true);
                     else desktop.scripted=false;
-                    script_transfer_streams(options.host,replacement);
                     script_close(options.host);
                     options.host=replacement;
                     script_clear_shared(options.host);
@@ -1854,7 +1855,7 @@ static int window_entry(int argc, char **argv)
         }
         if (!retained && !posix_running(v)) {
             code = posix_wait(v);
-            if (!options.hold && (!options.keep_failed || !code)) break;
+            if (options.retention==CLOSE_ON_EXIT || (options.retention==KEEP_FAILED && !code)) break;
             retained = true;
         }
         if (XPending(d)) continue;
@@ -1889,7 +1890,7 @@ done:
     selection_cancel(d, &request);
     paste_clear(&paste);
     if (!hosted_mode) share_stop();
-    if (user_close && !retained && !options.pipe_io && !options.tui.path) {
+    if (user_close && !retained && !invocation.request->pipe_io && !options.tui.path) {
         XUnmapWindow(d,win);
         XFlush(d);
         code=posix_hangup(v);
@@ -1912,14 +1913,15 @@ done:
     XDestroyWindow(d, win);
     if (cmap) XFreeColormap(d,cmap);
 cleanup:
-    free(options.owned_environment);
+    free(invocation.owned_environment);
     script_close(options.host);
+    if (!hosted_mode) cli_release(invocation.request);
     release_font(&f);
     XCloseDisplay(d);
     return code;
 }
 
-static int hosted_window(int argc,cli_char **argv,const hosted_io *io)
+int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 {
     hosted_mode=io;
     config_client_directory(io->client_directory);

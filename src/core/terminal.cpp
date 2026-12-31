@@ -3075,7 +3075,7 @@ uint16_t Terminal::document_wrap(int row) const
 }
 
 std::string Terminal::selection_text(int start_row, int start_column, int end_row,
-                                     int end_column, bool block, bool pad) const
+                                     int end_column, bool block) const
 {
     const int history = static_cast<int>(scrollback_line_count());
     const int total_rows = history + rows_;
@@ -3098,7 +3098,7 @@ std::string Terminal::selection_text(int start_row, int start_column, int end_ro
         const int wrap = document_wrap(row);
         int end = block || row == last_row ? last_column : columns_ - 1;
         if (wrap) end = std::min(end, wrap - 1);
-        else if (!pad) while (end >= begin && !document_cell(row, end).character &&
+        else while (end >= begin && !document_cell(row, end).character &&
                     !document_cell(row, end).continuation) --end;
         for (int column = begin; column <= end; ++column) {
             const Cell& cell = document_cell(row, column);

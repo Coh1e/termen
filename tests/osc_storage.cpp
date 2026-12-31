@@ -4,7 +4,7 @@
 #include <new>
 #include <string>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while (0)
+#include "check.h"
 
 // Only this test executable replaces allocation. Fail once, then allow recovery.
 static bool fail_next;
@@ -77,4 +77,5 @@ int main()
         CHECK(!termole_vt_text(vt,buf,sizeof buf,nullptr) && std::string_view(buf)=="ABCDEFGH");
         termole_vt_free(vt);
     }
+    return 0;
 }

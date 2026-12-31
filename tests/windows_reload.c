@@ -1,4 +1,6 @@
 #include "main.h"
+#include "host.h"
+#include "cli.h"
 #include "windows_input_desktop.h"
 #include "gui/gdi_render.h"
 #include <shellscalingapi.h>
@@ -1240,30 +1242,29 @@ int main(int argc, char **argv)
     if (!GetModuleFileNameW(NULL,exe,MAX_PATH) || !GetTempPathW(MAX_PATH,dir) ||
         !GetTempFileNameW(dir,L"t l",0,path) || !SetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",path) ||
         !SetEnvironmentVariableW(L"TERMOLE_PIPE_CHECK",L"parent")) return 2;
+    window_settings settings={0};
     termole_cgui_options options = {.session=TERMOLE_SESSION_OPTIONS_INIT};
     physical_test=argc==2 && !strcmp(argv[1],"physical-reload");
     if (physical_test || (argc==2 && !strcmp(argv[1],"font-reload"))) {
         if (!SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 98;
         const wchar_t *child_args[]={L"font-child"};
-        options.path=path;
+        settings.path=path;
         options.session.program=exe;
         options.session.arguments=child_args;
         options.session.argument_count=1;
-        script_host *host=NULL;
-        options.host=&host;
         int result=1;
-        if (font_file(18) && config_prepare_live(path,NULL,NULL,NULL,&options.config,NULL,&host) &&
+        if (font_file(18) && config_prepare_live(path,NULL,NULL,NULL,&settings.config,NULL,&settings.host) &&
             GetKeyboardState(saved)) {
             options.font=L"TermenMissingFont,Consolas";
-            options.font_size=options.config.pixels;
+            options.font_size=settings.config.pixels;
             UINT_PTR timer=SetTimer(NULL,0,80,font_tick);
             if (timer) {
-                result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);
+                result=termole_cgui_run(GetModuleHandleW(NULL),&settings,&options,SW_HIDE);
                 KillTimer(NULL,timer);
                 SetKeyboardState(saved);
             }
         }
-        script_close(host);
+        script_close(settings.host);
         DeleteFileW(path);
         return result || failed || stage!=4;
     }
@@ -1277,7 +1278,7 @@ int main(int argc, char **argv)
     if (!independent_app_ids()) return 94;
     if (!tray_pixels() || !tray_sounds() || !tray_lifetime() || !tray_activation(0)) return 93;
     options.notify_icon=tray_probe;
-    options.path=path;
+    settings.path=path;
     options.session.program=exe;
     options.session.arguments=args;
     options.session.argument_count=1;
@@ -1302,9 +1303,7 @@ int main(int argc, char **argv)
           "termen.text().includes('dir/file:abc') && termen.text('selected')===null)"
           "termen.send(termen.text('command-output'));else termen.send('!');});",script);
     fclose(script);
-    script_host *host=NULL;
-    options.host=&host;
-    options.script=script_path;
+    settings.script=script_path;
     if (!WideCharToMultiByte(CP_UTF8,0,exe,-1,bell_exe,sizeof bell_exe,NULL,NULL)) return 6;
     snprintf(bell_name,sizeof bell_name,"TermenBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
@@ -1317,10 +1316,10 @@ int main(int argc, char **argv)
     snprintf(spawn_name,sizeof spawn_name,"TermenSpawn-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE spawned=CreateSemaphoreA(NULL,0,8,spawn_name);
     if (!spawned || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_TEST_NEW",spawn_name)) return 94;
-    if (save() && config_prepare_live(path,script_path,NULL,NULL,&options.config,NULL,&host) && GetKeyboardState(saved)) {
+    if (save() && config_prepare_live(path,script_path,NULL,NULL,&settings.config,NULL,&settings.host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
-            result=termole_cgui_run(GetModuleHandleW(NULL),&options,SW_HIDE);
+            result=termole_cgui_run(GetModuleHandleW(NULL),&settings,&options,SW_HIDE);
             KillTimer(NULL,timer);
             SetKeyboardState(saved);
         }
@@ -1343,7 +1342,7 @@ int main(int argc, char **argv)
         fprintf(stderr,"tray add=%u delete=%u\n",adds,deletes);
         failed=1;
     }
-    script_close(host);
+    script_close(settings.host);
     DeleteFileW(script_path);
     DeleteFileW(path);
     fprintf(stderr,"Windows reload stage=%d exit=%d failed=%d\n",stage,result,failed);

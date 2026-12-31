@@ -3,11 +3,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#ifdef _WIN32
-typedef wchar_t share_char;
-#else
-typedef char share_char;
-#endif
+#include "common/native_text.h"
+typedef native_char share_char;
 
 typedef struct {
     uint32_t pid;
@@ -34,10 +31,11 @@ typedef struct {
 #endif
     void (*inherited)(void *);
     const share_char *client_directory;
+    const struct cli_request *request; /* borrowed for the callback */
 } hosted_io;
 typedef int (*hosted_entry)(int,share_char **,const hosted_io *);
 int server_run(const share_char *pid_target, hosted_entry entry);
-int server_client(int argc,share_char **argv);
+int server_client(int argc,share_char **argv,const struct cli_request *request);
 bool server_spawn(int argc,const share_char **argv);
 bool server_list(uint32_t pid);
 typedef struct reload_window {
@@ -54,8 +52,7 @@ void reload_clear_once(void (*clear)(uint32_t));
 bool reload_grid_ready(bool valid);
 void reload_done(reload_window *window,bool applied);
 int reload_client(uint32_t pid);
-int reload_cli(int argc,share_char **argv);
-int share_cli(int argc, share_char **argv);
+int share_query(bool list,uint32_t server,const share_char *session_id,bool use_current);
 
 bool metadata_start(share_identity identity);
 bool metadata_query(uint32_t pid, share_identity *identity);

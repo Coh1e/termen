@@ -42,7 +42,6 @@ struct termole_cview {
     termole_paint_cache *paint_cache;
     background_effect effect;
     bool standalone_effect,composed,blur_requested,backdrop_active,backdrop_initialized;
-    bool paste_indicator;
     uint16_t columns;
     uint16_t rows;
     termole_document_state document;
@@ -1298,15 +1297,6 @@ static void paint(termole_cview* view, HWND target, HDC hdc,bool incremental)
         sync_ime(view);
     }
     if (!view->dialog) paste_draw(&view->paste, &frame, &view->style);
-    /* Preserve the standalone window probe for inline paste confirmation.
-       Never use this externally visible property to authorize input. */
-    bool inline_paste=view->paste.text && !view->paste.osc52_target && !view->dialog;
-    if (view->standalone_effect && view->paste_indicator!=inline_paste) {
-        HWND root=GetAncestor(view->window,GA_ROOT);
-        if (inline_paste) SetPropW(root,L"Termen.Confirmation",(HANDLE)4);
-        else RemovePropW(root,L"Termen.Confirmation");
-        view->paste_indicator=inline_paste;
-    }
     if (incremental) termole_gdi_update(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
     else termole_gdi_present(view->renderer,target,hdc,&frame,focused,client.right,client.bottom);
 }
@@ -1651,7 +1641,6 @@ static LRESULT CALLBACK view_proc(HWND window, UINT message, WPARAM wparam, LPAR
     }
     case WM_NCDESTROY:
         if (view) {
-            if (view->paste_indicator) RemovePropW(GetAncestor(window,GA_ROOT),L"Termen.Confirmation");
             termole_view_notify(view->session,window,VIEW_DETACH);
             view->window=NULL;
             SetWindowLongPtrW(window,GWLP_USERDATA,0);
@@ -2343,15 +2332,6 @@ int termole_cview_scroll_offset(termole_cview* view)
     if (!view) return 0;
     sync_document(view);
     return view->scroll_offset;
-}
-
-termole_status cview_legacy_selection(termole_cview *view,char **text,size_t *size)
-{
-    sync_document(view);
-    if (!view->selection_active) return TERMOLE_STATUS_INVALID_STATE;
-    if (view->selection_block) return termole_cview_get_selection_text(view,text,size);
-    return session_legacy_selection(view->session,view->selection_anchor_row,view->selection_anchor_column,
-                                    view->selection_focus_row,view->selection_focus_column,text,size);
 }
 
 termole_status termole_cview_get_selection_text(termole_cview* view, char** out_text,

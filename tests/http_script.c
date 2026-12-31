@@ -18,7 +18,7 @@ typedef socklen_t address_size;
 #define PATH(s) s
 #define env(k,v) setenv(k,v,1)
 #endif
-#include "config.h"
+#include "host.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -39,7 +39,7 @@ static int run(const char *mode)
     static startup_config cfg,next;
     script_host *host=NULL,*peer=NULL;
     script_io io={0};
-    CHECK(config_read_text("",&cfg) && script_load(PATH("http-script.js"),&cfg,&host));
+    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("http-script.js"),&cfg,&host));
     script_bind(host,&cfg);
     CHECK(script_queue(host,"ready",80,24));
     script_tick(host,&io);

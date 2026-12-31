@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CHECK(test) do { if (!(test)) { fprintf(stderr, "failed: %s\n", #test); return 1; } } while (0)
+#include "check.h"
 
 static const uint32_t *mask(void *ctx, const termole_cell *cell)
 {
@@ -1049,7 +1049,7 @@ static int repeated_rows(void)
     return 0;
 }
 
-int main(void)
+int software_test(int argc,char **argv)
 {
     CHECK(!repeated_rows());
     CHECK(!prompt_pixels());

@@ -11,7 +11,9 @@
 #include <vector>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "../src/common/win_handle.h"
+#include "../src/common/win_command.h"
+using termole::win::unique_handle;
 using String=std::wstring;
 #define S_(x) L##x
 #define S(x) S_(x)
@@ -78,46 +80,47 @@ static bool isolated()
 {
     wchar_t name[256];
     DWORD bytes;
-    return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,name,sizeof name,&bytes)
-        && (wcsncmp(name,L"TermenInput-",sizeof(L"TermenInput-")/sizeof(wchar_t)-1)==0 || wcsncmp(name,L"TermenCheck-",sizeof(L"TermenCheck-")/sizeof(wchar_t)-1)==0);
-}
-
-// Quote arguments according to the Windows CRT rules. Never use cmd /c.
-static std::wstring quote(const String &value)
-{
-    String out=L"\"";
-    unsigned slashes=0;
-    for (wchar_t c:value) {
-        if (c==L'\\') { ++slashes; continue; }
-        out.append(c==L'"' ? 2*slashes+1 : slashes,L'\\');
-        slashes=0;
-        out+=c;
-    }
-    out.append(2*slashes,L'\\');
-    return out+L"\"";
+    if (!GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,name,sizeof name,&bytes))
+        return false;
+    const auto token=_wgetenv(L"TERMOLE_CHECK_LEASE");
+    if (!token || wcsncmp(token,L"win-",4)) return false;
+    return L"TermenCheck-"+String(token)==name || L"TermenInput-"+String(token+4)==name;
 }
 
 static int launch(const Lease &lease,const Args &args)
 {
+    const bool batch=args.front()==S(CHECK_CTEST);
     String id(lease.token.begin(),lease.token.end());
-    String name=L"TermenCheck-"+id;
+    String name=batch ? L"TermenInput-"+id.substr(4) : L"TermenCheck-"+id;
+    auto previous=GetThreadDesktop(GetCurrentThreadId());
     HDESK desktop=CreateDesktopW(name.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
     if (!desktop || !SetEnvironmentVariableW(L"TERMOLE_CHECK_LEASE",id.c_str()))
         throw std::runtime_error("Cannot create private desktop");
-    HANDLE job=CreateJobObjectW(nullptr,nullptr);
+    // Keep text services alive across serial tests. Only this thread joins the
+    // hidden desktop. Never switch the station's visible input desktop.
+    HWND anchor=nullptr;
+    if (batch) {
+        if (!SetThreadDesktop(desktop)) throw std::runtime_error("Cannot join private desktop");
+        anchor=CreateWindowW(L"STATIC",name.c_str(),WS_POPUP,0,0,1,1,nullptr,nullptr,nullptr,nullptr);
+        if (!anchor || !SetEnvironmentVariableW(L"TERMOLE_TEST_DESKTOP",name.c_str()))
+            throw std::runtime_error("Cannot create input anchor");
+        SetFocus(anchor);
+        if (GetFocus()!=anchor) throw std::runtime_error("Missing input focus");
+    }
+    unique_handle job(CreateJobObjectW(nullptr,nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!job || !SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof limits))
+    if (!job || !SetInformationJobObject(job.get(),JobObjectExtendedLimitInformation,&limits,sizeof limits))
         throw std::runtime_error("Cannot create test job");
     JOBOBJECT_CPU_RATE_CONTROL_INFORMATION cpu{};
     cpu.ControlFlags=JOB_OBJECT_CPU_RATE_CONTROL_ENABLE|JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
     cpu.CpuRate=2500;
-    if (!SetInformationJobObject(job,JobObjectCpuRateControlInformation,&cpu,sizeof cpu))
+    if (!SetInformationJobObject(job.get(),JobObjectCpuRateControlInformation,&cpu,sizeof cpu))
         throw std::runtime_error("Cannot limit test CPU");
     String cmd;
     for (auto &part:args) {
         if (!cmd.empty()) cmd+=L' ';
-        cmd+=quote(part);
+        cmd+=termole::win::quote_argument(part);
     }
     STARTUPINFOW si{};
     si.cb=sizeof si;
@@ -139,17 +142,27 @@ static int launch(const Lease &lease,const Args &args)
     CloseHandle(si.hStdInput);
     CloseHandle(si.hStdOutput);
     CloseHandle(si.hStdError);
-    if (!AssignProcessToJobObject(job,pi.hProcess) || ResumeThread(pi.hThread)==DWORD(-1)) {
+    if (!AssignProcessToJobObject(job.get(),pi.hProcess) || ResumeThread(pi.hThread)==DWORD(-1)) {
         TerminateProcess(pi.hProcess,1); // Suspended child has never executed.
         throw std::runtime_error("Cannot contain test process");
     }
     CloseHandle(pi.hThread);
     DWORD code=1;
+    while (anchor && MsgWaitForMultipleObjects(1,&pi.hProcess,FALSE,INFINITE,QS_ALLINPUT)==WAIT_OBJECT_0+1) {
+        MSG msg;
+        while (PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&msg);
+    }
     if (WaitForSingleObject(pi.hProcess,INFINITE)==WAIT_OBJECT_0)
         GetExitCodeProcess(pi.hProcess,&code);
     CloseHandle(pi.hProcess);
-    CloseHandle(job);
-    CloseDesktop(desktop);
+    job.reset();
+    if (anchor) {
+        auto start=GetTickCount64();
+        if (!DestroyWindow(anchor) || !SetThreadDesktop(previous))
+            throw std::runtime_error("Cannot detach private desktop");
+        fprintf(stderr,"Private desktop window closed in %llu ms\n",GetTickCount64()-start);
+    }
+    if (!CloseDesktop(desktop)) throw std::runtime_error("Cannot close private desktop");
     return (int)code;
 }
 #else
@@ -215,16 +228,9 @@ try {
         args.erase(args.begin());
         args.insert(args.begin(),{S(CHECK_CMAKE),S("--build"),build.native(),S("--parallel"),S("2")});
     } else {
-#ifdef _WIN32
-        auto ctest=(fs::canonical(argv[0]).parent_path()/"windows_input_batch.exe").native();
-#else
-        String ctest=CHECK_CTEST;
-#endif
-        args.insert(args.begin(),{ctest,S("--test-dir"),build.native(),S("--no-tests=error"),
+        args.insert(args.begin(),{S(CHECK_CTEST),S("--test-dir"),build.native(),S("--no-tests=error"),
                                   S("--output-on-failure")});
-#ifndef _WIN32
-        args.emplace_back("-j1");
-#endif
+        args.emplace_back(S("-j1"));
     }
     Lease lease;
     return launch(lease,args);

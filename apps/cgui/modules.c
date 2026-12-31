@@ -1,86 +1,9 @@
 #define _XOPEN_SOURCE 700
 #include "modules.h"
-#include "module_url.h"
 #include "script_files.h"
+#include "module_url.h"
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-
-static wchar_t *wide_path(const char *name)
-{
-    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, NULL, 0);
-    if (!n) return NULL;
-    wchar_t *path = malloc((size_t)n * sizeof(*path));
-    if (!path) return NULL;
-    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, path, n)) {
-        free(path);
-        return NULL;
-    }
-    for (int i = 0; i < n; ++i) if (path[i] == '/') path[i] = L'\\';
-    return path;
-}
-#endif
-
-/* Use the filesystem spelling for cache keys, including the entry module. */
-char *script_path(const config_char *path)
-{
-#ifdef _WIN32
-    wchar_t *full=_wfullpath(NULL,path,32768);
-    if (!full) return NULL;
-    wchar_t *absolute=script_extended_path(full);
-    free(full);
-    if (!absolute) return NULL;
-    HANDLE file = CreateFileW(absolute, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE |
-        FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    free(absolute);
-    if (file == INVALID_HANDLE_VALUE) return NULL;
-    DWORD cap = GetFinalPathNameByHandleW(file, NULL, 0, 0);
-    wchar_t *final = cap ? malloc((size_t)cap * sizeof(*final)) : NULL;
-    DWORD size = final ? GetFinalPathNameByHandleW(file, final, cap, 0) : 0;
-    CloseHandle(file);
-    if (!size || size >= cap) { free(final); return NULL; }
-    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, final, -1, NULL, 0, NULL, NULL);
-    char *name = n ? malloc(n) : NULL;
-    if (name && !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, final, -1, name, n, NULL, NULL)) {
-        free(name);
-        name = NULL;
-    }
-    free(final);
-    if (name) for (char *p = name; *p; ++p) if (*p == '\\') *p = '/';
-    return name;
-#else
-    return realpath(path, NULL);
-#endif
-}
-
-static FILE *open_source(const char *name)
-{
-#ifdef _WIN32
-    wchar_t *path = wide_path(name);
-    if (!path) return NULL;
-    FILE *file = _wfopen(path, L"rb");
-    free(path);
-#else
-    FILE *file = fopen(name, "rb");
-#endif
-    return file;
-}
-
-char *script_source(const char *name, size_t *length)
-{
-    FILE *file=open_source(name);
-    if (!file) return NULL;
-    const size_t cap = 1024 * 1024 + 1;
-    char *source = malloc(cap);
-    if (!source) { fclose(file); return NULL; }
-    *length = fread(source, 1, cap, file);
-    bool ok = !ferror(file) && *length < cap && !memchr(source, 0, *length) && module_utf8(source,*length);
-    fclose(file);
-    if (!ok) { free(source); return NULL; }
-    source[*length] = 0;
-    return source;
-}
 
 enum file_mode { MODULE_IMPORT, FILE_READ_PATH, FILE_WRITE_PATH };
 static char *resolve_file(JSContext *ctx,const char *base,const char *name,enum file_mode mode)
@@ -139,7 +62,7 @@ static char *resolve_file(JSContext *ctx,const char *base,const char *name,enum 
         if (plain!=joined) memmove(joined,plain,strlen(plain)+1);
         return joined;
     }
-    wchar_t *wide = wide_path(plain);
+    wchar_t *wide = script_wide_path(plain);
     char *canonical = wide ? script_path(wide) : NULL;
     free(wide);
 #else
@@ -190,7 +113,7 @@ JSValue script_read_file(JSContext *ctx,const char *entry,const char *path,bool 
         return JS_ThrowTypeError(ctx,"expected file path");
     char *name=resolve_file(ctx,entry,path,FILE_READ_PATH);
     if (!name) return JS_EXCEPTION;
-    FILE *file=open_source(name);
+    FILE *file=script_open_source(name);
     js_free(ctx,name);
     if (!file) return JS_ThrowInternalError(ctx,"cannot open file");
     const size_t cap=1024*1024+1;

@@ -122,47 +122,6 @@ static int offscreen(win_surface *s,draw_list *list,uint32_t *expected)
     return 0;
 }
 
-static bool sandbox(void)
-{
-    const char *lease=getenv("TERMOLE_CHECK_LEASE");
-    wchar_t account[256];
-    DWORD n=ARRAYSIZE(account);
-    return lease && *lease && GetUserNameW(account,&n) && !_wcsicmp(account,L"WDAGUtilityAccount");
-}
-
-static int visible_present(win_surface *s,HWND window,draw_list *list,uint32_t *expected)
-{
-    CHECK(sandbox());
-    CHECK(SetWindowPos(window,NULL,48,48,list->width,list->height,SWP_NOACTIVATE|SWP_NOZORDER));
-    ShowWindow(window,SW_SHOWNOACTIVATE);
-    CHECK(UpdateWindow(window) && IsWindowVisible(window));
-    s->synced=false;
-    CHECK(win_surface_glyphs(s,window,list,s->driver));
-    CHECK(s->synced && s->partial && !compare(s,expected));
-    bool fault=false;
-#ifdef TERMOLE_RENDER_TRACE
-    const char *stage=getenv("TERMOLE_TEST_GPU_FAULT");
-    fault=stage && !strcmp(stage,"partial");
-#endif
-    uint64_t bytes=s->instance_bytes,instances=s->glyph_instances,atlas=s->atlas_bytes;
-    list->items[0].ink^=0xffffff;
-    draw_list_software(list,expected);
-    CHECK(win_surface_glyphs(s,window,list,s->driver));
-    CHECK(s->synced && !s->failed && !compare(s,expected));
-    CHECK(s->instance_bytes-bytes==sizeof(draw_instance) && s->atlas_bytes==atlas);
-    RECT damage={14,20,30,36},full={0,0,list->width,list->height};
-    if (fault) {
-        CHECK(!s->partial && EqualRect(&s->band,&full));
-        CHECK(s->glyph_instances-instances==1+list->count);
-    } else {
-        CHECK(s->partial && EqualRect(&s->band,&damage));
-        CHECK(s->glyph_instances-instances==1);
-    }
-    printf("visible synced=1 partial_fault=%d rect=%ld,%ld,%ld,%ld\n",fault,
-           s->band.left,s->band.top,s->band.right,s->band.bottom);
-    return 0;
-}
-
 // Compare the real renderer against an independent software paint, not
 // against a replay of the same atlas. DirectWrite coverage depends on RGB.
 static int native_runs(HWND window)
@@ -213,10 +172,8 @@ static int native_runs(HWND window)
 
 int main(int argc,char **argv)
 {
-    bool visible=argc==3 && !strcmp(argv[2],"visible");
     bool recovery=argc==3 && !strcmp(argv[2],"resize");
-    CHECK(argc==2 || visible || recovery);
-    if (visible && !sandbox()) return 125;
+    CHECK(argc==2 || recovery);
     D3D_DRIVER_TYPE driver=!strcmp(argv[1],"warp") ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
     HWND window=CreateWindowW(L"STATIC",L"Termen glyph probe",WS_POPUP,
                               0,0,320,180,NULL,NULL,GetModuleHandleW(NULL),NULL);
@@ -242,7 +199,6 @@ int main(int argc,char **argv)
             CHECK(surface.failed && !surface.device && !surface.chain && !surface.glyphs);
             win_surface_close(&surface);
         }
-        if (visible) win_glyph_invalidate(surface.glyphs);
         uint64_t prior=surface.atlas_bytes,bytes=surface.instance_bytes;
         uint64_t allocations=surface.instance_allocations;
         CHECK(win_surface_glyphs(&surface,window,&list,driver));
@@ -265,10 +221,9 @@ int main(int argc,char **argv)
     IDXGIAdapter_Release(adapter);
     IDXGIDevice_Release(dxgi);
     CHECK(!offscreen(&surface,&list,expected));
-    if (visible) CHECK(!visible_present(&surface,window,&list,expected));
     draw_list_destroy(&list);
     win_surface_close(&surface);
-    if (driver==D3D_DRIVER_TYPE_HARDWARE && !recovery && !visible) CHECK(!native_runs(window));
+    if (driver==D3D_DRIVER_TYPE_HARDWARE && !recovery) CHECK(!native_runs(window));
     DestroyWindow(window);
     return 0;
 }

@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "config.h"
+#include "host.h"
 #include "script_files.h"
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +13,7 @@
 #define ENTRY "entry/init.js"
 #endif
 
-#define CHECK(x) do { if (!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1;} } while(0)
+#include "check.h"
 
 #ifdef _WIN32
 static int paths(void)
@@ -46,7 +46,7 @@ static int paths(void)
 }
 #endif
 
-int main(void)
+int script_files_test(int argc,char **argv)
 {
 #ifdef _WIN32
     CHECK(paths()==0);
@@ -83,7 +83,7 @@ int main(void)
 #endif
     static startup_config cfg,next;
     script_host *host=NULL;
-    CHECK(config_read_text("",&cfg) && script_load(ENTRY,&cfg,&host));
+    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,ENTRY,&cfg,&host));
 #ifdef _WIN32
     CloseHandle(lock);
 #endif

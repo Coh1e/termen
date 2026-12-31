@@ -10,9 +10,11 @@
 #include "notice_command.h"
 #include "core/links.h"
 #include "core/app_id.h"
-#include "modules.h"
+#include "script_files.h"
 #ifdef _WIN32
 #include <windows.h>
+#include "plugins.h"
+#include "cli/parser.h"
 #else
 #include <sys/stat.h>
 #include <unistd.h>
@@ -926,6 +928,9 @@ bool config_assign_bool(startup_config *cfg,const char *key,bool value)
     else if (!strcmp(key,"main.uppercase-regex-insert")) cfg->style.insert_uppercase=value;
     else if (!strcmp(key,"csd.hide-when-maximized")) cfg->layout.hide_maximized=value;
     else if (!strcmp(key,"csd.double-click-to-maximize")) cfg->double_click_maximize=value;
+#ifdef _WIN32
+    else if (!strcmp(key,"main.center")) cfg->center=value;
+#endif
     else if (!strcmp(key,"main.login-shell")) cfg->login_shell=value;
     else if (!strcmp(key,"main.locked-title")) cfg->locked_title=value;
     else if (!strcmp(key,"tweak.sixel")) cfg->disable_sixel=!value;
@@ -1002,6 +1007,15 @@ static bool font_length(termole_font_layout *layout,const char *key,double n,boo
     else if (!strcmp(key,"strikeout-thickness")) layout->strike=value;
     else return false;
     return true;
+}
+
+// A single character axis overrides pixels and preserves the other axis.
+void config_grid(startup_config *cfg,unsigned columns,unsigned rows)
+{
+    if (!columns && !rows) return;
+    cfg->client_width=cfg->client_height=0;
+    if (columns) cfg->columns=(uint16_t)columns;
+    if (rows) cfg->rows=(uint16_t)rows;
 }
 
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s)
@@ -1361,6 +1375,15 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
         c->has_title = true;
         return true;
     }
+#ifdef _WIN32
+    if (!strcmp(key,"opacity")) {
+        const cli_range *range=window_range(OPT_OPACITY);
+        unsigned value;
+        if (!positive_number(&s,&value,range->high) || *s || value<range->low) return false;
+        c->opacity=value;
+        return true;
+    }
+#endif
     if (!strcmp(key,"initial-window-mode")) {
         if (!strcmp(s,"windowed")) c->initial_mode=START_WINDOWED;
         else if (!strcmp(s,"maximized")) c->initial_mode=START_MAXIMIZED;
@@ -1370,13 +1393,14 @@ bool config_assign(startup_config *c, const char *section, const char *key, cons
     }
     bool pixels = !strcmp(key,"initial-window-size-pixels");
     if (pixels || !strcmp(key, "initial-window-size-chars")) {
-        unsigned w, h, limit=pixels ? 32767 : 1000;
+        unsigned w, h, limit=config_dimension_limit(pixels);
         if (!positive_number(&s,&w,limit) || *s++ != 'x' || !positive_number(&s,&h,limit) || *s) return false;
-        c->client_width = pixels ? (uint16_t)w : 0;
-        c->client_height = pixels ? (uint16_t)h : 0;
-        c->columns = pixels ? 80 : (uint16_t)w;
-        c->rows = pixels ? 24 : (uint16_t)h;
-        c->has_size = true;
+        if (pixels) {
+            c->client_width=(uint16_t)w;
+            c->client_height=(uint16_t)h;
+            c->columns=defaults.columns;
+            c->rows=defaults.rows;
+        } else config_grid(c,w,h);
         return true;
     }
     return false;
@@ -1407,6 +1431,7 @@ bool config_path_absolute(const char *p) { return p && *p == '/'; }
    the entire tree before applying any color table. */
 enum { MAX_FILES = CONFIG_MAX_FILES, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
 typedef struct {
+    config_source input;
     toml_result_t layers[MAX_FILES];
     char *active[MAX_DEPTH];
     char *sources[MAX_FILES];
@@ -1557,12 +1582,17 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
 }
 
 /* The loader and override path both own an unpublished candidate. */
-static bool apply_table(toml_datum_t root, startup_config *next,const char *source,bool reloading)
+static bool apply_table(toml_datum_t root, startup_config *next,const char *source,bool reloading,config_source *input)
 {
     bool ok = true;
     for (int i = 0; ok && i < root.u.tab.size; ++i) {
         const char *section = root.u.tab.key[i];
         toml_datum_t table = root.u.tab.value[i];
+#ifdef _WIN32
+        if (input && !strcmp(section,"plugins") && strlen(section)==(size_t)root.u.tab.len[i]) continue;
+#else
+        (void)input;
+#endif
         if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
             (strncmp(section,"regex:",6) && strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
              strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
@@ -1593,6 +1623,14 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
             const char *key = table.u.tab.key[j];
             toml_datum_t val = table.u.tab.value[j];
             if (strlen(key) == (size_t)table.u.tab.len[j]) {
+#ifdef _WIN32
+                if (!strcmp(section,"main") && !strcmp(key,"opacity") && val.type==TOML_INT64) {
+                    const cli_range *range=window_range(OPT_OPACITY);
+                    if (val.u.int64<range->low || val.u.int64>range->high) return false;
+                    next->opacity=(unsigned)val.u.int64;
+                    continue;
+                }
+#endif
                 if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
                     val.type==TOML_ARRAY && pipe_array(next,!strcmp(section,"mouse-bindings"),key,val)) continue;
                 if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
@@ -1744,18 +1782,70 @@ static bool apply_table(toml_datum_t root, startup_config *next,const char *sour
     return ok;
 }
 
+#ifdef _WIN32
+static bool unc(const wchar_t *s)
+{
+    return wcsspn(s,L"\\/")>=2;
+}
+
+static bool plugin_path(const wchar_t *config,const char *name,wchar_t **pending)
+{
+    enum { capacity=4096 };
+    wchar_t file[capacity],base[capacity],*leaf=NULL;
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,file,capacity);
+    if (n<=4 || wcscmp(file+n-4,L".js") || unc(file) || unc(config)) return false;
+    DWORD len=GetFullPathNameW(config,capacity,base,&leaf);
+    if (!len || len>=capacity || !leaf || unc(base)) return false;
+    if (file[1]==L':') {
+        if (file[2]!=L'\\' && file[2]!=L'/') return false;
+        leaf=base;
+    } else if (*file==L'/' || *file==L'\\') leaf=base+2;
+    if ((size_t)(leaf-base)+n>capacity) return false;
+    wcscpy(leaf,file);
+    wchar_t *out=file;
+    len=GetFullPathNameW(base,capacity,out,&leaf);
+    if (!len || len>=capacity || !leaf || wcslen(leaf)<=3 || unc(out) ||
+        out[1]!=L':' || wcschr(out+2,L':')) return false;
+    wchar_t root[]={out[0],L':',L'\\',0};
+    UINT drive=GetDriveTypeW(root);
+    if (drive!=DRIVE_FIXED && drive!=DRIVE_REMOVABLE && drive!=DRIVE_RAMDISK && drive!=DRIVE_CDROM)
+        return false;
+    return !pending || (*pending=_wcsdup(out))!=NULL;
+}
+#endif
+
 static bool finish_load(config_loader *loader, bool ok, const startup_config *base, startup_config *out,bool validate)
 {
     startup_config *next=ok ? malloc(sizeof *next) : NULL;
-    if (next) *next=*base;
-    else ok=false;
+    if (next) {
+        *next=*base;
+        next->initial_light=!strcmp(loader->theme,"colors-light");
+    } else ok=false;
+    config_source *input=&loader->input;
     for (size_t i = 0; i < loader->count; ++i) {
-        if (ok) ok = apply_table(loader->layers[i].toptab, next,loader->sources[i],loader->reloading);
+        toml_datum_t root=loader->layers[i].toptab;
+        if (ok) ok=apply_table(root,next,loader->sources[i],loader->reloading,input);
+#ifdef _WIN32
+        toml_datum_t paths=toml_seek(root,"plugins");
+        if (ok && paths.type!=TOML_UNKNOWN) {
+            ok=i+1==loader->count && paths.type==TOML_ARRAY && input->path;
+            selection_plugins *pending=input->plugins;
+            if (ok && pending && paths.u.arr.size) {
+                pending->paths=calloc((size_t)paths.u.arr.size+1,sizeof *pending->paths);
+                if (!pending->paths) ok=false;
+            }
+            for (int j=0;ok && j<paths.u.arr.size;++j) {
+                toml_datum_t item=paths.u.arr.elem[j];
+                ok=item.type==TOML_STRING && strlen(item.u.s)==(size_t)item.u.str.len &&
+                   plugin_path(input->path,item.u.s,pending ? &pending->paths[j] : NULL);
+            }
+            if (!ok) app_log(APP_ERROR,"termen: plugins require local .js paths in the root file\n");
+        }
+#endif
         free(loader->sources[i]);
         toml_free(loader->layers[i]);
     }
     if (ok) {
-        next->initial_light = !strcmp(loader->theme, "colors-light");
         config_set_theme(next, next->initial_light);
         if (validate) ok=config_valid_settings(next);
         if (ok) *out = *next;
@@ -1782,11 +1872,13 @@ bool config_import_paths(startup_config *out,const char *const *paths,size_t cou
     return finish_load(loader, ok, out, out,false);
 }
 
-static bool read_config(FILE *file, const config_char *path, const char *text, startup_config *out,bool reloading)
+static bool read_config(FILE *file, config_source input, const char *text, startup_config *out,bool reloading)
 {
     config_loader *loader = calloc(1, sizeof(*loader));
     if (!loader) return false;
     loader->theme = "colors-dark";
+    loader->input=input;
+    const config_char *path=input.path;
     loader->reloading=reloading;
     bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
     return finish_load(loader, ok, &defaults, out,path==NULL);
@@ -1794,16 +1886,17 @@ static bool read_config(FILE *file, const config_char *path, const char *text, s
 
 bool config_read(FILE *file, startup_config *out)
 {
-    return read_config(file,NULL,NULL,out,false);
+    return read_config(file,(config_source){0},NULL,out,false);
 }
 
 bool config_read_text(const char *text, startup_config *out)
 {
-    return read_config(NULL,NULL,text,out,false);
+    return read_config(NULL,(config_source){0},text,out,false);
 }
 
-static int read_path(const config_char *path, bool optional, startup_config *out,bool reloading)
+static int read_path(config_source input, bool optional, startup_config *out,bool reloading)
 {
+    const config_char *path=input.path;
 #ifdef _WIN32
     FILE *file = _wfopen(path, L"rb");
 #else
@@ -1814,13 +1907,13 @@ static int read_path(const config_char *path, bool optional, startup_config *out
         perror("termen: configuration");
         return -1;
     }
-    bool ok = read_config(file, path, NULL, out,reloading);
+    bool ok = read_config(file, input, NULL, out,reloading);
     if (ok) out->file_loaded = true;
     fclose(file);
     return ok ? 1 : -1;
 }
 
-static int read_default(const config_char *base, const config_char *suffix, startup_config *out,bool reloading)
+static int read_default(config_source input,const config_char *base, const config_char *suffix, startup_config *out,bool reloading)
 {
     if (!config_path_absolute(base)) return 0;
     size_t n = path_len(base), m = path_len(suffix) + 1;
@@ -1828,30 +1921,25 @@ static int read_default(const config_char *base, const config_char *suffix, star
     if (!path) return -1;
     memcpy(path, base, n * sizeof(*path));
     memcpy(path + n, suffix, m * sizeof(*path));
-    int result = read_path(path, true, out,reloading);
+    input.path=path;
+    int result = read_path(input, true, out,reloading);
     free(path);
     return result;
 }
 
-static bool load_settings(const config_char *path, startup_config *out,bool reloading)
+static bool load_settings(config_source input, startup_config *out,bool reloading)
 {
-    if (path) return read_path(path, false, out,reloading) == 1;
+    if (input.path) return read_path(input, false, out,reloading) == 1;
     const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
-    const config_char *legacy = PATH_TEXT("/termole/termole.toml");
     const config_char *suffix = PATH_TEXT("/termen/termen.toml");
     if (!config_path_absolute(root)) {
         root = path_env(PATH_TEXT("HOME"));
         if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
-        legacy = PATH_TEXT("/.config/termole/termole.toml");
         suffix = PATH_TEXT("/.config/termen/termen.toml");
     }
-    int result = read_default(root, suffix, out,reloading);
+    int result = read_default(input,root, suffix, out,reloading);
 #ifdef _WIN32
-    if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termen/termen.toml", out,reloading);
-#endif
-    if (!result) result = read_default(root, legacy, out,reloading);
-#ifdef _WIN32
-    if (!result) result = read_default(_wgetenv(L"APPDATA"), L"/Termole/termole.toml", out,reloading);
+    if (!result) result = read_default(input,_wgetenv(L"APPDATA"), L"/Termen/termen.toml", out,reloading);
 #endif
     if (!result) *out = defaults;
     return result >= 0;
@@ -1859,13 +1947,7 @@ static bool load_settings(const config_char *path, startup_config *out,bool relo
 
 bool config_load(const config_char *path, startup_config *out)
 {
-    return load_settings(path,out,false);
-}
-
-bool config_prepare(const config_char *path, const config_char *script,
-                    const startup_config *previous, startup_config *next)
-{
-    return config_prepare_live(path,script,NULL,previous,next,NULL,NULL);
+    return load_settings((config_source){.path=path},out,false);
 }
 
 static _Thread_local const config_char *client_base;
@@ -1915,14 +1997,6 @@ bool config_resolve_directory(startup_config *cfg)
 invalid:
     app_log(APP_ERROR,"termen: invalid working directory\n");
     return false;
-}
-
-bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
-                         const startup_config *previous, startup_config *next, script_host *active, script_host **host)
-{
-    return config_prepare_options(path,script,directory,previous,next,active,host,
-                                  previous ? previous->overrides : NULL,
-                                  previous ? previous->override_count : 0);
 }
 
 static bool apply_override(startup_config *cfg,char *item)
@@ -1992,7 +2066,7 @@ static bool apply_override(startup_config *cfg,char *item)
         int len=snprintf(text,sizeof text,"%s.%s=%s",table_name,key,literal);
         if (len<=0 || len>=(int)sizeof text) return false;
         toml_result_t parsed=toml_parse(text,len);
-        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL,false);
+        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL,false,NULL);
         toml_free(parsed);
     }
     config_set_theme(cfg,light);
@@ -2039,60 +2113,53 @@ static bool override_item(startup_config *cfg,const config_char *arg)
     return ok;
 }
 
-bool config_prepare_options(const config_char *path, const config_char *script, const config_char *directory,
-                         const startup_config *previous, startup_config *next, script_host *active, script_host **host,
-                         const config_char *const *items, size_t count)
+bool config_begin(config_source source,const startup_config *previous,startup_config *candidate)
 {
-    startup_config candidate;
-    if (!load_settings(path,&candidate,previous!=NULL)) return false;
-    if (previous && previous->file_loaded && !candidate.file_loaded) {
+    if (source.no_config) {
+        *candidate=defaults;
+        candidate->no_config=true;
+    } else if (!load_settings(source,candidate,previous!=NULL)) return false;
+    if (previous && previous->file_loaded && !candidate->file_loaded) {
         app_log(APP_ERROR,"termen: configuration disappeared, keeping previous settings\n");
         return false;
     }
     // A hosted session inherits its caller's directory even without a script.
     // Seed it before script evaluation so immediate launches use the same base.
-    if (client_base && !candidate.has_directory) {
+    if (client_base && !candidate->has_directory) {
         size_t len=path_len(client_base);
-        if (len>=sizeof candidate.directory/sizeof *candidate.directory) return false;
-        memcpy(candidate.directory,client_base,(len+1)*sizeof *client_base);
-        candidate.has_directory=true;
+        if (len>=sizeof candidate->directory/sizeof *candidate->directory) return false;
+        memcpy(candidate->directory,client_base,(len+1)*sizeof *client_base);
+        candidate->has_directory=true;
     }
-    script_host *loaded=NULL;
-    if (script && !script_load_candidate(active,script,&candidate,&loaded,previous!=NULL)) return false;
-    if (!script_can_transfer(active,host ? loaded : NULL)) {
-        app_log(APP_ERROR,"termen: cannot reload without a script context while Pipe tasks are active\n");
-        script_close(loaded);
-        return false;
-    }
-    candidate.overrides=count ? items : NULL;
-    candidate.override_count=count;
+    return true;
+}
+
+bool config_finish(startup_config *candidate,const startup_config *previous,const config_char *directory,
+                   const config_char *const *items,size_t count)
+{
+    candidate->overrides=count ? items : NULL;
+    candidate->override_count=count;
     for (size_t i=0;i<count;++i) {
-        if (!override_item(&candidate,items[i])) {
+        if (!override_item(candidate,items[i])) {
             app_log(APP_ERROR,"termen: invalid override #%zu\n",i+1);
-            script_close(loaded);
             return false;
         }
     }
     if (directory) {
         size_t len=0;
-        while (len<sizeof candidate.directory/sizeof *candidate.directory && directory[len]) ++len;
-        if (len>=sizeof candidate.directory/sizeof *candidate.directory) {
-            script_close(loaded);
+        while (len<sizeof candidate->directory/sizeof *candidate->directory && directory[len]) ++len;
+        if (len>=sizeof candidate->directory/sizeof *candidate->directory) {
             return false;
         }
-        memcpy(candidate.directory,directory,(len+1)*sizeof *directory);
-        candidate.has_directory=true;
+        memcpy(candidate->directory,directory,(len+1)*sizeof *directory);
+        candidate->has_directory=true;
     }
-    if ((previous && !config_window_identity(&candidate,previous->cli_title,previous->cli_app_id)) ||
-        !config_resolve_directory(&candidate) || !config_valid_settings(&candidate)) {
-        script_close(loaded);
+    if ((previous && !config_window_identity(candidate,previous->cli_title,previous->cli_app_id)) ||
+        !config_resolve_directory(candidate) || !config_valid_settings(candidate)) {
         return false;
     }
-    if (host) *host=loaded;
-    else script_close(loaded);
-    if (previous) candidate.zoom=previous->zoom;
-    if (previous && previous->initial_light == candidate.initial_light)
-        config_set_theme(&candidate, previous->light);
-    *next = candidate;
+    if (previous) candidate->zoom=previous->zoom;
+    if (previous && previous->initial_light == candidate->initial_light)
+        config_set_theme(candidate, previous->light);
     return true;
 }

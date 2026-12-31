@@ -84,7 +84,7 @@ static void modified_keys(void)
     if (n!=6 || memcmp(out,"\033[9;9u",6)) ++failures;
 }
 
-int main(void)
+int keyboard_test(int argc,char **argv)
 {
     modified_utf8_inputs();
     modified_keys();

@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "common/diagnostic.h"
+#include "host.h"
 #include "modules.h"
+#include "script_files.h"
 #include "pipe_job.h"
 #include "terminal_spawn.h"
 #include "http_task.h"
@@ -83,7 +85,6 @@ typedef struct script_http {
 struct script_host {
     script_http *requests;
     script_process *processes;
-    unsigned reserved_streams;
     int last_process;
     JSContext *ctx;
     char *entry;
@@ -92,7 +93,7 @@ struct script_host {
     const startup_config *current;
     startup_config *pending;
     bool dirty, allow_reload, requested, reload, rejected;
-    bool evaluating_reload,reading_clipboard;
+    bool evaluating_reload,checking,reading_clipboard;
     JSValue clipboard_callbacks[2];
     const script_io *io;
     listener *listeners;
@@ -329,7 +330,7 @@ unsigned script_stream_handles(script_host *host,void **handles)
 {
     unsigned count=0;
     if (host) for (script_process *p=host->processes;p;p=p->next)
-        if (p->stream && !JS_IsUndefined(p->callback)) handles[count++]=stream_event(p->job);
+        if (p->stream) handles[count++]=stream_event(p->job);
     return count;
 }
 
@@ -353,7 +354,6 @@ int script_wait(script_host *host,int maximum)
     if (host->requests && maximum>16) maximum=16;
 #endif
     for (script_process *p=host->processes;p;p=p->next) {
-        if (JS_IsUndefined(p->callback)) continue;
 #ifdef _WIN32
         if (p->stream) {
             if (WaitForSingleObject(stream_event(p->job),0)==WAIT_OBJECT_0) return 0;
@@ -1171,7 +1171,8 @@ static JSValue start_process(JSContext *ctx,const char *command,JSValueConst cal
                              const char *bytes,size_t length,bool stream)
 {
     script_host *host=JS_GetContextOpaque(ctx);
-    unsigned running=host->reserved_streams;
+    if (host->checking) return JS_ThrowTypeError(ctx,"cannot start a process during --check-config");
+    unsigned running=0;
     for (script_process *p=host->processes;p;p=p->next) ++running;
     if (running>=SCRIPT_PROCESS_LIMIT) return JS_ThrowRangeError(ctx,"external task limit");
     if (host->last_id==INT32_MAX || length>4*1024*1024)
@@ -1181,7 +1182,8 @@ static JSValue start_process(JSContext *ctx,const char *command,JSValueConst cal
     script_process *task=js_malloc(ctx,sizeof *task);
     if (!task) return JS_EXCEPTION;
     const startup_config *cfg=host->config ? host->config : host->current;
-    pipe_job *job=stream ? stream_start(command,cfg) : process_start(command,bytes,length,cfg);
+    child_context child=child_settings(cfg);
+    pipe_job *job=stream ? stream_start(command,&child) : process_start(command,bytes,length,&child);
     if (!job) {
         js_free(ctx,task);
         return JS_ThrowInternalError(ctx,"cannot start external process");
@@ -1194,31 +1196,12 @@ static JSValue start_process(JSContext *ctx,const char *command,JSValueConst cal
 }
 
 // Called only after the replacement has passed configuration and window checks.
-bool script_can_transfer(const script_host *old,const script_host *next)
+bool script_has_streams(const script_host *host)
 {
-    if (!old || (next && old->runtime==next->runtime)) return true;
-    for (const script_process *task=old->processes;task;task=task->next)
-        if (task->stream) return false;
-    return true;
+    for (script_process *p=host ? host->processes : NULL;p;p=p->next)
+        if (p->stream) return true;
+    return false;
 }
-
-void script_transfer_streams(script_host *old,script_host *next)
-{
-    if (!old || !next || next==old || old->runtime!=next->runtime) return;
-    script_process **dest=&next->processes;
-    while (*dest) dest=&(*dest)->next;
-    for (script_process **src=&old->processes;*src;) {
-        script_process *task=*src;
-        if (!task->stream) { src=&task->next; continue; }
-        *src=task->next;
-        task->next=NULL;
-        JS_FreeValue(old->ctx,task->callback);
-        task->callback=JS_UNDEFINED;
-        *dest=task;
-        dest=&task->next;
-    }
-}
-
 static void release_process(JSContext *ctx,script_process *task)
 {
     process_close(task->job);
@@ -1903,7 +1886,7 @@ static bool dispatch_task(script_host *host,const script_io *io)
         script_process **p=slots[(start+i)%count];
         script_process *task=*p;
         process_result result;
-        if (JS_IsUndefined(task->callback) || !process_poll(task->job,&result)) continue;
+        if (!process_poll(task->job,&result)) continue;
         host->last_process=task->id;
         if (result.done) *p=task->next;
         // A chunk callback may cancel its own task or replace its handler.
@@ -2078,23 +2061,16 @@ void script_shell_events(script_host *host,const termole_shell_batch *batch,int 
     }
 }
 
-bool config_script(const config_char *path, startup_config *out)
-{
-    return script_load(path,out,NULL);
-}
-
-bool script_load(const config_char *path, startup_config *out,script_host **keep)
-{
-    return script_load_peer(NULL,path,out,keep);
-}
-
 bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep)
 {
-    return script_load_candidate(peer,path,out,keep,false);
+    startup_config candidate=*out;
+    if (!script_load_candidate(peer,path,&candidate,keep,SCRIPT_START)) return false;
+    *out=candidate;
+    return true;
 }
 
-bool script_load_candidate(script_host *peer,const config_char *path,startup_config *out,script_host **keep,
-                           bool reloading)
+bool script_load_candidate(script_host *peer,const config_char *path,startup_config *next,script_host **keep,
+                           enum script_load_mode mode)
 {
     char *name = script_path(path);
     size_t length;
@@ -2121,26 +2097,21 @@ bool script_load_candidate(script_host *peer,const config_char *path,startup_con
     // Start the same 256 KiB JS budget at each top-level entry.
     JS_UpdateStackTop(runtime->rt);
     runtime->deadline=now_ms()+1000;
-    startup_config *next=malloc(sizeof *next);
-    JSContext *ctx=next ? JS_NewContext(runtime->rt) : NULL;
+    JSContext *ctx=JS_NewContext(runtime->rt);
     script_host *host=ctx ? calloc(1,sizeof *host) : NULL;
     bool ok=false;
     if (host) {
         host->ctx=ctx;
-        if (peer) {
-            host->last_id=peer->last_id;
-            for (script_process *p=peer->processes;p;p=p->next) host->reserved_streams+=p->stream;
-        }
+        if (peer) host->last_id=peer->last_id;
         host->entry=name;
         name=NULL;
-        *next=*out;
         host->config=next;
         host->runtime=runtime;
         ++runtime->hosts;
         JS_SetContextOpaque(ctx,host);
-        host->evaluating_reload=reloading;
+        host->evaluating_reload=mode==SCRIPT_RELOADING;
+        host->checking=mode==SCRIPT_CHECK;
         ok=evaluate(ctx,source,length,host->entry) && validate_script_keys(host,next);
-        host->reserved_streams=0;
         if (!check_rejections(host,ok)) ok=false;
         host->evaluating_reload=false;
         host->config=NULL;
@@ -2152,7 +2123,5 @@ bool script_load_candidate(script_host *peer,const config_char *path,startup_con
     }
     free(name);
     free(source);
-    if (ok) *out=*next;
-    free(next);
     return ok;
 }

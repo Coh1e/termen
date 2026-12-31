@@ -6,9 +6,19 @@ Termen 是一个使用原生窗口的终端模拟器。当前实现以 C 为主�
 
 ## 下载与启动
 
-[v0.3.1](https://github.com/Coh1e/termen/releases/tag/v0.3.1) 的文件名仍为 `termole.exe` 和 `termole-linux-x86_64.tar.gz`，命令名为 `termole`。从 v0.3.2 起，命令名改为 `termen`。未找到新版默认配置时，继续查找旧版 `termole/termole.toml`（Windows 也查找 `%APPDATA%\Termole\termole.toml`）。QuickJS 保留 `termole` 作为 `termen` 的别名。
+[v0.3.1](https://github.com/Coh1e/termen/releases/tag/v0.3.1) 的文件名仍为 `termole.exe` 和 `termole-linux-x86_64.tar.gz`，命令名为 `termole`。从 v0.3.2 起，命令名改为 `termen`。从 v0.4.0 起，不再自动查找旧版配置。请将兼容的文件复制到新位置，或用 `--config FILE` 指定旧文件。QuickJS 保留 `termole` 作为 `termen` 的别名。
 
-从 [GitHub Releases](https://github.com/Coh1e/termen/releases/latest) 下载。Windows x64 直接运行 `termen.exe`。Linux x86-64 解压 `termen-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termen`，需要 Xlib、libxkbcommon、FreeType、Fontconfig、HarfBuzz 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termen --version` 查看版本。
+[v0.4.0](https://github.com/Coh1e/termen/releases/tag/v0.4.0) 提供 Windows x64 程序和 SHA256 校验文件。下载后直接运行 `termen.exe`。其他平台可从源码构建。对于提供 Linux x86-64 软件包的版本，解压 `termen-linux-x86_64.tar.gz` 后在 X11 或 XWayland 桌面运行 `./termen`，需要 Xlib、libxkbcommon、FreeType、Fontconfig、HarfBuzz 和匹配的系统运行库。构建时启用了 XRandR 的版本还需要 libXrandr。各版本的运行库要求见发布说明。运行 `termen --version` 查看版本。
+
+## 命令行帮助与手册
+
+运行 `termen --help` 查看总览。在模式或子命令后加 `--help` 查看对应选项，例如 `termen --server --help`、`termen --client --help`、`termen cli info --help` 和 `termen reload --help`。查询帮助不需要服务器 PID，也不会打开窗口。用 `termen --client 1 -N --help` 也能查看客户端说明，不会连接该进程。`termen -- PROGRAM --help` 则将 `--help` 传给子程序。
+
+需要值的选项会消费下一个参数。例如 `-T --help` 会把 `--help` 用作标题。检查配置可用 `termen -C --help` 查看支持的选项。`--js FILE -- --help` 把 `--help` 传给脚本。
+
+用法错误写入标准错误并返回 2。前面的非法日志级别会先报错。Windows 重定向的用法诊断使用 UTF-8，文件属性中的版本号与命令行一致。脚本如需提取版本号，请读取 `termen --version` 的第一行，后续行包含版权和许可信息。
+
+在 Linux 上，从当前源码构建后可运行 `cmake --install build/native --prefix "$HOME/.local"`。将安装前缀的 `bin` 加入 PATH 后，运行 `man termen` 查阅手册。若系统未自动识别该前缀，可用 `man -M "$HOME/.local/share/man" termen`。
 
 ## 构建与测试
 
@@ -23,7 +33,9 @@ build/native/termen_check
 
 以上命令适用于 Windows 和 Linux。Windows 可使用 `build\native\termen_check.exe`。入口串行调度同一工作区的任务，在 Windows 私有桌面或 Linux 独立 Xvfb 运行。需要剪贴板和可见桌面的测试见[本地验证](docs/agents/testing.md)。
 
-Windows x64 和 Linux x86-64 完成 Release 构建后，用 `build/native/termen_check --build --config Release --target release_artifact` 在 `build/native/dist` 生成本机制品和同名 `.sha256` 文件。Windows 生成 `termen.exe`，用 `Get-FileHash .\termen.exe` 对照校验值。Linux 生成仅含 `termen` 的压缩包，在制品目录运行 `sha256sum -c termen-linux-x86_64.tar.gz.sha256`，通过后用 `tar -xzf termen-linux-x86_64.tar.gz` 解压。该目标只生成本地文件。
+Windows 下可用 `build/native/termen_check -R '^cli_parser$'` 单独验证解析规则，用 `build/native/termen_check -L hosted` 运行托管场景。后者需要 PowerShell 7 和相应的测试程序。
+
+Windows x64 和 Linux x86-64 完成 Release 构建后，用 `build/native/termen_check --build --config Release --target release_artifact` 在 `build/native/dist` 生成本机制品和同名 `.sha256` 文件。Windows 生成 `termen.exe`，用 `Get-FileHash .\termen.exe` 对照校验值。Linux 生成包含 `termen` 和 `termen.1` 的压缩包，在制品目录运行 `sha256sum -c termen-linux-x86_64.tar.gz.sha256`，通过后用 `tar -xzf termen-linux-x86_64.tar.gz` 解压，运行 `man ./termen.1` 可直接阅读手册。该目标只生成本地文件。
 
 Windows 和 Linux 配置时，CMake 为找到的 `nvim`、`hx`、`lazygit` 分别注册直接启动和 shell 启动测试。可通过 `-DTERMOLE_EDITOR_nvim=路径`、`-DTERMOLE_EDITOR_helix=路径`、`-DTERMOLE_EDITOR_lazygit=路径` 指定可执行文件。lazygit 测试还需要 Git，会在临时目录创建仓库。
 
@@ -35,11 +47,17 @@ macOS 入口使用 AppKit 和 CoreText，需 Apple 开发工具及 macOS SDK，�
 
 默认普通模式下 Ctrl+R 交给当前 Shell。Windows 上使用 Clink 时，按 Ctrl+R 后输入历史命令的一部分，回车执行，Ctrl+G 取消。纯 CMD 的历史功能与 Clink 不同。终端自身的回滚搜索默认使用 Ctrl+Shift+R。搜索词只显示在窗口内，不会写入窗口标题。
 
-Windows 上，旧 C 的启动命令可用 `termen.exe --c-gui --config=window.toml --program=cmd.exe -- /d`。这个入口只读取显式指定的旧式 `[window]` 表，支持 `width`、`height`、`columns`、`rows`、`title`、`font`、`font_size`、`theme`、`center`、`decorations`、`borderless` 和 `opacity`。外框宽高按 96 DPI 换算，命令行参数优先。可加 `--smoke` 让窗口约 1.2 秒后自动关闭。此入口不支持配置重载、旧插件和配置档案。下文的常规命令使用当前配置格式。
+Windows 已移除旧启动入口 `--c-gui`。例如，使用 `termen.exe --gui --config=window.toml -- cmd.exe /d` 启动窗口。将原来的 `--program` 移到 `--` 之后，只保留程序名和参数。旧 `[window]` 已移除。请在 `[main]` 中用 `initial-window-size-chars` 或 `initial-window-size-pixels` 指定网格或客户区尺寸，用 `font` 和 `initial-color-theme` 设置字体和主题。Windows 支持 `center=true` 和 `opacity=70`。无边框可在 `[csd]` 中设置 `preferred="none"`。自动关窗参数 `--smoke` 已移除。
 
-Windows 可用 `termen.exe --gui --columns 40 --rows 12 --center --opacity 80 --borderless -- cmd.exe` 启动居中的无边框窗口。透明度参数表示不透明度百分比，范围为 10 至 100。`--icon FILE.ico` 设置窗口图标。`--x 90 --y 120` 用屏幕像素指定窗口左上角，可只指定一个坐标，支持负值，不能与 `--center` 同用。
+Windows 的 `--columns` 和 `--rows` 可独立设置普通窗口尺寸。普通窗口可直接指定位置、图标和透明度，不改变退出策略。与 `--pipe` 同用时须指定 `--gui`，不适用于 `--js` 和 `--check-config`。`--no-config` 跳过配置文件，保留脚本和命令行覆盖，不能与 `--config` 同用。旧版 `TERMOLE_CGUI_*` 窗口环境变量已移除，请改用正式配置或命令行选项。
 
-Windows 旧版档案可用 `termen.exe --gui --config profiles.toml --profile work`。从根表继承设置后读取 `[profiles.work]`，支持 `columns`、`rows`、`font_size`、`font`、`theme`、`title`、`program`、`args` 和 `env`。只加载可信文件，档案可以启动程序。`--columns`、`--rows`、`--env` 和 `-- PROGRAM ARG...` 优先。全局 `[pipe.visible]`、`[pipe.selected]`、`[pipe.scrollback]` 用 `key` 和 `command` 绑定快捷键。旧档案的 `[pipe.scrollback]` 只导出已滚出的历史。现代配置的 `pipe-scrollback` 同时导出历史和当前屏幕。旧配置错误会报告路径和行号并回退到默认值。`--gui --no-config` 跳过配置。旧档案暂不支持热重载、启动脚本、`-o` 和工作目录选项。
+Windows 可用 `termen.exe --gui --columns 40 --rows 12 --center --opacity 80 --borderless -- cmd.exe` 启动居中的无边框窗口。透明度参数表示不透明度百分比，范围见 `termen --gui --help`。`--icon FILE.ico` 设置窗口图标。`--x 90 --y 120` 用屏幕像素指定窗口左上角，可只指定一个坐标，支持负值，不能与 `--center` 同用。
+
+`-c` 和 `--config` 的含义相同。`--cwd` 与 `-D` 使用相同的目录和错误处理规则。服务端已移除原本无操作的 `-S` 和 `--log-no-syslog`，请从启动命令中删去。
+
+Windows 已移除 `--profile` 和 `[profiles.NAME]`。用 `termen.exe --config work.toml -- pwsh` 选择配置和程序，在 `[main]` 中通过 `include` 复用设置，在 `[environment]` 中设置环境。使用 `termen.exe -C -c work.toml` 检查配置。重载失败时保留原设置。
+
+旧 `[pipe.*]` 已移除。请使用 `[key-bindings]` 中的 `pipe-visible`、`pipe-selected`、`pipe-scrollback` 和 `pipe-command-output`。`pipe-scrollback` 包含历史和当前屏幕。需要 Shell 解释时显式调用 Shell。
 
 不带参数启动默认 Shell。可直接传入命令，也可以用 `-e` 或 `--` 标明命令起点。子进程结束后窗口关闭，Termen 返回子进程退出码。
 
@@ -67,7 +85,7 @@ Linux 普通终端在程序仍运行时关窗，会先向前台任务和终端�
 
 CMake 宿主可链接 `termole_script` 并包含 `<termole/script.h>`。使用 `TERMOLE_SCRIPT_OPTIONS_INIT` 初始化 ABI 1 选项，调用 `termole_script_create`、`termole_script_eval` 和 `termole_script_destroy`。每个上下文在同一线程串行使用，错误字符串用 `termole_free` 释放。每次求值的源码上限为 1 MiB，运行时内存上限为 16 MiB，执行约一秒后触发中断检查。该接口不提供宿主文件或进程 API。
 
-Windows 选区菜单支持[Markdown 引用示例](examples/markdown-quote.js)。将示例放到可信的 `profiles.toml` 旁，在首个表头之前写入 `plugins = ["markdown-quote.js"]`，用 `termen.exe --gui --config profiles.toml` 启动。选中文字后右键、按菜单键或 Shift+F10，选择“复制为 Markdown 引用”。程序接管鼠标时优先向程序发送鼠标事件。
+Windows 选区菜单支持[Markdown 引用示例](examples/markdown-quote.js)。将示例放到可信的 `work.toml` 旁，在首个表头之前写入 `plugins = ["markdown-quote.js"]`，用 `termen.exe --gui --config work.toml` 启动。选中文字后右键、按菜单键或 Shift+F10，选择“复制为 Markdown 引用”。程序接管鼠标时优先向程序发送鼠标事件。
 
 默认不加载插件。仅根表接受本地 `.js` 文件列表，每个文件最多 1 MiB，相对路径以 TOML 所在目录为准。命令同步返回后才提交剪贴板文本。异步命令或抛出异常的命令会丢弃暂存内容。
 
@@ -144,9 +162,9 @@ delayed-render-upper = 8333333
 
 覆盖项在 TOML 和启动脚本之后按顺序应用。专用的尺寸、启动模式和工作目录参数优先。重新加载配置时会再次应用覆盖项，`spawn-terminal` 也会将它们传给新窗口。字符串按字面值读取，包含等号的值只在第一个等号处分隔。四种 `pipe-*` 键盘动作可用 `--override` 传入完整 TOML 字符串数组。
 
-使用 `-d` 或 `--log-level` 控制窗口日志。默认 `warning` 显示警告和错误，`error` 只显示错误，`none` 关闭窗口日志，`info` 还报告配置校验成功和会话启动。参数用法错误仍会显示帮助。子进程的标准错误独立于该设置。`-l` 或 `--log-colorize=auto` 默认仅在标准错误连接终端且 `NO_COLOR` 为空或未设置时为 `termen:` 前缀着色。Windows 还要求控制台启用 VT 输出。`-lalways` 强制着色，`-lnever` 禁用着色。托管窗口按客户端的标准错误和环境判断。
+使用 `-d` 或 `--log-level` 控制窗口日志。默认 `warning` 显示警告和错误，`error` 只显示错误，`none` 关闭窗口日志，`info` 还报告配置校验成功和会话启动。参数用法错误仍会显示诊断和相应的帮助命令。子进程的标准错误独立于该设置。`-l` 或 `--log-colorize=auto` 默认仅在标准错误连接终端且 `NO_COLOR` 为空或未设置时为 `termen:` 前缀着色。Windows 还要求控制台启用 VT 输出。`-lalways` 强制着色，`-lnever` 禁用着色。托管窗口按客户端的标准错误和环境判断。
 
-用 `-c FILE`、`--config FILE` 或 `--config=FILE` 指定 TOML 文件。省略时优先查找 `$XDG_CONFIG_HOME/termen/termen.toml`，没有绝对路径的 XDG 配置根时使用 `~/.config/termen/termen.toml`。Windows 在该文件不存在时还会查找 `%APPDATA%\Termen\termen.toml`。新版路径均不存在时按相同顺序查找旧版配置，最后才使用内置设置。显式文件缺失、语法错误和未知键会阻止启动。可先用 `termen --check-config -c FILE` 检查配置。
+用 `-c FILE`、`--config FILE` 或 `--config=FILE` 指定 TOML 文件。省略时优先查找 `$XDG_CONFIG_HOME/termen/termen.toml`，没有绝对路径的 XDG 配置根时使用 `~/.config/termen/termen.toml`。Windows 在该文件不存在时还会查找 `%APPDATA%\Termen\termen.toml`。这些文件均不存在时使用内置设置。显式文件缺失、语法错误和未知键会阻止启动。可先用 `termen --check-config -c FILE` 检查配置。
 
 ~~~toml
 [main]
@@ -329,7 +347,7 @@ termen.set("colors.background", "101820");
 - `termen.cancelProcess(id)` 终止尚在运行的任务及其子进程，取消成功返回 `true`，不再调用回调。普通后台任务在脚本被替换或关闭时终止。
 - 在活动会话的回调中，用 `termen.run(command, {pipe: true, stderr: true}, callback)` 启动交互式管道。默认不重定向标准错误。回调分批收到输出，`done` 为 `false` 时 `code` 为 `null`，最后一次回调带退出码。
 - `termen.writeTask(id, data, true)` 复制并提交最多 4 MiB 的输入。若返回 `false`，说明上一次写入尚未处理完，本次数据没有入队。第三个参数为 `true` 时，回调会收到一次 `writeComplete` 通知。用 `termen.endTask(id)` 在已接受的写入完成后关闭输入。
-- 配置重载保留交互式管道和任务编号。在 `reload` 回调中用 `termen.pipeTasks()` 取得编号，再用 `termen.attachTask(id, callback)` 绑定新回调。旧回调不会在新脚本中执行。
+- 交互式管道任务未结束时拒绝重载，原任务和回调继续运行。任务结束后可再次请求重载。
 - `termen.send(data)` 向当前程序写入字符串、ArrayBuffer 或 TypedArray。字符串按 UTF-8 编码，保留内嵌的空字节。二进制视图只发送视图范围内的数据。
 
 下面的脚本在窗口失焦时保存一份视口文本，回到窗口时注销监听器。
@@ -437,7 +455,7 @@ termen.on("ready", () => {
 
 独立窗口默认不共享。启动时加 `--share` 后，同一用户可用 `termen cli list --server PID` 查询该窗口的会话编号和管道模式，再用 `termen cli info --server PID --id ID` 核对。PID 是 Termen 窗口进程号。窗口内的子进程也可运行 `termen cli info --current`，它会用环境变量 `TERMOLE_SESSION_ID` 定位并向宿主核实。窗口关闭后查询失效。
 
-Windows 和 Linux 可用 `termen --server --print-pid ready.pid` 启动监听进程。监听就绪后它独占创建 PID 文件，已有文件会让启动失败。把文件名换成 `1` 或 `2` 可将 PID 写到标准输出或标准错误。用另一个终端执行 `termen cli list --server PID` 可检查连接，空服务返回 `[]`。Windows 在进程退出时清理 PID 文件，Linux 在收到 SIGINT 或 SIGTERM 后清理，强制终止可能留下文件。
+Windows 和 Linux 可用 `termen --server --print-pid ready.pid` 启动监听进程。监听就绪后它独占创建 PID 文件，已有文件会让启动失败。把文件名换成 `1` 或 `2` 可将 PID 写到标准输出或标准错误。用另一个终端执行 `termen cli list --server PID` 可检查连接，Server 即使有托管窗口也返回 `[]`，因为这些会话不公开元数据。要取得可用于 `cli info` 的会话 ID，请查询用 `--share` 启动的独立窗口。Windows 在进程退出时清理 PID 文件，Linux 在收到 SIGINT 或 SIGTERM 后清理，强制终止可能留下文件。
 
 在仓库根目录运行 `termen --client PID --js examples/tui/hello.js`，将 PID 换成上一步的数字。Windows 和 Linux 的 Server 可以同时运行多个脚本窗口。需要标准流时，在 `--js` 前加 `--pipe`，再加 `--stderr` 可单独接收诊断。脚本参数写在文件名后的 `--` 之后。客户端等待脚本结束并返回退出码，断开客户端会关闭对应窗口。
 

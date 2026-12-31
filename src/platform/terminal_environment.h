@@ -32,6 +32,8 @@ struct ScopedClientEnvironment {
     {
         client_environment = base;
     }
+    ScopedClientEnvironment(const ScopedClientEnvironment&)=delete;
+    ScopedClientEnvironment& operator=(const ScopedClientEnvironment&)=delete;
     ~ScopedClientEnvironment() { client_environment = previous; }
 };
 
