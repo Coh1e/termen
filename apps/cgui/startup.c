@@ -20,6 +20,7 @@ bool config_prepare_options(config_source source, const config_char *script, con
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host,
                          const config_char *const *items, size_t count)
 {
+    // Stream callbacks belong to the current host and cannot move to a new one.
     if (script_has_streams(active)) {
         app_log(APP_ERROR,"termen: Pipe tasks active. Retry reload after they finish.\n");
         return false;

@@ -1,0 +1,64 @@
+.TH TERMEN\-SCRIPT 7 "" "Termen" "Miscellaneous Information"
+.SH NAME
+termen\-script \- JavaScript execution in Termen
+.SH DESCRIPTION
+Termen embeds QuickJS. A startup script configures a terminal window.
+A terminal application runs in place of an external program.
+Use only trusted scripts. They can access files with your permissions.
+.SH STARTUP SCRIPTS
+.BI "termen \-\-script " file
+runs after TOML settings and before command-line overrides.
+Use
+.B termen.set(key, value)
+to set a configuration key.
+For example, save this line as init.js:
+.PP
+.nf
+termen.set("main.title", "Work");
+.fi
+.PP
+Run
+.BR "termen \-\-script init.js" .
+.SS Events
+.B termen.on(name, callback)
+returns a listener ID. Pass it to
+.B termen.off(id)
+to remove the listener.
+Window events include ready, reload, focus, blur and resize.
+Access sessions from callbacks. Session IDs belong to one process
+and expire when the window closes.
+.SS Files and reload
+Relative module imports resolve from the importing file.
+Relative paths passed to
+.B termen.readTextFile
+resolve from the entry script.
+A successful reload replaces the script environment and its timers.
+A failed reload leaves the old environment active.
+File writes and input already sent to a program cannot be undone.
+.SH TERMINAL APPLICATIONS
+.BI "termen \-\-js " file
+passes arguments after \-\- in the
+.B args
+array. Use
+.B tty.write(text)
+for the display and
+.B tty.onKey(callback)
+for keyboard input.
+With \-\-pipe, use
+.B stdin.onData(callback)
+for incoming text and
+.B stdout.write(text)
+for the result sent to the caller.
+.PP
+For example, save the following as echo.js:
+.PP
+.nf
+stdout.write(args[0]);
+exit(0);
+.fi
+.PP
+.B termen \-\-pipe \-\-js echo.js \-\- hello
+writes hello to the caller.
+.SH SEE ALSO
+.BR termen (1),
+.BR termen.toml (5)

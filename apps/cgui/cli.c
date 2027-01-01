@@ -116,6 +116,7 @@ static int prepare_window(int argc,cli_char **argv,cli_options *launch,bool auto
     options->y=request->y;
     config_grid(&options->config,request->cols,request->rows);
 #endif
+    // A synthetic -o would enable reload and propagate to new windows.
     if (request->login) options->config.login_shell=true;
     if (options->mode_override) options->config.initial_mode=options->mode_override;
     if (request->grid && apply_grid(topic,&options->config,request->grid,request->grid_pixels)) {

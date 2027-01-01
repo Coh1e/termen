@@ -1,6 +1,8 @@
-# 工程约束
+# Engineering
 
-- 平台、语言和 CMake 构建边界遵循[工程约束](../design/engineering.md)。保持目录扁平。
-- 可以复用成熟的第三方 C 库。引入或改编代码时核对来源、版本和许可，保留必要声明。普通会话和管道会话共用 Termen 自研 VT 核心。foot 仅供设计参考。
-- 沿用现有命名和模块边界。优先使用简单控制流，明确资源所有权、释放顺序、线程边界和错误传播。检查外部输入、长度和整数溢出，覆盖部分初始化失败与取消路径。
-- 区分公开 CLI、内部 IPC 和宿主内 JavaScript API。不得将旧版 SDK 或内部通信协议作为新版公开接口。
+- Ship one executable for Windows x64 from Windows 10 1809. Include the manual pages in Linux packages.
+- Share the VT core across ordinary and pipe sessions. Use foot only as a design reference.
+- Keep the public CLI, internal IPC and embedded JavaScript interfaces distinct.
+- Check input bounds, integer overflow, thread ownership and cleanup after cancellation or partial failure.
+- Verify dependency sources, versions and licenses. Document released behavior separately from plans.
+- Only the coordinator writes shared records. Check acceptance criteria at each stage.

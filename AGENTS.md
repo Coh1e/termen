@@ -1,31 +1,35 @@
-# Termen 开发指南
+# Termen
 
-## 工作入口
+## Engineering
 
-先读 [设计索引](docs/design/README.md) 中与任务相关的章节。由 Termen 自行定义功能和验收标准。优先复用项目历史中的 C 实现，可适度使用现代 C++。历史接口不构成兼容承诺。
+Use CMake, native windows, and the shared software renderer.
+Use existing C code when possible. Use modern C++ where applicable.
+Keep license notices and dependency sources.
+Get approval before you change an interface.
+See [engineering](docs/agents/engineering.md) and [issues](docs/agents/issues.md).
 
-- [README.md](README.md) 面向使用者，维护产品介绍、使用示例和可复现的构建步骤。区分已交付功能和设计目标。
-- [设计索引](docs/design/README.md) 维护术语、架构、行为契约、非目标和验收标准。改变已确认的需求或接口前先取得用户确认。第 13 节的待定项不能当作既定要求。
-- 协作与验证详见下方索引。保留 [LICENSE](LICENSE)、[第三方声明](THIRD_PARTY_NOTICES.md) 和必要的依赖来源记录。
+## Documentation
 
-## 文档与计划
+Give the purpose and setup procedure in README.md.
+Use command help for short answers, manual pages for command details,
+and Info for guides.
+Give the reasons for technical decisions in the applicable code comments.
+Put all plans and open tasks in [the backlog](docs/backlog.md).
+Do not use proposals as requirements. Keep unique test results.
+Give each concurrent task one owner.
+One coordinator checks shared records for changes before each update.
 
-从[文档索引](docs/README.md)按需查阅。设计按领域维护，协作细节放在 `docs/agents/`。整理长期文档先提案，获批后写入并检查索引和引用。
+## Tests
 
-阶段目标、任务、验收依据由用户确认，再按需建立 `docs/plan/README.md`。用标题和复选框跟踪任务，无需永久编号。复杂任务单独链接。增删任务或改变排期须确认。已认可但未排期的工作放在 `docs/plan/backlog.md`。
-
-执行中原位更新阻碍和证据，完成项保留至阶段结束。验收通过后由 `$to-docs` 处理「待沉淀」。切换阶段时保留 Backlog 和未处理条目，历史查 Git。
-
-## 自动测试不得打扰用户
-
-- 主对话、副对话和后台任务都不得在用户当前桌面弹窗、置顶、抢焦点、发送键鼠输入、读写用户剪贴板或改动用户环境。WSLg 可见窗口也属于用户桌面。前台验收须由用户明确指定本次范围和时段，过往许可不沿用。
-- 优先无窗口测试。Linux GUI 使用独立 Xvfb 或独立机器。Windows GUI 使用私有桌面，涉及剪贴板或系统交互时使用独立窗口站或关闭剪贴板重定向的隐藏沙箱。启动前确认子进程也隔离，隔离失败不得自动转到用户桌面。
-- 主对话统一协调重构建、沙箱、压力测试和性能基准。其他对话先协调再运行，禁止重复启动或并行争用资源。性能采样期间同机不跑其他重负载。限制并发和资源占用，用户正常工作优先。
-- 不能隔离时保留验收项和失败记录，改在独立环境补测。未验证的项目保持待验，不得删项、放宽断言或要求用户停工配合。
-
-## 按任务查阅
-
-- [工程约束](docs/agents/engineering.md)
-- [任务与缺陷](docs/agents/issues.md)
-- [工作范围](docs/agents/scope.md)
-- [本地验证](docs/agents/testing.md)
+Use [termen_check](docs/agents/testing.md).
+Plan builds and tests together.
+Do performance tests without other heavy tasks.
+Keep automated tests and WSLg windows off the user desktop.
+Use an isolated Xvfb display on Linux and a private desktop on Windows.
+For Windows clipboard or system tests, use an isolated window station
+or a hidden sandbox with clipboard redirection off.
+Prevent changes to user focus, input, clipboard data, and settings.
+Make sure that child processes stay isolated. Stop if this check fails.
+Get explicit approval for the scope and time of each foreground check.
+Check the acceptance criteria after each task. Keep all test requirements.
+Record failures and checks that did not complete.

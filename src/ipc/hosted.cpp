@@ -305,6 +305,7 @@ bool append_forwarded(cli::Arguments args,const cli::Request& request,Text& outp
 {
     if (!request.valid || request.action) { failure=request.error; return false; }
     constexpr auto limit=max_request/sizeof(share_char);
+    // Use parser offsets so forwarding does not have to parse option prefixes again.
     const auto forwarding=request.forwarded_args();
     const bool color_enabled=app_log_auto_color();
     auto color_flag=[&](bool on) {

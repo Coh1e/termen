@@ -270,6 +270,8 @@ add_library(termen_cli STATIC src/cli/parser.cpp)
 target_include_directories(termen_cli PUBLIC src)
 install(TARGETS termen RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 if(UNIX)
+  install(FILES docs/termen.toml.5 DESTINATION "${CMAKE_INSTALL_MANDIR}/man5")
+  install(FILES docs/termen-script.7 DESTINATION "${CMAKE_INSTALL_MANDIR}/man7")
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/termen.1" DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
 endif()
 

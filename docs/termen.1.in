@@ -130,6 +130,7 @@ a host, not a session. Reusing an ID after its window closes can fail.
 Request a reload from an independent window or a server owned by the
 same user. Sharing is unnecessary. Windows with a configuration source
 participate together. Validation failure keeps the old settings.
+If a script still has active pipe tasks, wait for them to finish and retry.
 Effects already produced by scripts outside Termen cannot be rolled back.
 An unavailable process, no configuration source or a rejected reload
 returns a failure status.
@@ -137,6 +138,8 @@ returns a failure status.
 .SS "Lifetime"
 On Linux and Windows, start a server in one terminal, then use its PID
 in another. The server opens no window until a client requests one.
+Run the server as an ordinary user. Other processes under the same
+account can request that it run programs or scripts.
 The announcement is a readiness notification, not the exit of the server.
 With a redirected PID stream, the server releases the stream after writing.
 .PP
@@ -333,12 +336,20 @@ An environment snapshot may include passwords, access tokens and private
 paths. Only use \-\-client\-environment with a trusted server.
 A PID file announces server readiness. Do not use it as a session ID.
 A forced termination on Linux may leave the file behind.
+.PP
+On Windows x64, Termen falls back to the system ConPTY if it cannot
+load the bundled runtime. Some system versions swallow terminal queries
+such as XTGETTCAP. If a program waits for a reply, check that the
+runtime cache under %LOCALAPPDATA%\\Termen is writable and contains
+both conpty.dll and OpenConsole.exe.
 .SH REPORTING BUGS
 https://github.com/Coh1e/termen/issues
 .SH COPYRIGHT
 Copyright (C) 2026 Termole contributors. MIT license.
 Run termen \-\-licenses for full terms and third party notices.
 .SH SEE ALSO
+.BR termen.toml (5),
+.BR termen\-script (7),
 .BR env (1),
 .BR sh (1),
 .BR signal (7),
