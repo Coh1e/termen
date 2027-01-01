@@ -101,8 +101,8 @@ struct Request::Parser {
         const auto index=at;
         const auto token=args[at++];
         auto value=match.attached;
-        const auto id=match.id;
-        if (id==OPT_JS && context==window && !seen[OPT_CHECK]) result.mode=MODE_JS;
+        const auto id=match.form==Form::script ? OPT_LUA : match.id;
+        if (id==OPT_LUA && context==window && !seen[OPT_CHECK]) result.mode=MODE_LUA;
         if (id==OPT_HELP || id==OPT_LICENSES || id==OPT_VERSION) {
             result.action=id;
             return;
@@ -171,13 +171,13 @@ struct Request::Parser {
         if (value && !*value && !range && id!=OPT_TITLE && id!=OPT_IDENTITY && id!=OPT_CELLS && id!=OPT_PIXELS)
             return fail(nullptr,token);
         switch (id) {
-        case OPT_PIPE: case OPT_STDERR: case OPT_CHECK: case OPT_PID: case OPT_SERVER:
+        case OPT_ALLOW_FFI: case OPT_PIPE: case OPT_STDERR: case OPT_CHECK: case OPT_PID: case OPT_SERVER:
         case OPT_FORWARD: case OPT_DETACH: case OPT_HOST: case OPT_CURRENT: case OPT_ID:
         case OPT_X: case OPT_Y: case OPT_ICON: case OPT_COLUMNS: case OPT_ROWS:
         case OPT_OPACITY:
             if (seen[id]) return fail("duplicate option",token);
             [[fallthrough]];
-        case OPT_JS: case OPT_SHARE: case OPT_CLOSE: case OPT_HOLD:
+        case OPT_LUA: case OPT_SHARE: case OPT_CLOSE: case OPT_HOLD:
             seen[id]=token;
             break;
         case OPT_DIRECTORY:
@@ -210,11 +210,13 @@ struct Request::Parser {
         case OPT_PID: result.pid_target=keep(); break;
         case OPT_ID: result.session_id=keep(); break;
         case OPT_CONFIG: result.path=path_value(); break;
-        case OPT_SCRIPT: result.script=path_value(); break;
         case OPT_DIRECTORY: result.directory=path_value(); break;
         case OPT_TITLE: result.title=keep(); break;
         case OPT_IDENTITY: result.app_id=keep(); break;
-        case OPT_JS: result.js=path_value(); break;
+        case OPT_LUA:
+            result.named_app=match.id==OPT_APP;
+            result.application=result.named_app ? keep() : path_value();
+            break;
         case OPT_COLOR:
             if (result.color==COLOR_AUTO) result.forwarding.push_back({index,0,nullptr});
             break;
@@ -236,9 +238,9 @@ struct Request::Parser {
         default: break;
         }
         if (id==OPT_CHECK) result.mode=MODE_CHECK;
-        if (id==OPT_JS) {
+        if (id==OPT_LUA) {
             if (origin==Origin::command && at==args.size() && lookup(value,context).id==OPT_HELP) {
-                result.mode=MODE_JS;
+                result.mode=MODE_LUA;
                 result.action=OPT_HELP;
                 return;
             }
@@ -260,14 +262,16 @@ struct Request::Parser {
         }
         if (context!=window && context!=client) return;
         if (seen[OPT_HOLD]) result.retention=HOLD_OUTPUT;
-        else if (result.gui && !seen[OPT_CLOSE] && !seen[OPT_PIPE] && !seen[OPT_JS])
+        else if (result.gui && !seen[OPT_CLOSE] && !seen[OPT_PIPE] && !seen[OPT_LUA])
             result.retention=KEEP_FAILED;
         result.share=seen[OPT_SHARE];
+        if (seen[OPT_ALLOW_FFI] && !seen[OPT_LUA]) return fail("--allow-ffi requires --lua or --app");
+        result.allow_ffi=seen[OPT_ALLOW_FFI];
         result.pipe_io=seen[OPT_PIPE];
         result.pipe_error=seen[OPT_STDERR];
         result.detach=seen[OPT_DETACH];
         result.forward=seen[OPT_FORWARD];
-        result.external_pipe=result.pipe_io && !seen[OPT_JS];
+        result.external_pipe=result.pipe_io && !seen[OPT_LUA];
 #ifdef _WIN32
         if (result.center && (seen[OPT_X] || seen[OPT_Y]))
             return fail("--center conflicts with --x or --y");
@@ -276,8 +280,8 @@ struct Request::Parser {
         const bool dimensions=result.cols || result.rows;
         const bool placement=result.has_x || result.has_y || result.icon || result.center || result.opacity;
         if (placement || dimensions) {
-            if (seen[OPT_CHECK] || seen[OPT_JS])
-                return fail("window settings conflict with --js or --check-config");
+            if (seen[OPT_CHECK] || seen[OPT_LUA])
+                return fail("window settings conflict with --lua or --check-config");
             if (result.pipe_io && !result.gui)
                 return fail("window settings with --pipe require --gui");
         }
@@ -287,25 +291,25 @@ struct Request::Parser {
 #endif
         if (seen[OPT_HOLD]) {
             if (seen[OPT_PIPE]) return fail("--hold conflicts with --pipe");
-            if (seen[OPT_JS]) return fail("--hold conflicts with --js");
+            if (seen[OPT_LUA]) return fail("--hold conflicts with --lua");
             if (seen[OPT_CHECK]) return fail("--hold conflicts with --check-config");
             if (seen[OPT_CLOSE]) return fail("--hold conflicts with --close-on-exit");
         }
         if (seen[OPT_STDERR] && !seen[OPT_PIPE]) return fail("--stderr requires --pipe");
-        if (seen[OPT_DETACH] && (seen[OPT_JS] || seen[OPT_PIPE]))
-            return fail("--no-wait conflicts with --js or --pipe");
-        if (seen[OPT_FORWARD] && seen[OPT_JS]) return fail("--client-environment conflicts with --js");
-        if (!result.env.empty() && (seen[OPT_JS] || seen[OPT_CHECK]))
-            return fail(seen[OPT_CHECK] ? "--env conflicts with --check-config" : "--env conflicts with --js");
-        if (!seen[OPT_JS] && result.first<args.size() && !*args[result.first])
+        if (seen[OPT_DETACH] && (seen[OPT_LUA] || seen[OPT_PIPE]))
+            return fail("--no-wait conflicts with --lua or --pipe");
+        if (seen[OPT_FORWARD] && seen[OPT_LUA]) return fail("--client-environment conflicts with --lua");
+        if (!result.env.empty() && (seen[OPT_LUA] || seen[OPT_CHECK]))
+            return fail(seen[OPT_CHECK] ? "--env conflicts with --check-config" : "--env conflicts with --lua");
+        if (!seen[OPT_LUA] && result.first<args.size() && !*args[result.first])
             return fail("empty program name");
         if (seen[OPT_CHECK]) {
-            for (auto id : {OPT_PIPE,OPT_JS,OPT_SHARE})
+            for (auto id : {OPT_PIPE,OPT_LUA,OPT_SHARE})
                 if (seen[id]) return fail("--check-config conflicts with",seen[id]);
             if (result.first<args.size()) return fail("--check-config conflicts with",args[result.first]);
         }
-        if (!seen[OPT_JS] && result.first==args.size()) {
-            if (seen[OPT_PIPE]) return fail("--pipe requires a program or --js");
+        if (!seen[OPT_LUA] && result.first==args.size()) {
+            if (seen[OPT_PIPE]) return fail("--pipe requires a program or --lua");
             if (context==client && !(origin==Origin::local_client && seen[OPT_DETACH]))
                 return fail("missing program");
         }
@@ -326,6 +330,10 @@ struct Request::Parser {
                 const auto candidate=lookup(token,entry);
                 if (candidate.id==OPT_CLIENT) match=candidate;
             }
+            if (match.id==OPT_NONE && equals(token,"--script"))
+                return fail("--script was removed. Use -c init.lua");
+            if (match.id==OPT_NONE && equals(token,"--js"))
+                return fail("--js was removed. Use --lua FILE or --app NAME");
             if (match.id==OPT_NONE) return fail("unrecognized option",args[at]);
             leading=leading && (match.id==OPT_LEVEL || match.id==OPT_COLOR);
             option(match);

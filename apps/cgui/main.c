@@ -578,7 +578,7 @@ int termole_cgui_run(HINSTANCE instance, window_settings *settings, const termol
         .pipe=options->session.stdin_handle ||
         (options->session.tui && options->session.tui->pipe_io)};
     reload_window request;
-    reload_attach(&request,settings->path || settings->script || current.file_loaded || current.override_count);
+    reload_attach(&request,settings->path || current.file_loaded || current.override_count);
     script_bind(host,&current);
     termole_cview_set_key_handler(g_view,host ? script_shortcut : NULL,host);
     emit_window(host,"ready",cols,rows);
@@ -642,7 +642,7 @@ int termole_cgui_run(HINSTANCE instance, window_settings *settings, const termol
             if (launch) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,settings->path,NULL,settings->grid,settings->grid_pixels,
+                if (!spawn_terminal(&bell,&current,uri,settings->path,settings->grid,settings->grid_pixels,
                                     settings->mode_override,hosted_mode ? server_spawn : NULL,launch))
                     app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 free(launch);
@@ -748,7 +748,7 @@ int termole_cgui_run(HINSTANCE instance, window_settings *settings, const termol
             if (action==ACTION_SPAWN_TERMINAL) {
                 char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
                 if (!termole_session_directory_uri(g_session,uri,sizeof uri)) uri[0]=0;
-                if (!spawn_terminal(&bell,&current,uri,settings->path,settings->script,settings->grid,settings->grid_pixels,settings->mode_override,hosted_mode ? server_spawn : NULL,NULL))
+                if (!spawn_terminal(&bell,&current,uri,settings->path,settings->grid,settings->grid_pixels,settings->mode_override,hosted_mode ? server_spawn : NULL,NULL))
                     app_log(APP_ERROR,"termen: cannot open new terminal\n");
                 continue;
             }
@@ -759,7 +759,7 @@ int termole_cgui_run(HINSTANCE instance, window_settings *settings, const termol
                 zooming=config_zoom_action(&next,action,termole_gdi_font_dpi(window,GetDpiForWindow(window),&next.face_sizes),
                     fallback_size);
                 if (!zooming && !config_theme_action(&next,action)) continue;
-            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(settings->path,settings->script,settings->directory,&current,&next,host,&replacement)) {
+            } else if (update!=SCRIPT_SETTINGS && !config_prepare_live(settings->path,settings->directory,&current,&next,host,&replacement)) {
                 if (remote) { reload_vote(&request,false); reload_done(&request,false); }
                 continue;
             }

@@ -46,7 +46,7 @@ static void open_terminal(posix_view *v,bell_state *bell,const window_settings *
 {
     char uri[TERMOLE_DIRECTORY_URI_CAPACITY];
     if (!posix_directory_uri(v,uri,sizeof uri)) uri[0]=0;
-    if (!spawn_terminal(bell,&options->config,uri,options->path,command ? NULL : options->script,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,command))
+    if (!spawn_terminal(bell,&options->config,uri,options->path,options->grid,options->grid_pixels,options->mode_override,hosted_mode ? server_spawn : NULL,command))
         app_log(APP_ERROR,"termen: cannot open new terminal\n");
 }
 

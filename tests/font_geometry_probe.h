@@ -15,7 +15,7 @@ static bool width_warning_probe(void)
     int warnings=0;
     for (int i=0;i<3;++i) {
         startup_config cfg;
-        if (!config_read_text(i==1 ? "[tweak]\nfont-monospace-warn=false" : "[main]",&cfg)) return false;
+        if (!config_lua_text(i==1 ? "return { tweak = { font_monospace_warn = false } }" : "return {  }",&cfg)) return false;
         app_log_route(count_width_warning,&warnings);
 #ifdef _WIN32
         termole_gdi_renderer *r=termole_gdi_create_sized(i==2 ? L"Consolas" : L"Arial",18,0,
@@ -79,10 +79,10 @@ static bool timer_probe(void)
     for (int i=0;i<4;++i) {
         startup_config cfg;
         char text[128];
-        snprintf(text,sizeof text,"[main]\ngamma-correct-blending=%s\n[tweak]\nrender-timer='%s'",
+        snprintf(text,sizeof text,"return { main = { gamma_correct_blending = %s }, tweak = { render_timer = '%s' } }",
                  i==1 ? "true" : "false",modes[i]);
         uint32_t pixels[128*96];
-        if (!config_read_text(text,&cfg) || !font_readback(&cfg,&frame,pixels)) return false;
+        if (!config_lua_text(text,&cfg) || !font_readback(&cfg,&frame,pixels)) return false;
         if ((pixels[128+126]==0x141414)!=(i<2)) return false;
         int ink=0;
         for (int k=0;k<128*96;++k) ink+=((pixels[k]>>8)&255)>100;
@@ -100,15 +100,14 @@ static bool overflow_probe(void)
     termole_frame frame={.columns=2,.rows=1,.cells=cells};
     uint32_t pixels[128*96];
     startup_config cfg;
-    if (!config_read_text("[main]\nbox-drawings-uses-font-glyphs=true",&cfg)) return false;
+    if (!config_lua_text("return { main = { box_drawings_uses_font_glyphs = true } }",&cfg)) return false;
     int w=font_readback(&cfg,&frame,pixels);
     if (w<2 || w>64) return false;
     for (int i=0;i<4;++i) {
         char text[192];
-        snprintf(text,sizeof text,"[main]\nbox-drawings-uses-font-glyphs=true\n"
-            "horizontal-letter-offset='%dpx'\n[tweak]\n%s",w,
-            i==1 || i==2 ? "overflowing-glyphs=false" : "");
-        if (!config_read_text(text,&cfg)) return false;
+        snprintf(text,sizeof text,"return {box_drawings_uses_font_glyphs=true,horizontal_letter_offset='%dpx',%s}",w,
+            i==1 || i==2 ? "tweak={overflowing_glyphs=false}" : "");
+        if (!config_lua_text(text,&cfg)) return false;
         cells[0].width=i==2 ? 2 : 1;
         cells[1].continuation=i==2;
         frame.columns=i==3 ? 1 : 2;
@@ -132,7 +131,7 @@ static bool gamma_probe(void)
     int advance=0,height=0;
     for (int mode=0;mode<2;++mode) {
         startup_config cfg;
-        if (!config_read_text(mode ? "[main]\ngamma-correct-blending=true" : "[main]",&cfg)) return false;
+        if (!config_lua_text(mode ? "return { main = { gamma_correct_blending = true } }" : "return {  }",&cfg)) return false;
         int w=font_readback_size(&cfg,&frame,pixels[mode],&height);
         if (w<1 || w>64 || (mode && advance!=w)) return false;
         advance=w;
@@ -194,10 +193,9 @@ static bool font_geometry_probe(void)
         for (int shifted=0;shifted<2;++shifted) {
             startup_config cfg;
             char text[512];
-            snprintf(text,sizeof text,"[main]\nline-height=24\nunderline-offset=1.5\n"
-                     "underline-thickness=1.5\nstrikeout-thickness='1px'\n%s",
-                     shifted ? "letter-spacing=3\nhorizontal-letter-offset=1.5\nvertical-letter-offset=-1.5" : "");
-            if (!config_read_text(text,&cfg)) return false;
+            snprintf(text,sizeof text,"return {line_height=24,underline_offset=1.5,underline_thickness=1.5,strikeout_thickness='1px',%s}",
+                     shifted ? "letter_spacing=3,horizontal_letter_offset=1.5,vertical_letter_offset=-1.5" : "");
+            if (!config_lua_text(text,&cfg)) return false;
             termole_style style={.has_cursor=1,.cursor_color=0xffffff,.underline_thickness=3};
             uint32_t pixels[128*96];
 #ifdef _WIN32

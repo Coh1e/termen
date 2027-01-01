@@ -49,6 +49,7 @@ bool posix_send(posix_view *view, const char *bytes, size_t size);
 bool posix_resize(posix_view *view, unsigned short cols, unsigned short rows, uint16_t width, uint16_t height);
 /* Borrowed nonblocking event counter, or -1 when unavailable. */
 int posix_output_fd(posix_view *view);
+int posix_app_fd(posix_view *view,bool input);
 void posix_configure_render(posix_view *view,uint32_t lower_ns,uint32_t upper_ns);
 /* 100 ns ticks to the next output deadline, or 0 if no output is pending. */
 uint64_t posix_render_wait(posix_view *view);

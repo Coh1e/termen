@@ -1,0 +1,5 @@
+local t = require("termen")
+t.command.create("Reject & preserve", function()
+    t.clipboard.set("partial")
+    error("rollback")
+end)

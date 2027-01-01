@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #ifdef _WIN32
 #include <windows.h>
-#define ENTRY L"entry/init.js"
+#define ENTRY L"entry/init.lua"
 #else
 #include <sys/stat.h>
 #include <dirent.h>
-#define ENTRY "entry/init.js"
+#define ENTRY "entry/init.lua"
 #endif
 
 #include "check.h"
@@ -83,7 +83,7 @@ int script_files_test(int argc,char **argv)
 #endif
     static startup_config cfg,next;
     script_host *host=NULL;
-    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,ENTRY,&cfg,&host));
+    CHECK(config_lua_text("",&cfg) && config_prepare_live(ENTRY,NULL,NULL,&cfg,NULL,&host));
 #ifdef _WIN32
     CloseHandle(lock);
 #endif

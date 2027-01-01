@@ -804,6 +804,7 @@ void posix_configure_render(posix_view *v,uint32_t lower,uint32_t upper)
     if (v->session) v->session->configure_render(lower,upper);
 }
 uint64_t posix_render_wait(posix_view *v) { return v->session ? v->session->render_wait() : 0; }
+int posix_app_fd(posix_view *v,bool input) { return tui_poll_fd(v->app,input); }
 int posix_output_fd(posix_view *v) { return v->session ? v->session->output_fd() : -1; }
 bool posix_running(posix_view *v) { return v->app ? tui_poll(v->app, &v->code) : v->session->running(); }
 void posix_mouse(posix_view *v, const char *type, int x, int y) { tui_mouse(v->app, type, x, y); }

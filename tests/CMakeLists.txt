@@ -1,5 +1,9 @@
 # Keep executable paths and fixture working directories stable for existing callers.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+add_executable(lua_runtime_test lua_runtime.c)
+target_link_libraries(lua_runtime_test PRIVATE termole_lua)
+add_test(NAME lua_runtime COMMAND lua_runtime_test)
+set_tests_properties(lua_runtime PROPERTIES TIMEOUT 10)
 # These programs use wmain on Windows and main on Unix.
 function(add_wmain target)
   add_executable(${target} ${ARGN})
@@ -169,7 +173,7 @@ if(WIN32)
   add_test(NAME windows_console_diagnostic COMMAND windows_shell diagnostic $<TARGET_FILE:termen>)
   set_tests_properties(windows_console_diagnostic PROPERTIES TIMEOUT 25 LABELS application)
   add_test(NAME windows_log_color COMMAND windows_shell log $<TARGET_FILE:termen>
-    "${CMAKE_CURRENT_SOURCE_DIR}/window.toml")
+    "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua")
   set_tests_properties(windows_log_color PROPERTIES TIMEOUT 20 LABELS application)
   set_tests_properties(windows_interactive_conpty windows_launch_retry PROPERTIES TIMEOUT 15 LABELS application)
   add_test(NAME t17_wrap COMMAND windows_shell wrap)
@@ -205,134 +209,125 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_executable(x11_wm x11_wm.c)
       target_link_libraries(x11_wm PRIVATE X11::X11)
       add_test(NAME x11_window_manager COMMAND ${XVFB_RUN} -a sh "${CMAKE_CURRENT_SOURCE_DIR}/x11_wm.sh"
-        "${TERMOLE_FLUXBOX}" $<TARGET_FILE:termen> $<TARGET_FILE:x11_wm> "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.toml")
+        "${TERMOLE_FLUXBOX}" $<TARGET_FILE:termen> $<TARGET_FILE:x11_wm> "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.lua")
       set_tests_properties(x11_window_manager PROPERTIES TIMEOUT 30 LABELS desktop)
     endif()
     add_executable(x11_child x11_child.c)
     target_link_libraries(x11_child PRIVATE X11::X11)
     add_test(NAME x11_fetch_replay COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/fastfetch.toml" -e $<TARGET_FILE:x11_child> fetch-replay)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/fastfetch.lua" -e $<TARGET_FILE:x11_child> fetch-replay)
     set_tests_properties(x11_fetch_replay PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_sixel COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.toml" -e $<TARGET_FILE:x11_child> sixel)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.lua" -e $<TARGET_FILE:x11_child> sixel)
     set_tests_properties(x11_sixel PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_padding COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.toml" -e $<TARGET_FILE:x11_child> padding)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.lua" -e $<TARGET_FILE:x11_child> padding)
     add_test(NAME x11_border COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.toml" -o csd.border-width=3 -o csd.border-color=112233 -e $<TARGET_FILE:x11_child> border)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.lua" -o csd.border-width=3 -o csd.border-color=112233 -e $<TARGET_FILE:x11_child> border)
     add_test(NAME x11_client_size COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/padding.toml" --script "${CMAKE_CURRENT_SOURCE_DIR}/window-pixels.js"
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-pixels.lua"
       -e $<TARGET_FILE:x11_child> client)
     add_test(NAME x11_fullscreen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.toml" -e $<TARGET_FILE:x11_child> fullscreen)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.lua" -e $<TARGET_FILE:x11_child> fullscreen)
     add_test(NAME x11_maximized COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.toml" --maximized -e $<TARGET_FILE:x11_child> maximized)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.lua" --maximized -e $<TARGET_FILE:x11_child> maximized)
     add_test(NAME x11_hidden COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.toml" --maximized -o csd.hide-when-maximized=true -e $<TARGET_FILE:x11_child> hidden)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.lua" --maximized -o csd.hide-when-maximized=true -e $<TARGET_FILE:x11_child> hidden)
     add_test(NAME x11_undecorated COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.toml" --maximized -o csd.preferred=none -e $<TARGET_FILE:x11_child> undecorated)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-mode.lua" --maximized -o csd.preferred=none -e $<TARGET_FILE:x11_child> undecorated)
     set_tests_properties(x11_padding x11_border x11_client_size x11_fullscreen x11_maximized x11_hidden x11_undecorated PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_pixels_30 COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x30" $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -o tweak.surface-bit-depth=10-bit -e $<TARGET_FILE:x11_child> rgb30)
     set_tests_properties(x11_pixels_30 PROPERTIES TIMEOUT 10)
     find_program(XCOMPMGR xcompmgr)
     if(TARGET X11::Xrender AND XCOMPMGR)
       add_test(NAME x11_opacity COMMAND ${XVFB_RUN} -a sh -ec
         [=["$1" -n & manager=$!; trap 'kill "$manager" 2>/dev/null || true' EXIT; shift; sleep 0.2; "$@"]=]
-        sh "${XCOMPMGR}" $<TARGET_FILE:termen> -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml"
+        sh "${XCOMPMGR}" $<TARGET_FILE:termen> -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua"
         -o colors.alpha=0.5 -o colors.alpha-mode=matching -o colors.blur=yes -e $<TARGET_FILE:x11_child> opacity)
       set_tests_properties(x11_opacity PROPERTIES TIMEOUT 12 LABELS desktop)
     endif()
     add_test(NAME x11_pixels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -e $<TARGET_FILE:x11_child>)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -e $<TARGET_FILE:x11_child>)
     add_test(NAME x11_legacy_render COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -e $<TARGET_FILE:x11_child> legacy-render)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -e $<TARGET_FILE:x11_child> legacy-render)
     set_tests_properties(x11_legacy_render PROPERTIES TIMEOUT 15 LABELS visual)
     add_test(NAME x11_damage COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -e $<TARGET_FILE:x11_child> damage)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -e $<TARGET_FILE:x11_child> damage)
     set_tests_properties(x11_damage PROPERTIES TIMEOUT 15 LABELS visual)
     add_test(NAME x11_locked_title COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/locked.toml" -e $<TARGET_FILE:x11_child> locked)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/locked.lua" -e $<TARGET_FILE:x11_child> locked)
     add_test(NAME x11_script_timer COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/locked.toml"
-      --script "${CMAKE_CURRENT_SOURCE_DIR}/window-timer.js" -e $<TARGET_FILE:x11_child> timer)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window-timer.lua" -e $<TARGET_FILE:x11_child> timer)
     add_test(NAME x11_script COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/before-script.toml"
-      --script "${CMAKE_CURRENT_SOURCE_DIR}/window.js" -e $<TARGET_FILE:x11_child>)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.lua" -e $<TARGET_FILE:x11_child>)
     add_executable(x11_selection x11_selection.c)
     target_link_libraries(x11_selection PRIVATE X11::X11)
-    file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-error.js" CONTENT "tty.onKey(()=>{exit(0);throw Error('cancel')})" @ONLY)
+    file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-error.lua" CONTENT "local t=require('termen') t.tty.on_key(function() t.app.exit(0) error('cancel') end)" @ONLY)
     foreach(mode IN ITEMS dialog dialog_error dialog_missing)
-      set(dialog_script "${PROJECT_SOURCE_DIR}/examples/tui/paste.js")
+      set(dialog_script "${PROJECT_SOURCE_DIR}/examples/tui/paste.lua")
       if(mode STREQUAL "dialog_error")
-        set(dialog_script "dialog-error.js")
+        set(dialog_script "dialog-error.lua")
       elseif(mode STREQUAL "dialog_missing")
-        set(dialog_script "missing-dialog.js")
+        set(dialog_script "missing-dialog.lua")
       endif()
-      file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/${mode}.toml"
-        CONTENT "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='primary'\n[colors]\nscrollback-indicator='ffffff 0a821e'\nbackground='123456'\n[tui]\npaste='${dialog_script}'\n" @ONLY)
+      file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/${mode}.lua"
+        CONTENT "return { main = { pad = '0x0', initial_window_size_chars = '93x27', selection_target = 'primary' },\n    colors = { scrollback_indicator = 'ffffff 0a821e', background = '123456' },\n    tui = { paste = '${dialog_script}' } }" @ONLY)
       add_test(NAME x11_${mode} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-        -c "${PROJECT_BINARY_DIR}/${mode}.toml" -e $<TARGET_FILE:x11_selection> ${mode})
+        -c "${PROJECT_BINARY_DIR}/${mode}.lua" -e $<TARGET_FILE:x11_selection> ${mode})
       set_tests_properties(x11_${mode} PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     endforeach()
     add_test(NAME x11_dialog_close COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_selection>
-      close-owner $<TARGET_FILE:termen> "${PROJECT_BINARY_DIR}/dialog.toml")
+      close-owner $<TARGET_FILE:termen> "${PROJECT_BINARY_DIR}/dialog.lua")
     set_tests_properties(x11_dialog_close PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
-    file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/osc-dialog.toml"
-      CONTENT "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\n[tui]\nclipboard='${PROJECT_SOURCE_DIR}/examples/tui/paste.js'\nprimary='${PROJECT_SOURCE_DIR}/examples/tui/paste.js'\n" @ONLY)
-    file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/regex-window.toml" CONTENT [=[
-[url]
-label-letters='12'
-[key-bindings]
-regex-copy=['[issue] F6 F7','[hash] F8']
-regex-launch='[issue] F9'
-['regex:issue']
-regex='id:([A-Z]+-[0-9]+)'
-launch='"$<TARGET_FILE:x11_selection>" --match-probe ${match}'
-['regex:hash']
-regex='rev:([0-9a-f]+)'
-[tui]
-command='regex-command.js'
+    file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/osc-dialog.lua"
+      CONTENT "return { main = { pad = '0x0', initial_window_size_chars = '93x27' },\n    tui = { clipboard = '${PROJECT_SOURCE_DIR}/examples/tui/paste.lua', primary = '${PROJECT_SOURCE_DIR}/examples/tui/paste.lua' } }" @ONLY)
+    file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/regex-window.lua" CONTENT [=[
+return { url = { label_letters = '12' },
+    key_bindings = { regex_copy = { '[issue] F6 F7', '[hash] F8' },
+    regex_launch = '[issue] F9' },
+    ['regex:issue'] = { regex = 'id:([A-Z]+-[0-9]+)', launch = '"$<TARGET_FILE:x11_selection>" --match-probe ${match}' },
+    ['regex:hash'] = { regex = 'rev:([0-9a-f]+)' },
+    tui = { command = 'regex-command.lua' } }
 ]=])
     add_test(NAME x11_regex COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${PROJECT_BINARY_DIR}/regex-window.toml" -e $<TARGET_FILE:x11_selection> regex)
+      -c "${PROJECT_BINARY_DIR}/regex-window.lua" -e $<TARGET_FILE:x11_selection> regex)
     set_tests_properties(x11_regex PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52_dialog COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${PROJECT_BINARY_DIR}/osc-dialog.toml" -o security.osc52=enabled
+      -c "${PROJECT_BINARY_DIR}/osc-dialog.lua" -o security.osc52=enabled
       -e $<TARGET_FILE:x11_selection> osc52_dialog)
     set_tests_properties(x11_osc52_dialog PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_script_clipboard COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -o security.osc52=enabled
-      --script "${CMAKE_CURRENT_SOURCE_DIR}/x11-clipboard.js"
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/x11-clipboard.lua" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> script-clipboard)
     set_tests_properties(x11_script_clipboard PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_osc52 COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -o security.osc52=enabled
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -o security.osc52=enabled
       -o "colors.scrollback-indicator=ffffff 0a821e" -e $<TARGET_FILE:x11_selection> osc52)
     set_tests_properties(x11_osc52 PROPERTIES TIMEOUT 20 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_test(NAME x11_selection COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -e $<TARGET_FILE:x11_selection>)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -e $<TARGET_FILE:x11_selection>)
     set_tests_properties(x11_selection PROPERTIES TIMEOUT 15 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     string(REPEAT "中" 60 long_commit)
     string(REPEAT "中" 42 boundary_commit)
     file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/search.compose"
       CONTENT "<q> <x> : \"中\"\n<q> <y> : \"${long_commit}尾\"\n<q> <a> : \"${boundary_commit}ö\"\n<q> <b> : \"${boundary_commit}尾\"\n" @ONLY)
     add_test(NAME x11_search_ime COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-      -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" -e $<TARGET_FILE:x11_selection> search-ime)
+      -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" -e $<TARGET_FILE:x11_selection> search-ime)
     set_tests_properties(x11_search_ime PROPERTIES TIMEOUT 15 ENVIRONMENT
       "TERMOLE_TEST_PRIVATE_XVFB=1;LC_ALL=C.UTF-8;XMODIFIERS=@im=none;XCOMPOSEFILE=${PROJECT_BINARY_DIR}/search.compose")
     foreach(target IN ITEMS none primary clipboard both)
-      set(selection_config "${PROJECT_BINARY_DIR}/selection-${target}.toml")
+      set(selection_config "${PROJECT_BINARY_DIR}/selection-${target}.lua")
       set(paste_keys "")
       if(target STREQUAL "clipboard")
-        set(paste_keys "[key-bindings]\nclipboard-paste='Control+Shift+v Shift+Insert KP_Enter question'\n")
+        set(paste_keys "key_bindings = { clipboard_paste = 'Control+Shift+v Shift+Insert KP_Enter question' }")
       elseif(target STREQUAL "primary")
-        set(paste_keys "[text-bindings]\n'中文\\x00\\x1b[A\\xFF'='F7 Alt+K'\n")
+        set(paste_keys "text_bindings = { ['中文\\\\x00\\\\x1b[A\\\\xFF'] = 'F7 Alt+K' }")
       elseif(target STREQUAL "none")
-        set(paste_keys "[key-bindings]\nprimary-paste='none'\n")
+        set(paste_keys "key_bindings = { primary_paste = 'none' }")
       endif()
       file(GENERATE OUTPUT "${selection_config}" CONTENT
-        "[main]\npad='0x0'\ninitial-window-size-chars='93x27'\nselection-target='${target}'\n${paste_keys}")
+        "return {pad='0x0', initial_window_size_chars='93x27', selection_target='${target}', ${paste_keys}}")
       add_test(NAME x11_target_${target} COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
         -c "${selection_config}" -e $<TARGET_FILE:x11_selection> ${target})
       set_tests_properties(x11_target_${target} PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
@@ -343,36 +338,36 @@ command='regex-command.js'
     endif()
     target_link_libraries(x11_latency PRIVATE X11::X11)
     add_test(NAME x11_latency COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_latency>
-      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml")
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua")
     set_tests_properties(x11_latency PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     add_executable(x11_readline x11_readline.c)
     target_link_libraries(x11_readline PRIVATE X11::X11)
     add_test(NAME x11_keys COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" --raw)
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" --raw)
     set_tests_properties(x11_keys PROPERTIES TIMEOUT 10 ENVIRONMENT "TERMOLE_TEST_PRIVATE_XVFB=1")
     file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/keys.compose"
       CONTENT "<grave> <A> : \"aa\" A\n<grave> <B> : \"🙂\" B\n<grave> <C> : \"Z\" C\n" @ONLY)
     add_test(NAME x11_modified_compose COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" --compose)
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" --compose)
     set_tests_properties(x11_modified_compose PROPERTIES TIMEOUT 10 ENVIRONMENT
       "TERMOLE_TEST_PRIVATE_XVFB=1;LC_ALL=C.UTF-8;XMODIFIERS=@im=none;XCOMPOSEFILE=${PROJECT_BINARY_DIR}/keys.compose")
     find_program(SETXKBMAP setxkbmap)
     if(SETXKBMAP)
       add_test(NAME x11_layout COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -noreset"
         sh -ec [=["$1" -layout us,ru && shift && exec "$@"]=] sh "${SETXKBMAP}"
-        $<TARGET_FILE:x11_readline> $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" --layout)
+        $<TARGET_FILE:x11_readline> $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" --layout)
       set_tests_properties(x11_layout PROPERTIES TIMEOUT 10)
     endif()
     find_program(BASH_PROGRAM bash)
     if(BASH_PROGRAM)
       add_test(NAME x11_readline COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" "${BASH_PROGRAM}")
+        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" "${BASH_PROGRAM}")
       set_tests_properties(x11_readline PROPERTIES TIMEOUT 10)
     endif()
     find_program(ZSH_PROGRAM zsh)
     if(ZSH_PROGRAM)
       add_test(NAME x11_zsh_history COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_readline>
-        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" "${ZSH_PROGRAM}" --zsh)
+        $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" "${ZSH_PROGRAM}" --zsh)
       set_tests_properties(x11_zsh_history PROPERTIES TIMEOUT 10)
     endif()
     add_executable(x11_reload x11_reload.c)
@@ -385,7 +380,7 @@ command='regex-command.js'
       $<TARGET_FILE:x11_reload> $<TARGET_FILE:termen> dpi)
     set_tests_properties(x11_physical_reload PROPERTIES TIMEOUT 10 LABELS desktop)
     add_test(NAME x11_reload_window COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
-      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/window.toml")
+      $<TARGET_FILE:termen> "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua")
     add_test(NAME x11_wheel_reload COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
       $<TARGET_FILE:termen> wheel)
     add_test(NAME x11_overlay_palette COMMAND ${XVFB_RUN} -a $<TARGET_FILE:x11_reload>
@@ -424,21 +419,21 @@ if(WIN32 OR XVFB_RUN)
     set(pipe_display ${XVFB_RUN} -a)
   endif()
   add_test(NAME pipe_stream COMMAND ${pipe_display} $<TARGET_FILE:pipe_stream_test> $<TARGET_FILE:termen>
-    "${CMAKE_CURRENT_SOURCE_DIR}/locked.toml" "${CMAKE_CURRENT_SOURCE_DIR}/pipe_stream.js")
+    "${CMAKE_CURRENT_SOURCE_DIR}/pipe_stream.lua")
   set_tests_properties(pipe_stream PROPERTIES TIMEOUT 20 LABELS desktop)
 endif()
 set(include_test_dir "${PROJECT_BINARY_DIR}/config-imports")
 file(MAKE_DIRECTORY "${include_test_dir}/src" "${include_test_dir}/tests" "${include_test_dir}/工作 目录")
 file(CONFIGURE OUTPUT "${include_test_dir}/工作 目录/cwd.marker" CONTENT "child" @ONLY)
-file(CONFIGURE OUTPUT "${include_test_dir}/基本.toml" CONTENT "[environment]\nFROM='base'\n[scrollback]\nmultiplier=3" @ONLY)
-file(CONFIGURE OUTPUT "${include_test_dir}/directory.toml" CONTENT "[main]\nworking-directory='src'\nterm='xterm-256color'\n[environment]\nTERMOLE_ENV_TEST='toml'\nCONFIG_VAR='中文=1'\nCONFIG_EMPTY=''\nSCRIPT_VAR='before'\n" @ONLY)
-file(CONFIGURE OUTPUT "${include_test_dir}/directory.js" CONTENT "termen.set('main.working-directory','tests');\ntermen.set('environment.SCRIPT_VAR','after');\n" @ONLY)
+file(CONFIGURE OUTPUT "${include_test_dir}/基本.lua" CONTENT "return {environment={FROM='base'},scrollback={multiplier=3}}" @ONLY)
+file(CONFIGURE OUTPUT "${include_test_dir}/directory-base.lua" CONTENT "return {working_directory='src',term='xterm-256color',environment={TERMOLE_ENV_TEST='file',CONFIG_VAR='中文=1',CONFIG_EMPTY='',SCRIPT_VAR='before'}}" @ONLY)
+file(CONFIGURE OUTPUT "${include_test_dir}/directory.lua" CONTENT "return {working_directory='tests',term='xterm-256color',environment={TERMOLE_ENV_TEST='file',CONFIG_VAR='中文=1',CONFIG_EMPTY='',SCRIPT_VAR='after'}}" @ONLY)
 if(WIN32)
-  add_test(NAME child_directory COMMAND windows_title $<TARGET_FILE:termen> directory.toml directory)
+  add_test(NAME child_directory COMMAND windows_title $<TARGET_FILE:termen> directory.lua directory)
   set_tests_properties(child_directory PROPERTIES LABELS desktop)
 elseif(XVFB_RUN)
   add_test(NAME child_directory COMMAND ${XVFB_RUN} -a $<TARGET_FILE:termen>
-    -c directory.toml --script directory.js "--working-directory=工作 目录" --env TERMOLE_ENV_TEST=old --env "TERMOLE_ENV_TEST=中文 a=b"
+    -c directory.lua "--working-directory=工作 目录" --env TERMOLE_ENV_TEST=old --env "TERMOLE_ENV_TEST=中文 a=b"
     -e /bin/sh -c "test -f cwd.marker && test \"$TERMOLE_ENV_TEST\" = '中文 a=b' && test \"$CONFIG_VAR\" = '中文=1' && test \"\${CONFIG_EMPTY-unset}\" = '' && test \"$TERM\" = 'xterm-256color' && test \"$SCRIPT_VAR\" = 'after'")
 endif()
 if(TEST child_directory)
@@ -467,14 +462,135 @@ target_include_directories(settings_tests PRIVATE ../apps/cgui)
 target_link_libraries(settings_tests PRIVATE termole_tui termole_config)
 set_tests_properties(config_include PROPERTIES WORKING_DIRECTORY "${include_test_dir}"
   ENVIRONMENT "HOME=${include_test_dir}" TIMEOUT 15)
-add_test(NAME config_cli COMMAND termen --check-config -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml")
-add_test(NAME config_cli_app_id COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml"
+set(lua_config_dir "${CMAKE_CURRENT_BINARY_DIR}/lua-config")
+file(MAKE_DIRECTORY "${lua_config_dir}/lua")
+file(MAKE_DIRECTORY "${lua_config_dir}/plugins/markdown-quote")
+configure_file(../examples/markdown-quote.lua "${lua_config_dir}/plugins/markdown-quote/init.lua" COPYONLY)
+file(WRITE "${lua_config_dir}/plugins/check.lua" "error('plugin executed during check')\n")
+file(WRITE "${lua_config_dir}/check.lua" "return { plugins = { 'check' } }\n")
+add_test(NAME lua_config_check_plugin COMMAND termen -C -c "${lua_config_dir}/check.lua")
+file(WRITE "${lua_config_dir}/lua/theme.lua" "return { foreground = 'daeeff', background = '123456' }\n")
+file(WRITE "${lua_config_dir}/init.lua" [=[
+local t = require("termen")
+assert(not (io or os or jit or ffi or package or debug or loadfile))
+local json = require("termen.json")
+assert(json == t.json and t.fs.read_text_file("lua/theme.lua"):find("foreground"))
+assert(type(t.path.config()) == "string")
+local value = json.decode([[{"key":[false,null,"\ud83d\ude80",1.5e2]}]])
+assert(value.key[1] == false and value.key[2] == json.null)
+assert(value.key[3] == "🚀" and value.key[4] == 150)
+assert(json.encode(json.decode("[{},[]]")) == "[{},[]]")
+assert(json.decode(json.encode("x\0y")) == "x\0y")
+local c = t.config()
+c.title = "Termen"
+c.font = "monospace"
+c.font_size = 14
+c.scrollback_lines = 2000
+c.colors = require("theme")
+assert(c.colors == require("theme"))
+assert(not pcall(t.module.load, "theme"))
+assert(not pcall(t.module.load, "termen"))
+assert(t.module.load("./lua/theme.lua") == c.colors)
+c.window = { columns = 93, rows = 27 }
+c.shell = { "shell", "two words" }
+return c
+]=])
+add_test(NAME lua_config COMMAND termen -C -c "${lua_config_dir}/init.lua" -o scrollback.lines=3000)
+add_executable(lua_settings_test lua_settings.c)
+file(WRITE "${lua_config_dir}/plugins/ownership.lua" [=[
+local t = require("termen")
+return {
+    setup = function(opts)
+        t.command.create("Owned", function()
+            t.command.create("Nested", function() end)
+            return 12, nil, 34
+        end)
+        if opts.fail then error("rollback") end
+    end,
+    dispose = function()
+        t.command.create("Disposing", function() end)
+        error("dispose")
+    end,
+}
+]=])
+file(WRITE "${lua_config_dir}/host.lua" [=[
+local t = require("termen")
+assert(not pcall(t.plugin.load, "ownership", {fail = true}))
+t.plugin.load("ownership")
+local a, b, c = t.command.execute("Owned")
+assert(a == 12 and b == nil and c == 34)
+assert(not pcall(t.plugin.unload, "ownership"))
+for _, name in ipairs({"Owned", "Nested", "Disposing"}) do
+    assert(not pcall(t.command.execute, name))
+end
+local function send(text) t.session.current():send(text) end
+t.command.create("Test", function() send("command") end)
+t.keymap.set("F8", "Test")
+t.on("ready", function()
+    local sessions = t.session.list()
+    assert(#sessions == 1 and sessions[1].id == t.window.current().id)
+    local view = t.session.get(sessions[1].id)
+    view:select_block(0, 1, 2, 3)
+    view:set_mode("maximized")
+    view:launch("test-session")
+    local v = { count = 41, text = "你好" }
+    t.shared.set("k\0y", v)
+    v.count = 0
+    assert(t.shared.get("k") == nil and t.shared.get("k\0y").count == 41)
+    t.fs.write_file("snapshot.bin", "a\0b")
+    assert(t.fs.read_file("snapshot.bin") == "a\0b")
+    send("ready")
+    t.async.defer(function() send("timer") end)
+end)
+t.on("resize", function(_, size) send(size.cols .. "x" .. size.rows) end)
+t.on("blur", function() t.clipboard.set("discard"); error("callback failure") end)
+t.on("bell", function() assert(t.plugin.unload("markdown-quote")) end)
+t.on("promptStart", function(win)
+    assert(win.id == t.session.current().id)
+    t.async.run(function()
+        assert(t.clipboard.get() == "中文 🦀")
+        local text, err = t.clipboard.get()
+        assert(not text and err)
+        send("denied")
+    end)
+end)
+t.on("inputStart", function()
+    t.async.run(function()
+        local result = t.process.run({ "cmake", "-E", "echo", "two words" })
+        assert(not result.error and result.code == 0 and result.stderr == "")
+        send(result.stdout:match("^[^\r\n]+"))
+    end)
+end)
+t.on("focus", function() t.reload() end)
+local id = t.on("focus", function() send("removed") end)
+assert(t.off(id))
+return { title = "host", plugins = { { name = "markdown-quote", opts = { key = "F9" } } } }
+]=])
+target_link_libraries(lua_settings_test PRIVATE termole_config)
+add_test(NAME lua_settings COMMAND lua_settings_test)
+set_tests_properties(lua_settings PROPERTIES WORKING_DIRECTORY "${lua_config_dir}" TIMEOUT 15)
+file(WRITE "${lua_config_dir}/lua/loop.lua" "return require('loop')\n")
+function(reject_lua_config case source)
+  file(WRITE "${lua_config_dir}/${case}.lua" "${source}\n")
+  add_test(NAME lua_config_${case} COMMAND termen -C -c "${lua_config_dir}/${case}.lua")
+  set_tests_properties(lua_config_${case} PROPERTIES WILL_FAIL TRUE TIMEOUT 10)
+endfunction()
+reject_lua_config(unknown "return { unknown = true }")
+reject_lua_config(missing_plugin "return { plugins = { 'missing' } }")
+reject_lua_config(json_number "return require('termen').json.decode('[01]')")
+reject_lua_config(json_duplicate "return require('termen').json.decode([[{\"a\":1,\"a\":2}]])")
+reject_lua_config(invalid "return { scrollback_lines = -1 }")
+reject_lua_config(nested "return { colors = { background = false } }")
+reject_lua_config(cycle "return require('loop')")
+reject_lua_config(process "return { title = type(assert(os and os.execute)) }")
+add_test(NAME config_cli COMMAND termen --check-config -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua")
+add_test(NAME config_cli_app_id COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua"
   -a Termen.One --class Termen.Two --app-id=Termen.Three --class=Termen.Four)
-add_test(NAME config_cli_inactive COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/inactive.toml")
+add_test(NAME config_cli_inactive COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/inactive.lua")
 set_tests_properties(config_cli_inactive PROPERTIES
   FAIL_REGULAR_EXPRESSION "inactive option|invalid or unsupported")
-add_test(NAME config_cli_pixels COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" --window-size-pixels=1280x720)
-add_test(NAME config_cli_chars COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/window.toml" --window-size-chars=80x24)
+add_test(NAME config_cli_pixels COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" --window-size-pixels=1280x720)
+add_test(NAME config_cli_chars COMMAND termen -C -c "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua" --window-size-chars=80x24)
 set_tests_properties(config_cli config_cli_app_id config_cli_inactive
   config_cli_pixels config_cli_chars
   PROPERTIES LABELS cli TIMEOUT 5)
@@ -487,37 +603,36 @@ if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XVFB_RUN))
   if(NOT WIN32)
     set(notice_runner ${XVFB_RUN} -a)
   endif()
-  file(GENERATE OUTPUT "$<TARGET_FILE_DIR:notice_command_test>/notice-helper.toml" CONTENT [=[
-[environment]
-TERMOLE_HELPER_ENV='test'
-[desktop-notifications]
-inhibit-when-focused=false
-command='"$<TARGET_FILE:notice_command_test>" --show ${title} ${body} ${replace-id} ${action-argument} ${icon}'
-command-action-argument='${action-name}:${action-label}'
-close='"$<TARGET_FILE:notice_command_test>" --close ${id}'
+  file(GENERATE OUTPUT "$<TARGET_FILE_DIR:notice_command_test>/notice-helper.lua" CONTENT [=[
+return { environment = { TERMOLE_HELPER_ENV = 'test' },
+    desktop_notifications = { inhibit_when_focused = false, command = '"$<TARGET_FILE:notice_command_test>" --show ${title} ${body} ${replace-id} ${action-argument} ${icon}', command_action_argument = '${action-name}:${action-label}', close = '"$<TARGET_FILE:notice_command_test>" --close ${id}' } }
 ]=])
+  add_test(NAME lua_worker COMMAND ${notice_runner} "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE:termen>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/lua_worker.cmake")
+  set_tests_properties(lua_worker PROPERTIES TIMEOUT 40 LABELS desktop)
   add_test(NAME notice_helper COMMAND ${notice_runner} $<TARGET_FILE:termen>
-    -c "$<TARGET_FILE_DIR:notice_command_test>/notice-helper.toml" -e $<TARGET_FILE:notice_command_test> --client)
+    -c "$<TARGET_FILE_DIR:notice_command_test>/notice-helper.lua" -e $<TARGET_FILE:notice_command_test> --client)
   set_tests_properties(notice_helper PROPERTIES TIMEOUT 12 LABELS desktop)
 endif()
-foreach(script regex-command regex-list regex-update)
-  configure_file(${script}.js "${PROJECT_BINARY_DIR}/${script}.js" COPYONLY)
+configure_file(regex-command.lua "${PROJECT_BINARY_DIR}/regex-command.lua" COPYONLY)
+foreach(script regex-list regex-update)
+  configure_file(${script}.lua "${PROJECT_BINARY_DIR}/${script}.lua" COPYONLY)
 endforeach()
 termole_test(config config_test.c termole_config termole_core)
 set(module_fixture "${PROJECT_BINARY_DIR}/module-test/entry")
-file(MAKE_DIRECTORY "${module_fixture}/lib")
-configure_file(module_entry.js "${module_fixture}/init.js" COPYONLY)
+file(MAKE_DIRECTORY "${module_fixture}/lib" "${module_fixture}/lua")
+configure_file(module_entry.lua "${module_fixture}/init.lua" COPYONLY)
 file(CONFIGURE OUTPUT "${module_fixture}/lib/配色.txt" CONTENT "blue" @ONLY)
-file(CONFIGURE OUTPUT "${module_fixture}/lib/first load.js" CONTENT "export {n as value} from '../value.js';" @ONLY)
-file(CONFIGURE OUTPUT "${module_fixture}/lib/theme.js"
-  CONTENT "if(import.meta.main!==false||!import.meta.url.endsWith('/lib/theme.js'))throw Error('nested');export {n} from '../value.js';" @ONLY)
-file(CONFIGURE OUTPUT "${module_fixture}/lib/色 #%.js"
-  CONTENT "if(termen.readTextFile(import.meta.dirname+'/配色.txt')!=='blue')throw Error('resource');export const location=import.meta;" @ONLY)
+file(CONFIGURE OUTPUT "${module_fixture}/lib/first load.lua" CONTENT "return {value=require('termen').module.load('./value.lua')}" @ONLY)
+file(CONFIGURE OUTPUT "${module_fixture}/lua/theme.lua"
+  CONTENT "local _,meta=... assert(not meta.main and meta.url:match('/lua/theme%.lua$')) return require('termen').module.load('./value.lua')" @ONLY)
+file(CONFIGURE OUTPUT "${module_fixture}/lib/色 #%.lua"
+  CONTENT "local _,meta=... assert(require('termen').fs.read_text_file(meta.dirname..'/配色.txt')=='blue') return meta" @ONLY)
 file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/script-files/entry")
-configure_file(script_files.js "${PROJECT_BINARY_DIR}/script-files/entry/init.js" COPYONLY)
+configure_file(script_files.lua "${PROJECT_BINARY_DIR}/script-files/entry/init.lua" COPYONLY)
 test_group(script_tests script_driver.c script_files_test.c module_imports.c session_script.c
   command_script.c shared_script.c timer_script.c)
-target_link_libraries(script_tests PRIVATE termole_config termole_quickjs)
+target_link_libraries(script_tests PRIVATE termole_config)
 set_tests_properties(script_files PROPERTIES WORKING_DIRECTORY "${PROJECT_BINARY_DIR}/script-files" TIMEOUT 12)
 set_tests_properties(module_imports PROPERTIES TIMEOUT 12
   WORKING_DIRECTORY "${PROJECT_BINARY_DIR}/module-test")
@@ -526,14 +641,13 @@ add_test(NAME script_diagnostics COMMAND "${CMAKE_COMMAND}" "-Dexe=$<TARGET_FILE
   -P "${CMAKE_CURRENT_SOURCE_DIR}/script_diagnostics.cmake")
 set_tests_properties(script_diagnostics PROPERTIES TIMEOUT 30
   WORKING_DIRECTORY "${PROJECT_BINARY_DIR}/script-diagnostics")
-configure_file(process-script.js.in "${PROJECT_BINARY_DIR}/process-script.js" @ONLY)
+configure_file(process-script.lua.in "${PROJECT_BINARY_DIR}/process-script.lua" @ONLY)
 # Retain duplicates of the child's pipe ends in a separate test host.
 add_library(observed_pipe OBJECT ../apps/cgui/pipe_job.c)
 target_link_libraries(observed_pipe PRIVATE termen_process termole_core)
 target_compile_definitions(observed_pipe PRIVATE gui_spawn_streams=observe_streams)
 if(WIN32 OR (UNIX AND NOT APPLE AND XVFB_RUN))
-  configure_file(stream.js.in "${PROJECT_BINARY_DIR}/stream.js" @ONLY)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/stream.toml" CONTENT "[main]\ninitial-window-size-chars='80x24'\n")
+  configure_file(stream.lua.in "${PROJECT_BINARY_DIR}/stream.lua" @ONLY)
   add_executable(process_reload_test process_reload.c)
   add_dependencies(process_reload_test termen)
   add_executable(transfer_test transfer_test.c)
@@ -587,7 +701,7 @@ endif()
 add_executable(script_abi_test script_abi_test.c)
 target_include_directories(script_abi_test PRIVATE ../src)
 target_link_libraries(script_abi_test PRIVATE termole_script)
-add_test(NAME script_abi COMMAND script_abi_test "${PROJECT_SOURCE_DIR}/examples/markdown-quote.js")
+add_test(NAME script_abi COMMAND script_abi_test "${PROJECT_SOURCE_DIR}/examples/markdown-quote.lua")
 set_tests_properties(script_abi PROPERTIES TIMEOUT 10)
 set_tests_properties(confirmation PROPERTIES TIMEOUT 10)
 set_tests_properties(tui PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 10)
@@ -605,7 +719,7 @@ if(WIN32)
   add_wmain(hosted_console hosted/console.cpp)
   add_executable(hosted_process hosted/process.cpp hosted/streams.cpp hosted/config.cpp
     hosted/windows.cpp hosted/tui.cpp hosted/spawn.cpp hosted_window.cpp)
-  target_compile_definitions(hosted_process PRIVATE SCRIPT=L"${CMAKE_CURRENT_SOURCE_DIR}/hosted_io.js")
+  target_compile_definitions(hosted_process PRIVATE SCRIPT=L"${CMAKE_CURRENT_SOURCE_DIR}/hosted_io.lua")
   target_link_libraries(hosted_process PRIVATE windows_process GTest::gtest termole_share gdi32 user32 shell32 uuid ole32)
   foreach(case io shutdown startup discovery examples settings sessions wire streams geometry atomic controller links)
     add_test(NAME hosted_${case} COMMAND hosted_process --gtest_filter=Hosted.hosted_${case})
@@ -629,7 +743,7 @@ else()
   if(TARGET process_reload_test AND XVFB_RUN AND EXISTS "/usr/bin/python3")
     add_test(NAME hosted_io COMMAND ${XVFB_RUN} -a /usr/bin/python3
       "${CMAKE_CURRENT_SOURCE_DIR}/hosted_io.py" $<TARGET_FILE:termen> $<TARGET_FILE:hosted_window>
-      $<TARGET_FILE:process_reload_test> "${PROJECT_BINARY_DIR}/stream.js" $<TARGET_FILE:login_probe>)
+      $<TARGET_FILE:process_reload_test> "${PROJECT_BINARY_DIR}/stream.lua" $<TARGET_FILE:login_probe>)
   endif()
   add_test(NAME server_ready COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/server_ready.sh"
     $<TARGET_FILE:termen>)
@@ -654,11 +768,11 @@ if(WIN32)
   add_test(NAME windows_physical_reload COMMAND windows_reload physical-reload)
   set_tests_properties(windows_reload windows_font_reload windows_physical_reload PROPERTIES TIMEOUT 12 LABELS desktop)
   set(window_dir "${PROJECT_BINARY_DIR}/window-fixtures")
-  foreach(fixture IN ITEMS window.toml visual.toml invalid.toml fail.js
-      plugins.toml plugin-exe.toml plugin-network.toml)
+  foreach(fixture IN ITEMS window.lua visual.lua invalid.lua fail.lua
+      plugins.lua plugin-exe.lua plugin-network.lua)
     configure_file("legacy/${fixture}" "${window_dir}/${fixture}" COPYONLY)
   endforeach()
-  configure_file(../examples/markdown-quote.js "${window_dir}/markdown-quote.js" COPYONLY)
+  configure_file(../examples/markdown-quote.lua "${window_dir}/markdown-quote.lua" COPYONLY)
   add_test(NAME windows_plugins COMMAND control_keys --plugins)
   add_wmain(windows_render_test windows_render_test.c)
   target_link_libraries(windows_render_test PRIVATE termole_config user32 gdi32)
@@ -670,31 +784,31 @@ if(WIN32)
   add_wmain(windows_opacity windows_opacity.c)
   target_link_libraries(windows_opacity PRIVATE gdi32 user32 dwmapi)
   add_test(NAME windows_opacity COMMAND windows_opacity $<TARGET_FILE:termen>
-    "${CMAKE_CURRENT_SOURCE_DIR}/window.toml")
+    "${CMAKE_CURRENT_SOURCE_DIR}/grid.lua")
   set_tests_properties(windows_opacity PROPERTIES TIMEOUT 25 RUN_SERIAL TRUE LABELS desktop)
   add_executable(windows_title windows_title.c)
   function(window_test name seconds config mode)
     add_test(NAME windows_${name} COMMAND windows_title $<TARGET_FILE:termen>
-      "${config}.toml" ${mode} ${ARGN})
+      "${config}.lua" ${mode} ${ARGN})
     set_tests_properties(windows_${name} PROPERTIES TIMEOUT ${seconds} LABELS desktop)
   endfunction()
   set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}")
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/default-grid.toml" CONTENT "[main]\nfont='Consolas:pixelsize=16'\npad='1x3x16x18 center'\n" @ONLY)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/mouse-wire.toml" CONTENT "[main]\nfont='Consolas:pixelsize=16'\npad='0x0'\nselection-target='none'\n" @ONLY)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/default-grid.lua" CONTENT "return { main = { font = 'Consolas:pixelsize=16', pad = '1x3x16x18 center' } }" @ONLY)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/mouse-wire.lua" CONTENT "return { main = { font = 'Consolas:pixelsize=16', pad = '0x0', selection_target = 'none' } }" @ONLY)
   window_test(mouse_wire 12 "${PROJECT_BINARY_DIR}/mouse-wire" mouse)
   window_test(default_grid 10 "${PROJECT_BINARY_DIR}/default-grid" grid)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/large-grid.toml" CONTENT "[main]\nfont='Consolas:pixelsize=36'\n" @ONLY)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/large-grid.lua" CONTENT "return { main = { font = 'Consolas:pixelsize=36' } }" @ONLY)
   window_test(large_grid 10 "${PROJECT_BINARY_DIR}/large-grid" large)
   add_test(NAME windows_oversize_grid COMMAND hosted_process --gtest_filter=Hosted.oversize_grid)
   target_link_libraries(windows_title PRIVATE termole_view)
   add_test(NAME windows_host_mouse_wire COMMAND windows_title host-mouse)
   set_tests_properties(windows_host_mouse_wire PROPERTIES TIMEOUT 12 LABELS desktop)
   window_test(client_size 10 "${fixtures}/windows_edges" client)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS windows_edges.toml)
-  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/windows_edges.toml" edge_settings)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/depth-grid.toml" CONTENT "${edge_settings}\n[tweak]\nsurface-bit-depth='10-bit'\n" @ONLY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS windows_edges.lua)
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/windows_edges.lua" edge_settings)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/depth-grid.lua" CONTENT "local c=(function()\n${edge_settings}\nend)() c.tweak={surface_bit_depth='10-bit'} return c" @ONLY)
   window_test(depth_grid 15 "${PROJECT_BINARY_DIR}/depth-grid" edges)
-  window_test(sixel 10 "${fixtures}/windows_edges" sixel "${fixtures}/sixel-window.js")
+  window_test(sixel 10 "${fixtures}/windows_edges" sixel "${fixtures}/sixel-window.lua")
   window_test(console_sixel 10 "${fixtures}/windows_edges" console-sixel)
   find_program(TERMOLE_FASTFETCH fastfetch)
   if(TERMOLE_FASTFETCH)
@@ -709,11 +823,11 @@ if(WIN32)
   foreach(mode fullscreen maximized keyboard_mode caption hidden undecorated)
     window_test(${mode} 10 "${fixtures}/window-mode" ${mode})
   endforeach()
-  window_test(script_timer 10 "${fixtures}/locked" timer "${fixtures}/window-timer.js")
-  window_test(dynamic_title 10 "${fixtures}/window" dynamic)
+  window_test(script_timer 10 "${fixtures}/locked" timer "${fixtures}/window-timer.lua")
+  window_test(dynamic_title 10 "${fixtures}/grid" dynamic)
   window_test(locked_title 10 "${fixtures}/locked" locked)
   add_test(NAME windows_cmd_quotes COMMAND windows_title $<TARGET_FILE:termen>
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmd_quotes.toml" quotes)
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmd_quotes.lua" quotes)
   set_tests_properties(windows_cmd_quotes PROPERTIES TIMEOUT 10 ENVIRONMENT "NO_COLOR=1")
   add_test(NAME windows_regex COMMAND control_keys --regex)
   add_test(NAME windows_hint COMMAND control_keys --hint)
@@ -726,16 +840,16 @@ if(WIN32)
   target_link_libraries(private_clipboard_test PRIVATE termole_view)
   add_test(NAME windows_private_clipboard COMMAND private_clipboard_test)
   set_tests_properties(windows_private_clipboard PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
-  configure_file(../examples/tui/paste.js "${PROJECT_BINARY_DIR}/osc-decision.js" COPYONLY)
-  configure_file(../examples/tui/paste.js "${window_dir}/osc-decision.js" COPYONLY)
+  configure_file(../examples/tui/paste.lua "${PROJECT_BINARY_DIR}/osc-decision.lua" COPYONLY)
+  configure_file(../examples/tui/paste.lua "${window_dir}/osc-decision.lua" COPYONLY)
   add_test(NAME windows_osc52_dialog COMMAND control_keys --osc52-dialog)
   set_tests_properties(windows_osc52 windows_osc52_dialog PROPERTIES TIMEOUT 15 LABELS desktop)
   add_test(NAME windows_ime COMMAND control_keys --ime)
   add_test(NAME windows_system_keys COMMAND control_keys --system-keys)
   set_tests_properties(windows_ime PROPERTIES TIMEOUT 12 LABELS desktop)
   find_program(TERMOLE_CLINK NAMES clink clink.cmd)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-test.toml" CONTENT "[main]\ninitial-window-size-chars='40x10'\npad='0x0'\nselection-target='primary'\n[tui]\npaste='${PROJECT_SOURCE_DIR}/examples/tui/paste.js'\n" @ONLY)
-  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-error.js" CONTENT "tty.onKey(()=>{exit(0);throw Error('cancel')})" @ONLY)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-test.lua" CONTENT "return { main = { initial_window_size_chars = '40x10', pad = '0x0', selection_target = 'primary' },\n    tui = { paste = '${PROJECT_SOURCE_DIR}/examples/tui/paste.lua' } }" @ONLY)
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/dialog-error.lua" CONTENT "local t=require('termen') t.tty.on_key(function() t.app.exit(0) error('cancel') end)" @ONLY)
   add_executable(windows_dialog windows_dialog.c)
   target_link_libraries(windows_dialog PRIVATE termole_view termole_config)
   add_test(NAME windows_dialog COMMAND windows_dialog)

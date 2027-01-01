@@ -68,14 +68,14 @@ void wait_file(const char* path) {
 
 TEST_F(Hosted,hosted_examples) {
     Server server;
-    std::ofstream("show.js")<<"stdout.write(args[0]); exit(0);";
+    std::ofstream("show.lua")<<"local t=require('termen') t.stdout.write(t.app.args()[1]) t.app.exit(0)";
     auto example=[](wstring command,string output) {
         auto p=run_command(command);
         EXPECT_EQ(p.status,0u);
         EXPECT_EQ(p.out,output);
     };
     example(app+L" cli list --server "+to_wstring(server.pid),"[]\r\n");
-    example(app+L" --pipe --js ./show.js -- --help","--help");
+    example(app+L" --pipe --lua ./show.lua -- --help","--help");
     example(server.client()+L" --pipe -- cmd.exe /d /c echo --help","--help\r\n");
 }
 
@@ -160,8 +160,8 @@ int main(int argc,char** argv) {
     }
     if (role=="startup") {
         auto exe=fs::path(path).parent_path()/L"termen.exe";
-        auto handle=_wspawnl(_P_NOWAIT,exe.c_str(),L"termen",L"-dinfo",L"--pipe",L"--script",
-                             L"gate.js",L"--",L"cmd.exe",L"/d",L"/c",L"echo unexpected>abandoned",nullptr);
+        auto handle=_wspawnl(_P_NOWAIT,exe.c_str(),L"termen",L"-dinfo",L"--pipe",L"-c",
+                             L"gate.lua",L"--",L"cmd.exe",L"/d",L"/c",L"echo unexpected>abandoned",nullptr);
         if (handle==-1) return 1;
         unique_handle child(reinterpret_cast<HANDLE>(handle));
         std::cout<<GetProcessId(child.get())<<std::endl;

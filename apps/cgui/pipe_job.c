@@ -293,6 +293,10 @@ bool process_exited(pipe_job *job)
 #endif
 }
 
+#ifndef _WIN32
+int stream_output_fd(pipe_job *job) { return job->readers[0]; }
+#endif
+
 int stream_write(pipe_job *job,const void *data,size_t size,bool notify)
 {
     if (!job->stream || job->ended || process_exited(job)) return -1;

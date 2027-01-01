@@ -5,7 +5,7 @@
 
 _Thread_local const hosted_io *hosted_mode;
 
-/* Config and startup-script entries precede --env, so the last override wins.
+/* Configuration entries precede --env, so the last override wins.
    Never change the process environment shared with other windows. */
 static bool prepare_child_environment(cli_options *options)
 {
@@ -42,7 +42,7 @@ static const char *help_topic(cli_mode mode)
     static const char *const topics[]={
         [MODE_WINDOW]="", [MODE_CLIENT]=" --client", [MODE_SERVER]=" --server",
         [MODE_RELOAD]=" reload", [MODE_CLI]=" cli",
-        [MODE_LIST]=" cli list", [MODE_INFO]=" cli info", [MODE_JS]=" --js",
+        [MODE_LIST]=" cli list", [MODE_INFO]=" cli info", [MODE_LUA]=" --lua",
         [MODE_CHECK]=" --check-config", [MODE_GUI]=" --gui"
     };
     return topics[mode];
@@ -77,7 +77,6 @@ static int prepare_window(int argc,cli_char **argv,cli_options *launch,bool auto
     if (request->term_size>sizeof options->config.child_env)
         return usage_error(topic,"--term value too long",NULL);
     options->path=request->path;
-    options->script=request->script;
     options->directory=request->directory;
     options->grid=request->grid;
     options->grid_pixels=request->grid_pixels;
@@ -87,19 +86,27 @@ static int prepare_window(int argc,cli_char **argv,cli_options *launch,bool auto
     options->borderless=request->borderless;
     if (request->window_mode==OPT_MAX) options->mode_override=START_MAXIMIZED;
     if (request->window_mode==OPT_FULL) options->mode_override=START_FULLSCREEN;
-    if (request->js) {
-        options->tui.path=request->js;
+    if (request->application) {
+        options->tui.path=request->application;
+        if (request->named_app) {
+            if (!config_find_app(request->application,options->app_path,sizeof options->app_path/sizeof *options->app_path)) {
+                app_log(APP_ERROR,"termen: cannot find Lua application\n");
+                return 2;
+            }
+            options->tui.path=options->app_path;
+        }
         options->tui.args=(const tui_char *const *)(argv+request->first);
         options->tui.count=argc-(int)request->first;
         options->tui.pipe_io=request->pipe_io;
         options->tui.pipe_error=request->pipe_error;
+        options->tui.allow_ffi=request->allow_ffi;
     }
     config_source source={.path=request->path,.checking=check_config};
 #ifdef _WIN32
     source.no_config=request->no_config;
-    if (request->gui && !check_config && !request->js) source.plugins=&options->plugins;
+    if (request->gui && !check_config && !request->application) source.plugins=&options->plugins;
 #endif
-    if (!config_prepare_options(source,request->script,request->directory,NULL,&options->config,NULL,
+    if (!config_prepare_options(source,request->directory,NULL,&options->config,NULL,
                                 check_config ? NULL : &options->host,
                                 request->overrides,request->override_count)) return check_config ? 230 : 2;
 #ifdef _WIN32
@@ -162,7 +169,7 @@ static int apply_request(int argc,cli_char **argv,cli_options *options)
         return server_client(argc,argv,request);
     }
     if (hosted_mode || request->mode==MODE_WINDOW || request->mode==MODE_CHECK ||
-        request->mode==MODE_JS || request->mode==MODE_GUI)
+        request->mode==MODE_LUA || request->mode==MODE_GUI)
         return prepare_window(argc,argv,options,automatic_color);
     if (request->mode==MODE_LIST || request->mode==MODE_INFO)
         return share_query(request->mode==MODE_LIST,request->pid,request->session_id,request->current);

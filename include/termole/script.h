@@ -21,7 +21,7 @@ typedef struct termole_script_options {
 #define TERMOLE_SCRIPT_OPTIONS_INIT \
     { sizeof(termole_script_options), TERMOLE_SCRIPT_ABI_VERSION, NULL }
 
-/* Creates an independent QuickJS context without host filesystem or process APIs. */
+/* Creates an independent LuaJIT context without host filesystem or process APIs. */
 TERMOLE_API termole_status TERMOLE_CALL
 termole_script_create(const termole_script_options* options, termole_script** out_script);
 TERMOLE_API void TERMOLE_CALL termole_script_destroy(termole_script* script);

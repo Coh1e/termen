@@ -5,10 +5,10 @@
 #include <string.h>
 #ifdef _WIN32
 #define PATH(s) L##s
-#define CHILD "process_reload_test.exe identity"
+#define CHILD "process_reload_test.exe"
 #else
 #define PATH(s) s
-#define CHILD "./process_reload_test identity"
+#define CHILD "./process_reload_test"
 #endif
 
 static int tiles(termole_vt *vt)
@@ -41,16 +41,16 @@ static int pending_alerts(void)
     const script_io io={.view=counts,.send=capture};
     const char events[]="\a\033]9;hello\a\033]133;A\a";
     int failed=1;
-    FILE *file=fopen("alerts-next.js","wb");
+    FILE *file=fopen("alerts-next.lua","wb");
     CHECK(file);
-    fputs("['bell','notification','promptStart','notificationClick'].forEach("
-          "(name,i)=>termen.on(name,()=>termen.send(String(i))));",file);
+    fputs("local t=require('termen') for i,name in ipairs({'bell','notification','promptStart','notificationClick'}) do "
+          "t.on(name,function(s) s:send(tostring(i-1)) end) end return {window={columns=80,rows=24}}",file);
     CHECK(!fclose(file));
-    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("alerts-next.js"),&cfg,&old));
+    CHECK(config_prepare_live(PATH("alerts-next.lua"),NULL,NULL,&cfg,NULL,&old));
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     termole_vt_reset_shell_events(vt,1);
     CHECK(termole_vt_feed(vt,events,sizeof events-1)==TERMOLE_CORE_OK);
-    CHECK(config_prepare_live(PATH("stream.toml"),PATH("alerts-next.js"),NULL,&cfg,&next,old,&host));
+    CHECK(config_prepare_live(PATH("alerts-next.lua"),NULL,&cfg,&next,old,&host));
     script_close(old);
     old=NULL;
     script_bind(host,&next);
@@ -76,7 +76,7 @@ done:
     script_close(old);
     script_close(host);
     if (vt) termole_vt_free(vt);
-    remove("alerts-next.js");
+    remove("alerts-next.lua");
     return failed;
 }
 
@@ -88,27 +88,30 @@ int main(int argc,char **argv)
     termole_vt *vt=NULL;
     int failed=1;
     const script_io io={0};
-    FILE *file=fopen("transfer.js","wb");
+    FILE *file=fopen("transfer.lua","wb");
     CHECK(file);
-    fputs("let id; termen.on('ready',()=>{id=termen.run('" CHILD "',{pipe:true},()=>{});});"
-          "termen.on('bell',()=>{if(termen.writeTask(id,'live',true))"
-          "termen.set('scrollback.multiplier',17);});",file);
+    fputs("local t=require('termen') local pipe "
+          "t.on('ready',function() pipe=t.process.open({'" CHILD "','identity'}, {}, function() end) end) "
+          "t.on('bell',function() if pipe:write('live',true) then t.set('scrollback.multiplier',17) end end) "
+          "return {}",file);
     CHECK(!fclose(file));
-    file=fopen("transfer.toml","wb");
+    file=fopen("transfer-base.lua","wb");
     CHECK(file);
-    fputs("[tweak]\nsixel=false\n",file);
+    fputs("return { tweak = { sixel = false } }",file);
     CHECK(!fclose(file));
-    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("transfer.js"),&cfg,&host));
+    CHECK(config_prepare_live(PATH("transfer.lua"),NULL,NULL,&cfg,NULL,&host));
     script_bind(host,&cfg);
-    CHECK(config_prepare_live(PATH("transfer.toml"),NULL,NULL,&cfg,&next,host,&replacement));
-    CHECK(!replacement && next.disable_sixel);
+    CHECK(config_prepare_live(PATH("transfer-base.lua"),NULL,&cfg,&next,host,&replacement));
+    CHECK(replacement && next.disable_sixel);
+    script_close(replacement);
+    replacement=NULL;
     next=cfg;
     CHECK(script_queue(host,"ready",40,10));
     script_tick(host,&io);
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     CHECK(termole_vt_resize_grid(vt,40,10,8,16)==TERMOLE_CORE_OK);
     termole_document_state state={0};
-    CHECK(config_read_text("[colors]\nalpha=0.75\n",&next));
+    CHECK(config_lua_text("return { colors = { alpha = 0.75 } }",&next));
     vt_configure_graphics(vt,config_graphics(&next),0);
     CHECK(termole_vt_feed(vt,"\033[#P",4)==TERMOLE_CORE_OK);
     vt_configure_graphics(vt,config_graphics(&cfg),0);
@@ -122,9 +125,9 @@ int main(int argc,char **argv)
        a dropped first image or an interrupted second DCS is observable. */
     const char start[]="\033[?8452h\033P7q#2!6~\033\\\033P7q#2!6";
     CHECK(termole_vt_feed(vt,start,sizeof start-1)==TERMOLE_CORE_OK);
-    CHECK(!config_prepare_live(PATH("transfer.toml"),PATH("transfer.js"),NULL,&cfg,&next,host,&replacement));
+    CHECK(!config_prepare_live(PATH("transfer.lua"),NULL,&cfg,&next,host,&replacement));
     CHECK(!replacement && !next.disable_sixel && tiles(vt)==1);
-    CHECK(!config_prepare_live(PATH("transfer.toml"),NULL,NULL,&cfg,&next,host,&replacement));
+    CHECK(!config_prepare_live(PATH("transfer-base.lua"),NULL,&cfg,&next,host,&replacement));
     CHECK(!replacement && !next.disable_sixel && tiles(vt)==1);
     CHECK(termole_vt_feed(vt,"~\033\\",3)==TERMOLE_CORE_OK && tiles(vt)==2);
     CHECK(script_queue(host,"bell",40,10));
@@ -135,7 +138,7 @@ done:
     script_close(replacement);
     script_close(host);
     if (vt) termole_vt_free(vt);
-    remove("transfer.js");
-    remove("transfer.toml");
+    remove("transfer.lua");
+    remove("transfer-base.lua");
     return failed;
 }

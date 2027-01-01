@@ -44,17 +44,14 @@ static const struct {
     const wchar_t *title;
     COLORREF background;
 } steps[] = {
-    {"[cursor]\nstyle='beam'\nblink=true\nblink-rate=300\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termen.Start'\ntitle='Start'\nfont-size-adjustment='6px'\nword-delimiters=\"/'\"\ninitial-window-size-chars='80x24'\n[scrollback]\nlines=2\nindicator-format='percentage'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[colors]\nflash='ff8800'\nflash-alpha=1\nbackground='282c34'\ncursor='282c34 ffffff'\nregular1='e06c75'\n"
-     "[colors-light]\nbackground='f7f4ed'\nregular1='286845'\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[windows_reload.exe pipe-sink 0] F1'\npipe-scrollback=['[windows_reload.exe pipe-sink 0] F12','[windows_reload.exe pipe-sink 1] F2']\npipe-selected='[windows_reload.exe pipe-sink 2] F3'\npipe-command-output='[windows_reload.exe pipe-sink 3] F4'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-scrollback='[windows_reload.exe pipe-sink 4] Control+BTN_EXTRA'\npipe-selected=['[windows_reload.exe pipe-sink 0] BTN_EXTRA','[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2']\n[text-bindings]\n'中文\\x00\\x1b[A'='Control+Shift+F7 Alt+K'",
+    {"local c={ cursor = { style = 'beam', blink = true, blink_rate = 300, unfocused_style = 'unchanged', beam_thickness = '1px' }, main = { pad = '0x0', app_id = 'Termen.Start', title = 'Start', font_size_adjustment = '6px', word_delimiters = '/\\'', initial_window_size_chars = '80x24' }, scrollback = { lines = 2, indicator_format = 'percentage' }, mouse = { hide_when_typing = true, alternate_scroll_mode = false }, colors = { flash = 'ff8800', flash_alpha = 1, background = '282c34', cursor = '282c34 ffffff', regular1 = 'e06c75' }, colors_light = { background = 'f7f4ed', regular1 = '286845' }, environment = { TERMOLE_PIPE_CHECK = '中文=ok' }, key_bindings = { pipe_visible = '[windows_reload.exe pipe-sink 0] F1', pipe_scrollback = { '[windows_reload.exe pipe-sink 0] F12', '[windows_reload.exe pipe-sink 1] F2' }, pipe_selected = '[windows_reload.exe pipe-sink 2] F3', pipe_command_output = '[windows_reload.exe pipe-sink 3] F4', color_theme_toggle = 'F8 Control+Shift+t', reload_config = 'Control+Shift+F6', noop = 'Control+Shift+F5' }, mouse_bindings = { pipe_scrollback = '[windows_reload.exe pipe-sink 4] Control+BTN_EXTRA', pipe_selected = { '[windows_reload.exe pipe-sink 0] BTN_EXTRA', '[windows_reload.exe pipe-sink 2] Control+BTN_SIDE-2' } }, text_bindings = { ['中文\\\\x00\\\\x1b[A'] = 'Control+Shift+F7 Alt+K' } }",
      L"WheelReady", RGB(40,44,52)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\n[main]\npad='0x0'\napp-id='Termen.After'\ntitle='After'\nword-delimiters=''\nlocked-title=true\nfont='Consolas:pixelsize=32'\n"
-     "[mouse]\nalternate-scroll-mode=true\n[scrollback]\nmultiplier=1.5\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'\nregular1='b02c49'\nselection-background='5a6374'",
+    {"local c={ cursor = { style = 'beam', beam_thickness = '1px' }, main = { pad = '0x0', app_id = 'Termen.After', title = 'After', word_delimiters = '', locked_title = true, font = 'Consolas:pixelsize=32' }, mouse = { alternate_scroll_mode = true }, scrollback = { multiplier = 1.5 }, colors_light = { background = '123456', cursor = '000000 ffffff', regular1 = 'b02c49', selection_background = '5a6374' } }",
      L"After", RGB(18,52,86)},
-    {"[main]\npad='0x0'\ntitle='Broken'\nlocked-title=true\n[mouse]\nalternate-scroll-mode=false\n"
-     "[colors]\nbackground='ff0000'\n[scrollback]\nmultiplier=nan", L"After", RGB(18,52,86)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='hollow'\n[main]\npad='0x0'\ntitle='Zero'\nresize-keep-grid=false\nlocked-title=true\n[scrollback]\nmultiplier=0\n[colors-light]\nbackground='345678'\ncursor='000000 ffffff'",
+    {"local c={ main = { pad = '0x0', title = 'Broken', locked_title = true }, mouse = { alternate_scroll_mode = false }, colors = { background = 'ff0000' }, scrollback = { multiplier = 0/0 } }", L"After", RGB(18,52,86)},
+    {"local c={ cursor = { style = 'beam', beam_thickness = '1px', unfocused_style = 'hollow' }, main = { pad = '0x0', title = 'Zero', resize_keep_grid = false, locked_title = true }, scrollback = { multiplier = 0 }, colors_light = { background = '345678', cursor = '000000 ffffff' } }",
      L"Zero", RGB(52,86,120)},
-    {"[cursor]\nstyle='beam'\nbeam-thickness='1px'\nunfocused-style='none'\n[main]\npad='0x0'\ntitle='Final'\nlocked-title=true\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[colors-light]\nbackground='654321'\ncursor='000000 ffffff'",
+    {"local c={ cursor = { style = 'beam', beam_thickness = '1px', unfocused_style = 'none' }, main = { pad = '0x0', title = 'Final', locked_title = true, resize_keep_grid = false, font_size_adjustment = '8px' }, scrollback = { multiplier = 2 }, colors_light = { background = '654321', cursor = '000000 ffffff' } }",
      L"Final", RGB(101,67,33)}
 };
 
@@ -275,8 +272,8 @@ static int tray_lifetime(void)
     tray_event(&tray,NULL,tray.id,NIN_BALLOONHIDE);
     ok=ok && !tray.shown;
     static startup_config cfg,next;
-    const char *same="[desktop-notifications]\ncommand='helper show'\n[environment]\nCHANNEL='first'";
-    if (!config_read_text(same,&cfg) || !config_read_text(same,&next)) return 0;
+    const char *same="return {desktop_notifications={command='helper show'}, environment={CHANNEL='first'}}";
+    if (!config_lua_text(same,&cfg) || !config_lua_text(same,&next)) return 0;
     tray.config=&cfg;
     tray.shown=tray.helper.active=true;
     tray.helper.reply=(notice_reply){.id=42,.has_id=true};
@@ -287,7 +284,7 @@ static int tray_lifetime(void)
     ok=ok && !tray.shown && !tray.helper.reply.has_id;
     tray.shown=tray.helper.active=true;
     tray.helper.reply=(notice_reply){.id=43,.has_id=true};
-    if (!config_read_text("[desktop-notifications]\ncommand='helper show'\n[environment]\nCHANNEL='second'",&next)) return 0;
+    if (!config_lua_text("return {desktop_notifications={command='helper show'}, environment={CHANNEL='second'}}",&next)) return 0;
     tray_reconfigure(&tray,&next);
     ok=ok && !tray.shown && !tray.helper.reply.has_id;
     tray.shown=tray.helper.active=true;
@@ -319,12 +316,26 @@ static int save(void)
 {
     FILE *f = _wfopen(path,L"wb");
     if (!f) return 0;
-    int ok=stage || fprintf(f,"[bell]\nsystem=false\nvisual=true\ncommand-focused=true\n"
-        "command='\"%s\" bell-probe %s \"two words\"'\n[desktop-notifications]\ninhibit-when-focused=false\n",bell_exe,bell_name)>0;
+    int ok=fputs(steps[stage].settings,f)>=0;
+    if (!stage) ok=ok && fprintf(f," c.bell={system=false,visual=true,command_focused=true,"
+        "command=[=[\"%s\" bell-probe %s \"two words\"]=]} c.desktop_notifications={inhibit_when_focused=false} ",bell_exe,bell_name)>0;
     if (!stage && !getenv("TERMOLE_TEST_OSC_OVERLAYS"))
-        ok=ok && fputs("[colors-dark]\nscrollback-indicator='ffffff ff00ff'\n"
-                     "search-box-match='102030 405060'\njump-labels='282c34 f6c982'\n",f)>=0;
-    ok=ok && fputs(steps[stage].settings,f)>=0;
+        ok=ok && fputs(" c.colors_dark={scrollback_indicator='ffffff ff00ff',"
+                     "search_box_match='102030 405060',jump_labels='282c34 f6c982'} ",f)>=0;
+    ok=ok && fputs(" local t=require('termen') local started,ended,bell,notice,joined,clicks=false,false,false,false,false,0 "
+        "t.on('notificationClick',function(s,e) if e.title=='build' and e.body=='中文' and e.cols>0 and e.rows>0 then clicks=clicks+1 end end) "
+        "t.on('commandStart',function(s,e) started=e.command=='echo ok' end) "
+        "t.on('commandEnd',function(s,e) ended=started and e.exit_code==-9 and e.error==nil end) "
+        "t.on('bell',function() bell=true end) "
+        "t.on('notification',function(s,e) if e.title=='job' then notice=e.body=='done' s:send('Y') "
+        "elseif e.title=='suppressed' then s:send('X') "
+        "else joined=notice and e.title=='build' and e.app_name=='工具' and e.body=='中文' end end) "
+        "t.command.create('test.input',function() t.session.current():send(not ended and '!' or not bell and 'B' "
+        "or not notice and 'N' or not joined and 'K' or clicks~=1 and 'C' or 'J') end) "
+        "t.keymap.set('Shift+Control+j','test.input') "
+        "t.on('reload',function(s,e) s:select_block(10,0,8,0) local selected=s:selection() s:select() "
+        "if e.type=='reload' and e.cols>0 and e.rows>0 and selected=='dir' and s:text():find('dir/file:abc',1,true) "
+        "and s:selection()==nil then s:send(s:text('output')) else s:send('!') end end) return c",f)>=0;
     return !fclose(f) && ok;
 }
 
@@ -1128,9 +1139,9 @@ static bool font_file(int size)
     FILE *file=_wfopen(path,L"wb");
     if (!file) return false;
     bool points=physical_test && size==18;
-    int n=fprintf(file,"[main]\npad='0x0'\ndpi-aware=%s\nfont='TermenMissingFont:pixelsize=16, Consolas:%s=%d'\n"
-        "app-id='Termen.AfterReload'\nresize-keep-grid=false\nresize-delay-ms=0\n"
-        "font-size-adjustment='2px'\ninitial-window-size-pixels='480x720'\n",
+    int n=fprintf(file,"return {pad='0x0',dpi_aware=%s,font='TermenMissingFont:pixelsize=16, Consolas:%s=%d',"
+        "app_id='Termen.AfterReload',resize_keep_grid=false,resize_delay_ms=0,"
+        "font_size_adjustment='2px',initial_window_size_pixels='480x720'}",
         physical_test && !points ? "false" : "true",points ? "size" : "pixelsize",points ? 12 : size);
     return !fclose(file) && n>0;
 }
@@ -1218,9 +1229,9 @@ int main(int argc, char **argv)
         char name[96];
         wchar_t expected[MAX_PATH];
         if (!GetEnvironmentVariableW(L"TERMOLE_TEST_CONFIG",expected,MAX_PATH) ||
-            !args || count!=7 || wcscmp(args[2],expected) || !wcschr(args[2],L' ') ||
-            wcscmp(args[3],L"--script") || wcscmp(args[5],L"-D") ||
-            wcscmp(args[6],L"C:\\") || !GetEnvironmentVariableA("TERMOLE_TEST_NEW",name,sizeof name)) return 95;
+            !args || count!=5 || wcscmp(args[2],expected) || !wcschr(args[2],L' ') ||
+            wcscmp(args[3],L"-D") ||
+            wcscmp(args[4],L"C:\\") || !GetEnvironmentVariableA("TERMOLE_TEST_NEW",name,sizeof name)) return 95;
         LocalFree(args);
         HANDLE ready=OpenSemaphoreA(SEMAPHORE_MODIFY_STATE,FALSE,name);
         if (!ready) return 96;
@@ -1253,7 +1264,7 @@ int main(int argc, char **argv)
         options.session.arguments=child_args;
         options.session.argument_count=1;
         int result=1;
-        if (font_file(18) && config_prepare_live(path,NULL,NULL,NULL,&settings.config,NULL,&settings.host) &&
+        if (font_file(18) && config_prepare_live(path,NULL,NULL,&settings.config,NULL,&settings.host) &&
             GetKeyboardState(saved)) {
             options.font=L"TermenMissingFont,Consolas";
             options.font_size=settings.config.pixels;
@@ -1283,27 +1294,6 @@ int main(int argc, char **argv)
     options.session.arguments=args;
     options.session.argument_count=1;
     int result=3;
-    wchar_t script_path[MAX_PATH];
-    if (!GetTempFileNameW(dir,L"tjs",0,script_path)) return 4;
-    FILE *script=_wfopen(script_path,L"wb");
-    if (!script) return 5;
-    fputs("let started=false,ended=false,bell=false,notice=false,joined=false,clicks=0;"
-        "termen.on('notificationClick',e=>{if(e.title==='build'&&e.body==='中文'&&e.cols>0&&e.rows>0)++clicks});"
-        "termen.on('commandStart',e=>{started=e.command==='echo ok'});"
-        "termen.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
-        "termen.on('bell',()=>{bell=true});"
-        "termen.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termen.send('Y')}"
-        "else if(e.title==='suppressed')termen.send('X');"
-        "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
-        "termen.registerCommand('test.input',()=>termen.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':clicks!==1?'C':'J'));"
-          "termen.bind('Shift+Control+j',()=>termen.executeCommand('test.input'));"
-          "termen.on('reload',e=>{termen.selectBlock(10,0,8,0);"
-          "const selected=termen.text('selected');termen.select();"
-          "if(e.type==='reload' && e.cols>0 && e.rows>0 && selected==='dir' && "
-          "termen.text().includes('dir/file:abc') && termen.text('selected')===null)"
-          "termen.send(termen.text('command-output'));else termen.send('!');});",script);
-    fclose(script);
-    settings.script=script_path;
     if (!WideCharToMultiByte(CP_UTF8,0,exe,-1,bell_exe,sizeof bell_exe,NULL,NULL)) return 6;
     snprintf(bell_name,sizeof bell_name,"TermenBellProbe-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE signal=CreateSemaphoreA(NULL,0,8,bell_name);
@@ -1316,7 +1306,7 @@ int main(int argc, char **argv)
     snprintf(spawn_name,sizeof spawn_name,"TermenSpawn-%lu",(unsigned long)GetCurrentProcessId());
     HANDLE spawned=CreateSemaphoreA(NULL,0,8,spawn_name);
     if (!spawned || GetLastError()==ERROR_ALREADY_EXISTS || !SetEnvironmentVariableA("TERMOLE_TEST_NEW",spawn_name)) return 94;
-    if (save() && config_prepare_live(path,script_path,NULL,NULL,&settings.config,NULL,&settings.host) && GetKeyboardState(saved)) {
+    if (save() && config_prepare_live(path,NULL,NULL,&settings.config,NULL,&settings.host) && GetKeyboardState(saved)) {
         UINT_PTR timer=SetTimer(NULL,0,80,tick);
         if (timer) {
             result=termole_cgui_run(GetModuleHandleW(NULL),&settings,&options,SW_HIDE);
@@ -1343,7 +1333,6 @@ int main(int argc, char **argv)
         failed=1;
     }
     script_close(settings.host);
-    DeleteFileW(script_path);
     DeleteFileW(path);
     fprintf(stderr,"Windows reload stage=%d exit=%d failed=%d\n",stage,result,failed);
     return result || failed || stage != ARRAYSIZE(steps);

@@ -2,12 +2,12 @@
 #define _GNU_SOURCE
 #endif
 #define _POSIX_C_SOURCE 200809L
+#include "tui_ipc.h"
 #include "common/diagnostic.h"
 #include "common/render_trace.h"
 #include "platform/posix_view.h"
 #include "cli.h"
 #include "terminal_spawn.h"
-#include "invocation.h"
 #include "posix_script.h"
 #include "desktop.h"
 #include "gui/software.h"
@@ -992,13 +992,14 @@ static int window_entry(int argc, char **argv)
     bool urgent=false,mapped=false;
     bool focused = false, dirty = true, ime_disabled = false;
     if (!v || !posix_set_word_delimiters(v,config_word_delimiters(&options.config)) || (!hosted_mode && !share_listen())) goto done;
-    reload_attach(&transaction,options.path || options.script || options.config.file_loaded || options.config.override_count);
+    reload_attach(&transaction,options.path || options.config.file_loaded || options.config.override_count);
     script_bind(options.host,&options.config);
     posix_emit(options.host,v,"ready",cols,rows);
     app_log(APP_INFO,"termen: %s started\n",invocation.request->pipe_io ? "pipe" : "terminal");
     if (hosted_mode && hosted_mode->detach_ready) hosted_mode->detach_ready(hosted_mode->context);
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
-    struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0}};
+    struct pollfd events[] = {{ConnectionNumber(d), POLLIN, 0}, {posix_output_fd(v), POLLIN, 0},
+                              {-1, POLLIN, 0}, {-1, POLLIN, 0}};
     while (v) {
         if (!owner_alive(invocation.request->pipe_io, caller)) break;
         for (int i=0;i<transfer_count;++i)
@@ -1446,7 +1447,7 @@ static int window_entry(int argc, char **argv)
             }
             if (reload_requested) {
                 script_host *replacement=NULL;
-                if (!settings && !config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) {
+                if (!settings && !config_prepare_live(options.path,options.directory,&options.config,&next,options.host,&replacement)) {
                     if (remote) { reload_vote(&transaction,false); reload_done(&transaction,false); }
                     continue;
                 }
@@ -1870,7 +1871,9 @@ static int window_entry(int argc, char **argv)
         }
         uint64_t wait=posix_render_wait(v);
         struct timespec delay={0,(long)(wait*100)};
-        int ready=wait && wait<(uint64_t)timeout*10000 ? ppoll(events,2,&delay,NULL) : poll(events,2,timeout);
+        events[2].fd=posix_app_fd(v,false);
+        events[3].fd=posix_app_fd(v,true);
+        int ready=wait && wait<(uint64_t)timeout*10000 ? ppoll(events,4,&delay,NULL) : poll(events,4,timeout);
         if (ready>0 && (events[1].revents & POLLIN)) {
             uint64_t count;
             ssize_t drained = read(events[1].fd, &count, sizeof count);
@@ -1935,6 +1938,8 @@ int hosted_window(int argc,cli_char **argv,const hosted_io *io)
 
 int main(int argc,char **argv)
 {
+    int worker_status;
+    if (tui_entry(argc,argv,&worker_status)) return worker_status;
     if (!XInitThreads()) return 1;
     saved_handler=XSetErrorHandler(selection_error);
     setlocale(LC_CTYPE,"");

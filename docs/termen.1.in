@@ -1,6 +1,6 @@
 .TH TERMEN 1 "" "Termen @PROJECT_VERSION@" "User Commands"
 .SH NAME
-termen \- run a shell, program or JavaScript application in a terminal window
+termen \- run a shell, program or terminal application in a window
 .SH SYNOPSIS
 .B termen
 .RI [ OPTION ]...
@@ -9,7 +9,7 @@ termen \- run a shell, program or JavaScript application in a terminal window
 .br
 .B termen
 .RI [ OPTION ]...
-.B \-\-js
+.B \-\-lua
 .I FILE
 .RB [ \-\-
 .IR ARG ...]
@@ -31,7 +31,7 @@ termen \- run a shell, program or JavaScript application in a terminal window
 .B termen \-\-client
 .I PID
 .RI [ OPTION ]...
-.B \-\-js
+.B \-\-lua
 .I FILE
 .RB [ \-\-
 .IR ARG ...]
@@ -89,7 +89,7 @@ Only log color takes an optional argument.
 A required value consumes the next word, even if that word is
 .BR \-\-help .
 One exception is a final
-.BR "\-\-js \-\-help" .
+.BR "\-\-lua \-\-help" .
 It prints script help locally, even after
 .BR "\-\-client PID" .
 Use
@@ -106,7 +106,7 @@ The server accepts \-p. A client accepts program, window,
 stream and configuration options as well as \-N and \-E, but cannot
 itself share a hosted window. Windows placement
 options apply to independent windows and do not change exit behavior.
-With \-\-pipe they require \-\-gui. They cannot be used with \-\-js or
+With \-\-pipe they require \-\-gui. They cannot be used with \-\-lua or
 \-\-check\-config. On macOS the server can answer
 metadata queries but does not host client windows.
 @man_options@
@@ -149,8 +149,8 @@ Use \-\-no\-wait for a program that must outlive its client.
 The server owns the window even after a detached client exits.
 Stopping the server ends all its hosted sessions.
 .SS "Paths and environment"
-The client resolves explicit working directories, configuration paths,
-startup scripts and JavaScript application paths relative to its own
+The client resolves explicit working directories, configuration paths and
+Lua application paths relative to its own
 directory. Without a configured directory, the session starts in the
 client's directory.
 .PP
@@ -158,37 +158,38 @@ By default a hosted program uses the server's environment.
 With \-\-client\-environment the client's environment replaces that base.
 Server-only variables are not merged into the snapshot.
 Termen still prepares the terminal environment and applies configuration,
-script changes and explicit \-\-env assignments.
+configuration changes and explicit \-\-env assignments.
 .SH STANDARD STREAMS
 Normally the child reads from and writes to the terminal.
 With \-\-pipe, the caller supplies standard input and receives standard
 output. Standard error remains in the window unless \-\-stderr is also set.
-A program or JavaScript file is required. The window is still graphical.
+Specify a program or a terminal application. The window is still graphical.
 .PP
-For a JavaScript application, writes to the forwarded streams go to the
-caller. Arguments after the script separator are available in the
-.B args
-array. To run a file named \-\-help, spell its path ./\-\-help.
-A startup script supplied with \-\-script has a different role:
-it prepares a window's configuration.
+In Lua, use termen.stdin.on_data and termen.stdin.on_end for input.
+Use termen.tty.write for the display and termen.stdout.write for the result.
+The first application argument is termen.app.args()[1].
+.PP
+For a Lua application, writes to the forwarded streams go to the
+caller. Arguments after the script separator are available from
+.BR termen.app.args() . To run a file named \-\-help, spell its path ./\-\-help.
 .PP
 The end of the input stream is distinct from the death of the calling
 process. When the pipe caller disappears, Termen stops the associated task.
 .SH CONFIGURATION
-Use \-c to select a specific TOML file. Otherwise Termen searches the
+Use \-c to select a Lua file. Otherwise Termen searches the
 locations below, falling back to built-in settings if no file exists.
 An invalid file is an error.
 .PP
-Termen loads settings, runs the startup script, applies repeated \-o
+Termen evaluates init.lua, applies repeated \-o
 overrides in order and applies dedicated options such as \-D.
 For a child variable, an explicit \-\-env assignment wins over a value
-set by the startup script. A configuration check runs startup code,
+set by init.lua. A configuration check evaluates Lua,
 but rejects external process creation. Use only scripts you trust.
 .PP
 A check with \-C validates the terminal type, directory, title, application
 identity and either grid or pixel dimensions. It creates no window.
 Window state flags such as \-m and \-F have no visible effect during a check.
-Omit the program, \-\-pipe, \-\-js, \-\-env, \-\-hold and \-\-share.
+Omit the program, \-\-pipe, \-\-lua, \-\-env, \-\-hold and \-\-share.
 An invalid value of a setting can fail before a window is requested.
 .PP
 On Windows, choose a file with \-\-config and put window settings in
@@ -221,23 +222,26 @@ A nonempty value disables automatic diagnostic color.
 .B DISPLAY
 X11 display for Linux windows, including pipe mode.
 .SH FILES
-Search order for default settings:
+Termen checks each directory for init.lua.
+It uses the first file it finds.
 .IP 1. 4
-.I termen/termen.toml
+.I termen
 under the configuration base, normally
-.IR ~/.config/termen/termen.toml .
+.IR ~/.config/termen .
 .IP 2.
-.I %APPDATA%\eTermen\etermen.toml
+.I %APPDATA%\eTermen
 on Windows.
 .PP
-Older termole files are not discovered. Copy a compatible file to a location
-above or specify its path with
-.BR \-\-config .
+Convert older settings to a Lua table in init.lua.
+See
+.BR termen.lua (5)
+and
+.BR termen\-script (7).
 .SH SIGNALS
 Closing an ordinary Linux terminal sends SIGHUP to the foreground and
 terminal process groups. After 30 seconds Termen escalates to SIGTERM
 and, after another 30 seconds, to SIGKILL if necessary.
-This graceful shutdown sequence does not apply to pipe or JavaScript windows.
+This graceful shutdown sequence does not apply to pipe or Lua windows.
 On POSIX systems SIGINT and SIGTERM request server shutdown.
 .SH EXIT STATUS
 For a waiting caller, a completed program's exit status can coincide
@@ -308,7 +312,7 @@ For inspection, start a separate shared window with a readable
 configuration file. Inside its shell, run the second command:
 .PP
 .nf
-termen \-\-share \-c ./termen.toml \-\- sh
+termen \-\-share \-c ./init.lua \-\- sh
 termen cli info \-\-current
 .fi
 .PP
@@ -321,15 +325,17 @@ termen cli info \-\-server 5678 \-\-id ID
 termen reload 5678
 .fi
 .PP
-Run a QuickJS application with a literal option as its first argument.
-For example, save the following line in show.js:
+Run a LuaJIT application with a literal option as its first argument.
+Save this example in show.lua.
 .PP
 .nf
-stdout.write(args[0]); exit(0);
+local t = require("termen")
+t.stdout.write(t.app.args()[1])
+t.app.exit(0)
 .fi
 .PP
 .nf
-termen \-\-pipe \-\-js ./show.js \-\- \-\-help
+termen \-\-pipe \-\-lua ./show.lua \-\- \-\-help
 .fi
 .SH CAVEATS
 An environment snapshot may include passwords, access tokens and private
@@ -348,7 +354,7 @@ https://github.com/Coh1e/termen/issues
 Copyright (C) 2026 Termole contributors. MIT license.
 Run termen \-\-licenses for full terms and third party notices.
 .SH SEE ALSO
-.BR termen.toml (5),
+.BR termen.lua (5),
 .BR termen\-script (7),
 .BR env (1),
 .BR sh (1),

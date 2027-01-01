@@ -9,7 +9,7 @@
 #endif
 #include "check.h"
 static int sends;
-static char diagnostic[256];
+static char diagnostic[4096];
 static void record(void *unused,const char *data,size_t size)
 {
     (void)unused;
@@ -41,21 +41,22 @@ int timer_script(int argc,char **argv)
     startup_config cfg={0},next;
     cfg.scroll_multiplier=3;
     script_host *host=NULL,*candidate=NULL;
-    const script_io io={.send=capture};
-    CHECK(script_load_peer(NULL,PATH("timer-script.js"),&cfg,&host));
+    script_window endpoint={0};
+    const script_io io={.send=capture,.window=&endpoint,.hosted=true};
+    CHECK(config_prepare_live(PATH("timer-script.lua"),NULL,NULL,&cfg,NULL,&host));
     static const char env[]="TEST.name=中文\0TERM=original";
     CHECK(cfg.child_env_count==2 && !memcmp(cfg.child_env,env,sizeof env));
     CHECK(cfg.style.beam==1 && !cfg.style.beam_points);
     script_bind(host,&cfg);
     app_log_route(record,NULL);
-    CHECK(!script_load_peer(host,PATH("rejected-script.js"),&cfg,&candidate) && !candidate);
-    CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation: candidate failure\n"));
+    CHECK(!config_prepare_live(PATH("rejected-script.lua"),NULL,NULL,&cfg,host,&candidate) && !candidate);
+    CHECK(strstr(diagnostic,"candidate failure"));
     diagnostic[0]=0;
-    CHECK(!config_prepare_live(PATH("locked.toml"),PATH("rejected-script.js"),NULL,&cfg,&next,host,&candidate));
-    CHECK(!candidate && !strcmp(diagnostic,"termen: reload failed (ScriptEvaluation: candidate failure)\n"));
+    CHECK(!config_prepare_live(PATH("rejected-script.lua"),NULL,&cfg,&next,host,&candidate));
+    CHECK(!candidate && strstr(diagnostic,"candidate failure"));
     script_host *peer=NULL;
     startup_config peer_cfg={0};
-    CHECK(script_load_peer(host,PATH("shared-script.js"),&peer_cfg,&peer));
+    CHECK(config_prepare_live(PATH("shared-script.lua"),NULL,NULL,&peer_cfg,host,&peer));
     script_bind(peer,&peer_cfg);
     CHECK(script_queue(peer,"ready",80,24));
     script_tick(peer,&io);
@@ -66,10 +67,10 @@ int timer_script(int argc,char **argv)
         CHECK(script_wait(host,5000)==0);
         diagnostic[0]=0;
         script_tick(host,&io);
-        if (i==1) CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation\n"));
-        if (i==2) CHECK(!strcmp(diagnostic,"termen: ScriptEvaluation: detached callback\n"));
+        if (i==1) CHECK(strstr(diagnostic,"Lua error"));
+        if (i==2) CHECK(strstr(diagnostic,"detached callback"));
         if (i==3) CHECK(!*diagnostic);
-        if (i==4 || i==5) CHECK(!strcmp(diagnostic,"termen: script callback failed (ScriptTimeout)\n"));
+        if (i==4 || i==5) CHECK(strstr(diagnostic,"timed out"));
         if (i==5) app_log_route(NULL,NULL);
         enum script_update update=script_take(host,&next);
         CHECK(!sends);
@@ -138,13 +139,17 @@ int timer_script(int argc,char **argv)
     script_tick(peer,&io);
     CHECK(script_take(peer,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==7);
     script_close(peer);
+    script_clear_server(0);
+    script_window_close(&endpoint);
     int copies=0;
     script_window window={.clipboard_context=&copies,.clipboard_write=copy_text};
     script_io clip={.visible=true,.window=&window,.send=capture};
     sends=0;
-    CHECK(script_load_peer(NULL,PATH("clipboard-script.js"),&cfg,&host));
+    CHECK(config_prepare_live(PATH("clipboard-script.lua"),NULL,NULL,&cfg,NULL,&host));
     script_bind(host,&cfg);
     CHECK(script_queue(host,"ready",80,24));
+    script_tick(host,&clip);
+    CHECK(copies==1 && sends==2);
     script_tick(host,&clip);
     CHECK(copies==2 && sends==2 && window.readback.state==CLIP_REQUEST);
     static const char copied[]="中文 🦀\r\nsecond";

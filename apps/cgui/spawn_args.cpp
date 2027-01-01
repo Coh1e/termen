@@ -22,7 +22,6 @@ std::vector<NativeText> arguments(const spawn_settings& settings)
         }
     };
     pair("--config",settings.config);
-    pair("--script",settings.script);
     pair("-D",settings.directory);
     pair(settings.pixels ? "-w" : "-W",settings.grid);
     if (settings.fullscreen) flag("-F");

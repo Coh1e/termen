@@ -598,13 +598,13 @@ static int wheel_probe(Display *d, Window win)
     XSendEvent(d,win,False,KeyReleaseMask,&toggle);
     XFlush(d);
     const char *settings[] = {NULL,
-        "[scrollback]\nmultiplier=1.5\n[mouse]\nalternate-scroll-mode=true\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
-        "[scrollback]\nmultiplier=nan\n[mouse]\nalternate-scroll-mode=false",
-        "[scrollback]\nmultiplier=0\n[cursor]\nunfocused-style='hollow'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'",
-        "[main]\nresize-keep-grid=false\nfont-size-adjustment='8px'\n[scrollback]\nmultiplier=2\n[cursor]\nunfocused-style='none'\n[colors-light]\nbackground='123456'\ncursor='000000 ffffff'"};
+        "require('termen').module.load('./app.lua') return { scrollback = { multiplier = 1.5 }, mouse = { alternate_scroll_mode = true }, colors_light = { background = '123456', cursor = '000000 ffffff' } }",
+        "require('termen').module.load('./app.lua') return { scrollback = { multiplier = 0/0 }, mouse = { alternate_scroll_mode = false } }",
+        "require('termen').module.load('./app.lua') return { scrollback = { multiplier = 0 }, cursor = { unfocused_style = 'hollow' }, colors_light = { background = '123456', cursor = '000000 ffffff' } }",
+        "require('termen').module.load('./app.lua') return { main = { resize_keep_grid = false, font_size_adjustment = '8px' }, scrollback = { multiplier = 2 }, cursor = { unfocused_style = 'none' }, colors_light = { background = '123456', cursor = '000000 ffffff' } }"};
     const char *expected[] = {"\033[?997;2n.","\033[A.","\033[A\033[A.","Q.","Q\033[A\033[A."};
     for (int i = 0; i < 5; ++i) {
-        if (i && (!save("wheel.toml",settings[i]) || !reload(d,win,i==1 ? XK_F6 : XK_F5))) return 18;
+        if (i && (!save("wheel.lua",settings[i]) || !reload(d,win,i==1 ? XK_F6 : XK_F5))) return 18;
         if (i<=1) {
             int painted=0;
             XFlush(d);
@@ -677,10 +677,9 @@ static int wait_class(Display *d,Window win,const char *expected)
 static int dpi_config(int stage)
 {
     char config[320];
-    snprintf(config,sizeof config,"[main]\ntitle='DPI%d'\nfont='DejaVu Sans Mono:%s'\n"
-        "dpi-aware=%s\npad='4x3'\ninitial-window-size-chars='40x12'\n",
+    snprintf(config,sizeof config,"return {title='DPI%d',font='DejaVu Sans Mono:%s',dpi_aware=%s,pad='4x3',initial_window_size_chars='40x12'}",
         stage,stage==2 ? "pixelsize=16" : "size=12",stage ? "true" : "false");
-    return save("dpi.toml",config);
+    return save("dpi.lua",config);
 }
 
 static int dpi_probe(Display *d,Window win)
@@ -738,9 +737,9 @@ static int probe(int wheel)
         fflush(stdout);
         if (!wait_class(d,win,pass ? "Termen.After" : "Termen.Override")) return 12;
         if (!pass) {
-            if (!save("theme.js", "termen.set('main.app-id','Termen.After');termen.set('main.title','After');"
-                                  "termen.set('colors.background','123456');")) return 6;
-        } else if (!save("theme.js", "termen.set('main.title','Broken');throw Error('bad theme');"))
+            if (!save("theme.lua", "require('termen').set('main.app-id','Termen.After');require('termen').set('main.title','After');"
+                                  "require('termen').set('colors.background','123456');")) return 6;
+        } else if (!save("theme.lua", "require('termen').set('main.title','Broken');error('bad theme');"))
             return 7;
         if (!reload(d,win,XK_F5)) return 8;
     }
@@ -757,7 +756,7 @@ static int probe(int wheel)
         int painted = XGetPixel(edge, 0, 0) == 0x123456;
         XDestroyImage(edge);
         if (painted && matches(d, win, "After", 0x123456)) {
-            if (!save("theme.js","termen.set('main.title','Cleared');termen.set('colors.background','123456');") ||
+            if (!save("theme.lua","require('termen').set('main.title','Cleared');require('termen').set('colors.background','123456');") ||
                 !reload(d,win,XK_F5)) return 13;
             for (int j=0;j<100 && !matches(d,win,"Cleared",0x123456);++j)
                 nanosleep(&(struct timespec){0,20000000},NULL);
@@ -782,46 +781,53 @@ int main(int argc, char **argv)
     char folder[] = "/tmp/termen-reload-XXXXXX";
     if (!mkdtemp(folder) || chdir(folder)) return 11;
     if (dpi && !dpi_config(0)) return 79;
-    if (!save("app.js", "import './theme.js';") ||
-        !save("theme.js", "termen.set('main.app-id','Termen.Start');termen.set('main.title','Before');"
-                          "termen.set('colors.background','080808');")) return 12;
+    char app[4096];
+    snprintf(app,sizeof app,"local t=require('termen') local c=t.module.load([=[%s]=]) t.module.load('./theme.lua') "
+             "c.main.title=nil c.colors.background=nil return c",argv[2]);
+    if (!save("app.lua",app) ||
+        !save("theme.lua", "require('termen').set('main.app-id','Termen.Start');require('termen').set('main.title','Before');"
+                          "require('termen').set('colors.background','080808');")) return 12;
     const char *overlay=getenv("TERMOLE_TEST_OSC_OVERLAYS") ? "" :
-        "jump-labels='282c34 f6c982'\nsearch-box-match='102030 405060'\n"
-        "search-box-no-match='ffffff ab2345'\nscrollback-indicator='ffffff ff00ff'\n";
+        "jump_labels='282c34 f6c982',search_box_match='102030 405060',"
+        "search_box_no_match='ffffff ab2345',scrollback_indicator='ffffff ff00ff',";
     char counter[128];
     snprintf(counter,sizeof counter,"%s/runs",folder);
     if (wheel && setenv("TERMOLE_PIPE_COUNTER",counter,1)) return 125;
     char settings[6144];
-    int size=snprintf(settings,sizeof settings,"[main]\nshell='pwd > spawned.cwd'\nfont-size-adjustment='6px'\n[bell]\nsystem=false\nvisual=true\ncommand-focused=true\ncommand='printf bell >> bell.result'\n[desktop-notifications]\ninhibit-when-focused=false\n[scrollback]\nlines=2\nindicator-format='percentage'\n[cursor]\nstyle='hollow'\nblink=true\nblink-rate=250\nunfocused-style='unchanged'\nbeam-thickness='1px'\n[colors]\n%sflash='ff8800'\nflash-alpha=1\nbackground='282c34'\nregular2='15a23b'\ncursor='282c34 ffffff'\n[mouse]\nhide-when-typing=true\nalternate-scroll-mode=false\n[environment]\nTERMOLE_PIPE_CHECK='中文=ok'\n[key-bindings]\npipe-visible='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1'\npipe-scrollback=['[false] F12','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2']\npipe-selected='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3'\npipe-command-output='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4'\nshow-urls-copy='F9'\ncolor-theme-toggle='F8 Control+Shift+t'\nreload-config='Control+Shift+F6'\nnoop='Control+Shift+F5'\n[mouse-bindings]\npipe-scrollback='[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.4; exit 7] Control+BTN_EXTRA'\npipe-selected=['[false] BTN_EXTRA','[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2']\n[colors-light]\nbackground='f7f4ed'\n[url]\nlaunch='\"%s\" --url-probe ${url}'",overlay,argv[0]);
+    int size=snprintf(settings,sizeof settings,"require('termen').module.load('./app.lua') local c={ main = { shell = 'pwd > spawned.cwd', font_size_adjustment = '6px' }, bell = { system = false, visual = true, command_focused = true, command = 'printf bell >> bell.result' }, desktop_notifications = { inhibit_when_focused = false }, scrollback = { lines = 2, indicator_format = 'percentage' }, cursor = { style = 'hollow', blink = false, blink_rate = 250, unfocused_style = 'unchanged', beam_thickness = '1px' }, colors = { %sflash = 'ff8800', flash_alpha = 1, background = '282c34', regular2 = '15a23b', cursor = '282c34 ffffff' }, mouse = { hide_when_typing = true, alternate_scroll_mode = false }, environment = { TERMOLE_PIPE_CHECK = '中文=ok' }, key_bindings = { pipe_visible = '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.0; exit 7] F1', pipe_scrollback = { '[false] F12', '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.1; exit 7] F2' }, pipe_selected = '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] F3', pipe_command_output = '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.3; exit 7] F4', show_urls_copy = 'F9', color_theme_toggle = 'F8 Control+Shift+t', reload_config = 'Control+Shift+F6', noop = 'Control+Shift+F5' }, mouse_bindings = { pipe_scrollback = '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.4; exit 7] Control+BTN_EXTRA', pipe_selected = { '[false] BTN_EXTRA', '[printf x >> \"$TERMOLE_PIPE_COUNTER\"; test \"$TERMOLE_PIPE_CHECK\" = 中文=ok && cat > probe.2; exit 7] Control+BTN_SIDE-2' } }, colors_light = { background = 'f7f4ed' }, url = { launch = '\"%s\" --url-probe ${url}' } }",overlay,argv[0]);
     if (wheel && getenv("TERMOLE_TEST_OSC_OVERLAYS")) {
         if (size<0 || (size_t)size>=sizeof settings ||
-            !save("launcher.js","let s='',ok=false;stdin.onData(x=>s+=x);stdin.onEnd(()=>{"
-                  "let q=JSON.parse(s);if(q.type!=='launcher'||!q.preview.includes('--url-probe')||"
-                  "!q.preview.includes('https://termen.invalid'))exit(1)});"
-                  "tty.onKey(k=>{if(k==='Escape')exit(1);if(k==='Tab')ok=true;if(k==='Enter')exit(ok?0:1)})")) return 129;
-        size+=snprintf(settings+size,sizeof settings-size,"\n[tui]\nlauncher='launcher.js'\n");
+            !save("launcher.lua","local t=require('termen') local q=t.app.request() local ok=false "
+                  "assert(q.type=='launcher' and q.preview:find('--url-probe',1,true) and "
+                  "q.preview:find('https://termen.invalid',1,true)) "
+                  "t.tty.on_key(function(k) if k=='Escape' then t.app.exit(1) elseif k=='Tab' then ok=true "
+                  "elseif k=='Enter' then t.app.exit(ok and 0 or 1) end end)")) return 129;
+        size+=snprintf(settings+size,sizeof settings-size," c.tui={launcher='launcher.lua'} ");
     }
     if (wheel && (mkdir("pipe 目录",0700) || setenv("TERMOLE_PIPE_CHECK","parent",1))) return 125;
-    if (wheel && (size<0 || (size_t)size>=sizeof settings || !save("wheel.toml",settings))) return 19;
-    if (wheel && !save("app.js","let started=false,ended=false,bell=false,notice=false,joined=false;"
-        "termen.on('commandStart',e=>{started=e.command==='echo ok'});"
-        "termen.on('commandEnd',e=>{ended=started&&e.exitCode===-9&&e.error===null});"
-        "termen.on('bell',()=>{bell=true});"
-        "termen.on('notification',e=>{if(e.title==='job'){notice=e.body==='done';termen.send('Y')}"
-        "else if(e.title==='suppressed')termen.send('X');"
-        "else joined=notice&&e.title==='build'&&e.appName==='工具'&&e.body==='中文'});"
-        "termen.bind('F6',()=>termen.selectBlock(4,22,5,22));termen.bind('F7',()=>termen.select());"
-        "termen.registerCommand('test.input',()=>termen.send(!ended?'!':!bell?'B':!notice?'N':!joined?'K':'J'));"
-        "termen.bind('Shift+Control+j',()=>termen.executeCommand('test.input'));"
-        "termen.set('cursor.blink',false);termen.on('reload',async e=>{await 0;"
-        "termen.selectBlock(2,3,0,3);const selected=termen.text('selected');termen.select();"
-        "if(e.cols>0 && e.rows>0 && selected==='dir' && termen.text().includes('dir/file:abc') && "
-        "termen.text('selected')===null)termen.send(termen.text('command-output'));else termen.send('!');});")) return 42;
+    if (wheel && (size<0 || (size_t)size>=sizeof settings || (size_t)size+10>=sizeof settings || !save("wheel.lua",strcat(settings," return c")))) return 19;
+    if (wheel && !save("app.lua",
+        "local t=require('termen') local started,ended,bell,notice,joined=false,false,false,false,false "
+        "t.on('commandStart',function(s,e) started=e.command=='echo ok' end) "
+        "t.on('commandEnd',function(s,e) ended=started and e.exit_code==-9 and e.error==nil end) "
+        "t.on('bell',function() bell=true end) "
+        "t.on('notification',function(s,e) if e.title=='job' then notice=e.body=='done' s:send('Y') "
+        "elseif e.title=='suppressed' then s:send('X') "
+        "else joined=notice and e.title=='build' and e.app_name=='工具' and e.body=='中文' end end) "
+        "t.keymap.set('F6',function(s) s:select_block(4,22,5,22) end) "
+        "t.keymap.set('F7',function(s) s:select() end) "
+        "t.command.create('test.input',function() t.session.current():send(not ended and '!' or not bell and 'B' "
+        "or not notice and 'N' or not joined and 'K' or 'J') end) "
+        "t.keymap.set('Shift+Control+j','test.input') "
+        "t.set('cursor.blink',false) t.on('reload',function(s,e) "
+        "s:select_block(2,3,0,3) local selected=s:selection() s:select() "
+        "if e.cols>0 and e.rows>0 and selected=='dir' and s:text():find('dir/file:abc',1,true) and "
+        "s:selection()==nil then s:send(s:text('output')) else s:send('!') end end) return true")) return 42;
     pid_t child = fork();
     if (child == 0) {
-        if (dpi) execl(argv[1],argv[1],"-c","dpi.toml","-e",argv[0],"dpi-child",(char *)NULL);
-        else if (wheel) execl(argv[1],argv[1],"-c","wheel.toml","-o","pad=0x0","--script","app.js","-e",argv[0],"wheel-child",(char *)NULL);
-        else execl(argv[1], argv[1], "-c", argv[2], "--script", "app.js", "-e", argv[0], (char *)NULL);
+        if (dpi) execl(argv[1],argv[1],"-c","dpi.lua","-e",argv[0],"dpi-child",(char *)NULL);
+        else if (wheel) execl(argv[1],argv[1],"-c","wheel.lua","-o","pad=0x0","-e",argv[0],"wheel-child",(char *)NULL);
+        else execl(argv[1], argv[1], "-c", "app.lua", "-e", argv[0], (char *)NULL);
         _exit(127);
     }
     int status;
@@ -856,12 +862,12 @@ int main(int argc, char **argv)
         }
         unlink(counter);
         if (rmdir("pipe 目录")) ok=0;
-        unlink("launcher.js");
-        unlink("wheel.toml");
+        unlink("launcher.lua");
+        unlink("wheel.lua");
     }
-    if (dpi) unlink("dpi.toml");
-    unlink("app.js");
-    unlink("theme.js");
+    if (dpi) unlink("dpi.lua");
+    unlink("app.lua");
+    unlink("theme.lua");
     if (chdir("/")) return 14;
     rmdir(folder);
     return ok ? WEXITSTATUS(status) : 13;

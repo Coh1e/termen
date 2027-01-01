@@ -378,16 +378,15 @@ static int boxes(void)
     CHECK(box_stroke(12,16,96,0.04f)==1 && box_stroke(12,16,192,0.04f)==2);
     CHECK(box_stroke(10,16,192,100)==3 && box_stroke(1,2,96,0)==1);
     startup_config cfg;
-    CHECK(config_read_text("[main]\nbox-drawings-uses-font-glyphs=true\n"
-        "[tweak]\nbox-drawing-base-thickness=0.08\nbox-drawing-solid-shades=false",&cfg));
+    CHECK(config_lua_text("return { main = { box_drawings_uses_font_glyphs = true }, tweak = { box_drawing_base_thickness = 0.08, box_drawing_solid_shades = false } }",&cfg));
     CHECK(cfg.face_sizes.box_font && cfg.face_sizes.box_pattern &&
           cfg.face_sizes.box_factor_set && cfg.face_sizes.box_factor==0.08f);
-    CHECK(!config_read_text("[tweak]\nbox-drawing-base-thickness=-1",&cfg));
-    CHECK(!config_read_text("[tweak]\nbox-drawing-base-thickness=nan",&cfg));
-    CHECK(!config_read_text("[main]\nbox-drawings-uses-font-glyphs=1",&cfg));
-    CHECK(!config_read_text("[tweak]\nbox-drawing-solid-shades=1",&cfg));
-    CHECK(!config_read_text("[tweak]\nfont-monospace-warn=1",&cfg));
-    CHECK(config_read_text("[main]",&cfg) && !cfg.face_sizes.suppress_width_warning);
+    CHECK(!config_lua_text("return { tweak = { box_drawing_base_thickness = -1 } }",&cfg));
+    CHECK(!config_lua_text("return { tweak = { box_drawing_base_thickness = 0/0 } }",&cfg));
+    CHECK(!config_lua_text("return { main = { box_drawings_uses_font_glyphs = 1 } }",&cfg));
+    CHECK(!config_lua_text("return { tweak = { box_drawing_solid_shades = 1 } }",&cfg));
+    CHECK(!config_lua_text("return { tweak = { font_monospace_warn = 1 } }",&cfg));
+    CHECK(config_lua_text("return {  }",&cfg) && !cfg.face_sizes.suppress_width_warning);
     termole_font font={.width=9,.height=15,.glyph=record,.foreground=0xffffff};
     termole_cell cells[4]={0};
     termole_frame frame={.columns=4,.rows=1,.cells=cells};
@@ -436,11 +435,11 @@ static void collect_time(void *context,const char *line,size_t bytes)
 static int frame_timer(void)
 {
     startup_config cfg;
-    CHECK(config_read_text("[tweak]",&cfg) && !cfg.face_sizes.render_timer &&
+    CHECK(config_lua_text("return {  }",&cfg) && !cfg.face_sizes.render_timer &&
           !cfg.face_sizes.damage_whole_window);
-    CHECK(!config_read_text("[tweak]\nrender-timer='stdout'",&cfg));
-    CHECK(!config_read_text("[tweak]\nrender-timer=true",&cfg));
-    CHECK(!config_read_text("[tweak]\ndamage-whole-window=1",&cfg));
+    CHECK(!config_lua_text("return { tweak = { render_timer = 'stdout' } }",&cfg));
+    CHECK(!config_lua_text("return { tweak = { render_timer = true } }",&cfg));
+    CHECK(!config_lua_text("return { tweak = { damage_whole_window = 1 } }",&cfg));
     termole_cell cells[40]={0};
     termole_frame frame={.cells=cells,.columns=20,.rows=2};
     uint32_t pixels[80*8];
@@ -448,8 +447,8 @@ static int frame_timer(void)
     const char *modes[]={"none","osd","log","both","none"};
     for (int i=0;i<5;++i) {
         char text[96];
-        snprintf(text,sizeof text,"[tweak]\nrender-timer='%s'",modes[i]);
-        CHECK(config_read_text(text,&cfg) && cfg.face_sizes.render_timer==(unsigned)(i%4));
+        snprintf(text,sizeof text,"return { tweak = { render_timer = '%s' } }",modes[i]);
+        CHECK(config_lua_text(text,&cfg) && cfg.face_sizes.render_timer==(unsigned)(i%4));
         termole_font font={.width=4,.height=4,.glyph=record};
         CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,12,&font.width,&font.height,3,1,1,&font.placement));
         int count=0;
@@ -462,7 +461,7 @@ static int frame_timer(void)
         CHECK((glyph_count>0)==!!(i&1));
         if (i==4) {
             CHECK(render_cached(&cache,pixels,80,8,&font,&frame,true) && !cache.bottom);
-            CHECK(config_read_text("[tweak]\ndamage-whole-window=true",&cfg));
+            CHECK(config_lua_text("return { tweak = { damage_whole_window = true } }",&cfg));
             CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,12,&font.width,&font.height,3,1,1,&font.placement));
             CHECK(render_cached(&cache,pixels,80,8,&font,&frame,true) && cache.bottom==8 && !cache.cells);
         }
@@ -521,9 +520,7 @@ static int short_rows(void)
 static int geometry(void)
 {
     startup_config cfg;
-    CHECK(config_read_text("[main]\npad='1x2x3x4 center-when-fullscreen'\nline-height=18\n"
-        "letter-spacing='-2px'\nhorizontal-letter-offset=-1.5\nvertical-letter-offset='3px'\n"
-        "underline-offset=-2\nunderline-thickness='2px'\nstrikeout-thickness=1.5",&cfg));
+    CHECK(config_lua_text("return { main = { pad = '1x2x3x4 center-when-fullscreen', line_height = 18, letter_spacing = '-2px', horizontal_letter_offset = -1.5, vertical_letter_offset = '3px', underline_offset = -2, underline_thickness = '2px', strikeout_thickness = 1.5 } }",&cfg));
     CHECK(cfg.layout.left==1 && cfg.layout.top==2 && cfg.layout.right==3 && cfg.layout.bottom==4 &&
           cfg.layout.align==GRID_FULLSCREEN);
     termole_font_layout *layout=&cfg.face_sizes.layout;
@@ -531,18 +528,16 @@ static int geometry(void)
     CHECK(font_physical(layout->x,144)==-3 && font_physical(layout->y,144)==3);
     CHECK(font_physical(layout->underline_offset,144)==-4 && font_physical(layout->underline,144)==2 &&
           font_physical(layout->strike,144)==3);
-    const char *bad[]={"line-height=0","line-height='-1px'","underline-thickness=0",
-        "underline-thickness='-1px'","strikeout-thickness=0","strikeout-thickness='-1px'",
-        "letter-spacing='NaNpx'","letter-spacing='infpx'","letter-spacing='4pt'","letter-spacing='32768px'"};
+    const char *bad[]={"line_height=0","line_height='-1px'","underline_thickness=0",
+        "underline_thickness='-1px'","strikeout_thickness=0","strikeout_thickness='-1px'",
+        "letter_spacing='NaNpx'","letter_spacing='infpx'","letter_spacing='4pt'","letter_spacing='32768px'"};
     for (size_t i=0;i<sizeof bad/sizeof *bad;++i) {
         char text[128];
-        snprintf(text,sizeof text,"[main]\n%s",bad[i]);
-        CHECK(!config_read_text(text,&cfg));
+        snprintf(text,sizeof text,"return {main={%s}}",bad[i]);
+        CHECK(!config_lua_text(text,&cfg));
         CHECK(font_physical(layout->spacing,144)==-2);
     }
-    CHECK(config_read_text("[main]\nline-height='32px'\nletter-spacing='3px'\n"
-        "horizontal-letter-offset=-1.5\nvertical-letter-offset='3px'\nunderline-offset=1.5\n"
-        "underline-thickness='2px'\nstrikeout-thickness='3px'",&cfg));
+    CHECK(config_lua_text("return { main = { line_height = '32px', letter_spacing = '3px', horizontal_letter_offset = -1.5, vertical_letter_offset = '3px', underline_offset = 1.5, underline_thickness = '2px', strikeout_thickness = '3px' } }",&cfg));
     int w=11,h=24;
     glyph_placement p;
     CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,20,&w,&h,18,2,1,&p));
@@ -565,8 +560,7 @@ static int geometry(void)
     CHECK(font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,2,1,&p) && w==1 && p.underline==46);
     layout->line_height.size=32767;
     CHECK(!font_measure(&cfg.face_sizes,zoom,144,45,&w,&h,20,2,1,&p));
-    CHECK(config_read_text("[main]\nline-height='40px'\nunderline-offset='1px'\n"
-                           "underline-thickness='6px'",&cfg));
+    CHECK(config_lua_text("return { main = { line_height = '40px', underline_offset = '1px', underline_thickness = '6px' } }",&cfg));
     int cw=10,ch=20;
     CHECK(font_measure(&cfg.face_sizes,(termole_zoom){0},96,16,&cw,&ch,14,3,2,&font.placement));
     CHECK(font.placement.underline_height==6 && font.placement.baseline==24);
@@ -602,8 +596,7 @@ static int live_intensity(void)
     CHECK(termole_vt_create(40,3,&vt)==TERMOLE_CORE_OK);
     CHECK(termole_vt_feed(vt,data,sizeof data-1)==TERMOLE_CORE_OK);
     startup_config cfg;
-    CHECK(config_read_text("[main]\nbold-text-in-bright='palette-based'\n[colors]\n"
-        "regular1='642814'\nbright1='f03c1e'\ndim1='2a1e0b'\n[tweak]\ndim-amount=2\n",&cfg));
+    CHECK(config_lua_text("return { main = { bold_text_in_bright = 'palette-based' }, colors = { regular1 = '642814', bright1 = 'f03c1e', dim1 = '2a1e0b' }, tweak = { dim_amount = 2 } }",&cfg));
     termole_font font={2,2,0xffffff,0,NULL,mask};
     const termole_frame *frame;
     uint32_t pixels[80*6];
@@ -672,9 +665,7 @@ static int recolor_blocks(void)
 {
     const char input[]="\033[?25l\033[31m█\033[1m█\033[38;2;16;32;48m█\033[38;2;1;3;5m█";
     const char settings[]=
-        "[colors-dark]\nregular1='102030'\nbright1='506070'\n"
-        "[colors-light]\nregular1='204060'\nbright1='80a0c0'\n"
-        "[key-bindings]\ncolor-theme-switch-dark='F6'\ncolor-theme-switch-light='F7'\ncolor-theme-toggle='F8'\n";
+        "return { colors_dark = { regular1 = '102030', bright1 = '506070' }, colors_light = { regular1 = '204060', bright1 = '80a0c0' }, key_bindings = { color_theme_switch_dark = 'F6', color_theme_switch_light = 'F7', color_theme_toggle = 'F8' } }";
     const uint32_t expected[][4]={
         {0x102030,0x102030,0x102030,0x010305},
         {0x204060,0x80a0c0,0x102030,0x010305},
@@ -691,14 +682,14 @@ static int recolor_blocks(void)
     startup_config cfg={0};
     termole_font font={2,2,0xffffff,0,NULL,solid_block};
     uint32_t pixels[16*4];
-    char toml[512];
+    char source[512];
     for (int i=0;i<10;++i) {
         if (i==0 || i==1 || i==9) {
-            const char *main=i==0 ? "[main]\ninitial-color-theme='dark'\n" :
-                i==1 ? "[main]\ninitial-color-theme='light'\nbold-text-in-bright='palette-based'\n" :
-                "[main]\ninitial-color-theme='dark'\nbold-text-in-bright=true\n[tweak]\nbold-text-in-bright-amount=2\n";
-            snprintf(toml,sizeof toml,"%s%s",main,settings);
-            CHECK(config_read_text(toml,&cfg));
+            const char *main=i==0 ? "return { main = { initial_color_theme = 'dark' } }" :
+                i==1 ? "return { main = { initial_color_theme = 'light', bold_text_in_bright = 'palette-based' } }" :
+                "return { main = { initial_color_theme = 'dark', bold_text_in_bright = true }, tweak = { bold_text_in_bright_amount = 2 } }";
+            snprintf(source,sizeof source,"%.*s, %s",(int)strlen(main)-1,main,settings+9);
+            CHECK(config_lua_text(source,&cfg));
         } else CHECK(config_theme_action(&cfg,termole_shortcut(&cfg.shortcuts,keys[i-2],0)));
         font.style=cfg.style;
         CHECK(termole_render(pixels,16,4,&font,frame,false));
@@ -930,7 +921,7 @@ static int caption_search(void)
 static int client_border(void)
 {
     startup_config cfg;
-    CHECK(config_read_text("[csd]\nborder-width=2\nborder-color='ff0000'\nhide-when-maximized=true\n[main]\npad='2x4'",&cfg));
+    CHECK(config_lua_text("return { csd = { border_width = 2, border_color = 'ff0000', hide_when_maximized = true }, main = { pad = '2x4' } }",&cfg));
     grid_layout p;
     CHECK(grid_scale(cfg.layout,144,&p) && p.border.width==3);
     termole_font font={.width=2,.height=4,.glyph=mask};
@@ -953,14 +944,14 @@ static int client_border(void)
         }
     }
     render_cache_reset(&cache);
-    CHECK(config_read_text("[csd]\npreferred='none'\nborder-width=32767",&cfg));
+    CHECK(config_lua_text("return { csd = { preferred = 'none', border_width = 32767 } }",&cfg));
     CHECK(grid_scale(cfg.layout,144,&p) && !p.border.width);
-    CHECK(config_read_text("[main]\npad='0x0'\n[csd]\npreferred='client'\nborder-width=32767",&cfg));
+    CHECK(config_lua_text("return { main = { pad = '0x0' }, csd = { preferred = 'client', border_width = 32767 } }",&cfg));
     CHECK(!grid_scale(cfg.layout,144,&p));
-    CHECK(!config_read_text("[csd]\nborder-width=1.5",&cfg));
-    CHECK(!config_read_text("[csd]\nborder-width=-1",&cfg));
-    CHECK(!config_read_text("[csd]\nborder-width=32768",&cfg));
-    CHECK(!config_read_text("[csd]\nborder-width='1'",&cfg));
+    CHECK(!config_lua_text("return { csd = { border_width = 1.5 } }",&cfg));
+    CHECK(!config_lua_text("return { csd = { border_width = -1 } }",&cfg));
+    CHECK(!config_lua_text("return { csd = { border_width = 32768 } }",&cfg));
+    CHECK(!config_lua_text("return { csd = { border_width = '1' } }",&cfg));
     return 0;
 }
 

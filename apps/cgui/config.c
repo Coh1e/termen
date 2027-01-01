@@ -5,12 +5,17 @@
 #include "gui/bitmap.h"
 #include <limits.h>
 #include <float.h>
+#include <math.h>
 #include "config.h"
 #include "launch.h"
 #include "notice_command.h"
 #include "core/links.h"
 #include "core/app_id.h"
 #include "script_files.h"
+#include "lua_modules.h"
+#include "module_url.h"
+#include "host.h"
+#include <lauxlib.h>
 #ifdef _WIN32
 #include <windows.h>
 #include "plugins.h"
@@ -19,7 +24,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
-#include <tomlc17.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -401,7 +405,7 @@ static bool decode_binding(const char *encoded,char *bytes,unsigned *length)
 }
 
 /* All aliases of a byte sequence share one contiguous payload. Replace by
-   decoded value so a script can remove a TOML binding using another spelling. */
+   decoded value so a script can remove a binding using another spelling. */
 static void remove_text(termole_shortcuts *keys,const char *bytes,unsigned length)
 {
     unsigned keep=0,offset=keys->used;
@@ -703,19 +707,6 @@ bool config_pipe_targets(startup_config *cfg,const char *key,const char *const *
     memcpy(cfg->pipe_command[source],commands,sizeof commands);
     cfg->shortcuts=next;
     return true;
-}
-
-static bool pipe_array(startup_config *cfg,bool mouse,const char *key,toml_datum_t array)
-{
-    if (array.type!=TOML_ARRAY || array.u.arr.size<1 || array.u.arr.size>TERMOLE_PIPE_TARGETS) return false;
-    const char *items[TERMOLE_PIPE_TARGETS];
-    for (int i=0;i<array.u.arr.size;++i) {
-        toml_datum_t item=array.u.arr.elem[i];
-        if (item.type!=TOML_STRING || strlen(item.u.s)!=(size_t)item.u.str.len) return false;
-        items[i]=item.u.s;
-    }
-    return mouse ? config_mouse_targets(cfg,key,items,array.u.arr.size) :
-                   config_pipe_targets(cfg,key,items,array.u.arr.size);
 }
 
 static unsigned named_action(const char *key);
@@ -1427,130 +1418,43 @@ bool config_path_absolute(const wchar_t *p)
 bool config_path_absolute(const char *p) { return p && *p == '/'; }
 #endif
 
-/* Keep included files in postorder. Theme selection is resolved across
-   the entire tree before applying any color table. */
 enum { MAX_FILES = CONFIG_MAX_FILES, MAX_DEPTH = 16, FILE_LIMIT = 1024 * 1024 };
-typedef struct {
-    config_source input;
-    toml_result_t layers[MAX_FILES];
-    char *active[MAX_DEPTH];
-    char *sources[MAX_FILES];
-    size_t count, files, bytes;
-    const char *theme;
-    bool reloading;
-} config_loader;
-
-static bool load_file(config_loader *loader, FILE *file, const config_char *path, unsigned depth);
-
-static bool include_path(config_loader *loader, const char *text, unsigned depth)
+static config_char *include_file_name(const char *text)
 {
     const config_char *home = PATH_TEXT("");
     if (text[0] == '~' && (text[1] == '/' || text[1] == '\\')) {
         home = path_env(PATH_TEXT("HOME"));
         if (!config_path_absolute(home)) home = path_env(PATH_TEXT("USERPROFILE"));
-        if (!config_path_absolute(home)) return false;
+        if (!config_path_absolute(home)) return NULL;
         ++text;
     }
     size_t prefix = path_len(home);
     size_t length = strlen(text) + 1;
     config_char *path = malloc((prefix + length) * sizeof(*path));
-    if (!path) return false;
+    if (!path) return NULL;
     memcpy(path, home, prefix * sizeof(*home));
 #ifdef _WIN32
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, path + prefix, (int)length)) {
         free(path);
-        return false;
+        return NULL;
     }
-    FILE *file = config_path_absolute(path) ? _wfopen(path, L"rb") : NULL;
 #else
     memcpy(path + prefix, text, length);
-    FILE *file = config_path_absolute(path) ? fopen(path, "rb") : NULL;
 #endif
-    bool ok = file && load_file(loader, file, path, depth);
-    if (file) fclose(file);
+    if (config_path_absolute(path)) return path;
     free(path);
-    if (!ok) app_log(APP_ERROR,"termen: cannot include %s\n", text);
-    return ok;
+    return NULL;
 }
 
-static bool load_include(config_loader *loader, toml_datum_t item, unsigned depth)
-{
-    return item.type == TOML_STRING && item.u.s[0] &&
-           strlen(item.u.s) == (size_t)item.u.str.len && include_path(loader, item.u.s, depth);
-}
-
-static bool collect(config_loader *loader, const char *bytes, size_t length, unsigned depth)
-{
-    if (length > FILE_LIMIT || loader->bytes + length > 8 * FILE_LIMIT ||
-        loader->files >= MAX_FILES || depth >= MAX_DEPTH) {
-        app_log(APP_ERROR,"termen: configuration import limit exceeded\n");
-        return false;
-    }
-    ++loader->files;
-    loader->bytes += length;
-    toml_result_t result = toml_parse(bytes, (int)length);
-    if (!result.ok) {
-        app_log(APP_ERROR,"termen: TOML: %s\n", result.errmsg);
-        toml_free(result);
-        return false;
-    }
-    if (toml_seek(result.toptab,"main.initial-window-size-chars").type!=TOML_UNKNOWN &&
-        toml_seek(result.toptab,"main.initial-window-size-pixels").type!=TOML_UNKNOWN) {
-        app_log(APP_ERROR,"termen: conflicting initial window sizes\n");
-        toml_free(result);
-        return false;
-    }
-    toml_datum_t imports = toml_seek(result.toptab, "main.include");
-    bool ok = true;
-    if (imports.type == TOML_ARRAY) {
-        for (int i = 0; ok && i < imports.u.arr.size; ++i)
-            ok = load_include(loader, imports.u.arr.elem[i], depth + 1);
-    } else if (imports.type != TOML_UNKNOWN) ok = load_include(loader, imports, depth + 1);
-    toml_datum_t choice = toml_seek(result.toptab, "main.initial-color-theme");
-    if (choice.type != TOML_UNKNOWN) {
-        if (choice.type != TOML_STRING || strlen(choice.u.s) != (size_t)choice.u.str.len ||
-            (strcmp(choice.u.s, "dark") && strcmp(choice.u.s, "light"))) {
-            app_log(APP_ERROR,"termen: invalid main.initial-color-theme\n");
-            ok = false;
-        } else loader->theme = !strcmp(choice.u.s, "light") ? "colors-light" : "colors-dark";
-    }
-    if (ok) loader->layers[loader->count++] = result;
-    else toml_free(result);
-    return ok;
-}
-
-static bool load_file(config_loader *loader, FILE *file, const config_char *path, unsigned depth)
-{
-    if (depth >= MAX_DEPTH || loader->files >= MAX_FILES) return false;
-    char *name = path ? script_path(path) : NULL;
-    if (path && !name) return false;
-    for (unsigned i = 0; name && i < depth; ++i) {
-        if (loader->active[i] && !strcmp(name, loader->active[i])) {
-            app_log(APP_ERROR,"termen: configuration include cycle\n");
-            free(name);
-            return false;
-        }
-    }
-    char *bytes = malloc(FILE_LIMIT + 1);
-    if (!bytes) { free(name); return false; }
-    size_t length = fread(bytes, 1, FILE_LIMIT + 1, file);
-    loader->active[depth] = name;
-    bool ok = !ferror(file) && collect(loader, bytes, length, depth);
-    loader->active[depth] = NULL;
-    if (ok) loader->sources[loader->count-1]=name;
-    else free(name);
-    free(bytes);
-    return ok;
-}
+static bool import_lua(startup_config *out,const char *const *paths,size_t count);
 
 /* Resolve now, but load only when a confirmation is requested. Missing
  * scripts can still use the native prompt. The declaring file may be an include. */
-static bool confirmation_path(startup_config *cfg,const char *source,const char *key,toml_datum_t val)
+static bool confirmation_path(startup_config *cfg,const char *source,const char *key,const char *value)
 {
     unsigned kind=0;
     while (kind<CONFIRM_COUNT && strcmp(confirmation_name(kind),key)) ++kind;
-    if (kind==CONFIRM_COUNT || !source || val.type!=TOML_STRING || !val.u.str.len ||
-        strlen(val.u.s)!=(size_t)val.u.str.len) return false;
+    if (kind==CONFIRM_COUNT || !source || !value || !*value) return false;
     config_char *out=cfg->confirmations[kind];
     size_t cap=sizeof cfg->confirmations[kind]/sizeof(*out);
     const char *slash=strrchr(source,'/');
@@ -1558,7 +1462,7 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
     size_t prefix=(size_t)(slash-source)+1;
 #ifdef _WIN32
     wchar_t path[4096];
-    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,val.u.s,-1,path,ARRAYSIZE(path))) return false;
+    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value,-1,path,ARRAYSIZE(path))) return false;
     for (wchar_t *p=path;*p;p++) if (*p==L'/') *p=L'\\';
     if (config_path_absolute(path)) return _wfullpath(out,path,cap)!=NULL;
     if (path[0]==L'\\' || path[1]==L':') return false;
@@ -1573,213 +1477,170 @@ static bool confirmation_path(startup_config *cfg,const char *source,const char 
     wcscpy(joined+offset+n,path);
     return _wfullpath(out,joined,cap)!=NULL && config_path_absolute(out);
 #else
-    if (config_path_absolute(val.u.s)) prefix=0;
-    if (prefix+strlen(val.u.s)>=cap) return false;
+    if (config_path_absolute(value)) prefix=0;
+    if (prefix+strlen(value)>=cap) return false;
     memcpy(out,source,prefix);
-    strcpy(out+prefix,val.u.s);
+    strcpy(out+prefix,value);
     return config_path_absolute(out);
 #endif
 }
 
 /* The loader and override path both own an unpublished candidate. */
-static bool apply_table(toml_datum_t root, startup_config *next,const char *source,bool reloading,config_source *input)
+enum scalar_kind { OPTION_BOOL, OPTION_INTEGER, OPTION_NUMBER };
+
+static bool assign_scalar(startup_config *next, const char *section, const char *key,
+                          enum scalar_kind kind, double number)
 {
-    bool ok = true;
-    for (int i = 0; ok && i < root.u.tab.size; ++i) {
-        const char *section = root.u.tab.key[i];
-        toml_datum_t table = root.u.tab.value[i];
+    bool numeric = kind != OPTION_BOOL;
+    bool integer = kind == OPTION_INTEGER;
+    bool flag = number != 0;
+    if (!isfinite(number)) return false;
+    if (numeric && !strcmp(section,"main") && !strcmp(key,"opacity") && number>=0.1 && number<=1) {
 #ifdef _WIN32
-        if (input && !strcmp(section,"plugins") && strlen(section)==(size_t)root.u.tab.len[i]) continue;
+        next->opacity=(unsigned)(number*100+0.5);
 #else
-        (void)input;
+        next->effect.alpha=(float)number;
+        next->effect.specified=true;
 #endif
-        if (strlen(section) != (size_t)root.u.tab.len[i] || table.type != TOML_TABLE ||
-            (strncmp(section,"regex:",6) && strcmp(section, "main") && strcmp(section, "environment") && strcmp(section, "colors") &&
-             strcmp(section, "colors-dark") && strcmp(section, "colors-light") &&
-             strcmp(section, "tui") && strcmp(section, "security") && strcmp(section, "csd") && strcmp(section, "tweak") && strcmp(section, "cursor") && strcmp(section, "touch") && strcmp(section, "mouse") &&
-             strcmp(section, "bell") && strcmp(section, "desktop-notifications") &&
-             strcmp(section, "url-bindings") && strcmp(section, "search-bindings") &&
-             strcmp(section, "url") && strcmp(section, "scrollback") && strcmp(section, "key-bindings") && strcmp(section, "text-bindings") && strcmp(section,"mouse-bindings"))) {
-            app_log(APP_ERROR,"termen: unsupported configuration section '%s'\n", section);
-            ok = false;
-            break;
-        }
-        if (!strcmp(section,"tui")) {
-            for (int j=0;j<table.u.tab.size;j++) {
-                const char *key=table.u.tab.key[j];
-                if (strlen(key)!=(size_t)table.u.tab.len[j] ||
-                    !confirmation_path(next,source,key,table.u.tab.value[j])) {
-                    app_log(APP_ERROR,"termen: invalid tui.%s path\n",key);
-                    return false;
-                }
-            }
-            continue;
-        }
-        if (!strncmp(section, "colors", 6)) {
-            config_set_theme(next, !strcmp(section, "colors-light"));
-            section = "colors";
-        }
-        for (int j = 0; j < table.u.tab.size; ++j) {
-            const char *key = table.u.tab.key[j];
-            toml_datum_t val = table.u.tab.value[j];
-            if (strlen(key) == (size_t)table.u.tab.len[j]) {
+        return true;
+    }
+    if (numeric && !strcmp(section,"main") && !strcmp(key,"font-size")) {
+        double pixels = number * 4 / 3;
+        if (pixels < 6 || pixels > 96) return false;
+        next->points = (unsigned)(number + 0.5);
+        next->pixels = (unsigned)(pixels + 0.5);
+        next->face_sizes.lists[0].faces[0].points = number;
+        next->face_sizes.lists[0].faces[0].pixels = 0;
+        return true;
+    }
 #ifdef _WIN32
-                if (!strcmp(section,"main") && !strcmp(key,"opacity") && val.type==TOML_INT64) {
-                    const cli_range *range=window_range(OPT_OPACITY);
-                    if (val.u.int64<range->low || val.u.int64>range->high) return false;
-                    next->opacity=(unsigned)val.u.int64;
-                    continue;
-                }
+    if (!strcmp(section,"main") && !strcmp(key,"opacity") && integer) {
+        const cli_range *range=window_range(OPT_OPACITY);
+        if (number<range->low || number>range->high) return false;
+        next->opacity=(unsigned)number;
+        return true;
+    }
 #endif
-                if ((!strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings")) &&
-                    val.type==TOML_ARRAY && pipe_array(next,!strcmp(section,"mouse-bindings"),key,val)) continue;
-                if (!strcmp(section, "main") && (!strcmp(key, "initial-color-theme") || !strcmp(key, "include"))) continue;
-                if (!strcmp(section,"touch") && !strcmp(key,"long-press-delay") &&
-                    (val.type==TOML_INT64 || val.type==TOML_FP64)) {
-                    double ms=val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64;
-                    if (!(ms>=0 && ms<=UINT32_MAX && (uint32_t)ms==ms)) return false;
-                    next->long_press_delay=(uint32_t)ms;
-                    continue;
-                }
-                if (!strcmp(section,"csd") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    config_frame_number(next,key,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64)) continue;
-                if (val.type==TOML_BOOLEAN && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
-                    !strcmp(section,"colors") || !strcmp(section,"csd") ||
-                    !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
-                    char name[96];
-                    if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
-                        config_assign_bool(next,name,val.u.boolean)) continue;
-                }
-                if (!strcmp(section,"main") && !strcmp(key,"resize-delay-ms") &&
-                    val.type == TOML_INT64 && val.u.int64 >= 0 && val.u.int64 <= INT32_MAX) {
-                    next->layout.delay_ms = (uint32_t)val.u.int64;
-                    continue;
-                }
-                if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && val.type==TOML_BOOLEAN) {
-                    next->resize_keep_grid=val.u.boolean;
-                    continue;
-                }
-                if (!strcmp(section,"main") && (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    font_length(&next->face_sizes.layout,key,
-                                val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,false)) continue;
-                if (!strcmp(section,"main") && !strcmp(key,"workers")) {
-                    double n=val.type==TOML_INT64 ? (double)val.u.int64 :
-                             val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (!(n>=0 && n<=UINT32_MAX && n==(uint32_t)n)) return false;
-                    next->face_sizes.workers=(uint32_t)n;
-                    next->face_sizes.workers_set=1;
-                    continue;
-                }
-                if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
-                    (val.type==TOML_INT64 || val.type==TOML_FP64) &&
-                    config_font_step(next,val.type==TOML_INT64 ? (double)val.u.int64 : val.u.fp64,NULL)) continue;
-                if (!strcmp(section,"colors") && (!strcmp(key,"flash-alpha") || !strcmp(key,"alpha"))) {
-                    double alpha=val.type==TOML_INT64 ? (double)val.u.int64 :
-                                 val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (alpha>=0 && alpha<=1) {
-                        if (!strcmp(key,"alpha")) {
-                            next->effect.alpha=(float)alpha;
-                            next->effect.specified=true;
-                        } else {
-                            next->flash.alpha=(float)alpha;
-                            next->flash.has_alpha=true;
-                        }
-                        continue;
-                    }
-                }
-                if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright") && val.type==TOML_BOOLEAN) {
-                    next->style.bold_bright = val.u.boolean;
-                    continue;
-                }
-                if (!strcmp(section,"tweak") && (!strcmp(key,"delayed-render-lower") ||
-                                                 !strcmp(key,"delayed-render-upper"))) {
-                    double ns=val.type==TOML_INT64 ? (double)val.u.int64 :
-                              val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (ns>=0 && ns<=16666666 && (uint32_t)ns==ns) {
-                        if (!strcmp(key,"delayed-render-lower")) next->render_lower_ns=(uint32_t)ns;
-                        else next->render_upper_ns=(uint32_t)ns;
-                        continue;
-                    }
-                    app_log(APP_ERROR,"termen: %s must be an integer from 0 to 16666666 ns\n",key);
-                    return false;
-                }
-                if (!strcmp(section,"tweak") && !strcmp(key,"box-drawing-base-thickness")) {
-                    double n=val.type==TOML_INT64 ? (double)val.u.int64 :
-                             val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (!(n>=0 && n<=FLT_MAX)) return false;
-                    next->face_sizes.box_factor=(float)n;
-                    next->face_sizes.box_factor_set=1;
-                    continue;
-                }
-                if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
-                    double n = val.type==TOML_INT64 ? (double)val.u.int64 :
-                               val.type==TOML_FP64 ? val.u.fp64 : -1;
-                    if (n==0 || (n>=1 && n<=FLT_MAX)) {
-                        if (!strcmp(key,"dim-amount")) next->style.dim_amount = (float)n;
-                        else next->style.bold_amount = (float)n;
-                        continue;
-                    }
-                }
-                if (!strcmp(section, "scrollback") && !strcmp(key, "lines")) {
-                    double n = val.type == TOML_INT64 ? (double)val.u.int64 :
-                               val.type == TOML_FP64 ? val.u.fp64 : -1;
-                    if (n >= 0 && n <= UINT32_MAX && n == (uint32_t)n) {
-                        next->scrollback_lines = (uint32_t)n;
-                        continue;
-                    }
-                    app_log(APP_ERROR,"termen: scrollback.lines must be an unsigned 32-bit whole number\n");
-                    ok = false;
-                    break;
-                }
-                if (!strcmp(section, "scrollback") && !strcmp(key, "multiplier")) {
-                    double n = val.type == TOML_INT64 ? (double)val.u.int64 :
-                               val.type == TOML_FP64 ? val.u.fp64 : -1;
-                    if (n >= 0 && n <= 1000) {
-                        next->scroll_multiplier = (float)n;
-                        continue;
-                    }
-                    app_log(APP_ERROR,"termen: scrollback.multiplier must be a number from 0 to 1000\n");
-                    ok = false;
-                    break;
-                }
-                if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && val.type == TOML_BOOLEAN) {
-                    next->width_policy.disable_shaping = !val.u.boolean;
-                    continue;
-                }
-                if (!strcmp(section, "cursor") && !strcmp(key, "blink") && val.type == TOML_BOOLEAN) {
-                    next->style.blink = val.u.boolean;
-                    continue;
-                }
-                if (!strcmp(section,"cursor") && (!strcmp(key,"beam-thickness") || !strcmp(key,"underline-thickness")) &&
-                    (val.type == TOML_INT64 || val.type == TOML_FP64)) {
-                    double n = val.type == TOML_INT64 ? (double)val.u.int64 : val.u.fp64;
-                    if (thickness(&next->style,key,n,true)) continue;
-                }
-                if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate")) {
-                    double ms = val.type == TOML_INT64 ? (double)val.u.int64 :
-                                val.type == TOML_FP64 ? val.u.fp64 : -1;
-                    if (ms >= 10 && ms <= INT32_MAX && ms == (uint32_t)ms) {
-                        next->style.blink_ms = (uint32_t)ms;
-                        continue;
-                    }
-                }
+    if (!strcmp(section,"touch") && !strcmp(key,"long-press-delay") &&
+        numeric) {
+        double ms=number;
+        if (!(ms>=0 && ms<=UINT32_MAX && (uint32_t)ms==ms)) return false;
+        next->long_press_delay=(uint32_t)ms;
+        return true;
+    }
+    if (!strcmp(section,"csd") && numeric &&
+        config_frame_number(next,key,number)) return true;
+    if (!numeric && (!strcmp(section,"main") || !strcmp(section,"tweak") ||
+        !strcmp(section,"colors") || !strcmp(section,"csd") ||
+        !strcmp(section,"bell") || !strcmp(section,"mouse") || !strcmp(section,"desktop-notifications"))) {
+        char name[96];
+        if (snprintf(name,sizeof name,"%s.%s",section,key)<(int)sizeof name &&
+            config_assign_bool(next,name,flag)) return true;
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"resize-delay-ms") &&
+        integer && number >= 0 && number <= INT32_MAX) {
+        next->layout.delay_ms = (uint32_t)number;
+        return true;
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"resize-keep-grid") && !numeric) {
+        next->resize_keep_grid=flag;
+        return true;
+    }
+    if (!strcmp(section,"main") && numeric &&
+        font_length(&next->face_sizes.layout,key,
+                    number,false)) return true;
+    if (!strcmp(section,"main") && !strcmp(key,"workers")) {
+        double n=numeric ? number : -1;
+        if (!(n>=0 && n<=UINT32_MAX && n==(uint32_t)n)) return false;
+        next->face_sizes.workers=(uint32_t)n;
+        next->face_sizes.workers_set=1;
+        return true;
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"font-size-adjustment") &&
+        numeric &&
+        config_font_step(next,number,NULL)) return true;
+    if (!strcmp(section,"colors") && (!strcmp(key,"flash-alpha") || !strcmp(key,"alpha"))) {
+        double alpha=numeric ? number : -1;
+        if (alpha>=0 && alpha<=1) {
+            if (!strcmp(key,"alpha")) {
+                next->effect.alpha=(float)alpha;
+                next->effect.specified=true;
+            } else {
+                next->flash.alpha=(float)alpha;
+                next->flash.has_alpha=true;
             }
-            if (strlen(key) != (size_t)table.u.tab.len[j] || val.type != TOML_STRING ||
-                strlen(val.u.s) != (size_t)val.u.str.len ||
-                !config_assign(next, section, key, val.u.s)) {
-                // Boolean options have no value parser. A boolean that no
-                // handler accepts is not a supported switch for this section.
-                if (reloading && val.type==TOML_BOOLEAN)
-                    app_log(APP_ERROR,"termen: reload failed (UnknownSetting)\n");
-                else if (reloading && !strcmp(section,"url") && !strcmp(key,"launch"))
-                    app_log(APP_ERROR,"termen: reload failed (InvalidCommand)\n");
-                else app_log(APP_ERROR,"termen: invalid or unsupported option %s.%s\n", section, key);
-                ok = false;
-                break;
-            }
+            return true;
         }
     }
-    return ok;
+    if (!strcmp(section,"main") && !strcmp(key,"bold-text-in-bright") && !numeric) {
+        next->style.bold_bright = flag;
+        return true;
+    }
+    if (!strcmp(section,"tweak") && (!strcmp(key,"delayed-render-lower") ||
+                                     !strcmp(key,"delayed-render-upper"))) {
+        double ns=numeric ? number : -1;
+        if (ns>=0 && ns<=16666666 && (uint32_t)ns==ns) {
+            if (!strcmp(key,"delayed-render-lower")) next->render_lower_ns=(uint32_t)ns;
+            else next->render_upper_ns=(uint32_t)ns;
+            return true;
+        }
+        app_log(APP_ERROR,"termen: %s must be an integer from 0 to 16666666 ns\n",key);
+        return false;
+    }
+    if (!strcmp(section,"tweak") && !strcmp(key,"box-drawing-base-thickness")) {
+        double n=numeric ? number : -1;
+        if (!(n>=0 && n<=FLT_MAX)) return false;
+        next->face_sizes.box_factor=(float)n;
+        next->face_sizes.box_factor_set=1;
+        return true;
+    }
+    if (!strcmp(section,"tweak") && (!strcmp(key,"dim-amount") || !strcmp(key,"bold-text-in-bright-amount"))) {
+        double n = numeric ? number : -1;
+        if (n==0 || (n>=1 && n<=FLT_MAX)) {
+            if (!strcmp(key,"dim-amount")) next->style.dim_amount = (float)n;
+            else next->style.bold_amount = (float)n;
+            return true;
+        }
+    }
+    if (!strcmp(section, "scrollback") && !strcmp(key, "lines")) {
+        double n = numeric ? number : -1;
+        if (n >= 0 && n <= UINT32_MAX && n == (uint32_t)n) {
+            next->scrollback_lines = (uint32_t)n;
+            return true;
+        }
+        app_log(APP_ERROR,"termen: scrollback.lines must be an unsigned 32-bit whole number\n");
+        return false;
+    }
+    if (!strcmp(section, "scrollback") && !strcmp(key, "multiplier")) {
+        double n = numeric ? number : -1;
+        if (n >= 0 && n <= 1000) {
+            next->scroll_multiplier = (float)n;
+            return true;
+        }
+        app_log(APP_ERROR,"termen: scrollback.multiplier must be a number from 0 to 1000\n");
+        return false;
+    }
+    if (!strcmp(section, "tweak") && !strcmp(key, "grapheme-shaping") && !numeric) {
+        next->width_policy.disable_shaping = !flag;
+        return true;
+    }
+    if (!strcmp(section, "cursor") && !strcmp(key, "blink") && !numeric) {
+        next->style.blink = flag;
+        return true;
+    }
+    if (!strcmp(section,"cursor") && (!strcmp(key,"beam-thickness") || !strcmp(key,"underline-thickness")) &&
+        numeric) {
+        double n = number;
+        if (thickness(&next->style,key,n,true)) return true;
+    }
+    if (!strcmp(section, "cursor") && !strcmp(key, "blink-rate")) {
+        double ms = numeric ? number : -1;
+        if (ms >= 10 && ms <= INT32_MAX && ms == (uint32_t)ms) {
+            next->style.blink_ms = (uint32_t)ms;
+            return true;
+        }
+    }
+    return false;
 }
 
 #ifdef _WIN32
@@ -1793,7 +1654,7 @@ static bool plugin_path(const wchar_t *config,const char *name,wchar_t **pending
     enum { capacity=4096 };
     wchar_t file[capacity],base[capacity],*leaf=NULL;
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,file,capacity);
-    if (n<=4 || wcscmp(file+n-4,L".js") || unc(file) || unc(config)) return false;
+    if (n<=5 || wcscmp(file+n-5,L".lua") || unc(file) || unc(config)) return false;
     DWORD len=GetFullPathNameW(config,capacity,base,&leaf);
     if (!len || len>=capacity || !leaf || unc(base)) return false;
     if (file[1]==L':') {
@@ -1804,7 +1665,7 @@ static bool plugin_path(const wchar_t *config,const char *name,wchar_t **pending
     wcscpy(leaf,file);
     wchar_t *out=file;
     len=GetFullPathNameW(base,capacity,out,&leaf);
-    if (!len || len>=capacity || !leaf || wcslen(leaf)<=3 || unc(out) ||
+    if (!len || len>=capacity || !leaf || wcslen(leaf)<=4 || unc(out) ||
         out[1]!=L':' || wcschr(out+2,L':')) return false;
     wchar_t root[]={out[0],L':',L'\\',0};
     UINT drive=GetDriveTypeW(root);
@@ -1813,47 +1674,6 @@ static bool plugin_path(const wchar_t *config,const char *name,wchar_t **pending
     return !pending || (*pending=_wcsdup(out))!=NULL;
 }
 #endif
-
-static bool finish_load(config_loader *loader, bool ok, const startup_config *base, startup_config *out,bool validate)
-{
-    startup_config *next=ok ? malloc(sizeof *next) : NULL;
-    if (next) {
-        *next=*base;
-        next->initial_light=!strcmp(loader->theme,"colors-light");
-    } else ok=false;
-    config_source *input=&loader->input;
-    for (size_t i = 0; i < loader->count; ++i) {
-        toml_datum_t root=loader->layers[i].toptab;
-        if (ok) ok=apply_table(root,next,loader->sources[i],loader->reloading,input);
-#ifdef _WIN32
-        toml_datum_t paths=toml_seek(root,"plugins");
-        if (ok && paths.type!=TOML_UNKNOWN) {
-            ok=i+1==loader->count && paths.type==TOML_ARRAY && input->path;
-            selection_plugins *pending=input->plugins;
-            if (ok && pending && paths.u.arr.size) {
-                pending->paths=calloc((size_t)paths.u.arr.size+1,sizeof *pending->paths);
-                if (!pending->paths) ok=false;
-            }
-            for (int j=0;ok && j<paths.u.arr.size;++j) {
-                toml_datum_t item=paths.u.arr.elem[j];
-                ok=item.type==TOML_STRING && strlen(item.u.s)==(size_t)item.u.str.len &&
-                   plugin_path(input->path,item.u.s,pending ? &pending->paths[j] : NULL);
-            }
-            if (!ok) app_log(APP_ERROR,"termen: plugins require local .js paths in the root file\n");
-        }
-#endif
-        free(loader->sources[i]);
-        toml_free(loader->layers[i]);
-    }
-    if (ok) {
-        config_set_theme(next, next->initial_light);
-        if (validate) ok=config_valid_settings(next);
-        if (ok) *out = *next;
-    }
-    free(next);
-    free(loader);
-    return ok;
-}
 
 static bool import_path(startup_config *out, const char *text)
 {
@@ -1864,34 +1684,276 @@ bool config_import_paths(startup_config *out,const char *const *paths,size_t cou
 {
     if (count>MAX_FILES) return false;
     if (!count) return true;
-    config_loader *loader = calloc(1, sizeof(*loader));
-    if (!loader) return false;
-    loader->theme = out->initial_light ? "colors-light" : "colors-dark";
+    return import_lua(out,paths,count);
+}
+
+static const char *option_string(lua_State *L, int index)
+{
+    size_t n;
+    if (lua_type(L,index)!=LUA_TSTRING) luaL_error(L,"expected a string");
+    const char *s=lua_tolstring(L,index,&n);
+    if (strlen(s)!=n || !module_utf8(s,n)) luaL_error(L,"invalid UTF-8 or NUL in configuration");
+    return s;
+}
+
+static void option_name(lua_State *L, int index, char *out, size_t cap, bool literal)
+{
+    const char *key=option_string(L,index);
+    if (!*key || strlen(key)>=cap) luaL_error(L,"invalid configuration name");
+    strcpy(out,key);
+    if (!literal)
+        for (char *p=out; *p; ++p) if (*p=='_') *p='-';
+}
+
+static bool lua_targets(lua_State *L, startup_config *cfg, const char *section, const char *key)
+{
+    bool mouse=!strcmp(section,"mouse-bindings");
+    if (!mouse && strcmp(section,"key-bindings")) return false;
+    const char *items[TERMOLE_PIPE_TARGETS];
+    size_t count=lua_objlen(L,-1), seen=0;
+    if (!count || count>TERMOLE_PIPE_TARGETS) return false;
+    lua_pushnil(L);
+    while (lua_next(L,-2)) {
+        if (lua_type(L,-2)!=LUA_TNUMBER) return false;
+        double index=lua_tonumber(L,-2);
+        if (!(index>=1 && index<=count && (size_t)index==index)) return false;
+        items[(size_t)index-1]=option_string(L,-1);
+        ++seen;
+        lua_pop(L,1);
+    }
+    return seen==count && (mouse ? config_mouse_targets(cfg,key,items,count) :
+                                   config_pipe_targets(cfg,key,items,count));
+}
+
+static bool lua_option(lua_State *L, startup_config *cfg, const char *path,
+                       const char *section, const char *key)
+{
+    if (!strcmp(section,"main") && !strcmp(key,"scrollback-lines")) {
+        section="scrollback";
+        key="lines";
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"include")) {
+        if (!lua_istable(L,-1)) return import_path(cfg,option_string(L,-1));
+        const char *paths[MAX_FILES];
+        size_t count=lua_objlen(L,-1),seen=0;
+        if (count>MAX_FILES) return false;
+        lua_pushnil(L);
+        while (lua_next(L,-2)) {
+            double i=lua_tonumber(L,-2);
+            if (lua_type(L,-2)!=LUA_TNUMBER || !(i>=1 && i<=count && (size_t)i==i)) return false;
+            paths[(size_t)i-1]=option_string(L,-1);
+            ++seen;
+            lua_pop(L,1);
+        }
+        return seen==count && config_import_paths(cfg,paths,count);
+    }
+    if (lua_istable(L,-1)) return lua_targets(L,cfg,section,key);
+    if (lua_isboolean(L,-1))
+        return assign_scalar(cfg,section,key,OPTION_BOOL,lua_toboolean(L,-1));
+    if (lua_type(L,-1)==LUA_TNUMBER) {
+        double n=lua_tonumber(L,-1);
+        return assign_scalar(cfg,section,key,trunc(n)==n ? OPTION_INTEGER : OPTION_NUMBER,n);
+    }
+    const char *s=option_string(L,-1);
+    if (!strcmp(section,"tui")) return confirmation_path(cfg,path,key,s);
+    if (!strcmp(section,"main") && !strcmp(key,"initial-color-theme")) {
+        if (strcmp(s,"dark") && strcmp(s,"light")) return false;
+        cfg->initial_light=!strcmp(s,"light");
+        return true;
+    }
+    return config_assign(cfg,section,key,s);
+}
+
+bool config_lua_update(lua_State *L,startup_config *cfg)
+{
+    if (lua_gettop(L)!=2) return false;
+    char name[256];
+    option_name(L,1,name,sizeof name,true);
+    char *key=strchr(name,'.');
+    const char *section=key ? name : "main";
+    if (key) *key++=0;
+    else key=name;
+    if (!strcmp(section,"tui") || !strcmp(section,"main") && !strcmp(key,"script")) return false;
+    if (strcmp(section,"environment") && strcmp(section,"text-bindings"))
+        for (char *p=key; *p; ++p) if (*p=='_') *p='-';
+    return lua_option(L,cfg,NULL,section,key);
+}
+#ifdef _WIN32
+static void lua_selection_plugins(lua_State *L,config_source *input)
+{
+    luaL_checktype(L,-1,LUA_TTABLE);
+    size_t count=lua_objlen(L,-1),seen=0;
+    if (count>4096) luaL_error(L,"too many selection plugins");
+    selection_plugins *pending=input->plugins;
+    if (pending && pending->paths) luaL_error(L,"duplicate selection plugin list");
+    if (pending && count) {
+        pending->paths=calloc(count+1,sizeof *pending->paths);
+        if (!pending->paths) luaL_error(L,"out of memory");
+    }
+    lua_pushnil(L);
+    while (lua_next(L,-2)) {
+        double i=lua_tonumber(L,-2);
+        if (lua_type(L,-2)!=LUA_TNUMBER || !(i>=1 && i<=count && (size_t)i==i))
+            luaL_error(L,"expected an array of selection plugins");
+        ++seen;
+        lua_pop(L,1);
+    }
+    if (seen!=count) luaL_error(L,"missing selection plugin");
+    for (size_t i=0;i<count;++i) {
+        lua_rawgeti(L,-1,(int)i+1);
+        if (!plugin_path(input->path,option_string(L,-1),pending ? &pending->paths[i] : NULL))
+            luaL_error(L,"selection plugins require local .lua paths");
+        lua_pop(L,1);
+    }
+}
+#endif
+
+static int apply_lua_config(lua_State *L)
+{
+    startup_config *cfg=lua_touserdata(L,1);
+    const char *path=lua_tostring(L,2);
+    luaL_checktype(L,3,LUA_TTABLE);
+    bool dimensions=false;
+    size_t count=lua_objlen(L,3);
+    for (size_t i=1;i<=count;++i) {
+        lua_rawgeti(L,3,(int)i);
+        lua_rawgeti(L,4,1);
+        lua_rawgeti(L,4,2);
+        lua_rawgeti(L,4,3);
+        const char *section=option_string(L,5);
+        const char *key=option_string(L,6);
+        if (!*section || !*key || strlen(section)>=256 || strlen(key)>=256)
+            return luaL_error(L,"invalid configuration name");
+#ifdef _WIN32
+        if (!strcmp(section,"selection-plugins")) {
+            config_source *input=lua_touserdata(L,lua_upvalueindex(1));
+            if (!input->path) return luaL_error(L,"selection plugins require a configuration file");
+            lua_selection_plugins(L,input);
+            lua_settop(L,3);
+            continue;
+        }
+#endif
+        if (!strcmp(section,"colors-light") || !strcmp(section,"colors-dark") || !strcmp(section,"colors")) {
+            config_set_theme(cfg,!strcmp(section,"colors-light"));
+            section="colors";
+        }
+        if (!strcmp(section,"main") && (!strcmp(key,"initial-window-size-chars") ||
+                                       !strcmp(key,"initial-window-size-pixels"))) {
+            if (dimensions) return luaL_error(L,"conflicting window dimensions");
+            dimensions=true;
+        }
+        if (!lua_option(L,cfg,path,section,key))
+            return luaL_error(L,"invalid configuration field %s.%s",section,key);
+        lua_settop(L,3);
+    }
+    config_set_theme(cfg,cfg->initial_light);
+    return 0;
+}
+
+typedef struct {
+    const char *active[MAX_DEPTH];
+    unsigned depth,files;
+    size_t bytes;
+} lua_load_scope;
+
+static _Thread_local lua_load_scope *loading;
+
+static bool evaluate_config(config_source input,startup_config *out,const char *path,
+                            const char *text,size_t length)
+{
+    lua_load_scope root={0};
+    lua_load_scope *scope=loading ? loading : &root;
+    if (!text || !path || length>FILE_LIMIT || scope->depth>=MAX_DEPTH ||
+        scope->files>=MAX_FILES || scope->bytes+length>8*FILE_LIMIT) {
+        app_log(APP_ERROR,"termen: cannot read configuration or import limit exceeded\n");
+        return false;
+    }
+    for (unsigned i=0;i<scope->depth;++i)
+        if (!strcmp(scope->active[i],path)) {
+            app_log(APP_ERROR,"termen: configuration include cycle\n");
+            return false;
+        }
+    loading=scope;
+    scope->active[scope->depth++]=path;
+    ++scope->files;
+    scope->bytes+=length;
+    startup_config *cfg=malloc(sizeof *cfg);
+    script_vm *vm=cfg ? script_vm_open() : NULL;
+    bool ok=false;
+    if (vm) {
+        *cfg=scope->depth>1 ? *out : defaults;
+        lua_State *L=script_vm_state(vm);
+        script_host *host=script_lua_open(vm,path,input.checking);
+        if (host) {
+            script_lua_candidate(host,cfg);
+            lua_pushlightuserdata(L,&input);
+            lua_pushcclosure(L,apply_lua_config,1);
+            lua_pushlightuserdata(L,cfg);
+            lua_pushstring(L,path);
+            const char *label=lua_pushfstring(L,"@%s",path);
+            if (!script_vm_eval(vm,label,text,length,1,1000)) {
+                lua_remove(L,-2);
+                ok=!script_lua_prepare(host) && !script_vm_call(vm,3,0,1000);
+            }
+        }
+        if (ok) *out=*cfg;
+        else app_log(APP_ERROR,"termen: Lua: %s\n",script_vm_error(L,"cannot create Lua host"));
+        if (host) {
+            script_lua_candidate(host,NULL);
+            if (ok && input.lua_host) *input.lua_host=host;
+            else script_close(host);
+            vm=NULL;
+        }
+    } else app_log(APP_ERROR,"termen: cannot read Lua configuration\n");
+    script_vm_close(vm);
+    free(cfg);
+    --scope->depth;
+    if (scope==&root) loading=NULL;
+    return ok;
+}
+
+static bool read_lua_config(config_source input,startup_config *out)
+{
+    char *path=script_path(input.path);
+    size_t length=0;
+    char *text=path ? script_source(path,&length) : NULL;
+    bool ok=evaluate_config(input,out,path,text,length);
+    free(text);
+    free(path);
+    return ok;
+}
+
+static bool import_lua(startup_config *out,const char *const *paths,size_t count)
+{
+    startup_config *next=malloc(sizeof *next);
+    if (!next) return false;
+    *next=*out;
+    lua_load_scope root={.depth=1,.active={"<override>"}};
+    if (!loading) loading=&root;
     bool ok=true;
-    for (size_t i=0;ok && i<count;++i) ok=include_path(loader,paths[i],0);
-    return finish_load(loader, ok, out, out,false);
+    for (size_t i=0;ok && i<count;++i) {
+        size_t n=strlen(paths[i]);
+        if (n<5 || strcmp(paths[i]+n-4,".lua")) { ok=false; break; }
+        config_char *path=include_file_name(paths[i]);
+        ok=path && read_lua_config((config_source){.path=path,.checking=true},next);
+        free(path);
+    }
+    if (loading==&root) loading=NULL;
+    if (ok) *out=*next;
+    free(next);
+    return ok;
 }
 
-static bool read_config(FILE *file, config_source input, const char *text, startup_config *out,bool reloading)
+bool config_lua_text(const char *text,startup_config *out)
 {
-    config_loader *loader = calloc(1, sizeof(*loader));
-    if (!loader) return false;
-    loader->theme = "colors-dark";
-    loader->input=input;
-    const config_char *path=input.path;
-    loader->reloading=reloading;
-    bool ok = file ? load_file(loader, file, path, 0) : text && collect(loader, text, strlen(text), 0);
-    return finish_load(loader, ok, &defaults, out,path==NULL);
-}
-
-bool config_read(FILE *file, startup_config *out)
-{
-    return read_config(file,(config_source){0},NULL,out,false);
-}
-
-bool config_read_text(const char *text, startup_config *out)
-{
-    return read_config(NULL,(config_source){0},text,out,false);
+    if (!text) return false;
+    if (!*text) { *out=defaults; return true; }
+    startup_config *candidate=malloc(sizeof *candidate);
+    bool ok=candidate && evaluate_config((config_source){.checking=true},candidate,"settings",text,strlen(text))
+            && config_valid_settings(candidate);
+    if (ok) *out=*candidate;
+    free(candidate);
+    return ok;
 }
 
 static int read_path(config_source input, bool optional, startup_config *out,bool reloading)
@@ -1907,9 +1969,19 @@ static int read_path(config_source input, bool optional, startup_config *out,boo
         perror("termen: configuration");
         return -1;
     }
-    bool ok = read_config(file, input, NULL, out,reloading);
-    if (ok) out->file_loaded = true;
+    size_t n=path_len(path);
     fclose(file);
+    (void)reloading;
+    if (n>=5 && !memcmp(path+n-5,PATH_TEXT(".toml"),5*sizeof *path)) {
+        app_log(APP_ERROR,"termen: TOML configuration was removed. Use init.lua.\n");
+        return -1;
+    }
+    if (n>=3 && !memcmp(path+n-3,PATH_TEXT(".js"),3*sizeof *path)) {
+        app_log(APP_ERROR,"termen: JavaScript was removed. Use init.lua.\n");
+        return -1;
+    }
+    bool ok=read_lua_config(input,out);
+    if (ok) out->file_loaded = true;
     return ok ? 1 : -1;
 }
 
@@ -1927,19 +1999,67 @@ static int read_default(config_source input,const config_char *base, const confi
     return result;
 }
 
+static const config_char *config_root(bool *home)
+{
+    const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
+    *home=!config_path_absolute(root);
+    if (*home) {
+        root = path_env(PATH_TEXT("HOME"));
+        if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
+    }
+    return root;
+}
+
+bool config_find_app(const config_char *name,config_char *path,size_t capacity)
+{
+    if (!name || !*name) return false;
+    for (const config_char *p=name; *p; ++p)
+        if ((unsigned)*p<128 && !((*p>='a' && *p<='z') || (*p>='A' && *p<='Z') ||
+            (*p>='0' && *p<='9') || *p=='-' || *p=='_')) return false;
+    bool home;
+    const config_char *root=config_root(&home);
+    const config_char *dir=home ? PATH_TEXT("/.config/termen/apps/") : PATH_TEXT("/termen/apps/");
+    const config_char *suffixes[]={PATH_TEXT(".lua"),PATH_TEXT("/init.lua")};
+    for (int location=0;location<2;++location) {
+        if (location) {
+#ifdef _WIN32
+            root=_wgetenv(L"APPDATA");
+            dir=L"/Termen/apps/";
+#else
+            break;
+#endif
+        }
+        if (!config_path_absolute(root)) continue;
+        for (unsigned i=0;i<2;++i) {
+            const config_char *parts[]={root,dir,name,suffixes[i]};
+            size_t used=0;
+            for (unsigned j=0;j<4;++j) {
+                size_t n=path_len(parts[j]);
+                if (n>=capacity-used) return false;
+                memcpy(path+used,parts[j],(n+1)*sizeof *path);
+                used+=n;
+            }
+#ifdef _WIN32
+            FILE *file=_wfopen(path,L"rb");
+#else
+            FILE *file=fopen(path,"rb");
+#endif
+            if (file) { fclose(file); return true; }
+            if (errno!=ENOENT && errno!=ENOTDIR) return false;
+        }
+    }
+    return false;
+}
+
 static bool load_settings(config_source input, startup_config *out,bool reloading)
 {
     if (input.path) return read_path(input, false, out,reloading) == 1;
-    const config_char *root = path_env(PATH_TEXT("XDG_CONFIG_HOME"));
-    const config_char *suffix = PATH_TEXT("/termen/termen.toml");
-    if (!config_path_absolute(root)) {
-        root = path_env(PATH_TEXT("HOME"));
-        if (!config_path_absolute(root)) root = path_env(PATH_TEXT("USERPROFILE"));
-        suffix = PATH_TEXT("/.config/termen/termen.toml");
-    }
-    int result = read_default(input,root, suffix, out,reloading);
+    bool home;
+    const config_char *root=config_root(&home);
+    int result=read_default(input,root,
+        home ? PATH_TEXT("/.config/termen/init.lua") : PATH_TEXT("/termen/init.lua"),out,reloading);
 #ifdef _WIN32
-    if (!result) result = read_default(input,_wgetenv(L"APPDATA"), L"/Termen/termen.toml", out,reloading);
+    if (!result) result = read_default(input,_wgetenv(L"APPDATA"), L"/Termen/init.lua", out,reloading);
 #endif
     if (!result) *out = defaults;
     return result >= 0;
@@ -1999,6 +2119,41 @@ invalid:
     return false;
 }
 
+/* Decode only a list of quoted strings. Never evaluate command-line values. */
+static bool override_list(char *text, const char **items, size_t capacity, size_t *count)
+{
+    const char *space=" \t\r\n";
+    char *p=text+strspn(text,space);
+    if (*p++!='[') return false;
+    *count=0;
+    for (;;) {
+        p+=strspn(p,space);
+        if (*p==']') return !p[1+strspn(p+1,space)];
+        if (*count==capacity || (*p!='"' && *p!='\'')) return false;
+        char quote=*p++;
+        bool triple=p[0]==quote && p[1]==quote;
+        if (triple) p+=2;
+        char *out=p;
+        items[(*count)++]=out;
+        while (*p!=quote || (triple && (p[1]!=quote || p[2]!=quote))) {
+            if ((unsigned char)*p<32) return false;
+            if (quote=='"' && *p=='\\') {
+                ++p;
+                if (!*p) return false;
+                const char *escapes="\"\\btnfr";
+                const char *at=strchr(escapes,*p++);
+                if (!at) return false;
+                *out++="\"\\\b\t\n\f\r"[at-escapes];
+            } else *out++=*p++;
+        }
+        p+=triple ? 3 : 1;
+        *out=0;
+        p+=strspn(p,space);
+        if (*p==',') ++p;
+        else if (*p!=']') return false;
+    }
+}
+
 static bool apply_override(startup_config *cfg,char *item)
 {
     char *value=strchr(item,'=');
@@ -2009,6 +2164,13 @@ static bool apply_override(startup_config *cfg,char *item)
     const char *section=dot ? item : "main";
     const char *key=dot ? dot+1 : item;
     if (!*section || !*key) return false;
+    if (strcmp(section,"environment") && strcmp(section,"text-bindings") && strncmp(section,"regex:",6)) {
+        for (char *p=dot ? dot+1 : item; *p; ++p) if (*p=='_') *p='-';
+    }
+    if (!strcmp(section,"main") && !strcmp(key,"scrollback-lines")) {
+        section="scrollback";
+        key="lines";
+    }
     if (!strcmp(section,"main") && !strcmp(key,"initial-color-theme")) {
         if (strcmp(value,"dark") && strcmp(value,"light")) return false;
         cfg->initial_light=!strcmp(value,"light");
@@ -2022,30 +2184,14 @@ static bool apply_override(startup_config *cfg,char *item)
     bool array=length>=2 && *list=='[' && list[length-1]==']';
     if (include && !array) return import_path(cfg,value);
     if (array && (include || !strcmp(section,"key-bindings") || !strcmp(section,"mouse-bindings"))) {
-        size_t n=strlen(value)+16;
-        char *text=malloc(n);
-        if (!text) return false;
-        int len=snprintf(text,n,"value=%s",value);
-        toml_result_t parsed=toml_parse(text,len);
-        bool ok=parsed.ok && parsed.toptab.u.tab.size==1;
-        if (ok && !include) ok=pipe_array(cfg,!strcmp(section,"mouse-bindings"),key,toml_seek(parsed.toptab,"value"));
-        else if (ok) {
-            toml_datum_t paths=toml_seek(parsed.toptab,"value");
-            const char *items[MAX_FILES];
-            ok=paths.type==TOML_ARRAY && (size_t)paths.u.arr.size<=MAX_FILES;
-            for (int i=0;ok && i<paths.u.arr.size;++i) {
-                toml_datum_t path=paths.u.arr.elem[i];
-                ok=path.type==TOML_STRING && strlen(path.u.s)==(size_t)path.u.str.len;
-                if (ok) items[i]=path.u.s;
-            }
-            if (ok) ok=config_import_paths(cfg,items,paths.u.arr.size);
-        }
-        toml_free(parsed);
-        free(text);
-        return ok;
+        const char *items[TERMOLE_PIPE_TARGETS];
+        size_t count;
+        if (!override_list(value,items,TERMOLE_PIPE_TARGETS,&count)) return false;
+        if (include) return count<=MAX_FILES && config_import_paths(cfg,items,count);
+        return !strcmp(section,"mouse-bindings") ? config_mouse_targets(cfg,key,items,count) :
+                                                 config_pipe_targets(cfg,key,items,count);
     }
     bool light=cfg->light;
-    const char *table_name=section;
     if (!strcmp(section,"colors-dark") || !strcmp(section,"colors-light")) {
         config_set_theme(cfg,!strcmp(section,"colors-light"));
         section="colors";
@@ -2053,7 +2199,7 @@ static bool apply_override(startup_config *cfg,char *item)
     // Numeric titles, hex colors and environment values are literal strings.
     bool ok=config_assign(cfg,section,key,value);
     if (!ok) {
-        char literal[128],text[256];
+        char literal[128];
         static const char names[]="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
         if (strlen(value)>=sizeof literal || strspn(section,names)!=strlen(section) ||
             strspn(key,names)!=strlen(key)) return false;
@@ -2063,11 +2209,15 @@ static bool apply_override(startup_config *cfg,char *item)
         if (!strcmp(literal,"no")) strcpy(literal,"false");
         if (strcmp(literal,"true") && strcmp(literal,"false") &&
             strspn(literal,"0123456789.+-e")!=strlen(literal)) return false;
-        int len=snprintf(text,sizeof text,"%s.%s=%s",table_name,key,literal);
-        if (len<=0 || len>=(int)sizeof text) return false;
-        toml_result_t parsed=toml_parse(text,len);
-        ok=parsed.ok && apply_table(parsed.toptab,cfg,NULL,false,NULL);
-        toml_free(parsed);
+        if (!strcmp(literal,"true") || !strcmp(literal,"false")) {
+            ok=assign_scalar(cfg,section,key,OPTION_BOOL,!strcmp(literal,"true"));
+        } else {
+            char *end;
+            errno=0;
+            double number=strtod(literal,&end);
+            enum scalar_kind kind=strpbrk(literal,".e") ? OPTION_NUMBER : OPTION_INTEGER;
+            ok=end!=literal && !*end && !errno && assign_scalar(cfg,section,key,kind,number);
+        }
     }
     config_set_theme(cfg,light);
     return ok;

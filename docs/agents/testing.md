@@ -33,6 +33,6 @@ Exit 0 means pass, 77 means unverified. Other codes mean failure.
 | `gdi_render_test.exe desktop-fonts` | Font pixels and partial redraw |
 | `presentation_test.exe warp` | WARP display, resize and recovery |
 | `presentation_test.exe hardware` | Hardware display, resize and recovery |
-| `windows_opacity.exe <termen.exe> <tests/window.toml> desktop` | Composition, opacity and blur |
+| `windows_opacity.exe <termen.exe> <tests/grid.lua> desktop` | Composition, opacity and blur |
 
 Record real shell paste, keyboard layout changes and IME behavior separately.

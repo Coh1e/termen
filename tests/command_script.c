@@ -29,10 +29,10 @@ int command_script(int argc,char **argv)
     startup_config cfg={.selection_target=TERMOLE_SELECTION_PRIMARY},next,other={0};
     script_host *host=NULL,*peer=NULL;
     const script_io io={.send=capture};
-    CHECK(script_load_peer(NULL,PATH("command-script.js"),&cfg,&host));
+    CHECK(config_prepare_live(PATH("command-script.lua"),NULL,NULL,&cfg,NULL,&host));
     script_bind(host,&cfg);
-    CHECK(!script_load_peer(host,PATH("command-broken.js"),&other,&peer));
-    CHECK(script_load_peer(host,PATH("command-peer.js"),&other,&peer));
+    CHECK(!config_prepare_live(PATH("command-broken.lua"),NULL,NULL,&other,host,&peer));
+    CHECK(config_prepare_live(PATH("command-peer.lua"),NULL,NULL,&other,host,&peer));
     script_bind(peer,&other);
     CHECK(binding(&cfg,117,"\xed\xa0\x80\0",4) && binding(&cfg,116,"🚀",4));
     for (int i=0;i<2;++i) {
@@ -46,9 +46,9 @@ int command_script(int argc,char **argv)
     CHECK(script_take(peer,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==42);
     script_host *old=NULL,*bad=NULL;
     startup_config tmp={0};
-    CHECK(script_load_peer(peer,PATH("command-script.js"),&tmp,&old));
+    CHECK(config_prepare_live(PATH("command-script.lua"),NULL,NULL,&tmp,peer,&old));
     CHECK(script_queue(old,"blur",0,0));
-    CHECK(!script_load_peer(old,PATH("event-broken.js"),&tmp,&bad));
+    CHECK(!config_prepare_live(PATH("event-broken.lua"),NULL,NULL,&tmp,old,&bad));
     CHECK(script_wait(old,1000)==0);
     script_close(old);
     CHECK(script_queue(peer,"blur",0,0) && script_wait(peer,1000)==1000);
@@ -90,7 +90,7 @@ int command_script(int argc,char **argv)
     CHECK(script_take(host,&next)==SCRIPT_SETTINGS && next.scroll_multiplier==60);
     script_close(host);
 
-    CHECK(script_load_peer(NULL,PATH("queue-script.js"),&other,&host));
+    CHECK(config_prepare_live(PATH("queue-script.lua"),NULL,NULL,&other,NULL,&host));
     script_bind(host,&other);
     CHECK(script_queue(host,"reload",99,37));
     CHECK(!script_queue(host,"ready",0,0));

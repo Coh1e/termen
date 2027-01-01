@@ -51,8 +51,7 @@ static int matches_face(termole_gdi_renderer *font,unsigned style,unsigned index
 static void variants(void)
 {
     startup_config cfg={0};
-    if (!config_read_text("[main]\nfont='Consolas:weight=semibold, Courier New:weight=black:slant=oblique'\n"
-                          "font-bold-italic='Consolas, Courier New:weight=light:slant=roman'",&cfg)) {
+    if (!config_lua_text("return { main = { font = 'Consolas:weight=semibold, Courier New:weight=black:slant=oblique', font_bold_italic = 'Consolas, Courier New:weight=light:slant=roman' } }",&cfg)) {
         check(0,"font list parser"); return;
     }
     termole_gdi_renderer *font=termole_gdi_create_sized(L"Consolas,Courier New",16,0,&cfg.face_sizes,(termole_zoom){0},96);
@@ -62,15 +61,13 @@ static void variants(void)
         check(matches_face(font,i,1,L"Courier New",i==3 ? 300 : 900,i==3 ? 0 : 1,16),"fallback weight and slant");
     }
     termole_gdi_destroy(font);
-    check(config_read_text("[main]\ndpi-aware=true\nfont='Missing:size=12, Consolas:pixelsize=18, Courier New:size=9'\n"
-                           "font-bold='Consolas:size=10:weight=bold, Courier New:pixelsize=15'",&cfg),"per-face sizes");
+    check(config_lua_text("return { main = { dpi_aware = true, font = 'Missing:size=12, Consolas:pixelsize=18, Courier New:size=9', font_bold = 'Consolas:size=10:weight=bold, Courier New:pixelsize=15' } }",&cfg),"per-face sizes");
     font=termole_gdi_create_sized(L"Missing,Consolas,Courier New",32,0,&cfg.face_sizes,(termole_zoom){0},192);
     for (unsigned i=0;i<4;++i)
         check(matches_face(font,i,1,L"Courier New",i==3 ? 700 : 400,i>=2 ? 2 : 0,i==1 ? 15 : 24),"ordered face sizes");
     check(matches_face(font,0,0,L"Consolas",400,0,18),"first available family determines grid");
     termole_gdi_destroy(font);
-    check(config_read_text("[main]\nfont-bold='Consolas'\nfont-italic='Missing, Courier New:size=12:slant=italic'\n"
-                           "font-bold-italic='TermenMissingFont'",&cfg),"explicit styles");
+    check(config_lua_text("return { main = { font_bold = 'Consolas', font_italic = 'Missing, Courier New:size=12:slant=italic', font_bold_italic = 'TermenMissingFont' } }",&cfg),"explicit styles");
     font=termole_gdi_create_sized(L"Consolas",20,0,&cfg.face_sizes,(termole_zoom){0},96);
     termole_gdi_renderer *normal=termole_gdi_create(L"Consolas",20,0);
     check(font && normal && termole_gdi_cell_height(font)==termole_gdi_cell_height(normal) &&
@@ -79,8 +76,7 @@ static void variants(void)
           matches_face(font,3,0,L"Consolas",700,2,20),"explicit regular, italic and unavailable style");
     termole_gdi_destroy(font);
     termole_gdi_destroy(normal);
-    check(config_read_text("[main]\ndpi-aware=true\nfont='Consolas:pixelsize=16'\n"
-                           "font-bold='Consolas:size=12'\nfont-italic='Consolas:pixelsize=18'",&cfg),"mixed units");
+    check(config_lua_text("return { main = { dpi_aware = true, font = 'Consolas:pixelsize=16', font_bold = 'Consolas:size=12', font_italic = 'Consolas:pixelsize=18' } }",&cfg),"mixed units");
     font=termole_gdi_create_sized(L"Consolas",16,0,&cfg.face_sizes,(termole_zoom){0},192);
     const double sizes[]={16,32,18,16};
     for (unsigned i=0;i<4;++i)
@@ -342,9 +338,9 @@ static void weight_frames(HWND window,HDC dc,uint32_t *pixels,int w,int h,termol
     unsigned coverage[2]={0};
     for (int bold=0;bold<2;bold++) {
         startup_config cfg={0};
-        char toml[128];
-        snprintf(toml,sizeof toml,"[main]\nfont='Consolas:pixelsize=32:weight=%s'\ngamma-correct-blending=true",bold?"bold":"regular");
-        if (!config_read_text(toml,&cfg)) { check(0,"weight TOML"); return; }
+        char configured[128];
+        snprintf(configured,sizeof configured,"return {font='Consolas:pixelsize=32:weight=%s',gamma_correct_blending=true}",bold?"bold":"regular");
+        if (!config_lua_text(configured,&cfg)) { check(0,"weight Lua"); return; }
         cfg.face_sizes.surface_depth=8;
         termole_gdi_renderer *r=termole_gdi_create_sized(L"Consolas",32,0,&cfg.face_sizes,(termole_zoom){0},96);
         if (!r) { check(0,"weight renderer"); return; }
@@ -381,11 +377,10 @@ static void mixed_faces(HWND window,HDC dc,uint32_t *pixels,int w,int h,termole_
 
     for (int gamma=0;gamma<2;gamma++) {
         startup_config cfg={0};
-        char toml[256];
-        snprintf(toml,sizeof toml,"[main]\nfont='Consolas:pixelsize=32:antialias=false, Segoe UI Emoji:antialias=true'\n"
-                 "font-bold='Consolas:antialias=true'\ngamma-correct-blending=%s",gamma ? "true" : "false");
-        if (!config_read_text(toml,&cfg) || cfg.face_sizes.gamma_correct!=gamma) {
-            check(0,"mixed font TOML and gamma");
+        char configured[256];
+        snprintf(configured,sizeof configured,"return { main = { font = 'Consolas:pixelsize=32:antialias=false, Segoe UI Emoji:antialias=true', font_bold = 'Consolas:antialias=true', gamma_correct_blending = %s } }",gamma ? "true" : "false");
+        if (!config_lua_text(configured,&cfg) || cfg.face_sizes.gamma_correct!=gamma) {
+            check(0,"mixed font Lua and gamma");
             return;
         }
         cfg.face_sizes.surface_depth=8;
@@ -1006,8 +1001,8 @@ static bool feature_probe(bool mono)
     for (int mode=0;mode<2;++mode) {
         startup_config cfg;
         char spec[256];
-        snprintf(spec,sizeof spec,"[main]\nfont='Calibri:pixelsize=36:fontfeatures=onum=%d:antialias=%s,Consolas:fontfeatures=ss01:fontfeatures=cv06=1'",mode,mono ? "false" : "true");
-        if (!config_read_text(spec,&cfg)) { ok=false; break; }
+        snprintf(spec,sizeof spec,"return {font='Calibri:pixelsize=36:fontfeatures=onum=%d:antialias=%s,Consolas:fontfeatures=ss01:fontfeatures=cv06=1'}",mode,mono ? "false" : "true");
+        if (!config_lua_text(spec,&cfg)) { ok=false; break; }
         termole_gdi_renderer *r=termole_gdi_create_sized(L"Calibri,Consolas",36,0,&cfg.face_sizes,(termole_zoom){0},96);
         if (!r) { ok=false; break; }
         for (unsigned s=0;s<4;++s) {
@@ -1047,8 +1042,8 @@ static bool strike_probe(void)
     bool ok=true;
     for (int mode=0;mode<2;++mode) {
         startup_config cfg;
-        if (!config_read_text(mode ? "[tweak]\nscaling-filter='lanczos3'" :
-                                    "[tweak]\nscaling-filter='nearest'",&cfg)) { ok=false; break; }
+        if (!config_lua_text(mode ? "return { tweak = { scaling_filter = 'lanczos3' } }" :
+                                    "return { tweak = { scaling_filter = 'nearest' } }",&cfg)) { ok=false; break; }
         /* Exercise the glyph cache on both passes, not just retained rows. */
         cfg.face_sizes.damage_whole_window=1;
         termole_gdi_renderer *r=termole_gdi_create_sized(L"Calibri",10,0,&cfg.face_sizes,(termole_zoom){0},96);
@@ -1243,8 +1238,7 @@ static void caption_families(void)
     startup_config cfg;
     window_caption bar={0};
     HDC dc=CreateCompatibleDC(NULL);
-    check(config_read_text("[main]\nfont='Consolas:pixelsize=24, Segoe UI:pixelsize=16'\n"
-                           "[csd]\nsize=26\nfont='TermenMissingCaption'",&cfg),"caption fallback config");
+    check(config_lua_text("return { main = { font = 'Consolas:pixelsize=24, Segoe UI:pixelsize=16' }, csd = { size = 26, font = 'TermenMissingCaption' } }",&cfg),"caption fallback config");
     for (int zoom=1;zoom<=2;zoom++) {
         cfg.zoom.factor=zoom;
         caption_configure(&bar,&cfg);
@@ -1255,7 +1249,7 @@ static void caption_families(void)
             check(GetObjectW(bar.fonts[i],sizeof lf,&lf) && lf.lfHeight==-13,"caption ignores grid zoom");
         }
     }
-    check(config_read_text("[csd]\nsize=20\nfont='Missing:size=20, Segoe UI:pixelsize=48:weight=bold'",&cfg),
+    check(config_lua_text("return { csd = { size = 20, font = 'Missing:size=20, Segoe UI:pixelsize=48:weight=bold' } }",&cfg),
           "explicit caption fallback");
     caption_configure(&bar,&cfg);
     grid_layout scaled;
@@ -1266,7 +1260,7 @@ static void caption_families(void)
     scaled.hide_maximized=true;
     check(grid_active(scaled,false,true).caption==0 && grid_active(scaled,true,false).caption==0,
           "caption hidden when maximized or fullscreen");
-    check(config_read_text("[csd]\nsize=0\nborder-width=2",&cfg) && grid_scale(cfg.layout,144,&scaled) &&
+    check(config_lua_text("return { csd = { size = 0, border_width = 2 } }",&cfg) && grid_scale(cfg.layout,144,&scaled) &&
           !scaled.caption && scaled.border.width==3,"zero caption leaves scaled border");
     caption_release(&bar);
     DeleteDC(dc);
@@ -1462,7 +1456,7 @@ int main(int argc, char **argv)
     check(gamma_probe(),"linear edge blending on black and white");
     check(font_geometry_probe(),"DPI glyph origins and decoration pixels");
     startup_config geometry;
-    check(config_read_text("[main]\nfont='Consolas:pixelsize=20'\nline-height='32px'\nletter-spacing='3px'",&geometry),
+    check(config_lua_text("return { main = { font = 'Consolas:pixelsize=20', line_height = '32px', letter_spacing = '3px' } }",&geometry),
           "custom geometry");
     termole_gdi_renderer *base_font=termole_gdi_create(L"Consolas",20,0);
     termole_gdi_renderer *spaced_font=termole_gdi_create_sized(L"Consolas",20,0,&geometry.face_sizes,(termole_zoom){0},96);
@@ -1574,30 +1568,30 @@ int main(int argc, char **argv)
     check(digits && !wcscmp(termole_gdi_family(digits,'0',0),L"Arial") &&
           termole_gdi_cell_width(digits)==11,"Arial uses digit advance rather than wide M");
     termole_gdi_destroy(digits);
-    termole_gdi_renderer *toml = termole_gdi_create(
+    termole_gdi_renderer *configured = termole_gdi_create(
         L"Cascadia Mono, Microsoft YaHei, Segoe UI Emoji", 16.0*120/72, 0);
-    check(toml != NULL, "create 16pt fallback chain at 125 percent");
-    if (toml && !wcscmp(termole_gdi_family(toml,'A',0),L"Cascadia Mono"))
-        check(termole_gdi_cell_width(toml)==16 && termole_gdi_cell_height(toml)==31,
+    check(configured != NULL, "create 16pt fallback chain at 125 percent");
+    if (configured && !wcscmp(termole_gdi_family(configured,'A',0),L"Cascadia Mono"))
+        check(termole_gdi_cell_width(configured)==16 && termole_gdi_cell_height(configured)==31,
               "Cascadia Mono grid matches DirectWrite at fractional em");
-    if (toml && !wcscmp(termole_gdi_family(toml,'A',0),L"Cascadia Mono")) {
+    if (configured && !wcscmp(termole_gdi_family(configured,'A',0),L"Cascadia Mono")) {
         termole_cell icons[2]={
             {.codepoints={0xe0b0},.codepoint_count=1,.width=1,.foreground=0xffffff},
             {.codepoints={0xf120},.codepoint_count=1,.width=1,.foreground=0xffffff}
         };
         termole_frame chart={.cells=icons,.columns=2,.rows=1};
-        termole_gdi_colors(toml,0xffffff,0);
-        termole_gdi_paint(toml,memory,&chart,0);
+        termole_gdi_colors(configured,0xffffff,0);
+        termole_gdi_paint(configured,memory,&chart,0);
         for (int i=0;i<2;++i) {
             int pixels=0;
             for (int y=0;y<31;++y) for (int x=0;x<16;++x)
                 pixels+=GetPixel(memory,i*16+x,y)!=RGB(0,0,0);
             check(pixels>0,"private-use glyphs never disappear");
-            check(wcscmp(termole_gdi_family(toml,icons[i].codepoints[0],0),L"Segoe UI Symbol")!=0,
+            check(wcscmp(termole_gdi_family(configured,icons[i].codepoints[0],0),L"Segoe UI Symbol")!=0,
                   "implicit symbol font cannot reinterpret private-use icons");
         }
     }
-    termole_gdi_destroy(toml);
+    termole_gdi_destroy(configured);
     if (argc==2 && !strcmp(argv[1],"--nerd")) {
         const WCHAR *family=L"JetBrainsMono Nerd Font";
         termole_gdi_renderer *nf=termole_gdi_create(L"Consolas, JetBrainsMono Nerd Font",27,0);
@@ -1687,8 +1681,7 @@ int main(int argc, char **argv)
     }
     sample.text_dim=0;
     startup_config emoji_sizes={0};
-    check(config_read_text("[main]\nfont='Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=12'\n"
-        "font-bold='Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=24'",&emoji_sizes),"emoji fallback sizes");
+    check(config_lua_text("return { main = { font = 'Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=12', font_bold = 'Consolas:pixelsize=32, Segoe UI Emoji:pixelsize=24' } }",&emoji_sizes),"emoji fallback sizes");
     termole_gdi_renderer *sized=termole_gdi_create_sized(L"Consolas, Segoe UI Emoji",32,0,
         &emoji_sizes.face_sizes,(termole_zoom){0},96);
     if (!sized) return 1;
@@ -1710,7 +1703,7 @@ int main(int argc, char **argv)
     check(top[0]>top[1] && left[0]<left[1],"emoji layout uses the grid baseline and left origin");
     termole_gdi_destroy(sized);
     startup_config custom={0};
-    check(config_read_text("[main]\nfont-bold='Consolas'",&custom),"regular face for bold cells");
+    check(config_lua_text("return { main = { font_bold = 'Consolas' } }",&custom),"regular face for bold cells");
     termole_gdi_renderer *plain=termole_gdi_create_sized(L"Consolas",32,0,&custom.face_sizes,(termole_zoom){0},96);
     if (!plain) return 1;
     termole_gdi_colors(plain,0xffffff,0);
@@ -1724,7 +1717,7 @@ int main(int argc, char **argv)
     check(ink_plain>0 && !different,"configured regular face paints identical H in a bold cell");
     termole_gdi_destroy(plain);
     startup_config aa={0};
-    check(config_read_text("[main]\nfont='Consolas:antialias=false'\nfont-bold='Consolas:antialias=true'",&aa),"mixed smoothing");
+    check(config_lua_text("return { main = { font = 'Consolas:antialias=false', font_bold = 'Consolas:antialias=true' } }",&aa),"mixed smoothing");
     plain=termole_gdi_create_sized(L"Consolas",32,0,&aa.face_sizes,(termole_zoom){0},96);
     if (!plain) return 1;
     samples[0].codepoints[0]=samples[2].codepoints[0]='S';

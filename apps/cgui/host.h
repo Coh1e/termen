@@ -69,11 +69,7 @@ bool script_queue(script_host *host,const char *event,int cols,int rows);
 int script_shortcut(void *host,unsigned key,unsigned mods);
 
 enum script_update { SCRIPT_NONE, SCRIPT_SETTINGS, SCRIPT_RELOAD };
+void script_lua_candidate(script_host *host,startup_config *config);
 void script_bind(script_host *host,const startup_config *current);
+bool script_check_keys(script_host *host,const startup_config *cfg);
 enum script_update script_take(script_host *host,startup_config *next);
-
-bool script_load_peer(script_host *peer,const config_char *path,startup_config *out,script_host **keep);
-enum script_load_mode { SCRIPT_START, SCRIPT_RELOADING, SCRIPT_CHECK };
-// Mutates an unpublished candidate. Discard it on failure.
-bool script_load_candidate(script_host *peer,const config_char *path,startup_config *next,script_host **keep,
-                           enum script_load_mode mode);

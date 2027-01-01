@@ -1,0 +1,6 @@
+local t = require("termen")
+local q = t.app.request()
+assert(q.type == "command" and q.preview:find("--match-probe", 1, true))
+assert(q.preview:sub(-6) == '"XY-7"')
+t.tty.write(q.title .. "\r\n" .. q.preview)
+t.tty.on_key(function(key) t.app.exit(key == "Enter" and 0 or 1) end)

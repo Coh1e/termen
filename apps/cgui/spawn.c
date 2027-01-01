@@ -140,7 +140,7 @@ void send_snapshot(pipe_job **jobs,const char *command,const char *data,size_t s
     pipe_jobs_send(jobs,command,data,size,&child);
 }
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
-                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
+                    const config_char *config,const config_char *grid,bool grid_pixels,initial_window_mode mode,
                     bool (*hosted)(int,const config_char **),const char *command)
 {
     config_char path[4096],shell[sizeof cfg->shell+6];
@@ -156,7 +156,7 @@ bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *u
     } else command=NULL;
     const config_char *directory=receiver_directory(cfg,uri,path);
     const spawn_settings settings={
-        .config=config,.script=script,.directory=directory,.grid=grid,.shell=command ? shell : NULL,
+        .config=config,.directory=directory,.grid=grid,.shell=command ? shell : NULL,
         .overrides=cfg->overrides,.count=cfg->override_count,.pixels=grid_pixels,
         .maximized=mode==START_MAXIMIZED,.fullscreen=mode==START_FULLSCREEN
     };

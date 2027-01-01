@@ -161,22 +161,25 @@ static inline double config_font_pixels(const startup_config *cfg,unsigned fallb
     return termole_font_pixels(cfg->zoom,base,96);
 }
 bool config_theme_action(startup_config *cfg, enum config_action action);
-bool config_read(FILE *file, startup_config *out);
 bool config_path_absolute(const config_char *path);
 bool config_load(const config_char *path, startup_config *out);
+bool config_find_app(const config_char *name, config_char *path, size_t capacity);
 bool config_chord(const char *s,size_t len,unsigned *out_key,unsigned *out_mods);
 unsigned config_key(const char *name,unsigned *mods);
 bool config_window_identity(startup_config *cfg,const config_char *title,const config_char *app_id);
 void config_grid(startup_config *cfg,unsigned columns,unsigned rows);
 static inline unsigned config_dimension_limit(bool pixels) { return pixels ? 32767 : 1000; }
+struct lua_State;
+bool config_lua_update(struct lua_State *L,startup_config *cfg);
 bool config_assign(startup_config *c, const char *section, const char *key, const char *s);
 bool config_resolve_directory(startup_config *cfg);
 void config_client_directory(const config_char *base);
-bool config_prepare_live(const config_char *path, const config_char *script, const config_char *directory,
+bool config_prepare_live(const config_char *path, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host);
 typedef struct {
     const config_char *path;
     bool no_config, checking;
+    script_host **lua_host;
 #ifdef _WIN32
     struct selection_plugins *plugins;
 #endif
@@ -186,9 +189,9 @@ bool config_begin(config_source source,const startup_config *previous,startup_co
 bool config_finish(startup_config *candidate,const startup_config *previous,const config_char *directory,
                    const config_char *const *items,size_t count);
 
-bool config_prepare_options(config_source source, const config_char *script, const config_char *directory,
+bool config_prepare_options(config_source source, const config_char *directory,
                          const startup_config *previous, startup_config *next, script_host *active, script_host **host,
                          const config_char *const *items, size_t count);
-bool config_prepare(const config_char *path, const config_char *script,
+bool config_prepare(const config_char *path,
                     const startup_config *previous, startup_config *next);
-bool config_read_text(const char *text, startup_config *out);
+bool config_lua_text(const char *text,startup_config *out);

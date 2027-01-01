@@ -1,7 +1,7 @@
 # Termen
 
 Termen is a terminal emulator with native windows, shell sessions and
-scriptable terminal applications.
+LuaJIT applications. See the [Lua guide](docs/termen.texi) for this source version.
 
 ## Run
 
@@ -10,7 +10,8 @@ and run `termen.exe` to open your shell. Run `termen --help` for options.
 
 ## Build
 
-Use CMake 3.20+, Ninja and a toolchain with C17 and C++23 support.
+Use CMake 3.20+, Ninja, GNU Make and a toolchain with C17 and C++23 support.
+The LuaJIT build uses mingw32-make on Windows and gmake or make on Linux.
 On Windows x64 use MinGW-w64. On Linux install pkg-config, Xvfb, xauth
 and development packages for X11, xkbcommon, FreeType, Fontconfig,
 HarfBuzz, OpenGL and libcurl.
@@ -23,7 +24,7 @@ build/native/termen_check --build
 
 Run `build/native/termen` to start or `build/native/termen_check` to test.
 On Linux, install with `cmake --install build/native --prefix "$HOME/.local"`.
-Run `man termen`, `man 5 termen.toml` or `man 7 termen-script`.
+Run `man termen`, `man 5 termen.lua` or `man 7 termen-script`.
 
 [Documentation](docs/README.md) ·
 [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

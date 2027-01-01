@@ -94,8 +94,8 @@ static int check_plugins(termole_cview *view,HWND hwnd)
 {
     static startup_config config;
     static selection_plugins plugins;
-    config_source source={.path=L"plugins.toml",.plugins=&plugins};
-    if (!config_prepare_options(source,NULL,NULL,NULL,&config,NULL,NULL,NULL,0) || plugins.count || config.columns!=90) return 0;
+    config_source source={.path=L"plugins.lua",.plugins=&plugins};
+    if (!config_prepare_options(source,NULL,NULL,&config,NULL,NULL,NULL,0) || plugins.count || config.columns!=90) return 0;
     plugins_activate(&plugins);
     if (plugins.count!=2 || plugins.paths) return 0;
     plugins.track=track_menu;
@@ -536,9 +536,8 @@ static int ime_reset(termole_session *session,termole_cview *view)
     HWND hwnd=termole_cview_hwnd(view);
     static startup_config cfg;
     BYTE original[256];
-    if (!GetKeyboardState(original) || !config_read_text(
-        "[key-bindings]\nregex-copy='[domain] F6'\nshow-urls-copy='F8'\n"
-        "[search-bindings]\nunicode-input='F7'\n['regex:domain']\nregex='(a[.]org)'",&cfg)) return 0;
+    if (!GetKeyboardState(original) || !config_lua_text(
+        "return { key_bindings = { regex_copy = '[domain] F6', show_urls_copy = 'F8' }, search_bindings = { unicode_input = 'F7' }, ['regex:domain'] = { regex = '(a[.]org)' } }",&cfg)) return 0;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
     cview_regex_rules(view,&cfg.rules,NULL);
     HIMC owned=ImmCreateContext();
@@ -936,9 +935,7 @@ static int live_update(termole_session *session,char step)
 static int hint_window(termole_session *session,termole_cview *view,termole_cview_options options)
 {
     static startup_config cfg;
-    if (!config_read_text("[key-bindings]\nregex-copy='[link] F6'\nshow-urls-copy='F8'\n"
-                          "[search-bindings]\nunicode-input='F8'\nextend-backward-to-next-whitespace='F7'\n"
-                          "['regex:link']\nregex='(https://[abc][.]org)'",&cfg)) return 1;
+    if (!config_lua_text("return { key_bindings = { regex_copy = '[link] F6', show_urls_copy = 'F8' }, search_bindings = { unicode_input = 'F8', extend_backward_to_next_whitespace = 'F7' }, ['regex:link'] = { regex = '(https://[abc][.]org)' } }",&cfg)) return 1;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
     cview_regex_rules(view,&cfg.rules,NULL);
     HWND hwnd=termole_cview_hwnd(view);
@@ -1061,7 +1058,7 @@ static int url_keys(termole_cview *view,termole_cview_options options)
     static startup_config cfg;
     options.style.url_letters=(termole_alphabet){{'T','1'},2};
     if (termole_cview_restyle(view,&options)!=TERMOLE_STATUS_OK ||
-        !config_read_text("[key-bindings]\nshow-urls-copy='F8'",&cfg) ||
+        !config_lua_text("return { key_bindings = { show_urls_copy = 'F8' } }",&cfg) ||
         !seed_clipboard(L"unchanged")) return 30;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
     const unsigned cancel[]={VK_ESCAPE,'C','G','D'};
@@ -1083,17 +1080,15 @@ static int url_keys(termole_cview *view,termole_cview_options options)
 static int regex_window(termole_session *session,termole_cview *view,const wchar_t *path,termole_cview_options options)
 {
     static startup_config cfg;
-    char toml[4096],exe[2048],name[96];
+    char source[4096],exe[2048],name[96];
     if (!WideCharToMultiByte(CP_UTF8,0,path,-1,exe,sizeof exe,NULL,NULL)) return 1;
     snprintf(name,sizeof name,"Local\\Termen-Match-%lu",GetCurrentProcessId());
     HANDLE event=CreateEventA(NULL,TRUE,FALSE,name);
     if (!event) return 1;
-    snprintf(toml,sizeof toml,"[key-bindings]\nregex-copy=['[issue] F6 F7','[hash] F8']\n"
-        "regex-launch='[issue] F9'\n['regex:issue']\nregex='id:([A-Z]+-[0-9]+)'\n"
-        "launch='\"%s\" --match-probe %s ${match}'\n['regex:hash']\nregex='rev:([0-9a-f]+)'",exe,name);
-    if (!config_read_text(toml,&cfg)) return 2;
+    snprintf(source,sizeof source,"return { key_bindings = { regex_copy = { '[issue] F6 F7', '[hash] F8' }, regex_launch = '[issue] F9' }, ['regex:issue'] = { regex = 'id:([A-Z]+-[0-9]+)', launch = [=[\"%s\" --match-probe %s ${match}]=] }, ['regex:hash'] = { regex = 'rev:([0-9a-f]+)' } }",exe,name);
+    if (!config_lua_text(source,&cfg)) return 2;
     termole_cview_set_shortcuts(view,&cfg.shortcuts);
-    cview_regex_rules(view,&cfg.rules,L"regex-command.js");
+    cview_regex_rules(view,&cfg.rules,L"regex-command.lua");
     cview_url_handler(view,open_test_url,NULL,NULL);
     HWND hwnd=termole_cview_hwnd(view);
     SetFocus(hwnd);
@@ -1150,8 +1145,7 @@ static int wheel_child(void)
 static int wheel_window(termole_session *s,termole_cview *view)
 {
     static startup_config cfg;
-    if (!config_read_text("[mouse-bindings]\nscrollback-up-mouse='BTN_WHEEL_BACK BTN_WHEEL_LEFT'\n"
-                          "scrollback-down-mouse='BTN_WHEEL_FORWARD BTN_WHEEL_RIGHT'",&cfg)) return 1;
+    if (!config_lua_text("return { mouse_bindings = { scrollback_up_mouse = 'BTN_WHEEL_BACK BTN_WHEEL_LEFT', scrollback_down_mouse = 'BTN_WHEEL_FORWARD BTN_WHEEL_RIGHT' } }",&cfg)) return 1;
     cview_mouse_bindings(view,&cfg.mouse);
     termole_cview_set_scroll_multiplier(view,1);
     termole_modes modes={0};
@@ -1268,7 +1262,7 @@ int main(int argc, char **argv)
         return rc;
     }
     if (test_osc) {
-        if (scripted_osc) cview_osc52_programs(view,L"osc-decision.js",L"osc-decision.js");
+        if (scripted_osc) cview_osc52_programs(view,L"osc-decision.lua",L"osc-decision.lua");
         int rc=osc_window(s,view,hwnd);
         termole_cview_destroy(view);
         DestroyWindow(parent);
@@ -1426,7 +1420,7 @@ int main(int argc, char **argv)
     confirm_link.message=WM_KEYUP;
     if (!termole_cview_filter_key(view,&confirm_link)) valid=0;
     if (WaitForSingleObject(launched,0)!=WAIT_TIMEOUT) return 1;
-    cview_url_programs(view,NULL,L"osc-decision.js");
+    cview_url_programs(view,NULL,L"osc-decision.lua");
     SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
     SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
     HWND popup=GetFocus();
@@ -1448,7 +1442,7 @@ int main(int argc, char **argv)
         WaitForSingleObject(launched,3000)!=WAIT_OBJECT_0) valid=0;
     CloseHandle(launched);
     cview_url_handler(view,NULL,NULL,NULL);
-    cview_url_programs(view,L"osc-decision.js",NULL);
+    cview_url_programs(view,L"osc-decision.lua",NULL);
     SendMessageW(hwnd,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL|MK_SHIFT,link_point);
     SendMessageW(hwnd,WM_LBUTTONUP,MK_CONTROL|MK_SHIFT,link_point);
     popup=GetFocus();

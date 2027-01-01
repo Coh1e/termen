@@ -105,7 +105,7 @@ int main(int argc,char **argv)
     SendMessageW(hwnd,WM_LBUTTONUP,0,at);
     CHECK(selected(view,WORD_TOKEN));
     static startup_config cfg;
-    CHECK(config_read_text("",&cfg));
+    CHECK(config_lua_text("",&cfg));
     CHECK(config_assign(&cfg,"mouse-bindings","font-increase","BTN_MIDDLE"));
     CHECK(!config_valid_shortcuts(&cfg));
     CHECK(config_assign(&cfg,"mouse-bindings","primary-paste","Control+BTN_MIDDLE"));

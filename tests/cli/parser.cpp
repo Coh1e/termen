@@ -69,9 +69,14 @@ int main()
     check({"t","-C","--class=id","--term=x","-W","80x24"},MODE_CHECK,true);
     check({"t","-C","--env","X=1"},MODE_CHECK,false);
     check({"t","--gui","--help"},MODE_GUI,true,OPT_HELP);
-    check({"t","--js","--help"},MODE_JS,true,OPT_HELP);
-    check({"t","--js"},MODE_JS,false);
-    check({"t","--js","a","bad"},MODE_JS,false);
+    check({"t","--allow-ffi","--lua","app.lua"},MODE_LUA,true);
+    check({"t","--allow-ffi"},MODE_WINDOW,false);
+    check({"t","--lua"},MODE_LUA,false);
+    check({"t","--lua","a","bad"},MODE_LUA,false);
+    check({"t","--lua","--help"},MODE_LUA,true,OPT_HELP);
+    check({"t","--pipe","--lua","t.lua","--","a b"},MODE_LUA,true);
+    check({"t","--app","files","--","."},MODE_LUA,true);
+    check({"t","--app","files","bad"},MODE_LUA,false);
     check({"t","-dnone","-lalways","--log-colorize=auto"},MODE_WINDOW,true);
     check({"t","--env=bad"},MODE_WINDOW,false);
     check({"t","-T","--help","--bad"},MODE_WINDOW,false);
@@ -81,7 +86,7 @@ int main()
     check({"t","--"},MODE_WINDOW,false);
     if (check({"t","-e","--help",""},MODE_WINDOW,true)!=2 ||
         check({"t","--","cli","--help"},MODE_WINDOW,true)!=2 ||
-        check({"t","--js","a","--","--help",""},MODE_JS,true)!=4 ||
+        check({"t","--lua","a","--","--help",""},MODE_LUA,true)!=4 ||
         check({"t","p","--help"},MODE_WINDOW,true)!=1) ++failures;
     check({"t","reload","4294967296"},MODE_RELOAD,false);
     check({"t","reload","1"},MODE_RELOAD,true);
@@ -96,7 +101,7 @@ int main()
     check({"t","--columns","90"},MODE_WINDOW,true);
     check({"t","--rows","24","--x","3"},MODE_WINDOW,true);
     check({"t","--center","--pipe","cmd"},MODE_WINDOW,false);
-    check({"t","--center","--js","test.js"},MODE_JS,false);
+    check({"t","--center","--lua","test.lua"},MODE_LUA,false);
     check({"t","--center","-C"},MODE_CHECK,false);
     check({"t","--gui","--no-config","-c","file"},MODE_GUI,false);
     check({"t","--no-config","-o","term=test"},MODE_WINDOW,true);
@@ -110,7 +115,7 @@ int main()
 #ifndef __APPLE__
     check({"t","-dinfo","--client","1","-N","--help"},MODE_CLIENT,true,OPT_HELP);
     check({"t","--client","1","-dbad","--help"},MODE_CLIENT,false);
-    check({"t","--client","1","--js","a","--","--help"},MODE_CLIENT,true);
+    check({"t","--client","1","--lua","a","--","--help"},MODE_CLIENT,true);
     check({"t","--client","1","-N","--pipe","p"},MODE_CLIENT,false);
     check({"t","--client","1","--env","X=","-E","p"},MODE_CLIENT,true);
     check({"t","--client","1","-N"},MODE_CLIENT,false);

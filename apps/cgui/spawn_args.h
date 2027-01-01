@@ -3,7 +3,7 @@
 #include <stdbool.h>
 
 typedef struct {
-    const native_char *config,*script,*directory,*grid,*shell;
+    const native_char *config,*directory,*grid,*shell;
     const native_char *const *overrides;
     size_t count;
     bool pixels,maximized,fullscreen;

@@ -110,8 +110,24 @@ bool launch_finish(launch_command *cmd)
     cmd->line=malloc(capacity);
     if (!cmd->line) goto fail;
     char *end=cmd->line;
+#ifdef _WIN32
+    const char *program=cmd->argv[0];
+    for (const char *p=program;*p;++p)
+        if (*p=='/' || *p=='\\') program=p+1;
+    bool shell=!_stricmp(program,"cmd.exe") || !_stricmp(program,"cmd");
+#endif
     for (size_t i=0;i<argc;++i) {
         if (i) *end++=' ';
+#ifdef _WIN32
+        /* cmd.exe interprets quoted switches and built-in names differently. */
+        const char *arg=cmd->argv[i];
+        if (shell && i && *arg && strspn(arg,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-.")==strlen(arg)) {
+            size_t n=strlen(arg);
+            memcpy(end,arg,n);
+            end+=n;
+            continue;
+        }
+#endif
         end=quote_arg(end,cmd->argv[i]);
     }
     *end=0;

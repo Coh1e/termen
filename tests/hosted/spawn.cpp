@@ -43,25 +43,28 @@ struct Spawn : Hosted {
 
 TEST_F(Spawn,resize) {
     Server server;
-    const string listener=R"js(let count = 0;
-       termen.bind("F9", () => { throw Error("staged shortcut"); });
-       termen.on("commandEnd", e => {
-         const rows = tag === "new" ? 4 : count + 1;
-         let marks = "";
-         for (let y = 0; y < rows; y++) {
-           const x = y >= 2 ? 4 : 2;
-           termen.select(x, y, x, y);
-           marks += termen.text("selected");
-         }
-         termen.select();
-         termen.send(tag + (++count) + ":" + e.exitCode + marks);
-       });)js";
-    std::ofstream("base.toml")<<"[main]\ninitial-color-theme='dark'\n[key-bindings]\nreload-config='F6'\n";
-    std::ofstream("theme.toml")<<"[main]\ninitial-color-theme='light'\n[csd]\ncolor='123456'\n"
-        "button-color='abcdef'\nborder-color='112233'\ndouble-click-to-maximize=false";
-    std::ofstream("shell.js")<<"const tag='old';"<<listener;
-    Process p(server.client()+L" -W 47x13 --script shell.js -o \"main.include=['"+(root/"base.toml").wstring()+
-        L"', '"+(root/"theme.toml").wstring()+L"']\" -o key-bindings.color-theme-toggle=F8 -- "+probe+L" resize");
+    const string listener=R"lua(local t=require("termen")
+local count=0
+t.keymap.set("F9", function() error("staged shortcut") end)
+t.on("commandEnd", function(s,e)
+    local rows = tag=="new" and 4 or count+1
+    local marks = ""
+    for y=0,rows-1 do
+        local x=y>=2 and 4 or 2
+        s:select(x,y,x,y)
+        marks=marks..s:selection()
+    end
+    s:select()
+    count=count+1
+    s:send(tag..count..":"..(e.exit_code or "null")..marks)
+end)
+return {})lua";
+    std::ofstream("base.lua")<<"return {initial_color_theme='dark', key_bindings={reload_config='F6'}}";
+    std::ofstream("theme.lua")<<"return {initial_color_theme='light',csd={color='123456',"
+        "button_color='abcdef',border_color='112233',double_click_to_maximize=false}}";
+    std::ofstream("shell.lua")<<"local tag='old';"<<listener;
+    Process p(server.client()+L" -W 47x13 -c shell.lua -o \"main.include=['"+(root/"base.lua").wstring()+
+        L"', '"+(root/"theme.lua").wstring()+L"']\" -o key-bindings.color-theme-toggle=F8 -- "+probe+L" resize");
     HWND w=find("visibility-ready");
     ASSERT_EQ(owner(w),server.pid);
     View view{w,server.pid};
@@ -76,14 +79,14 @@ TEST_F(Spawn,resize) {
     ASSERT_EQ(find("visibility-restore"),w);
     ShowWindowAsync(w,SW_RESTORE);
     ASSERT_EQ(find("theme-reload-ready"),w);
-    const string dark="[main]\ninitial-color-theme='dark'\n[csd]\npreferred='none'\n[tweak]\ngrapheme-width-method='wcswidth'\n";
-    std::ofstream("shell.js")<<"const tag='new';"<<listener;
-    std::ofstream("theme.toml")<<dark<<"unknown-key=true";
+    const string dark="local c={initial_color_theme='dark',csd={preferred='none'},tweak={grapheme_width_method='wcswidth'}}";
+    std::ofstream("shell.lua")<<"local tag='new';"<<listener;
+    std::ofstream("theme.lua")<<dark<<" c.unknown_key=true return c";
     EXPECT_EQ(Process(app+L" reload "+to_wstring(server.pid)).finish(),1u);
     ASSERT_TRUE(GetWindowLongW(w,GWL_STYLE)&WS_CAPTION);
     view.post(WM_CHAR,'v',1);
     ASSERT_EQ(find("theme-retry-ready"),w);
-    std::ofstream("theme.toml")<<dark;
+    std::ofstream("theme.lua")<<dark<<" return c";
     view.key(VK_F6);
     ASSERT_EQ(find("theme-toggle-ready"),w);
     ASSERT_TRUE(GetWindowRect(w,&after));
@@ -208,14 +211,14 @@ TEST_F(Spawn,held) {
     Server server;
     auto sink=[&](wstring name){return L"["+probe+L" sink "+quote_argument((root/name).wstring())+L"]";};
     auto a=sink(L"first"),b=sink(L"second");
-    auto config=L"[colors]\nforeground='00ff00'\nbackground='000000'\n[key-bindings]\npipe-visible=['''"+
-        b+L" F7''','''"+a+L" F8 F9''']\n[mouse-bindings]\npipe-visible=['''"+a+
-        L" BTN_EXTRA''','''"+b+L" BTN_EXTRA-2''']";
+    auto config=L"return {colors={foreground='00ff00',background='000000'},key_bindings={pipe_visible={ [=["+
+        b+L" F7]=],[=["+a+L" F8 F9]=]}},mouse_bindings={pipe_visible={ [=["+a+
+        L" BTN_EXTRA]=],[=["+b+L" BTN_EXTRA-2]=]}}}";
     auto utf8=fs::path(config).u8string();
-    std::ofstream("pipes.toml")<<reinterpret_cast<const char*>(utf8.c_str());
+    std::ofstream("pipes.lua")<<reinterpret_cast<const char*>(utf8.c_str());
     auto overrides=L"key-bindings.pipe-visible=['''"+a+L" F7''','''"+b+L" F8 F9''']";
     Process held(server.client()+L" --hold -T \"held terminal\" -o mouse-bindings.quit=BTN_SIDE "
-        L"-o locked-title=yes -c pipes.toml -o "+quote_argument(overrides)+L" -D src -e "+probe+
+        L"-o locked-title=yes -c pipes.lua -o "+quote_argument(overrides)+L" -D src -e "+probe+
         L" sixel "+quote_argument((root/"tests").generic_wstring()));
     View v{find("held terminal"),server.pid};
     ASSERT_EQ(WaitForSingleObject(held.process.get(),500),WAIT_TIMEOUT);
@@ -239,16 +242,18 @@ TEST_F(Spawn,held) {
 
 TEST_F(Spawn,snapshots) {
     Server server;
-    std::ofstream("pipe-selection.js")<<R"js(termen.bind("F6", () => {
-  if (termen.text("command-output") !== "历史\nABCDE\n末尾\n") throw Error("command snapshot mismatch");
-  termen.select(1, 0, 3, 0);
-  termen.set("main.locked-title", true);
-  termen.set("main.title", "pipe-selected-ready");
-});)js";
+    std::ofstream("pipe-selection.lua")<<R"lua(local t=require("termen")
+t.keymap.set("F6",function(s)
+    assert(s:text("output")=="历史\nABCDE\n末尾\n")
+    s:select(1,0,3,0)
+    t.set("main.locked-title",true)
+    t.set("main.title","pipe-selected-ready")
+end)
+return {})lua";
     const string visible="ABCDE\n末尾\nprompt\n1\n2\n3\n4\n5\n6\n7\n8\n9\nEND";
     const string expected[]={visible,"> cmd\n历史\n"+visible,"历史\nABCDE\n末尾\n","BCD"};
     const wstring actions[]={L"visible",L"scrollback",L"command-output",L"selected"};
-    wstring flags=L" --hold --script pipe-selection.js -W 47x13 -D src";
+    wstring flags=L" --hold -c pipe-selection.lua -W 47x13 -D src";
     for (int i=0;i<4;++i)
         flags+=L" -o "+quote_argument(L"key-bindings.pipe-"+actions[i]+L"=["+probe+L" sink "+
                quote_argument((root/"snapshot").wstring())+L" exact] F"+to_wstring(7+i));
@@ -273,20 +278,25 @@ TEST_F(Spawn,snapshots) {
 
 TEST_F(Spawn,frame) {
     Server server;
-    const string base=R"js(termen.set("main.locked-title", true);
-function count(event) {
-    const state = termen.sharedGet("test/windows") ?? {count: 0};
-    termen.sharedSet("test/windows", {count: ++state.count});
-    termen.set("main.title", event.type + "-" + state.count);
-}
-termen.on("ready", count);
-termen.on("reload", count);)js";
-    std::ofstream("count.js")<<base;
-    std::ofstream("second.js")<<base<<R"(;termen.bind("F8",()=>termen.set("main.title","resumed-"+termen.sharedGet("test/windows").count));)";
-    std::ofstream("second.toml")<<"[csd]\npreferred='none'";
-    std::ofstream("font.toml")<<"";
+    const string base=R"lua(local t=require("termen")
+t.set("main.locked-title",true)
+local function count(s,event)
+    local n=(t.shared.get("test/windows") or {count=0}).count+1
+    t.shared.set("test/windows",{count=n})
+    t.set("main.title",event.type.."-"..n)
+end
+t.on("ready",count)
+t.on("reload",count)
+)lua";
+    const string second_config=" return t.module.load('./style.lua')";
+    std::ofstream("count.lua")<<base<<"return {}";
+    std::ofstream("second.lua")<<base<<R"lua(t.keymap.set("F8",function()
+        t.set("main.title","resumed-"..t.shared.get("test/windows").count) end))lua"<<second_config;
+    std::ofstream("style.lua")<<"return {csd={preferred='none'}}";
+    std::ofstream("third.lua")<<base<<"return t.module.load('./font.lua')";
+    std::ofstream("font.lua")<<"return {}";
     const auto client=server.client(),command=app+L" reload "+to_wstring(server.pid);
-    Process first(client+L" -o csd.hide-when-maximized=true --script count.js -- cmd.exe /d /q");
+    Process first(client+L" -o csd.hide-when-maximized=true -c count.lua -- cmd.exe /d /q");
     HWND framed=ready(server.pid,"ready-1");
     auto system_command=[&](UINT action) {
         require(owner(framed)==server.pid && SendMessageTimeoutW(framed,WM_SYSCOMMAND,action,0,
@@ -299,7 +309,7 @@ termen.on("reload", count);)js";
     EXPECT_FALSE(IsZoomed(framed));
     EXPECT_TRUE(GetWindowLongW(framed,GWL_STYLE)&WS_CAPTION);
 
-    Process second(client+L" -c second.toml -o key-bindings.fullscreen=F11 --script second.js -- cmd.exe /d /q");
+    Process second(client+L" -c second.lua -o key-bindings.fullscreen=F11 -- cmd.exe /d /q");
     View plain{ready(server.pid,"ready-2"),server.pid};
     first.kill();
     first.finish();
@@ -317,7 +327,8 @@ termen.on("reload", count);)js";
     style(WS_SYSMENU);
 
     // Observe evaluation before disconnecting. The coordinator checks every 200 ms.
-    std::ofstream("second.js")<<base<<R"(;termen.writeFile("validating","1");const until=Date.now()+750;while(Date.now()<until){})";
+    std::ofstream("second.lua")<<base<<R"lua(t.fs.write_file("validating","1")
+        local deadline=t.timer.now()+750 while t.timer.now()<deadline do end)lua"<<second_config;
     Process abort(command);
     wait_file("validating");
     plain.key(VK_F8);
@@ -325,14 +336,14 @@ termen.on("reload", count);)js";
     abort.kill();
     abort.finish();
     ASSERT_EQ(ready(server.pid,"resumed-2"),plain.w);
-    Process third(client+L" -c font.toml --script count.js -- cmd.exe /d /q");
+    Process third(client+L" -c third.lua -- cmd.exe /d /q");
     auto peer=ready(server.pid,"ready-3");
-    std::ofstream("second.js")<<base;
-    std::ofstream("font.toml")<<"[main]\nfont='Consolas:pixelsize=23:fontfeatures=ss01:fontfeatures=cv01=1'";
-    std::ofstream("second.toml")<<"[main]\nunknown-key=true";
+    std::ofstream("second.lua")<<base<<second_config;
+    std::ofstream("font.lua")<<"return { main = { font = 'Consolas:pixelsize=23:fontfeatures=ss01:fontfeatures=cv01=1' } }";
+    std::ofstream("style.lua")<<"return { main = { unknown_key = true } }";
     EXPECT_EQ(Process(command).finish(),1u);
     style(WS_SYSMENU);
-    std::ofstream("second.toml")<<"";
+    std::ofstream("style.lua")<<"return {}";
     EXPECT_EQ(Process(command).finish(),0u);
     auto a=ready(server.pid,"reload-1"),b=ready(server.pid,"reload-2");
     ASSERT_TRUE((a==plain.w && b==peer) || (b==plain.w && a==peer));

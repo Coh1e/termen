@@ -46,7 +46,7 @@ static bool rendered(HWND window)
 static int popup_probe(const wchar_t *exe)
 {
     CHECK(isolate_test_desktop());
-    wchar_t line[]=L"termen --gui --config=plugins.toml -- cmd.exe /d /q /c \"echo PLUGIN-MENU-SELECTION-PROBE & ping -n 10 127.0.0.1 >nul\"";
+    wchar_t line[]=L"termen --gui --config=plugins.lua -- cmd.exe /d /q /c \"echo PLUGIN-MENU-SELECTION-PROBE & ping -n 10 127.0.0.1 >nul\"";
     STARTUPINFOW startup={.cb=sizeof startup,.lpDesktop=desktop_name};
     PROCESS_INFORMATION process;
     CHECK(CreateProcessW(exe,line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));
@@ -88,16 +88,16 @@ int wmain(int argc,wchar_t **argv)
     CHECK(argc==2);
     CHECK(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
     static startup_config cfg;
-    CHECK(config_load(L"window.toml",&cfg));
+    CHECK(config_load(L"window.lua",&cfg));
     CHECK(cfg.decorations==FRAME_NONE && cfg.center && cfg.opacity==70 &&
           cfg.rows==30 && cfg.columns==100);
-    const wchar_t *invalid_files[]={L"invalid.toml",L"plugin-exe.toml",L"plugin-network.toml"};
+    const wchar_t *invalid_files[]={L"invalid.lua",L"plugin-exe.lua",L"plugin-network.lua"};
     for (unsigned i=0;i<ARRAYSIZE(invalid_files);++i) {
         CHECK(!config_load(invalid_files[i],&cfg));
     }
-    CHECK(config_load(L"visual.toml",&cfg));
+    CHECK(config_load(L"visual.lua",&cfg));
     CHECK(cfg.initial_light && cfg.light);
-    wchar_t line[]=L"termen --gui -c visual.toml -- cmd.exe /d /q /c \"echo C-GUI-VISIBLE & ping -n 8 127.0.0.1 >nul\"";
+    wchar_t line[]=L"termen --gui -c visual.lua -- cmd.exe /d /q /c \"echo C-GUI-VISIBLE & ping -n 8 127.0.0.1 >nul\"";
     STARTUPINFOW startup={.cb=sizeof startup};
     PROCESS_INFORMATION process;
     CHECK(CreateProcessW(argv[1],line,NULL,NULL,FALSE,0,NULL,NULL,&startup,&process));

@@ -106,12 +106,12 @@ def check_manual_examples(root, env, server):
     assert run("--pipe", "--", "cat", data=b"hello\n").stdout == b"hello\n"
     diagnostic = run("--pipe", "--stderr", "--", "sh", "-c", "echo diagnostic >&2")
     assert diagnostic.stderr == b"diagnostic\n" and not diagnostic.stdout
-    (root / "show.js").write_text("stdout.write(args[0]); exit(0);")
-    assert run("--pipe", "--js", "./show.js", "--", "--help").stdout == b"--help"
+    (root / "show.lua").write_text("local t=require('termen') t.stdout.write(t.app.args()[1]) t.app.exit(0)")
+    assert run("--pipe", "--lua", "./show.lua", "--", "--help").stdout == b"--help"
 
     # Hold the shared window alive until both queries and reload have completed.
-    config = root / "manual.toml"
-    config.write_text("[main]\nlocked-title=true\n")
+    config = root / "manual.lua"
+    config.write_text("return { main = { locked_title = true } }")
     with sp.Popen([exe, "--share", "-c", config, "--pipe", "--", "sh", "-c",
                    'read start; "$1" cli info --current; read stop', "sh", exe],
                   cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as host:
@@ -138,11 +138,11 @@ def check_manual_examples(root, env, server):
 
 def check_hold(root, env, server):
     probe = Path(sys.argv[2]).resolve()
-    script = Path(__file__).with_name("held_output.js").resolve()
+    script = Path(__file__).with_name("held_output.lua").resolve()
     for hosted in (False, True):
         base = [exe, "--client", str(server.pid)] if hosted else [exe]
         for bad in (["-H", "--pipe", "--", "/bin/true"], ["--pipe", "--hold", "--", "/bin/true"],
-                    ["--hold", "--js", "missing.js"], ["-H", "--check-config"]):
+                    ["--hold", "--lua", "missing.lua"], ["-H", "--check-config"]):
             result = sp.run(base + bad, cwd=root, env=env, timeout=3, stderr=sp.PIPE)
             assert result.returncode == 2, (bad, result)
         # The ready file establishes that the child has installed its handler.
@@ -172,7 +172,7 @@ def check_hold(root, env, server):
                     child.wait()
         for status in (0, 47):
             args = base + ["-H" if status else "--hold", "-o", "locked-title=true",
-                           "-o", "key-bindings.quit=F9", "--script", script,
+                           "-o", "key-bindings.quit=F9", "-c", script,
                            "--", "/bin/sh", "-c", f"echo retained-output; exit {status}"]
             child = sp.Popen(args, cwd=root, env=env)
             try:
@@ -204,15 +204,15 @@ def check_reload(root, env, server):
         stream = clients[index].stderr
         assert select.select([stream], [], [], 3)[0], expected
         line = stream.readline()
-        if expected == "TOML":
-            assert line.startswith(b"termen: TOML:"), line
+        if expected != "FontMetrics":
+            assert line.startswith(b"termen: Lua:") and expected.encode() in line, line
         else:
             assert line == f"termen: reload failed ({expected})\n".encode(), (expected, line)
 
     def config(key, version):
         label = "awaiting-peer" if key == "b" else f"atomic-{key}-{version}"
-        (root / (key + ".toml")).write_text(
-            f"[main]\nfont='monospace:pixelsize={14 + version * 2}'\nlocked-title=true\ntitle='{label}'")
+        (root / (key + "-settings.lua")).write_text(
+            f"return {{font='monospace:pixelsize={14 + version * 2}',locked_title=true,title='{label}'}}")
 
     def shortcut(title, key):
         return sp.check_output([Path(sys.argv[2]).resolve(), "--shortcut", pid, title, key],
@@ -240,11 +240,11 @@ def check_reload(root, env, server):
             args = [exe, "--client", pid]
             if key:
                 config(key, 1)
-                script = Path(__file__).with_name("hosted_shared.js").read_text(encoding="utf-8")
+                script = Path(__file__).with_name("hosted_shared.lua").read_text(encoding="utf-8")
                 writer = "true" if key == "a" else "false"
-                (root / (key + ".js")).write_text(
-                    f"const writer={writer}, prefix='atomic-b-';\n" + script, encoding="utf-8")
-                args += ["-c", key + ".toml", "--script", key + ".js"]
+                (root / (key + ".lua")).write_text(
+                    f"local writer,prefix={writer},'atomic-b-';\n" + script, encoding="utf-8")
+                args += ["-c", key + ".lua"]
             clients.append(sp.Popen(args + ["--", "/bin/sh", "-c",
                 "touch reload-ready; while [ ! -f end-reload ]; do sleep .05; done; exit 47"],
                 cwd=root, env=env, stderr=sp.PIPE))
@@ -258,24 +258,24 @@ def check_reload(root, env, server):
         for bad in "ab":
             config("a", 2)
             config("b", 2)
-            (root / (bad + ".toml")).write_text("[main")
+            (root / (bad + "-settings.lua")).write_text("[main")
             reload_pid(1, b"ReloadFailed")
-            diagnostic(1 if bad == "a" else 2, "TOML")
+            diagnostic(1 if bad == "a" else 2, "unexpected symbol")
             wait_titles(1)
-        (root / "b.toml").write_text("[main]\nunknown-key=true")
+        (root / "b-settings.lua").write_text("return { main = { unknown_key = true } }")
         reload_pid(1, b"ReloadFailed")
-        diagnostic(2, "UnknownSetting")
-        (root / "b.toml").write_text("[url]\nlaunch='invalid.exe'")
+        diagnostic(2, "main.unknown-key")
+        (root / "b-settings.lua").write_text("return { url = { launch = 'invalid.exe' } }")
         reload_pid(1, b"ReloadFailed")
-        diagnostic(2, "InvalidCommand")
+        diagnostic(2, "url.launch")
         wait_titles(1)
-        (root / "b.toml").write_text("[main]\nletter-spacing=32767")
+        (root / "b-settings.lua").write_text("return { main = { letter_spacing = 32767 } }")
         reload_pid(1, b"ReloadFailed")
         diagnostic(2, "FontMetrics")
         wait_titles(1)
         config("b", 2)
         handle = shortcut("atomic-a-1", "id")
-        writer_path = root / "a.js"
+        writer_path = root / "a.lua"
         original = writer_path.read_bytes()
         cases = Path(__file__).with_name("hosted_rejections.txt").read_text(encoding="utf-8")
         for case in cases.splitlines():
@@ -291,10 +291,10 @@ def check_reload(root, env, server):
         assert shortcut(active, "F7") == handle
         errors = clients[1].stderr
         assert select.select([errors], [], [], 4)[0], "F7 timeout diagnostic missing"
-        assert errors.readline() == b"termen: script callback failed (ScriptTimeout)\n"
+        assert b"Lua execution timed out" in errors.readline()
         assert b"atomic-b-1" in titles()
-        resume = Path(__file__).with_name("hosted_resume.js").resolve()
-        result = sp.run([exe, "--client", pid, "--script", resume, "--", "/bin/sh"],
+        resume = Path(__file__).with_name("hosted_resume.lua").resolve()
+        result = sp.run([exe, "--client", pid, "-c", resume, "--", "/bin/sh"],
                         cwd=root, env=env, timeout=5)
         assert result.returncode == 48, result
         assert shortcut(active, "F9") == handle
@@ -314,7 +314,7 @@ def check_reload(root, env, server):
 
 
 def check_controller(root, env, server):
-    script = Path(__file__).with_name("hosted_controller.js").resolve()
+    script = Path(__file__).with_name("hosted_controller.lua").resolve()
     base = [exe, "--client", str(server.pid)]
     (root / "peer-dir").mkdir()
     children = []
@@ -326,7 +326,7 @@ def check_controller(root, env, server):
         pipe = sp.Popen(base + ["--pipe", "--", "/bin/sleep", "30"], cwd=root, env=env,
                         stdin=sp.PIPE, stdout=sp.PIPE)
         children.append(pipe)
-        controller = sp.Popen(base + ["--script", script, "--", "/bin/sh"], cwd=root, env=env,
+        controller = sp.Popen(base + ["-c", script, "--", "/bin/sh"], cwd=root, env=env,
                               stderr=sp.PIPE)
         children.append(controller)
         _, errors = controller.communicate(timeout=8)
@@ -357,7 +357,7 @@ def check_session_modes(root, env, server):
     x.XSelectInput(display, root_window, 1 << 19)  # SubstructureNotifyMask
     state, horizontal, vertical = [x.XInternAtom(display, name, 0) for name in (
         b"_NET_WM_STATE", b"_NET_WM_STATE_MAXIMIZED_HORZ", b"_NET_WM_STATE_MAXIMIZED_VERT")]
-    script = Path(__file__).with_name("hosted_sessions.js").resolve()
+    script = Path(__file__).with_name("hosted_sessions.lua").resolve()
     base = [exe, "--client", str(server.pid)]
     peer = sp.Popen(base + ["-T", "peer-check", "-o", "locked-title=true", "--", "/bin/sh", "-c",
                             "while [ ! -f release-peer ]; do sleep .05; done; exit 39"], cwd=root, env=env)
@@ -365,7 +365,7 @@ def check_session_modes(root, env, server):
     try:
         stream = sp.Popen(base + ["--pipe", "--", "/bin/sh", "-c", "cat; exit 37"],
                           cwd=root, env=env, stdin=sp.PIPE, stdout=sp.PIPE)
-        controller = sp.Popen(base + ["--script", script, "--", "/bin/sh"], cwd=root, env=env)
+        controller = sp.Popen(base + ["-c", script, "--", "/bin/sh"], cwd=root, env=env)
         buf = (ct.c_long * 24)()
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -402,7 +402,7 @@ def check_session_modes(root, env, server):
 exe = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
-    (root / "托管 script.js").write_bytes(Path(__file__).with_suffix(".js").read_bytes())
+    (root / "托管 script.lua").write_bytes(Path(__file__).with_suffix(".lua").read_bytes())
     env = dict(os.environ, XDG_CONFIG_HOME=directory)
     server = sp.Popen([exe, "--server", "--print-pid=1"], cwd=root,
                       env=dict(env, TERMOLE_CLIENT_MARK="server", TERMOLE_SERVER_ONLY="yes"),
@@ -420,12 +420,12 @@ with tempfile.TemporaryDirectory() as directory:
         check_session_modes(root, env, server)
         check_controller(root, env, server)
         # -E forwards the client's environment only to the child.
-        profile = root / "termen" / "termen.toml"
+        profile = root / "termen" / "init.lua"
         profile.parent.mkdir()
-        profile.write_text("[main]\nlocked-title=true\ntitle='discovery-active'")
+        profile.write_text("return { main = { locked_title = true, title = 'discovery-active' } }")
         other = root / "client"
         (other / "termen").mkdir(parents=True)
-        (other / "termen" / "termen.toml").write_text("broken = [")
+        (other / "termen" / "init.lua").write_text("broken = [")
         discovery = sp.Popen([exe, "--client", str(server.pid), "-E", "--", "/bin/sh", "-c",
                               'test "$XDG_CONFIG_HOME" = "$PWD/client" || exit 51; '
                               'while ! test -e discovered; do sleep .03; done; exit 37'],
@@ -445,7 +445,7 @@ with tempfile.TemporaryDirectory() as directory:
         result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
         assert result.returncode == 1 and result.stderr == b"termen: ReloadFailed\n", result
         assert window and discovery_id("discovery-active") == window
-        profile.write_text("[main]\nlocked-title=true\ntitle='discovery-updated'")
+        profile.write_text("return { main = { locked_title = true, title = 'discovery-updated' } }")
         result = sp.run([exe, "reload", str(server.pid)], cwd=root, env=env, stderr=sp.PIPE, timeout=12)
         assert result.returncode == 0 and not result.stderr, result
         assert discovery_id("discovery-updated") == window
@@ -453,9 +453,9 @@ with tempfile.TemporaryDirectory() as directory:
         assert discovery.wait(timeout=5) == 37
         clients.remove(discovery)
         profile.unlink()
-        (root / "gate.js").write_bytes(Path(__file__).with_name("hosted_gate.js").read_bytes())
+        (root / "gate.lua").write_bytes(Path(__file__).with_name("hosted_gate.lua").read_bytes())
         (root / "release").write_text("wait")
-        with sp.Popen([exe, "--client", str(server.pid), "--script", "gate.js",
+        with sp.Popen([exe, "--client", str(server.pid), "-c", "gate.lua",
                        "--", "/usr/bin/touch", "orphan"], cwd=root, env=env) as pending:
             for _ in range(200):
                 if (root / "waiting").exists():
@@ -476,7 +476,7 @@ with tempfile.TemporaryDirectory() as directory:
         # Stop a standalone --pipe launch inside configuration, before fork.
         startup = root / "startup"
         startup.mkdir()
-        (startup / "gate.js").write_bytes((root / "gate.js").read_bytes())
+        (startup / "gate.lua").write_bytes((root / "gate.lua").read_bytes())
         (startup / "release").write_text("wait")
         launcher = """
 import subprocess as sp, sys
@@ -485,7 +485,7 @@ with open("startup.log", "wb") as log:
 print(p.pid, flush=True)
 sys.exit(12 if input() == 'exit' else 13)
 """
-        with sp.Popen([sys.executable, "-c", launcher, exe, "-dinfo", "--pipe", "--script", "gate.js",
+        with sp.Popen([sys.executable, "-c", launcher, exe, "-dinfo", "--pipe", "-c", "gate.lua",
                        "--", "/usr/bin/touch", "abandoned"], cwd=startup, env=env,
                       stdin=sp.PIPE, stdout=sp.PIPE) as caller:
             assert select.select([caller.stdout], [], [], 4)[0]
@@ -507,8 +507,8 @@ sys.exit(12 if input() == 'exit' else 13)
             assert b"pipe started" not in (startup / "startup.log").read_bytes()
             assert not (startup / "abandoned").exists(), "command started after caller exit"
         probe = Path(sys.argv[2]).resolve()
-        (root / "geometry.toml").write_text(
-            "[main]\ninitial-window-size-pixels='643x359'\ninitial-window-mode='windowed'")
+        (root / "geometry.lua").write_text(
+            "return { main = { initial_window_size_pixels = '643x359', initial_window_mode = 'windowed' } }")
         for hosted in (False, True):
             for pipe in (False, True):
                 for mode, flags in [
@@ -518,7 +518,7 @@ sys.exit(12 if input() == 'exit' else 13)
                 ]:
                     title = f"geometry-{hosted}-{pipe}-{mode}"
                     args = [exe] + (["--client", str(server.pid)] if hosted else [])
-                    args += ["-c", "geometry.toml", "-T", title, "-o", "locked-title=true"] + flags
+                    args += ["-c", "geometry.lua", "-T", title, "-o", "locked-title=true"] + flags
                     option = {"normal": "-a", "maximized": "--app-id", "fullscreen": "--class"}[mode]
                     if pipe and option != "-a":
                         args.append(option + "=Termen.Geometry")
@@ -544,8 +544,8 @@ sys.exit(12 if input() == 'exit' else 13)
                     session.stdout.close()
                     assert title.encode() not in titles()
         title = f"IPC-{server.pid}"
-        (root / "visual.toml").write_text("[main]\n", encoding="utf-8")
-        visual = sp.Popen([exe, "--client", str(server.pid), "-c", "visual.toml", "-T", title, "-W", "80x24",
+        (root / "visual.lua").write_text("return {  }", encoding="utf-8")
+        visual = sp.Popen([exe, "--client", str(server.pid), "-c", "visual.lua", "-T", title, "-W", "80x24",
                            "--", probe, "--child"], cwd=root, env=env)
         try:
             sp.run([probe, str(server.pid), title], env=env, check=True, timeout=9)
@@ -557,7 +557,7 @@ sys.exit(12 if input() == 'exit' else 13)
         assert not (root / "orphan").exists(), "command started after client disconnect"
         for i in range(3):
             client = sp.Popen([exe, "--client", str(server.pid), "--pipe", "--stderr",
-                               "-T", f"TUI-{i}", "--js", "托管 script.js", "--",
+                               "-T", f"TUI-{i}", "--lua", "托管 script.lua", "--",
                                f"TUI-{i}", str(37+i)], cwd=root, env=env,
                               stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
             clients.append(client)
@@ -582,8 +582,8 @@ sys.exit(12 if input() == 'exit' else 13)
         work.mkdir()
         (work / "marker").touch()
         login = Path(sys.argv[5]).resolve() if len(sys.argv) > 5 else probe.with_name("login probe")
-        (work / "login.toml").write_text("[main]\nlogin-shell=true")
-        for flags, expected in [([], "regular"), (["-c", "login.toml"], "login"),
+        (work / "login.lua").write_text("return { main = { login_shell = true } }")
+        for flags, expected in [([], "regular"), (["-c", "login.lua"], "login"),
                                 (["-L"], "login"), (["--login-shell"], "login"),
                                 (["--login-shell", "--pipe"], "regular")]:
             output = work / "login.result"
@@ -594,11 +594,11 @@ sys.exit(12 if input() == 'exit' else 13)
                             cwd=work, env=env, input=b"", capture_output=True, timeout=5)
             assert result.returncode == 0 and output.read_text() == expected, (
                 flags, result.returncode, output.read_text(), result.stderr)
-        (work / "配置=a.toml").write_text("[environment]\nTERMOLE_PATH_MARK='config'\n")
+        (work / "配置=a.lua").write_text("return { environment = { TERMOLE_PATH_MARK = 'config' } }")
         (work / "sub=dir").mkdir()
         (work / "sub=dir" / "inside").touch()
-        (work / "relative.toml").write_text("[main]\nworking-directory='sub=dir'\n")
-        for options, marker in [([], "marker"), (["-c", "relative.toml"], "inside"),
+        (work / "relative.lua").write_text("return { main = { working_directory = 'sub=dir' } }")
+        for options, marker in [([], "marker"), (["-c", "relative.lua"], "inside"),
                                 (["--override=working-directory=sub=dir"], "inside")]:
             result = sp.run([exe, "--client", str(server.pid), *options, "--", "/bin/sh", "-c",
                              'test -f "$1" && exit 39; exit 52', "probe", marker],
@@ -606,7 +606,7 @@ sys.exit(12 if input() == 'exit' else 13)
             assert result.returncode == 39, (options, result.returncode, result.stderr)
         for hosted in (False, True):
             prefix = [exe] + (["--client", str(server.pid)] if hosted else [])
-            result = sp.run(prefix + ["--config=配置=a.toml", "--working-directory=sub=dir",
+            result = sp.run(prefix + ["--config=配置=a.lua", "--working-directory=sub=dir",
                                       "--override=term=overridden", "--term=term-client",
                                       "--", "/bin/sh", "-c",
                                       'test -f inside && test "$TERM" = term-client && '
@@ -621,14 +621,14 @@ sys.exit(12 if input() == 'exit' else 13)
                            capture_output=True, timeout=3, check=True)
             label = b"\033[36mtermen:\033[0m" if flag.endswith("always") else b"termen:"
             assert check.stderr == label + b" configuration valid\n" and not check.stdout
-        (root / "broken.toml").write_text("[main")
+        (root / "broken.lua").write_text("[main")
         for flags in (("-lnever", "-lalways"), ("-lalways", "-l"), ("-lalways", "-lnever")):
-            bad = sp.run([exe, "-C", "-c", "broken.toml", "-derror", *flags],
+            bad = sp.run([exe, "-C", "-c", "broken.lua", "-derror", *flags],
                          cwd=root, env=env, capture_output=True, timeout=3)
             assert bad.returncode == 230 and not bad.stdout
             prefix = b"\033[31mtermen:\033[0m " if flags[-1] == "-lalways" else b"termen: "
-            assert bad.stderr.startswith(prefix + b"TOML: ") and bad.stderr.endswith(b"\n")
-            body = bad.stderr[len(prefix + b"TOML: "):-1]
+            assert bad.stderr.startswith(prefix + b"Lua: ") and bad.stderr.endswith(b"\n")
+            body = bad.stderr[len(prefix + b"Lua: "):-1]
             assert body and not any(c in body for c in (b"\r", b"\n", b"\033"))
         for flag in ("--log-colorize=", "-lsometimes"):
             bad = sp.run([exe, "-C", flag], cwd=root, env=env, capture_output=True, timeout=3)
@@ -667,20 +667,20 @@ sys.exit(12 if input() == 'exit' else 13)
         assert external.returncode == 19, external.returncode
         prefix = [exe, "--client", str(server.pid)]
         (work / "cwd.cmd").write_text("exit 42\n")
-        source = Path(__file__).with_name("hosted_directory.js").read_text(encoding="utf-8")
+        source = Path(__file__).with_name("hosted_directory.lua").read_text(encoding="utf-8")
         scripts = root / "scripts"
         scripts.mkdir()
         (scripts / "phase").write_text("initial")
-        (scripts / "init.js").write_text('if (globalThis.loaded) throw Error("duplicate"); globalThis.loaded=true;')
+        (scripts / "init.lua").write_text('assert(not loaded) loaded=true return true')
         directories = []
         for code, args in ((43, prefix), (44, prefix + ["-E"]), (45, [exe])):
             project = root / f"project {code}"
             project.mkdir()
             (project / "cwd.cmd").write_text(f"exit {code}\n")
-            (project / "init.js").write_text('throw Error("unexpected project script");')
-            header = f'import "././init.js"; const command="/bin/sh cwd.cmd", expected={code};\n'
-            (scripts / f"{code}.js").write_text(header + source, encoding="utf-8")
-            probe = sp.Popen(args + ["--script", f"../scripts/{code}.js", "--", "/bin/sh"],
+            (project / "init.lua").write_text('error("unexpected project script")')
+            header = f'require("termen").module.load("././init.lua") local command,expected={{"/bin/sh","cwd.cmd"}},{code};\n'
+            (scripts / f"{code}.lua").write_text(header + source, encoding="utf-8")
+            probe = sp.Popen(args + ["-c", f"../scripts/{code}.lua", "--", "/bin/sh"],
                              cwd=project, env=env, stderr=sp.PIPE)
             clients.append(probe)
             directories.append((code, probe))
@@ -694,15 +694,13 @@ sys.exit(12 if input() == 'exit' else 13)
         sp.run(prefix + ["--no-wait", "-E", "-D", work.name, "--", "/bin/sh", "-c",
                          'while ! test -f gate; do sleep .03; done; echo "$TERMOLE_CLIENT_MARK" > finished; exit 42'],
                cwd=root, env=client_env, timeout=4, check=True)
-        (root / "settings.toml").write_text(
-            "[environment]\nTERMOLE_OVERRIDE='config'\nTERMOLE_FROM_SCRIPT='base'\nTERMOLE_FROM_CLI='base'\n"
-            "TERMOLE_EMPTY=''\nTERMOLE_VALUE='中文=a=b'\n")
-        (root / "settings.js").write_text(
-            "termen.set('environment.TERMOLE_FROM_SCRIPT','script');"
-            "termen.set('environment.TERMOLE_FROM_CLI','script');")
+        (root / "settings.lua").write_text(
+            "local c={environment={TERMOLE_OVERRIDE='config',TERMOLE_FROM_SCRIPT='base',TERMOLE_FROM_CLI='base',"
+            "TERMOLE_EMPTY='',TERMOLE_VALUE='中文=a=b'}} "
+            "c.environment.TERMOLE_FROM_SCRIPT='script' c.environment.TERMOLE_FROM_CLI='script' return c")
         client_env["TERMOLE_CLIENT_MARK"] = "second"
         for flags, expected in [(["--client-environment"], "second|absent"), ([], "server|yes")]:
-            probe = sp.run(prefix + flags + ["-c", "settings.toml", "--script", "settings.js",
+            probe = sp.run(prefix + flags + ["-c", "settings.lua",
                            "--env", "TERMOLE_FROM_CLI=cli",
                            "--", "/bin/sh", "-c",
                            'test "$TERMOLE_FROM_CLI" = cli || exit 50; '
@@ -729,11 +727,11 @@ sys.exit(12 if input() == 'exit' else 13)
                 assert rejected.stderr.startswith(b"termen: ")
                 assert b"Try 'termen --client --help'" in rejected.stderr
         # Neither the local parser nor the hosted parser owns these arguments.
-        (root / "help-args.js").write_text('exit(args.length === 1 && args[0] === "--help" ? 36 : 1)')
+        (root / "help-args.lua").write_text('local t=require("termen") local a=t.app.args() t.app.exit(#a==1 and a[1]=="--help" and 36 or 1)')
         for base in ([exe], prefix):
             for tail in (["--", "/bin/sh", "-c", 'test "$1" = --help && exit 36', "sh", "--help"],
                          ["-e", "/bin/sh", "-c", 'test "$1" = --help && exit 36', "sh", "--help"],
-                         ["--js", "help-args.js", "--", "--help"]):
+                         ["--lua", "help-args.lua", "--", "--help"]):
                 passed = sp.run(base + ["--pipe"] + tail, cwd=root, env=env, timeout=5, capture_output=True)
                 assert passed.returncode == 36 and not passed.stdout, passed
         two = sp.run(prefix + ["--", "/bin/sh", "-c", "exit 2"], cwd=root, env=env,
@@ -899,7 +897,7 @@ sys.exit(12 if input() == 'exit 12' else 13)
         if len(sys.argv) > 3:
             stream = Path(sys.argv[3]).resolve()
             (root / "process_reload_test").symlink_to(stream)
-            reply = sp.run([exe, "--client", str(server.pid), "--script", str(Path(sys.argv[4]).resolve()), "-e", stream, "session"],
+            reply = sp.run([exe, "--client", str(server.pid), "-c", str(Path(sys.argv[4]).resolve()), "-e", stream, "session"],
                            cwd=root, env=env, capture_output=True, timeout=20)
             assert reply.returncode == 43, (reply.returncode, reply.stderr)
         def shutdown(owner, sig):

@@ -1,64 +1,116 @@
 .TH TERMEN\-SCRIPT 7 "" "Termen" "Miscellaneous Information"
 .SH NAME
-termen\-script \- JavaScript execution in Termen
+termen\-script \- Lua in Termen
 .SH DESCRIPTION
-Termen embeds QuickJS. A startup script configures a terminal window.
+Termen embeds LuaJIT 2.1. A startup script configures a terminal window.
 A terminal application runs in place of an external program.
 Use only trusted scripts. They can access files with your permissions.
-.SH STARTUP SCRIPTS
-.BI "termen \-\-script " file
-runs after TOML settings and before command-line overrides.
-Use
-.B termen.set(key, value)
-to set a configuration key.
-For example, save this line as init.js:
+.SH LUA CONFIGURATION
+Save this example as init.lua.
 .PP
 .nf
-termen.set("main.title", "Work");
+local t = require("termen")
+local config = t.config()
+config.font = "monospace"
+config.font_size = 14
+config.scrollback_lines = 10000
+config.window = { columns = 120, rows = 36 }
+t.command.create("Reload", t.reload)
+t.keymap.set("F8", "Reload")
+return config
 .fi
 .PP
-Run
-.BR "termen \-\-script init.js" .
-.SS Events
-.B termen.on(name, callback)
-returns a listener ID. Pass it to
-.B termen.off(id)
-to remove the listener.
-Window events include ready, reload, focus, blur and resize.
-Access sessions from callbacks. Session IDs belong to one process
-and expire when the window closes.
-.SS Files and reload
-Relative module imports resolve from the importing file.
-Relative paths passed to
-.B termen.readTextFile
-resolve from the entry script.
-A successful reload replaces the script environment and its timers.
-A failed reload leaves the old environment active.
-File writes and input already sent to a program cannot be undone.
-.SH TERMINAL APPLICATIONS
-.BI "termen \-\-js " file
-passes arguments after \-\- in the
-.B args
-array. Use
-.B tty.write(text)
-for the display and
-.B tty.onKey(callback)
-for keyboard input.
-With \-\-pipe, use
-.B stdin.onData(callback)
-for incoming text and
-.B stdout.write(text)
-for the result sent to the caller.
+Use termen \-C \-c init.lua to check the file.
+The file must return a table. Termen applies command line overrides last.
+A failed reload keeps the old window state and callbacks.
+Use require("theme") to load lua/theme.lua or lua/theme/init.lua
+in the directory of the entry file. Each Lua state has a module cache.
+.SS Plugins
+Set config.plugins to a list of names or tables with name and opts fields.
+Termen loads plugins/NAME.lua or plugins/NAME/init.lua.
+The module must return a table with a setup function.
+Termen passes the options table to setup. The configuration check
+verifies that the file can be opened without running the plugin.
+Use t.plugin.unload(name) to remove registrations and call dispose if present.
+.SS Window callbacks
+Use t.on(name, callback) for ready, reload, resize, focus, blur and bell.
+The callback receives the window and an event table. Use t.off(id)
+to remove a listener. Access t.session.current() in a callback.
+Use t.async.run to start a coroutine. Inside the coroutine, call
+t.process.run with an argument array to get code, stdout and stderr.
+Use t.set("main.title", "Work") to change a setting from a callback.
+A callback error discards pending settings and clipboard writes.
+Use t.session.list() to get the current session and its peers.
+Use t.session.get(id) to look up an active session in the same server.
+Each handle provides info(), text(source), selection(), send(bytes),
+select(x1, y1, x2, y2), select_block(x1, y1, x2, y2), launch(command),
+set_mode(mode) and close(). Call these methods with a colon.
+Cell coordinates start at zero. Call select() to clear the selection.
+The text sources are visible, scrollback, selection and output.
 .PP
-For example, save the following as echo.js:
+Use t.clipboard.set(text) to stage a write.
+Call t.clipboard.get() from a coroutine. A denied read returns nil and an error.
+On Windows, selection_plugins lists local Lua files for the selection menu.
+Each file registers one synchronous command. Its optional third argument
+specifies the menu label. See examples/markdown-quote.lua.
+.SS Tasks
+Use t.process.run(argv, input, callback) or t.http.get(url, callback)
+to receive a result on the window thread. Each call returns a task.
+Call task:cancel() to cancel the task. Omit the callback within t.async.run
+to wait for the result in the coroutine.
+Process results include code, stdout, stderr and done.
+HTTP results include status and body. Check result.error for failures.
+Lua strings can contain binary data.
+.SH LUA APPLICATIONS
+Use termen \-\-lua FILE or termen \-\-app NAME.
+Put application arguments after \-\-.
+Each application has a separate Lua state.
+This example displays the first argument and waits for Escape.
 .PP
 .nf
-stdout.write(args[0]);
-exit(0);
+local t = require("termen")
+t.tty.write(t.app.args()[1] or "Hello")
+t.tty.on_key(function(key)
+    if key == "Escape" then t.app.exit(0) end
+end)
 .fi
 .PP
-.B termen \-\-pipe \-\-js echo.js \-\- hello
+Use t.tty.size() to get cols and rows. Register resize and mouse
+callbacks with t.tty.on_resize and t.tty.on_mouse.
+Use t.text.width, t.text.wrap, t.text.truncate and t.text.slice_cells
+for terminal cell measurements. Cell offsets start at zero.
+.SS Streams
+With \-\-pipe, register t.stdin.on_data and t.stdin.on_end callbacks.
+Use t.stdout.write for results and t.tty.write for the display.
+Add \-\-stderr to forward t.stderr.write to the caller.
+Save this example as echo.lua.
+.PP
+.nf
+local t = require("termen")
+t.stdout.write(t.app.args()[1])
+t.app.exit(0)
+.fi
+.PP
+.B termen \-\-pipe \-\-lua echo.lua \-\- hello
 writes hello to the caller.
+.SS Application files
+Put NAME.lua or NAME/init.lua in apps under the configuration directory.
+Use t.app.env for environment variables and t.app.args() for arguments.
+Use t.fs.read_file and t.fs.write_file for bytes.
+Use the read_text_file and write_text_file functions for UTF-8.
+.SS Display
+Call t.ui.screen() to create a screen. Call screen:clear() before each frame.
+Use screen:text(x, y, text, style) with zero-based coordinates.
+Call screen:present() to update changed lines.
+For widgets, pass a root node to t.ui.run.
+.SH EXECUTION
+Termen starts a child process for each application.
+The worker must respond within three seconds.
+Use asynchronous tasks for long operations.
+The worker can access files with your permissions.
+Only use \-\-allow\-ffi with a trusted local application.
+This option permits native code through require("ffi").
+Configuration files, plugins and confirmation dialogs cannot use FFI.
 .SH SEE ALSO
 .BR termen (1),
-.BR termen.toml (5)
+.BR termen.lua (5)

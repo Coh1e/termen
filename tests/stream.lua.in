@@ -1,0 +1,82 @@
+local t = require("termen")
+local child = "@CMAKE_EXECUTABLE_SUFFIX@" ~= "" and "process_reload_test.exe" or "./process_reload_test"
+local function final_write(pipe)
+    local received, writes, diag = 0, 0, ""
+    pipe:attach(function(r)
+        assert(not r.error, r.error)
+        if r.write_complete then writes = writes + 1 end
+        for i = 1, #r.stdout do
+            assert(r.stdout:byte(i) == (pipe.id + received) % 256)
+            received = received + 1
+        end
+        diag = diag .. r.stderr
+        if not r.done then return end
+        assert(received == 262144 and writes == 1 and r.code == 37 and diag == "diag")
+        t.reload()
+    end)
+end
+
+local function monitor()
+    local pipes = t.process.pipes()
+    assert(#pipes == 2 and pipes[1] ~= pipes[2])
+    local pipe, other = pipes[1], pipes[2]
+    local completed, identity, notifications = 0, "", 0
+    local function finish()
+        completed = completed + 1
+        if completed ~= 2 then return end
+        local bytes = {}
+        for i = 0, 255 do bytes[i+1] = string.char((pipe.id + i) % 256) end
+        assert(pipe:write(string.rep(table.concat(bytes), 1024), true))
+        pipe:finish()
+        assert(not pcall(pipe.write, pipe, "bad"))
+        final_write(pipe)
+        t.reload()
+    end
+    other:attach(function(r)
+        if r.write_complete then notifications = notifications + 1 end
+        identity = identity .. r.stdout
+        if not r.done then return end
+        assert(not r.error and r.code == 41 and identity == tostring(other.id) and notifications == 1)
+        finish()
+    end)
+    local received, writes = 0, 0
+    pipe:attach(function(r)
+        assert(not r.error and not r.done and #r.stderr == 0)
+        if r.write_complete then
+            writes = writes + 1
+            if writes == 1 then assert(pipe:write(string.rep("\0",131072), true)) end
+            assert(writes <= 2)
+        end
+        for i = 1, #r.stdout do
+            assert(r.stdout:byte(i) == (received == 0 and 128 or 0))
+            received = received + 1
+        end
+        if writes == 2 and received == 327680 then finish() end
+    end)
+end
+
+t.on("ready", function(s)
+    t.timer.after(15000, function() s:send("timeout\r") end)
+    local cmd = {child, "echo"}
+    for _, bad in ipairs({{pipe=false}, {stderr=1}}) do
+        assert(not pcall(t.process.open, cmd, bad, function() end))
+    end
+    local pipe
+    pipe = t.process.open(cmd, {stderr=true}, function(r)
+        assert(not r.done and not r.error and r.stdout == "\255")
+        local other = t.process.open({child, "identity"}, {stderr=true}, function() error("stale callback") end)
+        assert(other:write(tostring(other.id), true))
+        other:finish()
+        assert(not pcall(pipe.write_text, pipe, "bad\237\160\128", true))
+        assert(pipe:write("\128" .. string.rep("\0",196607), true))
+        assert(not pipe:write("early", true))
+        monitor()
+        t.reload()
+    end)
+end)
+t.on("reload", function(s, e)
+    assert(not getmetatable(e) and e.cols > 0 and e.rows > 0 and #t.process.pipes() == 0)
+    t.timer.after(15000, function() s:send("timeout\r") end)
+    s:send("exit 43\r")
+end)
+return {window={columns=80, rows=24}}

@@ -1,0 +1,76 @@
+local t = require("termen")
+local exe = "./process_script_test@CMAKE_EXECUTABLE_SUFFIX@"
+local function run(arg, input, callback)
+    return t.process.run({exe, arg}, input, callback)
+end
+t.on("focus", function()
+    run("tree", string.rep("\0", 1048576), function() end)
+end)
+t.on("ready", function()
+    local function unexpected() t.set("scrollback.multiplier", 99) end
+    for _, bad in ipairs({"", "cmd\0bad", "termen-missing-42.exe"}) do
+        assert(not pcall(t.process.run, {bad}, "", unexpected))
+    end
+    for _, bad in ipairs({42, {}, false, string.rep("\0", 4194305)}) do
+        assert(not pcall(run, "copy", bad, unexpected))
+    end
+    local view = "\255" .. string.rep("\0", 262142) .. "\128"
+    local canceled = run("wait", view, unexpected)
+    for _, bad in ipairs({0.25, 0, 0/0, math.huge, "1", 2^32}) do
+        assert(not pcall(canceled.cancel, bad))
+    end
+    assert(canceled:cancel() and not canceled:cancel())
+    t.set("environment.TERMOLE_RUN_TEST", "81")
+    local active, pending = false, 8
+    t.timer.after(1, function() active = true end)
+    local function finish()
+        pending = pending - 1
+        if pending ~= 0 then return end
+        local snapshot = "42\r\n"
+        local reports = 0
+        local function report(r)
+            reports = reports + 1
+            t.set("scrollback.multiplier", reports == 1 and r.done and not r.error and r.code == 42 and 9 or 99)
+        end
+        for _, argv in ipairs({{"invalid\0command"}, {exe, "retry\0ignored"}, {"termen-missing-pipe-recipient.exe"}}) do
+            local ok, err = pcall(t.process.run, argv, snapshot, report)
+            assert(not ok and reports == 0 and snapshot == "42\r\n")
+            assert(err:find((argv[2] or argv[1]:find("%z")) and "invalid argument" or "cannot start process", 1, true))
+        end
+        run("retry", snapshot, report)
+        snapshot = ""
+    end
+    local task = run("both", nil, function(r)
+        assert(active and r.done and r.code == 37 and not r.error)
+        for _, stream in ipairs({{r.stdout,128}, {r.stderr,255}}) do
+            local data = stream[1]
+            assert(#data == 196608 and data:byte(1) == stream[2] and data:byte(-1) == 0)
+        end
+        finish()
+    end)
+    assert(not pcall(t.off, task))
+    run("exit", string.rep("*", 1048576), function(r)
+        assert(r.done and r.error == "WriteFailed" and r.code == 27)
+        finish()
+    end)
+    run("early", view, function(r)
+        assert(r.done and r.error == "WriteFailed" and r.code == 41 and #r.stderr == 0 and r.stdout == "done\r\n")
+        finish()
+    end)
+    run("overflow", nil, function(r)
+        assert(r.error == "OutputTooLarge" and #r.stdout <= 4194304)
+        finish()
+    end)
+    local function copy(input)
+        run("copy", input, function(r)
+            assert(not r.error and r.code == 23 and #r.stderr == 131072 and r.stdout == input)
+            finish()
+        end)
+    end
+    copy(view)
+    view = ""
+    copy("\0\255\n")
+    copy("中\0")
+    copy("")
+end)
+return {}

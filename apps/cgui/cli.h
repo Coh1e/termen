@@ -25,10 +25,11 @@ typedef struct window_settings {
     int x, y;
 #endif
     script_host *host;
-    const cli_char *path, *script, *directory, *grid;
+    const cli_char *path, *directory, *grid;
     bool grid_pixels;
     initial_window_mode mode_override;
     tui_options tui;
+    cli_char app_path[4096];
     bool borderless;
     exit_policy retention;
 } window_settings;

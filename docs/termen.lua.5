@@ -1,0 +1,77 @@
+.TH TERMEN.LUA 5 "" "Termen" "File Formats"
+.SH NAME
+termen.lua \- configure a Termen terminal window
+.SH SYNOPSIS
+.B termen \-C \-c
+.I file
+.SH DESCRIPTION
+Termen runs init.lua with LuaJIT. Return a table of settings.
+See
+.BR termen (1)
+for file locations and command-line overrides.
+A missing explicit file, invalid syntax or an unknown key prevents startup.
+.PP
+Use nested tables for sections. Use underscores in place of hyphens in setting names.
+For a command-line override, use
+.BR \-o " table.key=value" .
+The default table is
+.BR main .
+.SH SETTINGS
+.SS main
+.TP
+.B title
+Initial window title.
+.TP
+.B font
+Font family with optional attributes, for example
+.BR "monospace:pixelsize=16" .
+.TP
+.BR initial_window_size_chars ", " initial_window_size_pixels
+Set columns and rows or the client area in pixels as
+.IR width x height .
+Specify only one size per file.
+Reloading does not resize an existing window.
+.TP
+.B initial_window_mode
+One of "windowed", "maximized" or "fullscreen".
+.SS colors
+.B foreground
+and
+.B background
+take six hexadecimal RGB digits each, without a leading number sign.
+Use
+.B colors_dark
+or
+.B colors_light
+for a specific theme.
+.SS environment
+Each key names an environment variable for the child process.
+Changes do not modify a running child.
+.SS key_bindings
+Bind actions to key combinations.
+The default reload shortcut is Ctrl+Shift+F5.
+Ctrl+Shift+R searches scrollback. Ctrl+R goes to the shell.
+.SS tweak
+Set
+.B sixel = false
+to disable Sixel images on Windows and Linux.
+.SH EXAMPLE
+Save this table in work.lua.
+.PP
+.nf
+return {
+    main = { title = "Work", initial_window_size_chars = "100x30" },
+    colors = { foreground = "daeeff", background = "123456" },
+    tweak = { sixel = false },
+}
+.fi
+.PP
+Check the file before you open a window.
+.PP
+.nf
+termen \-C \-c work.lua
+termen \-c work.lua
+.fi
+.SH SEE ALSO
+.BR termen (1),
+.BR termen\-script (7)

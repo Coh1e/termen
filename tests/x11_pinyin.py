@@ -76,7 +76,7 @@ def test(directory):
     try:
         # The daemon may have no input context until the window is focused.
         until(lambda: subprocess.run([remote], capture_output=True, timeout=3).returncode == 0)
-        term = subprocess.Popen([exe, "-c", script.with_name("window.toml"), "-e",
+        term = subprocess.Popen([exe, "-c", script.with_name("grid.lua"), "-e",
                                  sys.executable, script, "--child"])
         window = until(lambda: query(tool, "search", "--onlyvisible", "--name",
                                      "^Termen configuration test$"))

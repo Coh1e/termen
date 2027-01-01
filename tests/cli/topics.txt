@@ -4,7 +4,9 @@ main client|-L, --login-shell
 main client|--env NAME=VALUE
 main client|-H, --hold
 main client|-e, -- PROGRAM [ARG...]
-main client|--js FILE [-- ARG...]
+main client|--lua FILE [-- ARG...]
+main client|--app NAME [-- ARG...]
+main lua|--allow-ffi
 main|--gui
 main gui|--close-on-exit
 main client gui check|-T, --title TITLE
@@ -13,7 +15,7 @@ main client gui check|-W, --window-size-chars=COLSxROWS
 main client gui check|-w, --window-size-pixels=WIDTHxHEIGHT
 main client gui|-m, --maximized
 main client gui|-F, --fullscreen
-main client gui js|--borderless
+main client gui lua|--borderless
 win|--icon FILE
 win|--center
 win|--x X
@@ -24,12 +26,11 @@ win|--opacity N
 win|--no-config
 main|-C, --check-config
 main client check|-c, --config=FILE
-main client check|--script FILE
 main client check|-o, --override=[TABLE.]KEY=VALUE
 main client check|-d, --log-level=LEVEL
 main client check|-l, --log-colorize[=WHEN]
-main client js|--pipe
-main client js|--stderr
+main client lua|--pipe
+main client lua|--stderr
 main|-s, --server
 server|-p, --print-pid=DEST
 desktop|--client PID

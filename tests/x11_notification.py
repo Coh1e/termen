@@ -130,16 +130,19 @@ server = Server(name, "/org/freedesktop/Notifications")
 loop = GLib.MainLoop()
 with tempfile.TemporaryDirectory() as folder:
     os.chdir(folder)
-    pathlib.Path("window.toml").write_text("[desktop-notifications]\ninhibit-when-focused=false\n")
-    pathlib.Path("window.js").write_text("""
-termen.on("notification", e => {if (e.title==="标题") termen.send("ready");});
-termen.on("notificationClick", e => {
-    if (e.button===2 && e.buttons[1]==="打开🦀" && e.cols>0 && e.rows>0 && e.title==="标题")
-        termen.send("clicked");
-});
+    pathlib.Path("window.lua").write_text("""
+local t = require("termen")
+t.on("notification", function(s, e)
+    if e.title == "标题" then s:send("ready") end
+end)
+t.on("notificationClick", function(s, e)
+    if e.button == 2 and e.buttons[2] == "打开🦀" and e.cols > 0 and e.rows > 0 and e.title == "标题" then
+        s:send("clicked")
+    end
+end)
+return {desktop_notifications={inhibit_when_focused=false}}
 """)
-    process = subprocess.Popen([sys.argv[1], "-c", "window.toml", "--script", "window.js",
-                                "-e", sys.executable, __file__, "child"])
+    process = subprocess.Popen([sys.argv[1], "-c", "window.lua",                                "-e", sys.executable, __file__, "child"])
 
     def poll():
         if process.poll() is not None:

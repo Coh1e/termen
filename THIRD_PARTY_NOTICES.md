@@ -1,18 +1,20 @@
 # Third-party code and dependencies
 
-The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType, Fontconfig and [HarfBuzz](https://harfbuzz.github.io/). Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes tomlc17 and QuickJS. Run `termen --licenses` for the license texts. Historical entries below are retained for provenance.
+The Linux application uses system Xlib, [libxkbcommon](https://xkbcommon.org/), FreeType, Fontconfig and [HarfBuzz](https://harfbuzz.github.io/). Windows x64 uses packaged Microsoft ConPTY with a system fallback and GDI. The executable includes LuaJIT, libregexp and libunicode. Run `termen --licenses` for the license texts. Historical entries below are retained for provenance.
 
 Script HTTP requests use Windows WinHTTP or the system [libcurl](https://curl.se/libcurl/) on Linux and macOS. No libcurl sources or binaries are bundled.
 
 Linux desktop notifications optionally load the system [libsystemd](https://github.com/systemd/systemd) sd-bus API at runtime (LGPL-2.1-or-later). No systemd source or binaries are bundled. The isolated Linux notification test uses the system Python installation with dbus-python and PyGObject.
 
+## LuaJIT
+
+The [LuaJIT 2.1 source archive](https://codeload.github.com/LuaJIT/LuaJIT/tar.gz/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180)
+and its [license](third_party/luajit/LICENSE) are in third_party/luajit.
+The build checks the SHA-256 digest before it extracts the source.
+
 ## Unicode Character Database
 
 The search editor and renderer use tables derived from the [Unicode 18.0.0 Character Database](https://www.unicode.org/Public/18.0.0/ucd/), © 2026 Unicode, Inc. The boundary tests use GraphemeBreakTest.txt from the same data set. See the [Unicode License v3](third_party/unicode/LICENSE). The generated files record the input hashes. To regenerate them from a matching extracted UCD directory, run `node scripts/grapheme-data.mjs <ucd-directory>` from the project root.
-
-## tomlc17
-
-[tomlc17 R261116](https://github.com/cktan/tomlc17/tree/bfc5b9cd953daa07d095dc7e893954b2115ee8e0) by CK Tan parses TOML configuration. See its [MIT license](third_party/tomlc17/LICENSE).
 
 ## foot 1.28.0 terminfo entries
 
@@ -60,14 +62,12 @@ commit `c0a193e031f01fb50bf6f7be4381990a3753f7cf`.
 
 The [source pins](third_party/libghostty-vt/SOURCE.txt) and licenses document a former dependency. The current build neither downloads nor links this library.
 
-## QuickJS
+## Regular expressions and Unicode
 
 - Version: 2026-06-04, MIT.
 - Source archive: [QuickJS upstream](https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz).
 - SHA-256: `b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a`.
-- The original archive and license are retained in `third_party/quickjs/2026-06-04/`. CMake verifies the local archive and statically links the engine. A runtime is created only for explicitly requested scripts. In the build directory, CMake adds checks for embedded NUL bytes in static and dynamic module specifiers before passing them to the C loader. It also makes `JS_GetTypedArrayBuffer` report the current byte length of length-tracking views after an ArrayBuffer resize. The build adds a helper to run or discard jobs for one QuickJS context without consuming queued jobs from another context.
-
-- The build also uses an unsigned high-byte shift when packing four QuickJS opcodes in `M4` to avoid signed overflow.
+- The local [MIT distribution](third_party/libregexp/LICENSE) contains libregexp, libunicode, cutils and headers. It excludes the JavaScript engine. CMake checks the archive digest and adjusts capture handling for extended regular expressions.
 
 ## Not bundled
 

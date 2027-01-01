@@ -1,8 +1,11 @@
+#include "tui_ipc.h"
 #include "common/diagnostic.h"
 #include "main.h"
 
 int wmain(int argc,wchar_t **argv)
 {
+    int worker_status;
+    if (tui_entry(argc,argv,&worker_status)) return worker_status;
     // The detached manifest avoids allocating a console when Explorer launches
     // us. Reconnect to a calling shell without losing its redirected streams.
     const DWORD ids[]={STD_INPUT_HANDLE,STD_OUTPUT_HANDLE,STD_ERROR_HANDLE};

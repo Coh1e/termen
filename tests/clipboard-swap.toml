@@ -1,6 +1,0 @@
-[key-bindings]
-clipboard-copy = 'Control+Shift+v Alt+F8'
-
-[text-bindings]
-'abc' = 'F7'
-'xyz' = 'F7'

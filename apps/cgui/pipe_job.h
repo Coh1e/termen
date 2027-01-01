@@ -24,6 +24,8 @@ void stream_end(pipe_job *job);
 bool process_exited(pipe_job *job);
 #ifdef _WIN32
 void *stream_event(pipe_job *job);
+#else
+int stream_output_fd(pipe_job *job);
 #endif
 /* Stream results borrow the buffers until the next poll or close. */
 bool process_poll(pipe_job *job,process_result *result);

@@ -1,0 +1,10 @@
+local t = require("termen")
+local args = t.app.args()
+local token, chunks = args[1], {}
+t.tty.write("Private display " .. token)
+t.stdin.on_data(function(data) chunks[#chunks + 1] = data end)
+t.stdin.on_end(function()
+    t.stderr.write("error-" .. token)
+    t.stdout.write(token .. ":" .. table.concat(chunks))
+    t.app.exit(tonumber(args[2]))
+end)

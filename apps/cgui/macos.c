@@ -1,3 +1,4 @@
+#include "tui_ipc.h"
 #include "common/diagnostic.h"
 #include "cli.h"
 #include "posix_script.h"
@@ -253,6 +254,8 @@ static void release_font(mac_font *f)
 
 int main(int argc, char **argv)
 {
+    int worker_status;
+    if (tui_entry(argc,argv,&worker_status)) return worker_status;
     window_settings options = {0};
     cli_options invocation={.window=&options};
     int status = parse_cli(argc, argv, &invocation);
@@ -330,7 +333,7 @@ int main(int argc, char **argv)
     bool focused = false, visible = false;
     unsigned pointer_shape=TERMOLE_POINTER_COUNT;
     posix_configure_render(v,options.config.render_lower_ns,options.config.render_upper_ns);
-    reload_attach(&transaction,options.path || options.script || options.config.file_loaded || options.config.override_count);
+    reload_attach(&transaction,options.path || options.config.file_loaded || options.config.override_count);
     while (SEND(BOOL)(window, SEL_OF("isVisible"))) {
         id iteration = GET(CLASS("NSAutoreleasePool"), "new");
         struct timespec now;
@@ -555,7 +558,7 @@ int main(int argc, char **argv)
         if (update!=SCRIPT_NONE) {
             mac_font candidate = {0};
             script_host *replacement=NULL;
-            bool valid=(update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.script,options.directory,&options.config,&next,options.host,&replacement)) &&
+            bool valid=(update==SCRIPT_SETTINGS || config_prepare_live(options.path,options.directory,&options.config,&next,options.host,&replacement)) &&
                 load_font(&candidate, rgb, &next);
             if (remote ? reload_vote(&transaction,valid) : valid) {
                 bool changed=candidate.font.width!=font.font.width || candidate.font.height!=font.font.height ||

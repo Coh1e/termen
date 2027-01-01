@@ -188,11 +188,11 @@ static int standalone(const wchar_t *app,const wchar_t *work,const wchar_t *scri
     HWND view=NULL;
     HANDLE job=NULL;
     swprintf(title,80,L"Termen fzf %lu",GetCurrentProcessId());
-    swprintf(config,MAX_PATH,L"%ls\\isolated.toml",work);
+    swprintf(config,MAX_PATH,L"%ls\\isolated.lua",work);
     swprintf(result,MAX_PATH,L"%ls\\choice.txt",work);
     FILE *file=_wfopen(config,L"wb");
     REQUIRE(file);
-    fputs("[main]\npad='0x0'\ninitial-window-size-chars='81x25'\n",file);
+    fputs("return {pad='0x0',initial_window_size_chars='81x25'}",file);
     REQUIRE(!fclose(file));
     int n=swprintf(cmd,2048,L"\"%ls\" --config \"%ls\" --borderless --title \"%ls\" -e cmd.exe /D /Q /C \"%ls\"",
                    app,config,title,script);

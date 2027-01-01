@@ -22,7 +22,9 @@ inline constexpr Option options[]{
     {OPT_ENV,window|client,Form::separate,{"--env"}},
     {OPT_HOLD,window|client,Form::flag,{"-H","--hold"}},
     {OPT_EXECUTE,window|client,Form::stop,{"-e","--"}},
-    {OPT_JS,window|client,Form::script,{"--js"}},
+    {OPT_LUA,window|client,Form::script,{"--lua"}},
+    {OPT_ALLOW_FFI,window,Form::flag,{"--allow-ffi"}},
+    {OPT_APP,window|client,Form::script,{"--app"}},
     {OPT_GUI,window,Form::flag,{"--gui"}},
     {OPT_CLOSE,window,Form::flag,{"--close-on-exit"}},
     {OPT_TITLE,window|client,Form::separate,{"-T","--title"}},
@@ -44,7 +46,6 @@ inline constexpr Option options[]{
 #endif
     {OPT_CHECK,window,Form::flag,{"-C","--check-config"}},
     {OPT_CONFIG,window|client,Form::value,{"-c","--config"}},
-    {OPT_SCRIPT,window|client,Form::separate,{"--script"}},
     {OPT_OVERRIDE,window|client,Form::value,{"-o","--override"}},
     {OPT_LEVEL,window|client,Form::level,{"-d","--log-level"}},
     {OPT_COLOR,window|client,Form::color,{"-l","--log-colorize"}},

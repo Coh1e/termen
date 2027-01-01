@@ -100,7 +100,7 @@ try {
             if (topic=="client") continue;
 #endif
             if (topic=="all") {
-                for (auto name:{"main","check","gui","js","server","cli","list","info","reload"})
+                for (auto name:{"main","check","gui","lua","server","cli","list","info","reload"})
                     help.try_emplace(name);
                 for (auto& page:help) page.second+=text;
             } else help[topic]+=text;
@@ -140,16 +140,20 @@ try {
     describe(OPT_LOGIN,"main client","","start a login shell (ignored in pipe mode)",
         "Prefix the first argument of a terminal child with a dash. The program decides whether this selects login behavior.");
     describe(OPT_ENV,"main client"," NAME=VALUE","set a child variable, overriding configuration (repeatable)",
-        "Assign one variable to the external program. Later assignments to the same name win. Use NAME= to pass an empty value. Not valid with --js or --check-config.");
+        "Assign one variable to the external program. Later assignments to the same name win. Use NAME= to pass an empty value. Not valid with --lua or --check-config.");
     describe(OPT_HOLD,"main client","","keep the window open after PROGRAM exits, then return its status on close",
-        "Retain the final screen until the user closes the window. Incompatible with --pipe, --js, --check-config and --close-on-exit.");
+        "Retain the final screen until the user closes the window. Incompatible with --pipe, --lua, --check-config and --close-on-exit.");
     describe(OPT_EXECUTE,"main client"," PROGRAM [ARG...]","stop parsing options and run PROGRAM with the remaining arguments",
         "Either -e or -- ends option parsing. Use a separator to run a program whose name starts with a dash or matches a Termen command.");
-    describe(OPT_JS,"main client"," FILE [-- ARG...]","run a QuickJS terminal application with optional arguments after --",
-        "Run FILE in the built-in JavaScript runtime. Place terminal options before --js and script arguments after the separator. A final --js --help requests help. Use ./--help to name a file literally.");
-    section("main client gui check js","Window");
+    describe(OPT_LUA,"main client"," FILE [-- ARG...]","run a Lua terminal application",
+        "Run FILE with LuaJIT. Put terminal options first and application arguments after --.");
+    describe(OPT_APP,"main client"," NAME [-- ARG...]","run an installed Lua application",
+        "Search the configuration directory for apps/NAME.lua and then apps/NAME/init.lua.");
+    describe(OPT_ALLOW_FFI,"main lua","","allow native code in a trusted local Lua application",
+        "Use before --lua or --app. Only the application child receives the FFI library.");
+    section("main client gui check lua","Window");
     describe(OPT_GUI,"main","","keep failed child output visible unless --close-on-exit is set",
-        "Keep the output of a failed child until the window closes. Pipe and JavaScript sessions do not use this retention policy.");
+        "Keep the output of a failed child until the window closes. Pipe and Lua sessions do not use this retention policy.");
     describe(OPT_CLOSE,"main gui","","disable automatic retention of failed child output");
     describe(OPT_TITLE,"main client gui check"," TITLE","set the initial window title",
         "Use the last specified title. A required argument consumes the next token even when it looks like an option.");
@@ -162,7 +166,7 @@ try {
     describe(OPT_MAX,"main client gui","","start maximized",
         "Of --maximized and --fullscreen, the last one wins.");
     describe(OPT_FULL,"main client gui","","start in full screen");
-    describe(OPT_BORDER,"main client gui js","","hide window decorations");
+    describe(OPT_BORDER,"main client gui lua","","hide window decorations");
 #ifdef _WIN32
     section("main gui","Windows placement");
     describe(OPT_ICON,"main gui"," FILE","use FILE as the window icon");
@@ -172,25 +176,23 @@ try {
     describe(OPT_COLUMNS,"main gui"," N","set the column count");
     describe(OPT_ROWS,"main gui"," N","set the row count");
     describe(OPT_OPACITY,"main gui"," N","set opacity in percent");
-    describe(OPT_NO_CONFIG,"main gui check","","skip configuration files; keep scripts and overrides");
+    describe(OPT_NO_CONFIG,"main gui check","","skip configuration files and keep overrides");
 #endif
     section("main client check","Configuration and logging");
     describe(OPT_CHECK,"main","","validate settings and exit (silent on success)",
-        "Evaluate the configuration, startup script and overrides without opening a terminal. Successful validation is silent at the default log level.");
+        "Evaluate the Lua configuration and overrides without opening a terminal. Successful validation is silent at the default log level.");
     describe(OPT_CONFIG,"main client check","=FILE","read FILE instead of searching for a default configuration",
-        "Use this TOML file exclusively. If repeated, the last file is used.");
-    describe(OPT_SCRIPT,"main client check"," FILE","run a startup script before applying overrides",
-        "Load FILE as a configuration script. Unlike --js, this does not replace the terminal program.");
-    describe(OPT_OVERRIDE,"main client check","=[TABLE.]KEY=VALUE","set a configuration key after startup scripts (repeatable)",
+        "Use this Lua file exclusively. If repeated, the last file is used.");
+    describe(OPT_OVERRIDE,"main client check","=[TABLE.]KEY=VALUE","set a configuration key after the Lua configuration (repeatable)",
         "Apply overrides in command-line order. Dedicated switches such as --term and --working-directory take priority.");
     describe(OPT_LEVEL,"main client check","=LEVEL","log info, warning (default), error or none",
         "Select the least severe diagnostic to show, or none to suppress logging. Use -d info with -C to see confirmation. The last level wins. Usage errors are always reported.");
     describe(OPT_COLOR,"main client check","[=WHEN]","color diagnostics always, never or auto (default)",
         "Attach WHEN to the option, as in -lnever or --log-colorize=never. With no argument, use auto. This does not color help output.");
-    section("main client js","Standard streams");
-    describe(OPT_PIPE,"main client js","","connect stdin and stdout to the caller (a display is still required)",
+    section("main client lua","Standard streams");
+    describe(OPT_PIPE,"main client lua","","connect stdin and stdout to the caller (a display is still required)",
         "Connect the caller to a program or script. A graphical display is still required. Incompatible with --hold and --no-wait.");
-    describe(OPT_STDERR,"main client js","","with --pipe, send errors to the caller instead of the window",
+    describe(OPT_STDERR,"main client lua","","with --pipe, send errors to the caller instead of the window",
         "Forward standard error separately. Requires --pipe.");
     section("main server client","Server and client");
     describe(OPT_SERVER,"main","","listen for clients without opening a window",
@@ -199,9 +201,9 @@ try {
         "Write the PID and a newline once the listener is ready. Other all-numeric destinations are invalid. A PID file must not exist and is removed on normal shutdown. Wait for the complete line before starting the first client.");
 #ifndef __APPLE__
     describe(OPT_CLIENT,"main"," PID","ask server PID to open a window",
-        "On Linux and Windows, submit a program or JavaScript application to a running server. See SERVER AND CLIENT.");
+        "On Linux and Windows, submit a program or Lua application to a running server. See SERVER AND CLIENT.");
     describe(OPT_DETACH,"client","","return once PROGRAM starts, without waiting for its exit",
-        "Return 0 after a successful launch. The server keeps the window after the client exits. Cannot be used with --pipe or --js.");
+        "Return 0 after a successful launch. The server keeps the window after the client exits. Cannot be used with --pipe or --lua.");
     describe(OPT_FORWARD,"client","","replace the server environment with the client's (send only to trusted servers)",
         "Send the full environment to the server. It may contain credentials. Use only with a trusted server and an external program.");
 #endif

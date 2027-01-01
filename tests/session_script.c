@@ -59,10 +59,12 @@ static int registry_test(void)
     startup_config cfg={0};
     script_host *host=NULL;
 #ifdef _WIN32
-    CHECK(script_load_peer(NULL,L"session-registry.js",&cfg,&host));
+    const config_char *path=L"session-registry.lua";
 #else
-    CHECK(script_load_peer(NULL,"session-registry.js",&cfg,&host));
+    const config_char *path="session-registry.lua";
 #endif
+    CHECK(config_prepare_live(path,NULL,NULL,&cfg,NULL,&host));
+    script_bind(host,&cfg);
     script_window current={0},remote={.pipe=true},solo={0};
     script_io local={.send=capture,.info=alternate_metadata,.cols=20,.rows=2,
                      .hosted=true,.window=&current};
@@ -121,11 +123,11 @@ int session_script(int argc,char **argv)
     script_host *host=NULL;
     termole_vt *vt=NULL;
 #ifdef _WIN32
-    const config_char *path=L"session-script.js";
+    const config_char *path=L"session-script.lua";
 #else
-    const config_char *path="session-script.js";
+    const config_char *path="session-script.lua";
 #endif
-    CHECK(script_load_peer(NULL,path,&cfg,&host));
+    CHECK(config_prepare_live(path,NULL,NULL,&cfg,NULL,&host));
     CHECK(termole_vt_create(20,2,&vt)==TERMOLE_CORE_OK);
     const script_io io={vt,read_snapshot,free,capture,select_cells,false,metadata,20,2,true};
     const char text[]="history\r\nhello 世界\r\nlast";
@@ -148,9 +150,9 @@ int session_script(int argc,char **argv)
     startup_config other={0};
     script_host *peer=NULL;
 #ifdef _WIN32
-    CHECK(script_load_peer(host,L"notice-peer.js",&other,&peer));
+    CHECK(config_prepare_live(L"notice-peer.lua",NULL,NULL,&other,NULL,&peer));
 #else
-    CHECK(script_load_peer(host,"notice-peer.js",&other,&peer));
+    CHECK(config_prepare_live("notice-peer.lua",NULL,NULL,&other,NULL,&peer));
 #endif
     const char notice[]="\033]99;f=5bel5YW3:t=am9i:s=aW5mbw==:d=0;标题\a\033]99;p=body;消息🦀\a";
     termole_shell_batch notices;
@@ -170,9 +172,9 @@ int session_script(int argc,char **argv)
     CHECK(script_wait(peer,1000)==1000);
     script_close(peer);
 #ifdef _WIN32
-    CHECK(script_load_peer(host,L"notice-click.js",&other,&peer));
+    CHECK(config_prepare_live(L"notice-click.lua",NULL,NULL,&other,NULL,&peer));
 #else
-    CHECK(script_load_peer(host,"notice-click.js",&other,&peer));
+    CHECK(config_prepare_live("notice-click.lua",NULL,NULL,&other,NULL,&peer));
 #endif
     script_bind(peer,&other);
     termole_notification clicked={.title="A",.body="B",.app_name="工具",.category="job,done",
@@ -186,9 +188,9 @@ int session_script(int argc,char **argv)
     CHECK(script_notification_click(peer,&clicked,90,32) && script_wait(peer,1000)==1000);
     script_close(peer);
 #ifdef _WIN32
-    CHECK(script_load_peer(host,L"notice-config.js",&other,&peer));
+    CHECK(config_prepare_live(L"notice-config.lua",NULL,NULL,&other,NULL,&peer));
 #else
-    CHECK(script_load_peer(host,"notice-config.js",&other,&peer));
+    CHECK(config_prepare_live("notice-config.lua",NULL,NULL,&other,NULL,&peer));
 #endif
     script_bind(peer,&other);
     for (int i=0;i<3;++i) {

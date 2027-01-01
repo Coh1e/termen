@@ -142,7 +142,7 @@ int main(int argc,char **argv)
     static startup_config cfg,next;
     script_host *host=NULL;
     script_io io={0};
-    if (!config_read_text("",&cfg) || !script_load_peer(NULL,PATH("process-script.js"),&cfg,&host)) return 1;
+    if (!config_prepare_live(PATH("process-script.lua"),NULL,NULL,&cfg,NULL,&host)) return 1;
     script_bind(host,&cfg);
     if (!script_queue(host,"ready",80,24)) return 2;
     for (int i=0;i<3000;i++) {

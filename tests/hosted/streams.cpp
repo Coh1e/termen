@@ -26,7 +26,7 @@ void stopped(const std::vector<unique_handle>& tree,ULONGLONG end) {
 }
 
 TEST_F(Hosted,hosted_startup) {
-    fs::copy_file(fs::path(SCRIPT).parent_path()/"hosted_gate.js","gate.js");
+    fs::copy_file(fs::path(SCRIPT).parent_path()/"hosted_gate.lua","gate.lua");
     std::ofstream("release")<<"wait";
     Process caller(self+L" startup");
     auto child=descendants(caller,1,5000);
@@ -91,14 +91,14 @@ struct PipePeer : Process {
 TEST_F(Hosted,hosted_sessions) {
     Server server;
     auto client=server.client();
-    std::ofstream("writer.js")<<R"(termen.on("ready",()=>{termen.sharedSet("seen",2); termen.send("exit 37\r")});)";
-    EXPECT_EQ(Process(client+L" --script writer.js -- cmd.exe /d /q").finish(),37u);
+    std::ofstream("writer.lua")<<R"(local t=require("termen") t.on("ready",function(s) t.shared.set("seen",2) s:send("exit 37\r") end) return {})";
+    EXPECT_EQ(Process(client+L" -c writer.lua -- cmd.exe /d /q").finish(),37u);
     Release release;
     Process peer(client+L" -T peer -o locked-title=true -- "+self+L" hold "+release.name);
     ASSERT_TRUE(window(L"peer",server.pid,4000,0));
     PipePeer pipe(server);
-    fs::copy_file(fs::path(SCRIPT).parent_path()/"hosted_sessions.js","sessions.js");
-    Process controller(client+L" --script sessions.js -- cmd.exe /d /q");
+    fs::copy_file(fs::path(SCRIPT).parent_path()/"hosted_sessions.lua","sessions.lua");
+    Process controller(client+L" -c sessions.lua -- cmd.exe /d /q");
     ASSERT_TRUE(window(L"peer",server.pid,4000,1));
     pipe.release();
     ASSERT_TRUE(peer.live() && controller.live());
@@ -108,9 +108,9 @@ TEST_F(Hosted,hosted_sessions) {
 }
 
 TEST_F(Hosted,command_output) {
-    std::ofstream("large.js") <<
-        "for(let i=0;i<64;i++){stdout.write('x'.repeat(8192));stderr.write('y'.repeat(8192));}exit(37)";
-    auto [code,out,err]=run_command(app+L" --pipe --stderr --js large.js",8000);
+    std::ofstream("large.lua") <<
+        "local t=require('termen') for i=1,64 do t.stdout.write(string.rep('x',8192)) t.stderr.write(string.rep('y',8192)) end t.app.exit(37)";
+    auto [code,out,err]=run_command(app+L" --pipe --stderr --lua large.lua",8000);
     ASSERT_EQ(code,37u);
     EXPECT_TRUE(out==string(524288,'x'));
     EXPECT_TRUE(err==string(524288,'y'))<<err.size();
@@ -119,10 +119,10 @@ TEST_F(Hosted,command_output) {
 TEST_F(Hosted,hosted_wire) {
     Server server;
     auto client=server.client();
-    auto help=run_command(client+L" --js --help");
+    auto help=run_command(client+L" --lua --help");
     auto bad=run_command(client+L" -W foo -- cmd.exe");
     EXPECT_EQ(help.status,0u);
-    EXPECT_TRUE(std::regex_search(help.out,std::regex("^Usage: termen .*--js FILE")));
+    EXPECT_TRUE(std::regex_search(help.out,std::regex("^Usage: termen .*--lua FILE")));
     EXPECT_EQ(bad.status,2u);
     EXPECT_NE(bad.err.find("Try 'termen --client --help'"),string::npos);
 
@@ -139,9 +139,9 @@ TEST_F(Hosted,hosted_wire) {
 
     auto probe=L"\""+(previous/L"windows_pty_contract.exe").wstring()+L"\"";
     fs::create_directory("tests");
-    std::ofstream("empty.toml")<<"";
+    std::ofstream("empty.lua")<<"return {}";
     for (auto target:{app,client}) for (bool pipes:{true,false}) for (bool custom:{true,false}) {
-        wstring flags=L" -c \""+(root/"empty.toml").wstring()+L"\"";
+        wstring flags=L" -c \""+(root/"empty.lua").wstring()+L"\"";
         if (custom) flags+=L" -D tests -W 55x12";
         if (pipes) flags+=L" --pipe --stderr";
         DWORD status=pipes?0x81234567u:target==app?0u:259u;
@@ -167,7 +167,7 @@ TEST_F(Hosted,hosted_streams) {
         fs::remove("reload.pid");
         std::optional<PipePeer> peer;
         if (concurrent) peer.emplace(server);
-        Process stream(server.client()+L" -dinfo -lnever --script \""+(previous/"stream.js").wstring()+
+        Process stream(server.client()+L" -dinfo -lnever -c \""+(previous/"stream.lua").wstring()+
                        L"\" -e \""+(previous/"process_reload_test.exe").wstring()+L"\" session");
         auto end=GetTickCount64()+20000;
         unique_handle child;
@@ -195,7 +195,7 @@ TEST_F(Hosted,hosted_streams) {
 }
 
 TEST_F(Hosted,hosted_io) {
-    fs::copy_file(SCRIPT,L"托管 script.js");
+    fs::copy_file(SCRIPT,L"托管 script.lua");
     Server server;
     const auto client=server.client(),pipe=client+L" --pipe -- "+self;
     std::deque<Process> peers;
@@ -203,7 +203,7 @@ TEST_F(Hosted,hosted_io) {
     for (int i=0;i<3;++i) {
         auto name=title+to_wstring(i);
         peers.emplace_back(client+L" --pipe --stderr -T "+name+
-            L" --js \"托管 script.js\" -- \"中文 \\\""+name+L"\" "+to_wstring(37+i));
+            L" --lua \"托管 script.lua\" -- \"中文 \\\""+name+L"\" "+to_wstring(37+i));
         ASSERT_TRUE(window(name,server.pid,3000) && peers[i].live());
     }
     Process timed(client+L" -o tweak.render-timer=both --pipe -- "+self+L" copy 39");

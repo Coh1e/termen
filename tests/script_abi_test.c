@@ -54,16 +54,15 @@ static void check_plugin(const char* path)
     termole_free(error);
     termole_script_destroy(plugin);
 
-    const char invalid[] = "termen.registerCommand('Copy', () => {}); throw Error('failed');";
+    const char invalid[] = "require('termen').command.create('Copy', function() end) error('failed')";
     check(termole_plugin_load("invalid", invalid, sizeof(invalid) - 1, &plugin, &error) ==
               TERMOLE_STATUS_SYSTEM_ERROR && !plugin && error,
           "discard a registered command when loading fails");
     termole_free(error);
 
     const char failing[] =
-        "if (termole !== termen) throw Error('legacy host alias');"
-        "termen.registerCommand('Copy', () => {"
-        "termen.writeClipboard('partial'); throw Error('failed'); });";
+        "local t = require('termen') t.command.create('Copy', function() "
+        "t.clipboard.set('partial') error('failed') end)";
     check(termole_plugin_load("failing", failing, sizeof(failing) - 1, &plugin, &error) ==
               TERMOLE_STATUS_OK && plugin && !error,
           "register a command that can fail when invoked");
@@ -76,8 +75,8 @@ static void check_plugin(const char* path)
     termole_script_destroy(plugin);
 
     const char async[] =
-        "termen.registerCommand('Copy', async () => {"
-        "termen.writeClipboard('partial'); throw Error('failed'); });";
+        "local t = require('termen') t.command.create('Copy', function() "
+        "t.clipboard.set('partial') coroutine.yield() end)";
     check(termole_plugin_load("async", async, sizeof(async) - 1, &plugin, &error) ==
               TERMOLE_STATUS_OK && plugin && !error,
           "load a plugin with an asynchronous command");
@@ -107,22 +106,22 @@ int main(int argc, char** argv)
           "enabled build creates a script context");
     if (!script) return 1;
     char* error = NULL;
-    const char source[] = { '4', '2' };
+    const char source[] = { 'd', 'o', ' ', 'e', 'n', 'd' };
     check(termole_script_eval(script, source, sizeof(source), &error) == TERMOLE_STATUS_OK &&
               error == NULL,
           "evaluate a source range without a NUL terminator");
-    const char exception[] = "throw new Error('termen-script-test')";
+    const char exception[] = "error('termen-script-test')";
     check(termole_script_eval(script, exception, sizeof(exception) - 1, &error) ==
               TERMOLE_STATUS_SYSTEM_ERROR && error && strstr(error, "termen-script-test"),
           "return an owned diagnostic for a script exception");
     termole_free(error);
     error = NULL;
 
-    const char isolated[] = "if (typeof std !== 'undefined' || typeof os !== 'undefined') throw 1;";
+    const char isolated[] = "assert(not io and not os and not ffi and not require)";
     check(termole_script_eval(script, isolated, sizeof(isolated) - 1, &error) ==
               TERMOLE_STATUS_OK && error == NULL,
           "no host filesystem or process APIs are installed");
-    const char loop[] = "while (true) {}";
+    const char loop[] = "while true do end";
     check(termole_script_eval(script, loop, sizeof(loop) - 1, &error) ==
               TERMOLE_STATUS_SYSTEM_ERROR && error,
           "an infinite loop is interrupted");

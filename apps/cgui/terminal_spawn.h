@@ -17,7 +17,7 @@ void send_snapshot(struct pipe_job **jobs,const char *command,const char *data,s
                    const startup_config *cfg,const char *uri);
 char *stream_command(const char *command,bool diagnostic,bool hosted);
 bool spawn_terminal(bell_state *children,const startup_config *cfg,const char *uri,
-                    const config_char *config,const config_char *script,const config_char *grid,bool grid_pixels,initial_window_mode mode,
+                    const config_char *config,const config_char *grid,bool grid_pixels,initial_window_mode mode,
                     bool (*hosted)(int,const config_char **),const char *command);
 #ifdef _WIN32
 #include <windows.h>

@@ -17,7 +17,7 @@ static int drive(char *exe,int shell)
     if (!isolate_test_desktop()) return 2;
     wchar_t path[4096],cmd[4608];
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,exe,-1,path,4096)) return 3;
-    swprintf(cmd,4608,L"\"%ls\" --close-on-exit -c stream.toml --script stream.js -e %ls",path,
+    swprintf(cmd,4608,L"\"%ls\" --close-on-exit -c stream.lua -e %ls",path,
              shell ? L"cmd.exe /d /q" : L"process_reload_test.exe session");
     STARTUPINFOW si={0};
     si.cb=sizeof si;
@@ -33,9 +33,9 @@ static int drive(char *exe,int shell)
     pid_t pid=fork();
     if (pid<0) return 2;
     if (!pid) {
-        if (shell) execl(exe,exe,"--close-on-exit","-c","stream.toml","--script","stream.js",
+        if (shell) execl(exe,exe,"--close-on-exit","-c","stream.lua",
                          "-e","/bin/sh",(char *)NULL);
-        else execl(exe,exe,"--close-on-exit","-c","stream.toml","--script","stream.js",
+        else execl(exe,exe,"--close-on-exit","-c","stream.lua",
               "-e","./process_reload_test","session",(char *)NULL);
         _exit(3);
     }

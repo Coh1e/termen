@@ -14,7 +14,7 @@ namespace {
 bool capture(int argc,const wchar_t **argv)
 {
     const std::vector<std::wstring_view> expected{
-        L"--config",L"a b",L"--script",L"中文",L"-D",L"C:\\a b\\",L"-W",L"90x24",L"-F",
+        L"--config",L"a b",L"-D",L"C:\\a b\\",L"-W",L"90x24",L"-F",
         L"-o",L"title=a\"b",L"-o",L"shell=cmd /c echo ok"};
     if (!std::ranges::equal(expected, std::span(argv,argc))) return false;
     std::wstring command=L"termen.exe";
@@ -56,7 +56,7 @@ int main()
 {
     if (!isolated()) { std::fputs("thread-local environment leaked\n",stderr); return 1; }
     const wchar_t *changes[]={L"title=a\"b"};
-    spawn_settings settings{L"a b",L"中文",L"C:\\a b\\",L"90x24",L"shell=cmd /c echo ok",
+    spawn_settings settings{L"a b",L"C:\\a b\\",L"90x24",L"shell=cmd /c echo ok",
                             changes,1,false,false,true};
     DWORD before=0,after=0;
     // Initialize the Shell32 test oracle before measuring product handles.

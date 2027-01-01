@@ -10,7 +10,7 @@ static int nerd_icons(const char *path)
     if (!FcConfigAppFontAddFile(NULL,(const FcChar8 *)path)) return 1;
     startup_config cfg={0};
     typeface f={0};
-    if (!config_read_text("[main]\nfont='DejaVu Sans Mono, JetBrainsMono Nerd Font:pixelsize=27'",&cfg)
+    if (!config_lua_text("return { main = { font = 'DejaVu Sans Mono, JetBrainsMono Nerd Font:pixelsize=27' } }",&cfg)
         || !load_font(&f,&cfg,96)) return 2;
     int ink[2]={0};
     for (int i=0;i<2;++i) {
@@ -40,8 +40,8 @@ static int missing_family_probe(void)
         typeface f={0};
         startup_config cfg={0};
         char text[192];
-        snprintf(text,sizeof text,"[main]\nfont='%s:pixelsize=20'",specs[i]);
-        if (!config_read_text(text,&cfg) || !load_font(&f,&cfg,96)) return 0;
+        snprintf(text,sizeof text,"return { main = { font = '%s:pixelsize=20' } }",specs[i]);
+        if (!config_lua_text(text,&cfg) || !load_font(&f,&cfg,96)) return 0;
         FT_Face face=face_for(&f,'M');
         if (!face || !face->family_name) { release_font(&f); return 0; }
         if (!i) {
@@ -64,8 +64,8 @@ static int feature_probe(void)
         typeface f={0};
         startup_config cfg={0};
         char spec[192];
-        snprintf(spec,sizeof spec,"[main]\nfont='DejaVu Sans:pixelsize=36:fontfeatures=salt=%d,DejaVu Sans Mono:fontfeatures=ss01:fontfeatures=cv06=1'",mode);
-        if (!config_read_text(spec,&cfg) || !load_font(&f,&cfg,96)) return 0;
+        snprintf(spec,sizeof spec,"return { main = { font = 'DejaVu Sans:pixelsize=36:fontfeatures=salt=%d,DejaVu Sans Mono:fontfeatures=ss01:fontfeatures=cv06=1' } }",mode);
+        if (!config_lua_text(spec,&cfg) || !load_font(&f,&cfg,96)) return 0;
         int ok=1;
         for (int s=0;s<4;++s)
             if (f.feature_count[s][1]!=2 || f.features[s][1][1].tag!=HB_TAG('c','v','0','6') ||
@@ -99,15 +99,13 @@ int main(int argc, char **argv)
     if (!font_geometry_probe()) return 20;
     startup_config custom={0};
     typeface normal={0},spaced={0};
-    if (!config_read_text("[main]\nfont='DejaVu Sans Mono:pixelsize=20'",&custom) ||
+    if (!config_lua_text("return { main = { font = 'DejaVu Sans Mono:pixelsize=20' } }",&custom) ||
         !load_font(&normal,&custom,96) ||
-        !config_read_text("[main]\nfont='DejaVu Sans Mono:pixelsize=20'\nline-height='32px'\nletter-spacing='3px'",&custom) ||
+        !config_lua_text("return { main = { font = 'DejaVu Sans Mono:pixelsize=20', line_height = '32px', letter_spacing = '3px' } }",&custom) ||
         !load_font(&spaced,&custom,96) || spaced.font.width!=normal.font.width+3 || spaced.font.height!=32) return 19;
     release_font(&normal);
     release_font(&spaced);
-    if (!config_read_text("[main]\ndpi-aware=true\nfont='DejaVu Sans Mono:pixelsize=16'\n"
-        "font-bold='DejaVu Sans Mono'\nfont-italic='Missing,DejaVu Sans:size=12:slant=italic'\n"
-        "font-bold-italic='TermenMissingFont'",&custom)) return 8;
+    if (!config_lua_text("return { main = { dpi_aware = true, font = 'DejaVu Sans Mono:pixelsize=16', font_bold = 'DejaVu Sans Mono', font_italic = 'Missing,DejaVu Sans:size=12:slant=italic', font_bold_italic = 'TermenMissingFont' } }",&custom)) return 8;
     typeface variants={0};
     if (!load_font(&variants,&custom,192)) return 9;
     termole_cell letter={.codepoints={'A'},.codepoint_count=1,.width=1};
@@ -136,7 +134,7 @@ int main(int argc, char **argv)
     release_font(&variants);
     startup_config aa={0};
     typeface mixed={0};
-    if (!config_read_text("[main]\nfont='DejaVu Sans Mono:antialias=false'\nfont-bold='DejaVu Sans Mono:antialias=true'",&aa)
+    if (!config_lua_text("return { main = { font = 'DejaVu Sans Mono:antialias=false', font_bold = 'DejaVu Sans Mono:antialias=true' } }",&aa)
         || !load_font(&mixed,&aa,96)) return 14;
     for (int bold=0;bold<2;++bold) {
         letter.attributes=bold ? TERMOLE_CELL_BOLD : 0;

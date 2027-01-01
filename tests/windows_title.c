@@ -668,8 +668,8 @@ int main(int argc, char **argv)
     else if (timer || sixel) {
         wchar_t script[MAX_PATH];
         if (!MultiByteToWideChar(CP_ACP,0,argv[4],-1,script,MAX_PATH)) return 3;
-        if (sixel) swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --js \"%ls\"",exe,config,script);
-        else swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" -e \"%ls\"",exe,config,script,child);
+        if (sixel) swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --lua \"%ls\"",exe,config,script);
+        else swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" -e \"%ls\"",exe,script,child);
     }
     int mouse=!strcmp(argv[3],"mouse");
     if (mouse) {
@@ -705,7 +705,7 @@ int main(int argc, char **argv)
         swprintf(command+used,ARRAYSIZE(command)-used,L" %lu",parent);
     }
     if (directory) swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c directory.toml --script directory.js -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
+        L"\"%ls\" -c directory.lua -D \"工作 目录\" --env TERMOLE_ENV_TEST=old --env \"TERMOLE_ENV_TEST=中文 a=b\" -e \"%ls\" verify-cwd",exe,child);
     if (quoted) swprintf(command, ARRAYSIZE(command), L"\"%ls\" -c \"%ls\"", exe, config);
     STARTUPINFOW si = {0};
     si.cb = sizeof si;

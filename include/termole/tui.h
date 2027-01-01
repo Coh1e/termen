@@ -14,7 +14,7 @@ typedef struct {
     const tui_char *path;
     const tui_char *const *args;
     int count;
-    bool pipe_io, pipe_error;
+    bool pipe_io, pipe_error, allow_ffi;
 } tui_options;
 
 tui_program *tui_open(const tui_options *opts, termole_vt *vt, int columns, int rows);
@@ -24,6 +24,9 @@ void tui_mouse(tui_program *app, const char *type, int x, int y);
 void tui_resize(tui_program *app, int columns, int rows);
 bool tui_poll(tui_program *app, int *exit_code);
 uint64_t tui_revision(const tui_program *app);
+#ifndef _WIN32
+int tui_poll_fd(tui_program *app,bool input);
+#endif
 int termole_text_width(const char *bytes, size_t size);
 #ifdef __cplusplus
 }

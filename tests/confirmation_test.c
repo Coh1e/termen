@@ -12,14 +12,14 @@
 #define PATH_TEXT(s) s
 #endif
 #include "check.h"
-#define SCRIPT "confirmation-request-test.js"
-#define CONFIG "confirmation-request-test.toml"
+#define SCRIPT "confirmation-request-test.lua"
+#define CONFIG "confirmation-request-test-config.lua"
 static startup_config config;
 
 static int run(const char *source,enum confirmation_kind kind,const char *detail,int grant)
 {
     FILE *file=fopen(SCRIPT,"wbx");
-    CHECK(file && fputs(source,file)>=0 && !fclose(file));
+    CHECK(file && fputs("local t=require('termen') local exit=t.app.exit ",file)>=0 && fputs(source,file)>=0 && !fclose(file));
     termole_vt *vt=NULL;
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     confirmation_request request={kind,detail,strlen(detail)};
@@ -44,30 +44,29 @@ int confirmation_test(int argc,char **argv)
 {
     const char *names[]={"paste","url","launcher","command","clipboard","primary"};
     FILE *file=fopen(CONFIG,"wbx");
-    CHECK(file && fputs("[tui]\n",file)>=0);
+    CHECK(file && fputs("return { tui = {\n",file)>=0);
     for (int i=0;i<CONFIRM_COUNT;i++)
-        CHECK(fprintf(file,"%s='%s'\n",names[i],SCRIPT)>0);
-    CHECK(!fclose(file));
+        CHECK(fprintf(file,"%s='%s',\n",names[i],SCRIPT)>0);
+    CHECK(fputs("} }",file)>=0 && !fclose(file));
     int loaded=config_load(PATH_TEXT(CONFIG),&config);
     CHECK(!remove(CONFIG) && loaded);
     for (int i=0;i<CONFIRM_COUNT;i++) {
         char script[1024];
         int empty=i>=CONFIRM_CLIPBOARD;
         snprintf(script,sizeof script,
-            "let data=''; stdin.onData(s=>data+=s); stdin.onEnd(()=>{"
-            "const r=JSON.parse(data);"
-            "if(r.type!=='%s'||!r.title||r.preview!=='%s'||r.lines!==%d||r.bytes!==%d||"
-            "typeof termen!=='undefined'||globalThis.used) exit(1);"
-            "globalThis.used=true; exit(0)})",
+            "local r=t.app.request() "
+            "assert(r.type=='%s' and r.title and r.preview=='%s' and r.lines==%d and r.bytes==%d) "
+            "assert(not termen and not used) used=true exit(0)",
             names[i],empty ? "" : "␛[31m中\\nB␇",empty ? 0 : 2,empty ? 0 : 15);
         CHECK(!run(script,i,empty ? "do not disclose" : "\033[31m中\r\nB\a",1));
     }
-    const char *reject[]={"exit(1)","exit(130)","exit(2)","stdout.write('yes')",
-        "exit(0);throw Error('reject')","exit()","exit(NaN)","exit(0.5)","exit(4294967296)",
-        "exit(0);exit(1)","exit(0);while(true){}","throw Error('reject')","Promise.reject('error');exit(0)","stdin.onEnd(()=>{exit(0);throw Error('reject')})"};
+    const char *reject[]={"exit(1)","exit(130)","exit(2)","t.stdout.write('yes')",
+        "exit(0) error('reject')","exit()","exit(0/0)","exit(0.5)","exit(4294967296)",
+        "exit(0) exit(1)","exit(0) while true do end","error('reject')",
+        "t.timer.after(0,function() exit(0) error('reject') end)"};
     for (size_t i=0;i<sizeof reject/sizeof *reject;i++) CHECK(!run(reject[i],CONFIRM_PASTE,"x\ny",0));
     CHECK(!run("exit(0)",CONFIRM_PASTE,"\xff",0));
-    CHECK(!run("setTimeout(()=>exit(0),0)",CONFIRM_URL,"https://example.invalid",1));
+    CHECK(!run("t.timer.after(0,function() exit(0) end)",CONFIRM_URL,"https://example.invalid",1));
     termole_vt *vt=NULL;
     CHECK(termole_vt_create(40,10,&vt)==TERMOLE_CORE_OK);
     confirmation_request request={CONFIRM_PASTE,"abc",3};

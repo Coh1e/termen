@@ -119,8 +119,7 @@ int main(int argc,char **argv)
     CHECK(FEED("123\n1\n",false,1)==1 && r.id==123);
     CHECK(FEED("action=1\0junk\nid=4294967295\n0\n",true,2)==-1 && r.id==UINT32_MAX);
     static startup_config cfg;
-    CHECK(config_read_text("[desktop-notifications]\ncommand='tool ${title} ${replace-id} ${body}'\n"
-        "close='tool --close=${id}'\ncommand-action-argument='--button ${action-name}:${action-label}'",&cfg));
+    CHECK(config_lua_text("return { desktop_notifications = { command = 'tool ${title} ${replace-id} ${body}', close = 'tool --close=${id}', command_action_argument = '--button ${action-name}:${action-label}' } }",&cfg));
     static startup_config next;
     CHECK(config_assign(&cfg,"environment","CHANNEL","first"));
     next=cfg;

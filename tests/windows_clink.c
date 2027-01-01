@@ -24,17 +24,15 @@ static int launch_package(const wchar_t *program,const wchar_t *setup)
     wchar_t exe[4096],command[8192];
     DWORD len=GetEnvironmentVariableW(L"TERMOLE_HISTORY_EXE",exe,ARRAYSIZE(exe));
     if (!len || len>=ARRAYSIZE(exe)) return 0;
-    FILE *file=fopen("history.toml","wb");
+    FILE *file=fopen("history.lua","wb");
     if (!file) return 0;
-    fputs("[environment]\nPROMPT='$G'\n",file);
-    if (fclose(file)) return 0;
-    file=fopen("history.js","wb");
-    if (!file) return 0;
-    fputs("let last; setInterval(()=>{const s=termen.text(); if(s!==last){"
-          "termen.writeFile('./screen.txt',s);last=s;}},25);",file);
+    fputs("local t=require('termen') local last "
+          "t.on('ready',function(s) t.timer.every(25,function() local text=s:text() "
+          "if text~=last then t.fs.write_file('./screen.txt',text) last=text end end) end) "
+          "return {environment={PROMPT='$G'}}",file);
     if (fclose(file)) return 0;
     int n=swprintf(command,ARRAYSIZE(command),
-        L"\"%ls\" -c history.toml --script history.js -W 100x24 -e %ls %ls\"%ls\"",
+        L"\"%ls\" -c history.lua -W 100x24 -e %ls %ls\"%ls\"",
         exe,program,setup ? L"-NoLogo -NoProfile -NoExit -Command " : L"/d /q /k ",
         setup ? setup : L"clink inject --quiet --profile . --scripts .");
     if (n<0 || n>=(int)ARRAYSIZE(command)) return 0;

@@ -39,7 +39,7 @@ static int run(const char *mode)
     static startup_config cfg,next;
     script_host *host=NULL,*peer=NULL;
     script_io io={0};
-    CHECK(config_read_text("",&cfg) && script_load_peer(NULL,PATH("http-script.js"),&cfg,&host));
+    CHECK(config_prepare_live(PATH("http-script.lua"),NULL,NULL,&cfg,NULL,&host));
     script_bind(host,&cfg);
     CHECK(script_queue(host,"ready",80,24));
     script_tick(host,&io);
@@ -63,10 +63,10 @@ static int run(const char *mode)
     }
     CHECK(strstr(request,"GET /probe?q=2 HTTP/")==request);
     if (!strcmp(mode,"failed_reload")) {
-        const config_char *bad[]={PATH("http-reject.js"),PATH("http-invalid.js")};
+        const config_char *bad[]={PATH("http-reject.lua"),PATH("http-invalid.lua")};
         for (int i=0;i<2;i++) {
             next=cfg;
-            CHECK(!script_load_peer(host,bad[i],&next,&peer) && !peer);
+            CHECK(!config_prepare_live(bad[i],NULL,&cfg,&next,host,&peer) && !peer);
 #ifdef _WIN32
             CHECK(script_http_handles(host,handles)==1 && handles[0]==pending);
 #endif
@@ -82,9 +82,10 @@ static int run(const char *mode)
         HANDLE done,here=GetCurrentProcess();
         CHECK(DuplicateHandle(here,pending,here,&done,SYNCHRONIZE,FALSE,0));
 #endif
-        CHECK(script_load_peer(host,PATH("http-replace.js"),&cfg,&peer));
+        CHECK(config_prepare_live(PATH("http-replace.lua"),NULL,&cfg,&next,host,&peer));
         script_close(host);
         host=peer;
+        cfg=next;
         script_bind(host,&cfg);
         CHECK(script_queue(host,"reload",80,24));
         script_tick(host,&io);

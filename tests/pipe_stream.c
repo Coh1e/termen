@@ -97,8 +97,8 @@ static int run(arg_char **argv,int redirect)
     CHECK(SetHandleInformation(input,HANDLE_FLAG_INHERIT,0) && SetHandleInformation(output,HANDLE_FLAG_INHERIT,0) &&
           SetHandleInformation(errors,HANDLE_FLAG_INHERIT,0));
     wchar_t command[8192];
-    int len=swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --script \"%ls\" --pipe %ls -e \"%ls\" echo %ls",
-                     argv[1],argv[2],argv[3],redirect ? L"--stderr" : L"",argv[0],redirect ? L"pipe" : L"console");
+    int len=swprintf(command,ARRAYSIZE(command),L"\"%ls\" -c \"%ls\" --pipe %ls -e \"%ls\" echo %ls",
+                     argv[1],argv[2],redirect ? L"--stderr" : L"",argv[0],redirect ? L"pipe" : L"console");
     CHECK(len>0 && len<(int)ARRAYSIZE(command));
     CHECK(CreateProcessW(argv[1],command,NULL,NULL,TRUE,CREATE_NO_WINDOW,NULL,NULL,&si,&pi));
     CloseHandle(pi.hThread);
@@ -113,8 +113,8 @@ static int run(arg_char **argv,int redirect)
     if (!pid) {
         if (dup2(in[0],0)<0 || dup2(out[1],1)<0 || dup2(err[1],2)<0) _exit(126);
         for (int j=0;j<2;j++) { close(in[j]); close(out[j]); close(err[j]); }
-        char *args[]={argv[1],"-c",argv[2],"--script",argv[3],"--pipe",NULL,NULL,NULL,NULL,NULL};
-        int i=6;
+        char *args[]={argv[1],"-c",argv[2],"--pipe",NULL,NULL,NULL,NULL,NULL};
+        int i=4;
         if (redirect) args[i++]="--stderr";
         args[i++]="-e"; args[i++]=argv[0]; args[i]="echo";
         execv(argv[1],args);
@@ -185,6 +185,6 @@ int main(int argc,char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"echo")) return echo_bytes();
 #endif
-    CHECK(argc==4);
+    CHECK(argc==3);
     return run(argv,0) || run(argv,1);
 }

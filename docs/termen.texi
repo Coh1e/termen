@@ -1,0 +1,163 @@
+\input texinfo
+@setfilename termen.info
+@settitle Lua in Termen
+@node Top
+@top Lua in Termen
+
+Use Lua 5.1 syntax with the embedded LuaJIT runtime.
+The public module is @code{require("termen")}.
+The window and application APIs have @code{api.version} 1.
+Check @code{api.context} for @code{check}, @code{window}, @code{app}
+or @code{confirmation}. The Windows selection menu has a smaller API.
+The runtime supplies base functions, @code{string}, @code{table},
+@code{math} and the LuaJIT @code{bit} library.
+Use @code{t.fs} for files, @code{t.async} for coroutines and
+@code{t.log} for messages. The runtime omits @code{io}, @code{os},
+@code{debug}, @code{package}, @code{loadfile} and @code{print}.
+Only run code you trust. A separate process protects the window from
+a failed application. It does not restrict access to your files.
+
+@menu
+* Configuration::
+* Plugins::
+* Applications::
+* Tasks::
+@end menu
+
+@node Configuration
+@chapter Configure a window
+
+Put @file{init.lua} in @file{~/.config/termen} by default.
+If you set @env{XDG_CONFIG_HOME}, use its @file{termen} subdirectory.
+On Windows, Termen also checks @file{%APPDATA%\Termen}.
+For a separate configuration, use @code{termen -c work.lua}.
+
+@example
+local t = require("termen")
+local c = t.config()
+c.title = "Work"
+c.window = @{ columns = 100, rows = 30 @}
+c.colors = @{ background = "123456", foreground = "daeeff" @}
+return c
+@end example
+
+Use @code{termen -C -c work.lua} to check the file.
+The check evaluates configuration code and checks plugin paths.
+It skips plugin setup. Start a window to test callbacks.
+Use Ctrl+Shift+F5 to reload. If preparation fails, the old window
+keeps its settings and callbacks. Finish active pipe tasks before reload.
+
+To migrate a TOML file, convert each section to a nested Lua table.
+Change hyphens in setting names to underscores. Keep environment
+variable names unchanged. Use comma-separated values in braces for arrays.
+Put startup registrations before @code{return c}.
+Replace @option{--script} with @option{-c} and @option{--js} with
+@option{--lua}. Rewrite JavaScript callbacks as Lua functions.
+See termen.lua(5) for settings and termen-script(7) for callback signatures.
+
+For shared code, put @file{lua/theme.lua} beside @file{init.lua}
+and return a table of colors. Use @code{c.colors = require("theme")}.
+Termen caches modules per state. For an explicit file path,
+use @code{t.module.load("./theme.lua")}.
+For LuaLS, add the absolute path of the supplied @file{types} directory
+to @code{Lua.workspace.library}. Select LuaJIT as the runtime.
+The declarations cover all contexts. A window has no @code{t.tty}.
+An application has no @code{t.session}.
+
+@node Plugins
+@chapter Add a window command
+
+Save this plugin in @file{plugins/work.lua} beside @file{init.lua}.
+
+@example
+local t = require("termen")
+return @{
+    setup = function(opts)
+        t.command.create("WorkTitle", function()
+            t.set("main.title", opts.title)
+        end)
+        t.keymap.set("F8", "WorkTitle")
+    end,
+@}
+@end example
+
+Insert this line before @code{return c} in the configuration.
+
+@example
+c.plugins = @{ @{ name = "work", opts = @{ title = "Project" @} @} @}
+@end example
+
+Press F8 to change the window title. To remove the command and shortcut,
+call @code{t.plugin.unload("work")}. Termen cancels the tasks that belong
+to the plugin and calls its optional @code{dispose()} function.
+For the separate Windows selection menu, see @file{examples/markdown-quote.lua}.
+
+@node Applications
+@chapter Build a terminal application
+
+Save this file as @file{apps/choose.lua} under the configuration directory.
+
+@example
+local t = require("termen")
+local ui = t.ui
+ui.run(ui.border @{
+    title = "Choose",
+    ui.list @{
+        items = t.app.args(),
+        on_select = function(item)
+            t.stdout.write(item .. "\n")
+            t.app.exit(0)
+        end,
+    @},
+@})
+@end example
+
+Run @code{termen --pipe --app choose -- red green blue}.
+Use the arrow keys and Enter. The caller receives the selected line.
+Escape returns 130. To run a file directly, use
+@code{termen --pipe --lua apps/choose.lua -- red green blue}.
+Keep display output on @code{t.tty}. Use @code{t.stdin.on_data}
+and @code{t.stdin.on_end} for pipe input.
+
+Use @code{ui.row}, @code{ui.column} and @code{ui.stack} for layout.
+Set a fixed width or height on a child to reserve cells.
+Use the function returned by @code{ui.run} to redraw after a timer.
+Run @code{termen --pipe --lua examples/tui/filter.lua} to try live filtering.
+Type a search term. Press Tab to move to the list.
+For custom drawing, see @file{examples/tui/hello.lua}.
+Use @code{t.text.width} for cell counts and @code{t.text.wrap} for lines.
+The byte length of a string can differ from its display width.
+
+The application worker enables JIT. Only use @option{--allow-ffi}
+before @option{--lua} or @option{--app} if the local application
+needs native code. This option permits @code{require("ffi")}.
+It does not apply to configuration, plugins or confirmation dialogs.
+
+@node Tasks
+@chapter Keep the event loop responsive
+
+Use a coroutine to wait for a process. This example requires
+@command{termen} on the executable search path.
+
+@example
+local t = require("termen")
+t.async.run(function()
+    local r = t.process.run(@{ "termen", "--version" @})
+    if r.error then
+        t.log.error(r.error)
+        t.app.exit(1)
+        return
+    end
+    t.stdout.write(r.stdout)
+    t.app.exit(r.code)
+end)
+@end example
+
+Use @code{t.process.open(argv, @{ stderr = true @}, callback)} for streams.
+Call @code{task:write(bytes)} and then @code{task:finish()} to close input.
+Check @code{result.done} in the callback. Use @code{task:cancel()} to stop.
+For HTTP, call @code{t.http.get(url)} in a coroutine.
+Read @code{status}, @code{body} and @code{error} from its result.
+Use @code{t.timer.after(ms, fn)} for one call or @code{t.timer.every(ms, fn)}
+for repeated calls. Use @code{timer:stop()} to cancel a timer.
+@bye

@@ -1,0 +1,2 @@
+return { main = { title = 'Custom caption', initial_window_size_chars = '93x27', font = 'Consolas:pixelsize=16', pad = '1x3x6x8' },
+    csd = { font = 'TermenMissing:size=20, Segoe UI:pixelsize=48:weight=bold', size = 20, button_width = 16, border_width = 2, border_color = '112233', color = '2a0000', button_color = 'ffffff', button_minimize_color = '0000ff', button_maximize_color = '00ff00', button_close_color = 'ff0000' } }

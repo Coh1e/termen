@@ -41,7 +41,7 @@ static int standalone(const wchar_t *exe,int close_parent)
     STARTUPINFOW si={.cb=sizeof si,.lpDesktop=desktop_name};
     PROCESS_INFORMATION pi={0};
     CHECK(GetModuleFileNameW(NULL,self,MAX_PATH));
-    DWORD length=GetFullPathNameW(L"dialog-test.toml",ARRAYSIZE(config),config,NULL);
+    DWORD length=GetFullPathNameW(L"dialog-test.lua",ARRAYSIZE(config),config,NULL);
     CHECK(length && length<ARRAYSIZE(config) && GetFileAttributesW(config)!=INVALID_FILE_ATTRIBUTES);
     CHECK(swprintf(cmd,ARRAYSIZE(cmd),L"\"%ls\" -c \"%ls\" -e \"%ls\" child app",exe,config,self)>0);
     CHECK(CreateProcessW(exe,cmd,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&si,&pi));
@@ -104,7 +104,7 @@ int main(int argc,char **argv)
     wchar_t path[MAX_PATH];
     static startup_config cfg;
     CHECK(parent && GetModuleFileNameW(NULL,path,MAX_PATH));
-    CHECK(config_load(L"dialog-test.toml",&cfg));
+    CHECK(config_load(L"dialog-test.lua",&cfg));
     const wchar_t *args[]={L"child"};
     termole_session_options o=TERMOLE_SESSION_OPTIONS_INIT;
     o.program=path; o.arguments=args; o.argument_count=1; o.columns=40; o.rows=10;
@@ -124,13 +124,13 @@ int main(int argc,char **argv)
         termole_free(text);
     }
     CHECK(ready);
-    cview_paste_program(view,L"missing-dialog-script.js");
+    cview_paste_program(view,L"missing-dialog-script.lua");
     termole_cview_paste_text(view,"deny\n",5);
     CHECK(termole_cview_paste_pending(view) && IsWindowEnabled(parent));
     SendMessageW(canvas,WM_KEYDOWN,VK_ESCAPE,1);
     CHECK(!termole_cview_paste_pending(view));
     for (int i=0;i<5;i++) {
-        cview_paste_program(view,i==3 ? L"dialog-error.js" : cfg.confirmations[CONFIRM_PASTE]);
+        cview_paste_program(view,i==3 ? L"dialog-error.lua" : cfg.confirmations[CONFIRM_PASTE]);
         char content[]="a\nb";
         termole_cview_paste_text(view,i==4 ? content : "deny\n",i==4 ? 3 : 5);
         content[0]='z';

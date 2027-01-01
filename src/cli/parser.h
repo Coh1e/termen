@@ -7,7 +7,6 @@ typedef enum {
     OPT_ENV,
     OPT_HOLD,
     OPT_EXECUTE,
-    OPT_JS,
     OPT_GUI,
     OPT_CLOSE,
     OPT_TITLE,
@@ -27,7 +26,6 @@ typedef enum {
     OPT_NO_CONFIG,
     OPT_CHECK,
     OPT_CONFIG,
-    OPT_SCRIPT,
     OPT_OVERRIDE,
     OPT_LEVEL,
     OPT_COLOR,
@@ -45,6 +43,9 @@ typedef enum {
     OPT_LICENSES,
     OPT_VERSION,
     OPT_HELP,
+    OPT_LUA,
+    OPT_APP,
+    OPT_ALLOW_FFI,
     OPT_COUNT
 } option_id;
 #include "cli/usage.h"
@@ -69,7 +70,7 @@ static inline const cli_range *window_range(option_id id)
 
 typedef enum {
     MODE_WINDOW, MODE_CLIENT, MODE_SERVER, MODE_RELOAD,
-    MODE_CLI, MODE_LIST, MODE_INFO, MODE_JS, MODE_CHECK, MODE_GUI
+    MODE_CLI, MODE_LIST, MODE_INFO, MODE_LUA, MODE_CHECK, MODE_GUI
 } cli_mode;
 
 typedef enum { CLOSE_ON_EXIT, KEEP_FAILED, HOLD_OUTPUT } exit_policy;
@@ -83,9 +84,9 @@ typedef struct cli_request {
     option_id action;
     uint32_t pid;
     size_t first, client_index;
-    const native_char *path, *script, *directory, *title, *app_id, *js, *grid;
+    const native_char *path, *directory, *title, *app_id, *application, *grid;
     const native_char *pid_target, *session_id;
-    bool current, grid_pixels, login, gui, borderless, share;
+    bool current, grid_pixels, login, gui, borderless, share, named_app, allow_ffi;
     exit_policy retention;
     option_id window_mode;
     app_log_level level;
